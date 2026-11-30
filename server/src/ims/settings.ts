@@ -9,6 +9,10 @@ import {
   type DocRequiredFieldMap,
 } from "./doc-required-fields.js";
 import {
+  normalizeEnquirySettings,
+  type ImsEnquirySettings,
+} from "./enquiry-logic.js";
+import {
   normalizeImsQuoteSettings,
   QUOTE_ENGAGEMENTS,
   QUOTE_NUMBERING_MODES,
@@ -257,6 +261,8 @@ export type ImsSettings = {
   docRequiredFields: DocRequiredFieldMap;
   /** IMS Quotation settings (V1 parity: prefix, numbering, letterhead extras, per-engagement terms, defaults). */
   quoteSettings: ImsQuoteSettings;
+  /** IMS Enquiry settings (SLA, auto-ack templates, round-robin assignment, webhook capture token). */
+  enquirySettings: ImsEnquirySettings;
   /** Null = use industry-pack column defaults. */
   bomScheduleColumns: BomScheduleColumnId[] | null;
   poApprovalLimit: number;
@@ -361,6 +367,7 @@ type SettingsRow = {
   bom_quotation_statuses_json?: unknown;
   doc_required_fields_json?: unknown;
   quote_settings_json?: unknown;
+  enquiry_settings_json?: unknown;
   bom_schedule_columns_json?: unknown;
   po_approval_limit: string | number;
   invoice_approval_limit?: string | number;
@@ -443,6 +450,7 @@ const mapSettings = (r: SettingsRow): ImsSettings => ({
   bomQuotationStatuses: normalizeBomQuotationStatusesSetting(r.bom_quotation_statuses_json),
   docRequiredFields: normalizeDocRequiredFieldsSetting(r.doc_required_fields_json, Boolean(r.bom_require_quotation_ref)),
   quoteSettings: normalizeImsQuoteSettings(r.quote_settings_json),
+  enquirySettings: normalizeEnquirySettings(r.enquiry_settings_json),
   bomScheduleColumns: normalizeBomScheduleColumnsSetting(r.bom_schedule_columns_json),
   poApprovalLimit: money(r.po_approval_limit),
   invoiceApprovalLimit: money(r.invoice_approval_limit ?? 0),
@@ -586,6 +594,23 @@ const SettingsInput = z.object({
       defaultEmailTemplateId: z.string().trim().max(40).optional(),
     })
     .optional(),
+  enquirySettings: z
+    .object({
+      enquiryPrefix: z.string().trim().max(12).optional(),
+      ackSlaMinutes: z.coerce.number().int().min(5).max(1440).optional(),
+      followupSlaHours: z.coerce.number().int().min(1).max(168).optional(),
+      autoAckOnIngest: z.boolean().optional(),
+      autoAckChannel: z.enum(["email", "whatsapp", "both"]).optional(),
+      roundRobinEnabled: z.boolean().optional(),
+      roundRobinUserIds: z.array(z.coerce.number().int().positive()).max(100).optional(),
+      lastAssignedUserId: z.coerce.number().int().positive().nullable().optional(),
+      captureToken: z.string().trim().max(96).optional(),
+      ackEmailSubject: z.string().trim().max(240).optional(),
+      ackEmailBody: z.string().trim().max(4000).optional(),
+      ackWhatsappBody: z.string().trim().max(1500).optional(),
+      lostReasons: z.array(z.string().trim().min(1).max(120)).max(40).optional(),
+    })
+    .optional(),
   bomScheduleColumns: z.array(z.enum(BOM_SCHEDULE_COLUMN_IDS)).max(16).nullable().optional(),
   poApprovalLimit: z.coerce.number().min(0).max(1e12).optional(),
   invoiceApprovalLimit: z.coerce.number().min(0).max(1e12).optional(),
@@ -709,6 +734,7 @@ const COLUMN: Record<string, string> = {
   bomQuotationStatuses: "bom_quotation_statuses_json",
   docRequiredFields: "doc_required_fields_json",
   quoteSettings: "quote_settings_json",
+  enquirySettings: "enquiry_settings_json",
   bomScheduleColumns: "bom_schedule_columns_json",
   poApprovalLimit: "po_approval_limit",
   invoiceApprovalLimit: "invoice_approval_limit",
@@ -810,6 +836,8 @@ export async function updateSettings(deps: ImsDeps, actor: ImsActor, body: unkno
       }
     } else if (key === "quoteSettings") {
       v = JSON.stringify(normalizeImsQuoteSettings(value));
+    } else if (key === "enquirySettings") {
+      v = JSON.stringify(normalizeEnquirySettings(value));
     } else if (typeof value === "boolean") v = value ? 1 : 0;
     else if (typeof value === "string" && key.endsWith("Prefix")) v = value.toUpperCase();
     sets.push(`${COLUMN[key]} = :${key}`);

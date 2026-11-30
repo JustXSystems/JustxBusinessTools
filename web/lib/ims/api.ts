@@ -87,6 +87,7 @@ export type ImsPermission =
   | "suppliers"
   | "po"
   | "approvals"
+  | "enquiries"
   | "quotations"
   | "sales"
   | "bom"
@@ -214,6 +215,22 @@ export type ImsQuoteSettings = {
   defaultEmailTemplateId: string;
 };
 
+export type ImsEnquirySettings = {
+  enquiryPrefix: string;
+  ackSlaMinutes: number;
+  followupSlaHours: number;
+  autoAckOnIngest: boolean;
+  autoAckChannel: "email" | "whatsapp" | "both";
+  roundRobinEnabled: boolean;
+  roundRobinUserIds: number[];
+  lastAssignedUserId: number | null;
+  captureToken: string;
+  ackEmailSubject: string;
+  ackEmailBody: string;
+  ackWhatsappBody: string;
+  lostReasons: string[];
+};
+
 export type ImsSettings = {
   businessName: string;
   businessType: string;
@@ -263,6 +280,8 @@ export type ImsSettings = {
   docRequiredFields?: DocRequiredFieldMap;
   /** IMS Quotation settings (V1 parity). */
   quoteSettings?: ImsQuoteSettings;
+  /** IMS Enquiry settings (SLA, auto-ack templates, round-robin assignment, webhook capture token). */
+  enquirySettings?: ImsEnquirySettings;
   /** Null/omitted = industry-pack column defaults. */
   bomScheduleColumns?: BomScheduleColumnId[] | null;
   poApprovalLimit: number;
@@ -338,6 +357,7 @@ export type ImsModuleKey =
   | "parties"
   | "purchase"
   | "approvals"
+  | "enquiries"
   | "quotations"
   | "salesOrders"
   | "sales"
@@ -415,7 +435,7 @@ export type ImsDashboard = {
 export type ImsEvent = { id: number; actorName: string | null; type: string; entityType: string | null; entityId: string | null; summary: string; createdAt: string | null };
 
 export type ImsSearchResult = {
-  kind: "item" | "party" | "quotation" | "invoice" | "po" | "bill" | "bom" | "bom_package" | "bom_dc" | "bom_dc_return";
+  kind: "item" | "party" | "enquiry" | "quotation" | "invoice" | "po" | "bill" | "bom" | "bom_package" | "bom_dc" | "bom_dc_return";
   id: string;
   title: string;
   sub: string;

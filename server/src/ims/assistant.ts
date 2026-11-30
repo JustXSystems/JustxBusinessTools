@@ -7,10 +7,11 @@ import { getSettings } from "./settings.js";
 
 /* ---------- Ask AI: built-in answers from the tenant's own data, plus a compact data summary for an optional LLM ---------- */
 
-export type AssistantPart = "inv" | "ar" | "ap" | "po";
+export type AssistantPart = "inv" | "ar" | "ap" | "po" | "enq";
 
 export const ASSISTANT_PAGES = {
-  dashboard: { title: "Today at a glance", parts: ["inv", "ar", "ap", "po"], suggestions: ["What needs my attention today?", "Which items should I reorder first?", "Summarise stock movement this week.", "Who owes me the most, and who is overdue?"] },
+  dashboard: { title: "Today at a glance", parts: ["inv", "ar", "ap", "po", "enq"], suggestions: ["What needs my attention today?", "Which items should I reorder first?", "Summarise stock movement this week.", "Who owes me the most, and who is overdue?"] },
+  enquiries: { title: "Enquiries & leads", parts: ["enq"], suggestions: ["Which enquiries need acknowledgement right now?", "Show my hottest open enquiries ready for quotation.", "Which sources bring the best conversion rate?", "Which follow-ups are overdue?"] },
   stock: { title: "Stock", parts: ["inv"], suggestions: ["Which items are running low, and who supplies them?", "Which stock is not moving?", "Which category holds most of my stock value?", "Suggest a reorder list."] },
   lowstock: { title: "Restock list", parts: ["inv", "po"], suggestions: ["Suggest a reorder list grouped by supplier.", "Which out-of-stock items sell fastest?", "What is the value of items below minimum?"] },
   items: { title: "Items", parts: ["inv"], suggestions: ["Which brand has the most stock value?", "Which items have not moved in 30 days?", "Show my top 10 items by stock value."] },
@@ -28,6 +29,18 @@ export type AssistantItem = { name: string; brand: string | null; category: stri
 export type AssistantMove = { date: string; type: string; item: string; qty: number; ref: string | null; by: string | null };
 export type AssistantDoc = { no: string; party: string; total: number; paid: number; balance: number; due: string; daysLate: number; status: string };
 export type AssistantPo = { no: string; supplier: string; status: string; date: string; total: number };
+export type AssistantEnquiry = {
+  no: string;
+  customer: string;
+  subject: string;
+  stage: string;
+  source: string;
+  ackStatus: string;
+  score: number;
+  value: number;
+  owner: string | null;
+  followUpDate: string | null;
+};
 
 export type AssistantSnapshot = {
   business: string;
@@ -37,6 +50,7 @@ export type AssistantSnapshot = {
   receivables?: AssistantDoc[];
   payables?: AssistantDoc[];
   pos?: AssistantPo[];
+  enquiries?: AssistantEnquiry[];
   /** Tenant `reorderFallbackFactor` (× min) for items without a max / reorder qty. */
   reorderFallbackFactor?: number;
 };
@@ -129,6 +143,16 @@ export function assistantContext(snap: AssistantSnapshot): string {
       .map((p) => `${p.no} | ${p.supplier} | ${p.status} | ${p.date} | ${inr(p.total)}`)
       .join(" ;; ")}`);
   }
+  if (snap.enquiries) {
+    const enqs = snap.enquiries;
+    const openEnqs = enqs.filter((e) => !["quoted", "lost", "disqualified"].includes(e.stage));
+    const pendingAck = openEnqs.filter((e) => e.ackStatus === "pending" || e.ackStatus === "failed");
+    out.push(`ENQUIRIES: ${enqs.length} total, ${openEnqs.length} open (${inr(sum(openEnqs, (e) => e.value))} pipeline), ${pendingAck.length} awaiting acknowledgement.`);
+    out.push(`OPEN ENQUIRIES (no | customer | stage | source | ack | score | value | owner | followUp): ${openEnqs
+      .slice(0, 25)
+      .map((e) => `${e.no} | ${e.customer} | ${e.stage} | ${e.source} | ${e.ackStatus} | ${e.score}/100 | ${inr(e.value)} | ${e.owner ?? "-"} | ${e.followUpDate ?? "-"}`)
+      .join(" ;; ")}`);
+  }
   return out.join("\n").slice(0, 14_000);
 }
 
@@ -210,6 +234,42 @@ export function assistantAnswer(question: string, snap: AssistantSnapshot): stri
         (d) => d.balance,
       );
       return `**Customers owe you ${inr(sum(ar, (d) => d.balance))}.** Chase these first (overdue balance):\n${bullets(e, ([k, v]) => `${k} — ${inr(v)}`, 6) || "- nobody is overdue yet"}\n\nOldest overdue invoice: ${ar[0].no} (${ar[0].party}), ${Math.max(0, ar[0].daysLate)} days late.`;
+    }
+  }
+  if (snap.enquiries) {
+    const enqs = snap.enquiries;
+    const openEnqs = enqs.filter((e) => !["quoted", "lost", "disqualified"].includes(e.stage));
+    if (/acknowledg|ack|sla/.test(s)) {
+      const pending = openEnqs.filter((e) => e.ackStatus === "pending" || e.ackStatus === "failed");
+      return pending.length
+        ? `**${pending.length} open enquir${pending.length === 1 ? "y needs" : "ies need"} acknowledgement:**\n${bullets(pending, (e) => `${e.no} — ${e.customer} (${e.source}) · ${e.subject}`)}`
+        : "Every open enquiry has already been acknowledged (by IMS or its parent system).";
+    }
+    if (/hot|ready|quotation|quote|score/.test(s)) {
+      const hot = [...openEnqs].sort((a, b) => b.score - a.score || b.value - a.value);
+      return hot.length
+        ? `**Top open enquiries ready to advance / quote:**\n${bullets(hot, (e) => `${e.no} — ${e.customer} · score ${e.score}/100 · ${e.stage.replace(/_/g, " ")} · ${inr(e.value)}`)}`
+        : "No open enquiries right now.";
+    }
+    if (/source|channel|campaign|conversion/.test(s)) {
+      const bySrc = new Map<string, { total: number; quoted: number; value: number }>();
+      for (const e of enqs) {
+        const cur = bySrc.get(e.source) ?? { total: 0, quoted: 0, value: 0 };
+        cur.total += 1;
+        if (e.stage === "quoted") cur.quoted += 1;
+        cur.value += e.value;
+        bySrc.set(e.source, cur);
+      }
+      const list = [...bySrc.entries()].sort((a, b) => b[1].total - a[1].total);
+      return list.length
+        ? `**Enquiries by source:**\n${bullets(list, ([src, st]) => `${src.replace(/_/g, " ")} — ${st.total} enquiries, ${st.quoted} quoted (${st.total ? Math.round((st.quoted / st.total) * 100) : 0}%), ${inr(st.value)}`)}`
+        : "No enquiries recorded yet.";
+    }
+    if (/follow.?up|overdue|call/.test(s)) {
+      const due = openEnqs.filter((e) => e.followUpDate && e.followUpDate <= snap.today);
+      return due.length
+        ? `**${due.length} enquiry follow-up${due.length === 1 ? " is" : "s are"} due or overdue:**\n${bullets(due, (e) => `${e.no} — ${e.customer} · due ${e.followUpDate} · ${e.owner ?? "Unassigned"}`)}`
+        : "No overdue enquiry follow-ups right now.";
     }
   }
   if (snap.payables) {
@@ -381,6 +441,43 @@ async function loadSnapshot(db: Queryable, tenantId: number, business: string, p
           snap.pos = list.map((r) => ({ no: r.po_no, supplier: r.supplier_name, status: r.status, date: isoOf(r.order_date), total: money(r.grand_total) }));
         })
       : null,
+    parts.has("enq")
+      ? rows<{
+          enquiry_no: string;
+          customer_name: string;
+          customer_company: string | null;
+          subject: string;
+          stage: string;
+          source: string;
+          ack_status: string;
+          lead_score: number;
+          estimated_value: string;
+          owner_name: string | null;
+          next_follow_up_at: string | null;
+        }>(
+          db,
+          `SELECT enquiry_no, customer_name, customer_company, subject, stage, source, ack_status, lead_score, estimated_value, owner_name, next_follow_up_at
+           FROM ims_enquiries WHERE tenant_id = :tenantId ORDER BY updated_at DESC LIMIT 500`,
+          p,
+        )
+          .then((list) => {
+            snap.enquiries = list.map((r) => ({
+              no: r.enquiry_no,
+              customer: r.customer_company || r.customer_name,
+              subject: r.subject,
+              stage: r.stage,
+              source: r.source,
+              ackStatus: r.ack_status,
+              score: Number(r.lead_score ?? 0),
+              value: money(r.estimated_value),
+              owner: r.owner_name,
+              followUpDate: r.next_follow_up_at ? isoOf(r.next_follow_up_at) : null,
+            }));
+          })
+          .catch(() => {
+            snap.enquiries = [];
+          })
+      : null,
   ]);
   return snap;
 }
@@ -390,6 +487,7 @@ const PART_PERMS: Record<AssistantPart, ReadonlyArray<Parameters<typeof can>[1]>
   ar: ["receivables"],
   ap: ["payables"],
   po: ["po", "approvals"],
+  enq: ["enquiries", "quotations", "sales"],
 };
 
 const AskInput = z.object({

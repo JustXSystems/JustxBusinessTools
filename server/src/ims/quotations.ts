@@ -65,6 +65,8 @@ type QuoteRow = {
   valid_until: unknown;
   follow_up_date: unknown;
   party_id: string | null;
+  enquiry_id?: string | null;
+  enquiry_no?: string | null;
   customer_name: string;
   customer_company: string | null;
   customer_city: string | null;
@@ -148,6 +150,8 @@ function mapQuoteRow(r: QuoteRow) {
     preparedByEmail: r.prepared_by_email ?? "",
     createdByUserId: r.created_by_user_id == null ? undefined : Number(r.created_by_user_id),
     partyId: r.party_id ?? undefined,
+    enquiryId: r.enquiry_id ?? null,
+    enquiryNo: r.enquiry_no ?? null,
     customer: {
       name: r.customer_name ?? "",
       company: r.customer_company ?? "",
@@ -200,7 +204,7 @@ function mapQuoteRow(r: QuoteRow) {
 }
 
 /** Load merged letterhead + quote settings, auto-falling back to legacy V1 config / business profile when unset. */
-async function loadQuotationConfig(deps: ImsDeps, tenantId: number, settings: ImsSettings) {
+export async function loadQuotationConfig(deps: ImsDeps, tenantId: number, settings: ImsSettings) {
   await ensureDocumentAccentColorColumn().catch(() => undefined);
   await ensureDocumentFooterColumn().catch(() => undefined);
   await ensureSendSettingsColumn().catch(() => undefined);
@@ -296,7 +300,7 @@ async function loadQuotationConfig(deps: ImsDeps, tenantId: number, settings: Im
  * Supports V1 format (`PREFIX-CAT/ENG-YYYY/MM-0001`) and IMS FY format (`QTN/26-27/0001`).
  * Automatically seeds sequence past any existing quotes (including legacy Quotation V1) so numbers never collide.
  */
-async function allocateQuoteNo(
+export async function allocateQuoteNo(
   conn: PoolConnection,
   tenantId: number,
   settings: ImsSettings,
@@ -1211,14 +1215,14 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
         conn,
         `INSERT INTO ims_quotations (
            id, tenant_id, quote_no, revision, parent_quote_id, category, engagement, category_custom_label, status,
-           quote_date, valid_until, follow_up_date, party_id,
+           quote_date, valid_until, follow_up_date, party_id, enquiry_id, enquiry_no,
            customer_name, customer_company, customer_city, customer_state, customer_gstin, customer_phone, customer_email, customer_address,
            subtotal, discount_total, taxable, cgst, sgst, igst, total_gst, buyback_less, round_off, grand_total,
            lines_json, extra_charge_json, gst_override_json, display_json, notes, company_snapshot_json, history_json,
            prepared_by, prepared_by_phone, prepared_by_email, created_by_user_id, approval_token, finance_sent
          ) VALUES (
            :newId, :tenantId, :newNo, :nextRev, :rootId, :category, :engagement, :catCustom, 'draft',
-           :quoteDate, :validUntil, :followUpDate, :partyId,
+           :quoteDate, :validUntil, :followUpDate, :partyId, :enquiryId, :enquiryNo,
            :cName, :cCompany, :cCity, :cState, :cGstin, :cPhone, :cEmail, :cAddress,
            :subtotal, :discountTotal, :taxable, :cgst, :sgst, :igst, :totalGst, :buybackLess, :roundOff, :grandTotal,
            :linesJson, :extraJson, :gstJson, :displayJson, :notes, :snapshotJson, :historyJson,
@@ -1237,6 +1241,8 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
           validUntil: src.valid_until ? isoOf(src.valid_until) : null,
           followUpDate: src.follow_up_date ? isoOf(src.follow_up_date) : null,
           partyId: src.party_id,
+          enquiryId: src.enquiry_id ?? null,
+          enquiryNo: src.enquiry_no ?? null,
           cName: src.customer_name,
           cCompany: src.customer_company,
           cCity: src.customer_city,
@@ -1269,6 +1275,15 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
           approvalToken: newApprovalToken(),
         },
       );
+
+      if (src.enquiry_id) {
+        await exec(
+          conn,
+          `INSERT IGNORE INTO ims_enquiry_quotations (id, tenant_id, enquiry_id, quotation_id, quote_no, is_primary, linked_by)
+           VALUES (:linkId, :tenantId, :enquiryId, :newId, :newNo, 0, :linkedBy)`,
+          { linkId: randomUUID(), tenantId: actor.tenantId, enquiryId: src.enquiry_id, newId, newNo, linkedBy: actorName(actor) },
+        ).catch(() => undefined);
+      }
 
       return (await one<QuoteRow>(conn, `SELECT * FROM ims_quotations WHERE tenant_id = :tenantId AND id = :id LIMIT 1`, {
         tenantId: actor.tenantId,

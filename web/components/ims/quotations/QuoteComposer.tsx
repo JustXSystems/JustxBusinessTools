@@ -543,6 +543,11 @@ export function QuoteComposer({
               {quote.status}
             </Badge>
             {quote.revision && quote.revision > 1 ? <Badge tone="neutral">Rev R{quote.revision}</Badge> : null}
+            {quote.enquiryId ? (
+              <Button size="sm" variant="ghost" onClick={() => navigate("enquiries", `open:${quote.enquiryId}`)}>
+                📩 {quote.enquiryNo ?? "Enquiry"} ↗
+              </Button>
+            ) : null}
             {quote.conversions?.salesOrderId ? (
               <Button size="sm" variant="ghost" onClick={() => navigate("salesOrders", `open:${quote.conversions!.salesOrderId}`)}>
                 SO {quote.conversions.salesOrderNo ?? "View"} ↗

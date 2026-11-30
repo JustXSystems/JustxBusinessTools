@@ -21,6 +21,7 @@ export type ImsModuleKey =
   | "parties"
   | "purchase"
   | "approvals"
+  | "enquiries"
   | "quotations"
   | "salesOrders"
   | "sales"
@@ -209,6 +210,48 @@ async function notifications(
         module: "payables",
         open: b.id,
         at: null,
+      });
+    }
+  }
+  if ((perms.has("enquiries") || perms.has("quotations") || perms.has("sales")) && allow("enquiries")) {
+    const pendingAck = await rows<{ id: string; enquiry_no: string; customer_name: string; subject: string; ack_sla_due_at: string | null; created_at: string }>(
+      deps.db,
+      `SELECT id, enquiry_no, customer_name, subject, ack_sla_due_at, created_at FROM ims_enquiries
+       WHERE tenant_id = :tenantId AND ack_status IN ('pending', 'failed') AND stage NOT IN ('quoted', 'lost', 'disqualified')
+       ORDER BY created_at ASC LIMIT 5`,
+      { tenantId },
+    ).catch(() => [] as Array<{ id: string; enquiry_no: string; customer_name: string; subject: string; ack_sla_due_at: string | null; created_at: string }>);
+    const nowMs = Date.now();
+    for (const e of pendingAck) {
+      const dueMs = e.ack_sla_due_at ? Date.parse(tsOf(e.ack_sla_due_at) ?? "") : NaN;
+      const breached = Number.isFinite(dueMs) && dueMs < nowMs;
+      out.push({
+        id: `enq-ack:${e.id}`,
+        tone: breached ? "coral" : "amber",
+        title: breached ? `Ack SLA breached: ${e.enquiry_no}` : `Acknowledge enquiry ${e.enquiry_no}`,
+        body: `${e.customer_name} · ${e.subject}`,
+        module: "enquiries",
+        open: e.id,
+        at: tsOf(e.created_at),
+      });
+    }
+    const overdueFu = await rows<{ id: string; enquiry_no: string; customer_name: string; subject: string; next_follow_up_at: string }>(
+      deps.db,
+      `SELECT id, enquiry_no, customer_name, subject, next_follow_up_at FROM ims_enquiries
+       WHERE tenant_id = :tenantId AND stage NOT IN ('quoted', 'lost', 'disqualified')
+         AND next_follow_up_at IS NOT NULL AND next_follow_up_at < NOW()
+       ORDER BY next_follow_up_at ASC LIMIT 5`,
+      { tenantId },
+    ).catch(() => [] as Array<{ id: string; enquiry_no: string; customer_name: string; subject: string; next_follow_up_at: string }>);
+    for (const e of overdueFu) {
+      out.push({
+        id: `enq-fu:${e.id}`,
+        tone: "amber",
+        title: `Follow-up due: ${e.enquiry_no}`,
+        body: `${e.customer_name} · ${e.subject}`,
+        module: "enquiries",
+        open: e.id,
+        at: tsOf(e.next_follow_up_at),
       });
     }
   }
@@ -502,7 +545,7 @@ export function registerWorkspace(router: Router, deps: ImsDeps): void {
       return;
     }
     const params = { tenantId: actor.tenantId, q: likeOf(q), exact: q };
-    const [items, parties, invoices, pos, bills, boms, packages, dcs, returns, quotes] = await Promise.all([
+    const [items, parties, invoices, pos, bills, boms, packages, dcs, returns, quotes, enquiries] = await Promise.all([
       rows<{ id: string; name: string; sku: string | null; current_stock: string; unit: string }>(
         deps.db,
         `SELECT id, name, sku, current_stock, unit FROM ims_items
@@ -571,6 +614,13 @@ export function registerWorkspace(router: Router, deps: ImsDeps): void {
          ORDER BY updated_at DESC LIMIT 5`,
         params,
       ).catch(() => [] as Array<{ id: string; quote_no: string; customer_name: string; customer_company: string | null; status: string; grand_total: string }>),
+      rows<{ id: string; enquiry_no: string; customer_name: string; customer_company: string | null; subject: string; stage: string; source: string }>(
+        deps.db,
+        `SELECT id, enquiry_no, customer_name, customer_company, subject, stage, source FROM ims_enquiries
+         WHERE tenant_id = :tenantId AND (enquiry_no LIKE :q OR customer_name LIKE :q OR IFNULL(customer_company,'') LIKE :q OR IFNULL(customer_phone,'') LIKE :q OR IFNULL(customer_email,'') LIKE :q OR subject LIKE :q)
+         ORDER BY updated_at DESC LIMIT 6`,
+        params,
+      ).catch(() => [] as Array<{ id: string; enquiry_no: string; customer_name: string; customer_company: string | null; subject: string; stage: string; source: string }>),
     ]);
     res.json({
       results: [
@@ -618,6 +668,14 @@ export function registerWorkspace(router: Router, deps: ImsDeps): void {
           sub: `${qt.customer_company || qt.customer_name} · ${qt.status} · ₹${round2(money(qt.grand_total)).toLocaleString("en-IN")}`,
           module: "quotations" as const,
           open: qt.id,
+        })),
+        ...enquiries.map((e) => ({
+          kind: "enquiry",
+          id: e.id,
+          title: e.enquiry_no,
+          sub: `${e.customer_company || e.customer_name} · ${e.subject} · ${e.stage.replace(/_/g, " ")}`,
+          module: "enquiries" as const,
+          open: e.id,
         })),
       ],
     });

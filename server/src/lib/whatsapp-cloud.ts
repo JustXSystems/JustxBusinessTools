@@ -204,6 +204,33 @@ export async function sendWhatsAppCloudDocuments(params: {
   return { sent, errors };
 }
 
+export async function sendWhatsAppCloudText(params: {
+  phones: string[];
+  message: string;
+}): Promise<{ sent: string[]; errors: Array<{ phone: string; error: string }> }> {
+  const creds = await waCreds();
+  const { token, phoneNumberId, apiVersion } = creds;
+  if (!token || !phoneNumberId) {
+    throw new Error("WhatsApp Cloud API is not configured");
+  }
+  const unique = [...new Set(params.phones.map(normalizeWaPhone).filter((p) => p.length >= 10))];
+  if (!unique.length) throw new Error("No valid WhatsApp numbers");
+  const body = params.message.trim();
+  if (!body) throw new Error("Message is empty");
+
+  const sent: string[] = [];
+  const errors: Array<{ phone: string; error: string }> = [];
+  for (const to of unique) {
+    try {
+      await sendTextMessage({ token, phoneNumberId, to, body, apiVersion });
+      sent.push(to);
+    } catch (err) {
+      errors.push({ phone: to, error: err instanceof Error ? err.message : "Send failed" });
+    }
+  }
+  return { sent, errors };
+}
+
 export async function postWhatsAppWebhook(payload: Record<string, unknown>): Promise<void> {
   const creds = await waCreds();
   if (!creds.webhook) throw new Error("WhatsApp webhook is not configured");

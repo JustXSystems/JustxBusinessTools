@@ -174,6 +174,7 @@ function SearchDialog({ open, onClose, onPick }: { open: boolean; onClose: () =>
   const KIND: Record<ImsSearchResult["kind"], string> = {
     item: "📦",
     party: "👤",
+    enquiry: "📩",
     quotation: "📋",
     invoice: "🧾",
     po: "🛒",
@@ -186,7 +187,7 @@ function SearchDialog({ open, onClose, onPick }: { open: boolean; onClose: () =>
   const shown = q.trim().length >= 2 ? results : null;
 
   return (
-    <Dialog open={open} onClose={close} title="Search IMS" description="Items, SKUs, barcodes, parties, quotations, invoices, POs, bills and BOMs." initialFocus={inputRef}>
+    <Dialog open={open} onClose={close} title="Search IMS" description="Items, SKUs, barcodes, parties, enquiries, quotations, invoices, POs, bills and BOMs." initialFocus={inputRef}>
       <Input ref={inputRef} placeholder="Type at least 2 characters…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search" />
       <div className="ims-pick" style={{ marginTop: 12 }}>
         {shown === null ? null : shown.length ? (
@@ -399,6 +400,7 @@ function Shell({ session: initial, mode, onSignOut }: { session: ImsSession; mod
     ...(can("stockIn") ? [{ id: "q-in", section: "Quick actions", label: "Stock in (receive goods)", icon: "⬇", keywords: "grn inward", onSelect: go("stockin") }] : []),
     ...(can("stockOut") ? [{ id: "q-out", section: "Quick actions", label: "Stock out (issue goods)", icon: "⬆", keywords: "dispatch outward", onSelect: go("stockout") }] : []),
     ...(can("sales") ? [{ id: "q-inv", section: "Quick actions", label: "Create GST invoice", icon: "🧾", keywords: "bill sale", onSelect: go("sales", "new") }] : []),
+    ...(can("enquiries") || can("quotations") || can("sales") ? [{ id: "q-enq", section: "Quick actions", label: "Log new enquiry", icon: "📩", keywords: "enquiry lead prospect intake", onSelect: go("enquiries", "new") }] : []),
     ...(can("po") ? [{ id: "q-po", section: "Quick actions", label: "Create purchase order", icon: "🛒", keywords: "po buy", onSelect: go("purchase", "new") }] : []),
     ...(can("receivables") ? [{ id: "q-pay", section: "Quick actions", label: "Receive a payment", icon: "💰", keywords: "collection receipt", onSelect: go("receivables", "pay") }] : []),
     ...(can("bom") && modules.some((x) => x.key === "bomDc")

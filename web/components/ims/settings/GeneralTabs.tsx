@@ -1,6 +1,7 @@
 "use client";
 
 import { Alert, Button, Field, FormGrid, Input, Select, Textarea } from "@/components/bos";
+import { EnquirySettingsCard } from "./EnquirySettingsCard";
 import { QuotationSettingsCard } from "./QuotationSettingsCard";
 import type {
   BomIndustryPackId,
@@ -715,6 +716,8 @@ export function DocumentsTab({ draft, set, errors, readOnly }: TabProps) {
           </Field>
         </FormGrid>
       </SectionCard>
+
+      <EnquirySettingsCard draft={draft} set={set} errors={errors} readOnly={readOnly} />
 
       <QuotationSettingsCard draft={draft} set={set} errors={errors} readOnly={readOnly} />
 

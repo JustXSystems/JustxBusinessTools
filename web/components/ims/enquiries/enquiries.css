@@ -1,0 +1,305 @@
+/* Native IMS Enquiry Management System — BOS-aligned modern CRM workspace */
+
+.ims-enq-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.ims-enq-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.ims-enq-buckets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* Salesforce-inspired Lifecycle Chevron Path */
+.ims-enq-path {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  gap: 4px;
+  padding: 4px 0 6px;
+}
+
+.ims-enq-step {
+  flex: 1 1 0;
+  min-width: 112px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--bos-border, rgba(148, 163, 184, 0.28));
+  background: var(--bos-surface-2, rgba(148, 163, 184, 0.08));
+  color: var(--bos-muted, #64748b);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease, transform 120ms ease;
+  white-space: nowrap;
+}
+
+.ims-enq-step:hover:not(:disabled) {
+  border-color: var(--bos-blue, #2563eb);
+  color: var(--bos-ink, #0f172a);
+}
+
+.ims-enq-step.is-done {
+  background: color-mix(in srgb, var(--bos-emerald, #10b981) 14%, transparent);
+  border-color: color-mix(in srgb, var(--bos-emerald, #10b981) 42%, transparent);
+  color: var(--bos-emerald, #059669);
+}
+
+.ims-enq-step.is-active {
+  background: var(--bos-blue, #2563eb);
+  border-color: var(--bos-blue, #2563eb);
+  color: #fff;
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--bos-blue, #2563eb) 32%, transparent);
+}
+
+.ims-enq-step.is-quoted.is-active {
+  background: var(--bos-emerald, #10b981);
+  border-color: var(--bos-emerald, #10b981);
+  color: #fff;
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--bos-emerald, #10b981) 32%, transparent);
+}
+
+/* 360° Detail Split */
+.ims-enq-detail-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(300px, 0.85fr);
+  gap: 16px;
+  align-items: start;
+}
+
+@media (max-width: 1080px) {
+  .ims-enq-detail-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* AI Lead Score Ring */
+.ims-enq-score-wrap {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.ims-enq-score-ring {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  position: relative;
+}
+
+.ims-enq-score-ring-inner {
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  background: var(--bos-surface, #fff);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+.ims-enq-score-num {
+  font-size: 17px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.ims-enq-score-sub {
+  font-size: 9px;
+  color: var(--bos-muted, #64748b);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.ims-enq-factors {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.ims-enq-factor-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px;
+  align-items: center;
+  font-size: 12px;
+}
+
+.ims-enq-factor-bar {
+  grid-column: 1 / -1;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--bos-surface-2, rgba(148, 163, 184, 0.2));
+  overflow: hidden;
+}
+
+.ims-enq-factor-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--bos-blue, #2563eb);
+  transition: width 220ms ease;
+}
+
+/* SAP-style End-to-End Document Flow Chain */
+.ims-enq-flow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--bos-surface-2, rgba(148, 163, 184, 0.08));
+  border: 1px solid var(--bos-border, rgba(148, 163, 184, 0.22));
+  font-size: 12.5px;
+}
+
+.ims-enq-flow-node {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-weight: 600;
+  border: 1px solid var(--bos-border, rgba(148, 163, 184, 0.3));
+  background: var(--bos-surface, #fff);
+  color: var(--bos-ink, inherit);
+}
+
+.ims-enq-flow-node.is-link {
+  cursor: pointer;
+  border-color: color-mix(in srgb, var(--bos-blue, #2563eb) 45%, transparent);
+  color: var(--bos-blue, #2563eb);
+}
+
+.ims-enq-flow-node.is-link:hover {
+  background: color-mix(in srgb, var(--bos-blue, #2563eb) 10%, transparent);
+}
+
+.ims-enq-flow-arrow {
+  color: var(--bos-muted, #94a3b8);
+  font-weight: 700;
+}
+
+/* Timeline Feed */
+.ims-enq-timeline {
+  display: grid;
+  gap: 10px;
+}
+
+.ims-enq-tl-item {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--bos-border, rgba(148, 163, 184, 0.2));
+  background: var(--bos-surface, transparent);
+}
+
+.ims-enq-tl-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--bos-surface-2, rgba(148, 163, 184, 0.14));
+  display: grid;
+  place-items: center;
+  font-size: 15px;
+}
+
+/* TeleCRM-inspired 3-lane Ack & Follow-up Desk */
+.ims-enq-desk-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+@media (max-width: 1120px) {
+  .ims-enq-desk-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.ims-enq-desk-card {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--bos-border, rgba(148, 163, 184, 0.24));
+  background: var(--bos-surface, transparent);
+}
+
+.ims-enq-desk-card:hover {
+  border-color: color-mix(in srgb, var(--bos-blue, #2563eb) 45%, transparent);
+}
+
+/* Conversion Funnel Bars */
+.ims-enq-funnel {
+  display: grid;
+  gap: 8px;
+}
+
+.ims-enq-funnel-row {
+  display: grid;
+  grid-template-columns: 150px 1fr 78px;
+  gap: 10px;
+  align-items: center;
+  font-size: 13px;
+}
+
+.ims-enq-funnel-track {
+  height: 22px;
+  border-radius: 8px;
+  background: var(--bos-surface-2, rgba(148, 163, 184, 0.14));
+  overflow: hidden;
+}
+
+.ims-enq-funnel-fill {
+  height: 100%;
+  border-radius: 8px;
+  background: linear-gradient(90deg, var(--bos-blue, #2563eb), var(--bos-emerald, #10b981));
+  transition: width 260ms ease;
+}
+
+/* Webhook Code Block */
+.ims-enq-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--bos-surface-2, rgba(15, 23, 42, 0.06));
+  border: 1px solid var(--bos-border, rgba(148, 163, 184, 0.25));
+  overflow-x: auto;
+  white-space: pre;
+}
+
+.ims-enq-quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ims-enq-measure-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 8px;
+  align-items: center;
+}

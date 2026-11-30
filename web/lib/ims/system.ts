@@ -362,7 +362,7 @@ export type BankOverview = {
 export type BankImportResult = { imported: number; duplicates: number; skipped: number; matched: number; errors: string[]; from: string; to: string };
 
 export type AuditDocCategory = "invoice" | "bill" | "bank_statement" | "gst_return" | "tds" | "agreement" | "ledger" | "payroll" | "other";
-export type AuditEntityType = "invoice" | "bill" | "payment" | "expense" | "party" | "item" | "bank" | "audit" | "po";
+export type AuditEntityType = "invoice" | "bill" | "payment" | "expense" | "party" | "item" | "bank" | "audit" | "po" | "enquiry";
 export type AuditDocument = {
   id: string;
   title: string;

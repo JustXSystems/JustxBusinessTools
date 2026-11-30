@@ -7,6 +7,7 @@ import { registerBom } from "./bom.js";
 import { registerConnect } from "./connect.js";
 import type { ImsDeps } from "./context.js";
 import type { ImsDb } from "./db.js";
+import { registerEnquiries } from "./enquiries.js";
 import { registerExcise } from "./excise.js";
 import { registerField } from "./field.js";
 import { ImsError, type ImsHost } from "./host.js";
@@ -101,6 +102,7 @@ export function createImsRouter({ db, host, sources = [], catalogs = [] }: Creat
   registerInventory(router, deps);
   registerParties(router, deps);
   registerPurchase(router, deps);
+  registerEnquiries(router, deps);
   registerQuotations(router, deps);
   registerSales(router, deps);
   registerSalesOrders(router, deps);

@@ -5,8 +5,8 @@
  */
 import { post } from "./api";
 
-export type AssistantPage = "dashboard" | "stock" | "lowstock" | "items" | "history" | "purchase" | "parties" | "receivables" | "payables" | "reports";
-export const ASSISTANT_PAGES: ReadonlyArray<AssistantPage> = ["dashboard", "stock", "lowstock", "items", "history", "purchase", "parties", "receivables", "payables", "reports"];
+export type AssistantPage = "dashboard" | "enquiries" | "stock" | "lowstock" | "items" | "history" | "purchase" | "parties" | "receivables" | "payables" | "reports";
+export const ASSISTANT_PAGES: ReadonlyArray<AssistantPage> = ["dashboard", "enquiries", "stock", "lowstock", "items", "history", "purchase", "parties", "receivables", "payables", "reports"];
 export const isAssistantPage = (k: string): k is AssistantPage => (ASSISTANT_PAGES as ReadonlyArray<string>).includes(k);
 
 export type AssistantReply = { page: AssistantPage; title: string; suggestions: string[]; answer: string | null; context: string; business: string | null };

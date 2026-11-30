@@ -18,6 +18,8 @@ export type ImsQuoteConversions = {
 export type ImsQuotation = QuotationV1 & {
   revision?: number;
   parentQuoteId?: string | null;
+  enquiryId?: string | null;
+  enquiryNo?: string | null;
   _grandTotal?: number;
   conversions?: ImsQuoteConversions;
 };

@@ -788,7 +788,7 @@ async function runAutoMatch(db: Queryable, tenantId: number, by: string | null, 
 /* ---------- Documents ---------- */
 
 const DOC_CATEGORIES = ["invoice", "bill", "bank_statement", "gst_return", "tds", "agreement", "ledger", "payroll", "other"] as const;
-const DOC_ENTITY_TYPES = ["invoice", "bill", "payment", "expense", "party", "item", "bank", "audit", "po"] as const;
+const DOC_ENTITY_TYPES = ["invoice", "bill", "payment", "expense", "party", "item", "bank", "audit", "po", "enquiry"] as const;
 /** Fallback when settings row lacks the column (pre-migration). */
 const DEFAULT_ATTACHMENT_MAX_BYTES = 2 * 1024 * 1024;
 

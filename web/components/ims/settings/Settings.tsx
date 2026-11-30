@@ -72,6 +72,7 @@ const SAVE_KEYS: ReadonlyArray<keyof SettingsPatch> = [
   "bomQuotationStatuses",
   "docRequiredFields",
   "quoteSettings",
+  "enquirySettings",
   "bomScheduleColumns",
   "poApprovalLimit",
   "invoiceApprovalLimit",

@@ -135,6 +135,16 @@ export function QuoteRegister({
       cell: ({ q, row }) => (
         <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
           <Badge tone={STATUS_TONE[row.status] ?? "neutral"}>{row.status}</Badge>
+          {q.enquiryId ? (
+            <button
+              type="button"
+              className="bos-badge bos-badge-neutral"
+              style={{ cursor: "pointer", border: "none" }}
+              onClick={() => navigate("enquiries", `open:${q.enquiryId}`)}
+            >
+              📩 {q.enquiryNo ?? "Enquiry"}
+            </button>
+          ) : null}
           {q.conversions?.salesOrderId ? (
             <button
               type="button"

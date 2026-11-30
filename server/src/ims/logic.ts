@@ -677,6 +677,7 @@ export const IMS_PERMISSIONS = [
   { key: "suppliers", label: "Suppliers & customers" },
   { key: "po", label: "Purchase orders" },
   { key: "approvals", label: "Approvals (PO, bills, stock checks, BOM confirm, DC approve)" },
+  { key: "enquiries", label: "Enquiries & leads" },
   { key: "quotations", label: "Quotations" },
   { key: "sales", label: "Sales invoices" },
   { key: "bom", label: "Bill of materials (BOM)" },
@@ -701,10 +702,10 @@ export const DEFAULT_PERMISSIONS: PermissionMatrix = {
   // bomPackages stays owner-only by default (platform owners/admins are IMS owners).
   manager: grant(ALL_PERMS.filter((k) => k !== "settings" && k !== "integrations" && k !== "bomPackages")),
   incharge: grant(["stockIn", "stockOut", "damage", "stockCheck", "po", "field", "bom"]),
-  staff: grant(["stockIn", "stockOut", "damage", "stockCheck", "po", "quotations", "sales", "bom"]),
-  accountant: grant(["quotations", "sales", "bom", "receivables", "payables", "closing", "reports", "suppliers"]),
+  staff: grant(["stockIn", "stockOut", "damage", "stockCheck", "po", "enquiries", "quotations", "sales", "bom"]),
+  accountant: grant(["enquiries", "quotations", "sales", "bom", "receivables", "payables", "closing", "reports", "suppliers"]),
   auditor: grant(["reports", "audit"]),
-  field: grant(["field"]),
+  field: grant(["field", "enquiries"]),
   viewer: grant(["reports"]),
 };
 
