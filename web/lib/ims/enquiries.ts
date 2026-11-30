@@ -543,5 +543,61 @@ export const imsEnquiries = {
   closeLost: (id: string, payload: { stage?: "lost" | "disqualified"; lostReason: string; lostNotes?: string }) =>
     post<{ enquiry: ImsEnquiry }>(`/enquiries/${encodeURIComponent(id)}/close-lost`, payload),
   reopen: (id: string) => post<{ enquiry: ImsEnquiry }>(`/enquiries/${encodeURIComponent(id)}/reopen`, {}),
+  convertToParty: (id: string) =>
+    post<{ partyId: string; partyName: string; created: boolean; enquiry: ImsEnquiry }>(
+      `/enquiries/${encodeURIComponent(id)}/convert-party`,
+      {},
+    ),
   rotateCaptureToken: () => post<{ captureToken: string }>("/enquiries/capture-token/rotate", {}),
 };
+
+/** Build RFC-4180 CSV string for filtered enquiries export. */
+export function buildEnquiriesCsv(enquiries: ReadonlyArray<ImsEnquiry>): string {
+  const esc = (v: unknown): string => {
+    const s = String(v ?? "");
+    return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const header = [
+    "Enquiry No",
+    "Created At",
+    "Customer Name",
+    "Company",
+    "Phone",
+    "Email",
+    "City",
+    "Subject",
+    "Source",
+    "Campaign",
+    "Stage",
+    "Ack Status",
+    "Lead Score",
+    "Temperature",
+    "Priority",
+    "Estimated Value",
+    "Owner",
+    "Primary Quote",
+    "Tags",
+  ];
+  const rows = enquiries.map((e) => [
+    e.enquiryNo,
+    e.createdAt ?? "",
+    e.customer.name,
+    e.customer.company,
+    e.customer.phone,
+    e.customer.email,
+    e.customer.city,
+    e.subject,
+    SOURCE_META[e.source]?.label ?? e.source,
+    e.campaignName,
+    STAGE_META[e.stage]?.label ?? e.stage,
+    ACK_STATUS_META[e.ackStatus]?.label ?? e.ackStatus,
+    e.leadScore,
+    e.temperature,
+    e.priority,
+    e.estimatedValue,
+    e.ownerName,
+    e.primaryQuoteNo ?? "",
+    (e.tags ?? []).join("; "),
+  ]);
+  return [header, ...rows].map((r) => r.map(esc).join(",")).join("\r\n");
+}

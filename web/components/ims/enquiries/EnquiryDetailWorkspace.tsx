@@ -76,6 +76,7 @@ export function EnquiryDetailWorkspace({ enquiryId, meta, onBack, onEdit, onOpen
   const [estValue, setEstValue] = useState("");
   const [svRequired, setSvRequired] = useState(false);
   const [savingAnalysis, setSavingAnalysis] = useState(false);
+  const [convertingParty, setConvertingParty] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -234,6 +235,30 @@ export function EnquiryDetailWorkspace({ enquiryId, meta, onBack, onEdit, onOpen
     }
   };
 
+  const handleConvertParty = async () => {
+    if (!enquiry || convertingParty) return;
+    setConvertingParty(true);
+    try {
+      const res = await imsEnquiries.convertToParty(enquiry.id);
+      setEnquiry(res.enquiry);
+      toast.show({
+        tone: "emerald",
+        title: res.created ? `Created customer "${res.partyName}"` : `Linked customer "${res.partyName}"`,
+        description: "Now linked in IMS Suppliers & Customers",
+      });
+      reload();
+    } catch (err) {
+      toast.show({ tone: "coral", title: err instanceof Error ? err.message : "Could not convert to customer" });
+    } finally {
+      setConvertingParty(false);
+    }
+  };
+
+  const enableSiteVisits = meta?.enquirySettings.enableSiteVisits ?? true;
+  const visiblePathStages = enableSiteVisits
+    ? PIPELINE_STAGES
+    : PIPELINE_STAGES.filter((st) => st !== "site_visit_scheduled" && st !== "site_visit_done");
+
   const scoreColor =
     enquiry.temperature === "hot"
       ? "var(--bos-coral, #ef4444)"
@@ -288,6 +313,15 @@ export function EnquiryDetailWorkspace({ enquiryId, meta, onBack, onEdit, onOpen
           <Button size="sm" variant="ghost" onClick={() => onEdit(enquiry)}>
             Edit
           </Button>
+          {enquiry.partyId ? (
+            <Button size="sm" variant="ghost" onClick={() => navigate("parties", `open:${enquiry.partyId}`)}>
+              👤 Customer ↗
+            </Button>
+          ) : (
+            <Button size="sm" variant="ghost" disabled={convertingParty} onClick={() => void handleConvertParty()}>
+              {convertingParty ? "Saving…" : "👤 Convert to Customer"}
+            </Button>
+          )}
         </div>
       </div>
 
@@ -304,7 +338,7 @@ export function EnquiryDetailWorkspace({ enquiryId, meta, onBack, onEdit, onOpen
 
       {/* Salesforce-inspired Lifecycle Path Chevron */}
       <div className="ims-enq-path" role="navigation" aria-label="Enquiry lifecycle stages">
-        {PIPELINE_STAGES.map((st) => {
+        {visiblePathStages.map((st) => {
           const info = STAGE_META[st];
           const isActive = enquiry.stage === st;
           const isDone = !isClosed && info.order < currentOrder;
@@ -420,7 +454,7 @@ export function EnquiryDetailWorkspace({ enquiryId, meta, onBack, onEdit, onOpen
             onChange={setTab}
             options={[
               { value: "timeline", label: `Discussions & Timeline (${activities.length})` },
-              { value: "visits", label: `Site Visits (${siteVisits.length})` },
+              ...(enableSiteVisits ? [{ value: "visits" as const, label: `Site Visits (${siteVisits.length})` }] : []),
               { value: "analysis", label: "Analysis & BANT" },
               { value: "quotations", label: `Quotations (${linkedQuotes.length})` },
               { value: "attachments", label: "Attachments" },

@@ -254,7 +254,12 @@ function mapSiteVisit(r: SiteVisitRow) {
   };
 }
 
-export function mapEnquiry(r: EnquiryRow, nowMs = Date.now(), today = todayISO()) {
+export function mapEnquiry(
+  r: EnquiryRow,
+  nowMs = Date.now(),
+  today = todayISO(),
+  eqSettings?: ImsEnquirySettings,
+) {
   const stage = normalizeEnquiryStage(r.stage);
   const ackStatus = normalizeAckStatus(r.ack_status);
   const priority = normalizeEnquiryPriority(r.priority);
@@ -263,23 +268,26 @@ export function mapEnquiry(r: EnquiryRow, nowMs = Date.now(), today = todayISO()
   const tags = json<string[]>(r.tags_json, []);
   const latestVisitFeasibility = (r.latest_visit_feasibility ?? null) as SiteVisitFeasibility | null;
 
-  const scoreInfo = computeLeadScore({
-    customerPhone: r.customer_phone,
-    customerEmail: r.customer_email,
-    customerCompany: r.customer_company,
-    customerCity: r.customer_city,
-    estimatedValue: money(r.estimated_value),
-    priority,
-    source,
-    ackStatus,
-    stage,
-    bant,
-    analysisNotes: r.analysis_notes,
-    activityCount: Number(r.activity_count ?? 0),
-    siteVisitCount: Number(r.site_visit_count ?? 0),
-    latestVisitFeasibility,
-    hasQuotation: Boolean(r.primary_quotation_id),
-  });
+  const scoreInfo = computeLeadScore(
+    {
+      customerPhone: r.customer_phone,
+      customerEmail: r.customer_email,
+      customerCompany: r.customer_company,
+      customerCity: r.customer_city,
+      estimatedValue: money(r.estimated_value),
+      priority,
+      source,
+      ackStatus,
+      stage,
+      bant,
+      analysisNotes: r.analysis_notes,
+      activityCount: Number(r.activity_count ?? 0),
+      siteVisitCount: Number(r.site_visit_count ?? 0),
+      latestVisitFeasibility,
+      hasQuotation: Boolean(r.primary_quotation_id),
+    },
+    eqSettings,
+  );
 
   const sla = computeSlaState(
     {
@@ -1302,15 +1310,19 @@ export function registerEnquiries(router: Router, deps: ImsDeps): void {
       params.q = likeOf(q);
     }
 
-    const list = await rows<EnquiryRow>(
-      deps.db,
-      `${SELECT_ENQUIRY_WITH_VISIT} WHERE ${where.join(" AND ")} ORDER BY e.updated_at DESC LIMIT 500`,
-      params,
-    );
+    const [list, settings] = await Promise.all([
+      rows<EnquiryRow>(
+        deps.db,
+        `${SELECT_ENQUIRY_WITH_VISIT} WHERE ${where.join(" AND ")} ORDER BY e.updated_at DESC LIMIT 500`,
+        params,
+      ),
+      getSettings(deps, actor.tenantId),
+    ]);
 
+    const eqSettings = normalizeEnquirySettings(settings.enquirySettings);
     const nowMs = Date.now();
     const today = todayISO();
-    const mappedAll = list.map((r) => mapEnquiry(r, nowMs, today));
+    const mappedAll = list.map((r) => mapEnquiry(r, nowMs, today, eqSettings));
 
     // Compute live KPI counts over the matched set before bucket slicing
     const kpis = {
@@ -1362,7 +1374,7 @@ export function registerEnquiries(router: Router, deps: ImsDeps): void {
     );
     if (!row) throw notFound("Enquiry");
 
-    const [activities, visits, linkedQuotes, duplicates] = await Promise.all([
+    const [activities, visits, linkedQuotes, duplicates, settingsForGet] = await Promise.all([
       rows<ActivityRow>(
         deps.db,
         `SELECT * FROM ims_enquiry_activities WHERE tenant_id = :tenantId AND enquiry_id = :id ORDER BY created_at DESC LIMIT 200`,
@@ -1391,10 +1403,12 @@ export function registerEnquiries(router: Router, deps: ImsDeps): void {
         email: row.customer_email,
         excludeId: row.id,
       }),
+      getSettings(deps, actor.tenantId),
     ]);
 
+    const eqSettings = normalizeEnquirySettings(settingsForGet.enquirySettings);
     res.json({
-      enquiry: mapEnquiry(row),
+      enquiry: mapEnquiry(row, Date.now(), todayISO(), eqSettings),
       activities: activities.map(mapActivity),
       siteVisits: visits.map(mapSiteVisit),
       linkedQuotations: linkedQuotes.map((q) => ({
@@ -1470,7 +1484,7 @@ export function registerEnquiries(router: Router, deps: ImsDeps): void {
       }
     }
 
-    const mapped = mapEnquiry(finalRow);
+    const mapped = mapEnquiry(finalRow, Date.now(), todayISO(), eqSettings);
     const duplicates = await findDuplicates(deps.db, actor.tenantId, {
       phone: finalRow.customer_phone,
       email: finalRow.customer_email,
@@ -2571,5 +2585,143 @@ export function registerEnquiries(router: Router, deps: ImsDeps): void {
     });
 
     res.json({ enquiry: mapEnquiry(fresh) });
+  });
+
+  /* ---------- Convert Enquiry Prospect to IMS Customer (Party) ---------- */
+  router.post("/enquiries/:id/convert-party", async (req, res) => {
+    const actor = actorOf(res);
+    requireAnyPerm(res, CAN_ENQ);
+
+    const result = await tx(deps.db, async (conn) => {
+      const existing = await one<EnquiryRow>(
+        conn,
+        `SELECT * FROM ims_enquiries WHERE tenant_id = :tenantId AND id = :id LIMIT 1 FOR UPDATE`,
+        { tenantId: actor.tenantId, id: req.params.id },
+      );
+      if (!existing) throw notFound("Enquiry");
+
+      if (existing.party_id) {
+        const party = await one<{ id: string; name: string }>(
+          conn,
+          `SELECT id, name FROM ims_parties WHERE tenant_id = :tenantId AND id = :pid LIMIT 1`,
+          { tenantId: actor.tenantId, pid: existing.party_id },
+        );
+        if (party) {
+          const fresh = (await one<EnquiryRow>(
+            conn,
+            `${SELECT_ENQUIRY_WITH_VISIT} WHERE e.tenant_id = :tenantId AND e.id = :id LIMIT 1`,
+            { tenantId: actor.tenantId, id: existing.id },
+          ))!;
+          return { partyId: party.id, partyName: party.name, created: false, row: fresh };
+        }
+      }
+
+      const partyName = clip(existing.customer_company || existing.customer_name, 200) || "Customer";
+      const gstin = clip(existing.customer_gstin, 20)?.toUpperCase() || null;
+      const mobile = clip(existing.customer_phone, 40);
+      const email = clip(existing.customer_email, 180);
+
+      let matched: { id: string; name: string } | null = null;
+      if (gstin) {
+        matched = await one<{ id: string; name: string }>(
+          conn,
+          `SELECT id, name FROM ims_parties WHERE tenant_id = :tenantId AND UPPER(gstin) = :gstin LIMIT 1`,
+          { tenantId: actor.tenantId, gstin },
+        );
+      }
+      if (!matched && mobile) {
+        matched = await one<{ id: string; name: string }>(
+          conn,
+          `SELECT id, name FROM ims_parties WHERE tenant_id = :tenantId AND mobile = :mobile LIMIT 1`,
+          { tenantId: actor.tenantId, mobile },
+        );
+      }
+      if (!matched && email) {
+        matched = await one<{ id: string; name: string }>(
+          conn,
+          `SELECT id, name FROM ims_parties WHERE tenant_id = :tenantId AND LOWER(email) = :email LIMIT 1`,
+          { tenantId: actor.tenantId, email: email.toLowerCase() },
+        );
+      }
+
+      let partyId: string;
+      let finalName: string;
+      let created = false;
+      if (matched) {
+        partyId = matched.id;
+        finalName = matched.name;
+      } else {
+        partyId = randomUUID();
+        finalName = partyName;
+        created = true;
+        await exec(
+          conn,
+          `INSERT INTO ims_parties (id, tenant_id, kind, name, contact_person, mobile, email, gstin, address, city, state, notes, created_by)
+           VALUES (:id, :tenantId, 'customer', :name, :contactPerson, :mobile, :email, :gstin, :address, :city, :state, :notes, :userId)`,
+          {
+            id: partyId,
+            tenantId: actor.tenantId,
+            name: finalName,
+            contactPerson: clip(existing.customer_name, 120),
+            mobile,
+            email,
+            gstin,
+            address: clip(existing.customer_address, 500),
+            city: clip(existing.customer_city, 80),
+            state: clip(existing.customer_state, 80),
+            notes: `Created from Enquiry ${existing.enquiry_no}`,
+            userId: actor.userId,
+          },
+        );
+      }
+
+      await exec(
+        conn,
+        `UPDATE ims_enquiries SET party_id = :partyId, activity_count = activity_count + 1 WHERE tenant_id = :tenantId AND id = :id`,
+        { tenantId: actor.tenantId, id: existing.id, partyId },
+      );
+
+      await exec(
+        conn,
+        `INSERT INTO ims_enquiry_activities
+           (id, tenant_id, enquiry_id, kind, direction, outcome, summary, actor_user_id, actor_name)
+         VALUES
+           (:aid, :tenantId, :eid, 'note', 'internal', 'completed', :summary, :uid, :uname)`,
+        {
+          aid: randomUUID(),
+          tenantId: actor.tenantId,
+          eid: existing.id,
+          summary: created ? `Created IMS Customer "${finalName}" and linked to enquiry` : `Linked existing IMS Customer "${finalName}"`,
+          uid: actor.userId,
+          uname: actorName(actor) || "Team member",
+        },
+      );
+
+      const fresh = (await one<EnquiryRow>(
+        conn,
+        `${SELECT_ENQUIRY_WITH_VISIT} WHERE e.tenant_id = :tenantId AND e.id = :id LIMIT 1`,
+        { tenantId: actor.tenantId, id: existing.id },
+      ))!;
+
+      return { partyId, partyName: finalName, created, row: fresh };
+    });
+
+    const settings = await getSettings(deps, actor.tenantId);
+    const eqSettings = normalizeEnquirySettings(settings.enquirySettings);
+
+    await recordEvent(deps, actor, {
+      type: "enquiry.convert_party",
+      entityType: "enquiry",
+      entityId: result.row.id,
+      summary: `${result.created ? "Created" : "Linked"} customer party ${result.partyName} for ${result.row.enquiry_no}`,
+      ip: req.ip,
+    });
+
+    res.json({
+      partyId: result.partyId,
+      partyName: result.partyName,
+      created: result.created,
+      enquiry: mapEnquiry(result.row, Date.now(), todayISO(), eqSettings),
+    });
   });
 }

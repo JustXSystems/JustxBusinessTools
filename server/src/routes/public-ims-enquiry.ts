@@ -47,10 +47,14 @@ router.get("/:token/meta", async (req, res) => {
     res.status(404).json({ error: "Invalid or expired enquiry capture token" });
     return;
   }
+  const deps = { db: pool, host: jbtImsHost, sources: [], catalogs: [] };
+  const settings = await getSettings(deps, tenant.tenantId);
+  const eqSettings = normalizeEnquirySettings(settings.enquirySettings);
   res.json({
     ok: true,
+    enabled: eqSettings.allowPublicWebhook,
     businessName: tenant.businessName,
-    accepts: ["website", "phone", "whatsapp", "social_media", "campaign", "email", "marketplace", "partner", "other"],
+    accepts: eqSettings.enabledSources,
   });
 });
 

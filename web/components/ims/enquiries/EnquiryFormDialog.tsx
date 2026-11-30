@@ -77,6 +77,8 @@ export function EnquiryFormDialog({ open, onClose, editing, team, settings, onSa
   const [ownerUserId, setOwnerUserId] = useState<string>("");
   const [nextFollowUpAt, setNextFollowUpAt] = useState("");
   const [nextAction, setNextAction] = useState("");
+  const [tags, setTags] = useState<string[]>([]);
+  const [tagInput, setTagInput] = useState("");
 
   const [duplicates, setDuplicates] = useState<ImsEnquiryDuplicate[]>([]);
   const [saving, setSaving] = useState(false);
@@ -111,6 +113,8 @@ export function EnquiryFormDialog({ open, onClose, editing, team, settings, onSa
       setOwnerUserId(editing.ownerUserId ? String(editing.ownerUserId) : "");
       setNextFollowUpAt(editing.nextFollowUpAt ? editing.nextFollowUpAt.slice(0, 16) : "");
       setNextAction(editing.nextAction);
+      setTags(editing.tags ?? []);
+      setTagInput("");
     } else {
       setCustomerName("");
       setCustomerCompany("");
@@ -137,6 +141,8 @@ export function EnquiryFormDialog({ open, onClose, editing, team, settings, onSa
       setOwnerUserId(es.defaultOwnerUserId ? String(es.defaultOwnerUserId) : "");
       setNextFollowUpAt("");
       setNextAction("");
+      setTags([]);
+      setTagInput("");
     }
   }, [open, editing, es]);
 
@@ -197,7 +203,8 @@ export function EnquiryFormDialog({ open, onClose, editing, team, settings, onSa
         priority,
         estimatedValue: Number(estimatedValue) || 0,
         expectedCloseDate: expectedCloseDate || null,
-        siteVisitRequired,
+        siteVisitRequired: es.enableSiteVisits ? siteVisitRequired : false,
+        tags,
         ownerUserId: ownerId,
         ownerName,
         nextFollowUpAt: nextFollowUpAt ? new Date(nextFollowUpAt).toISOString() : null,
@@ -437,14 +444,79 @@ export function EnquiryFormDialog({ open, onClose, editing, team, settings, onSa
           )}
         </Field>
 
-        <label className="ims-row" style={{ gap: 8, cursor: "pointer", fontSize: 13 }}>
-          <Checkbox
-            checked={siteVisitRequired}
-            onChange={(checked) => setSiteVisitRequired(checked)}
-            aria-label="Site visit required"
-          />
-          <span>Site visit / technical survey required before raising quotation</span>
-        </label>
+        <Field label="Tags" hint="Click quick-pick tags or press Enter to add a custom tag">
+          {({ id }) => {
+            const suggested = [...new Set([...(es.customTags ?? []), ...tags])];
+            const toggleTag = (t: string) =>
+              setTags((prev) => (prev.includes(t) ? prev.filter((x) => x !== t) : [...prev, t].slice(0, 20)));
+            const addTag = () => {
+              const clean = tagInput.trim().slice(0, 40);
+              if (!clean) return;
+              if (!tags.includes(clean)) setTags((prev) => [...prev, clean].slice(0, 20));
+              setTagInput("");
+            };
+            return (
+              <div style={{ display: "grid", gap: 8 }}>
+                {suggested.length ? (
+                  <div className="ims-row" style={{ flexWrap: "wrap", gap: 6 }}>
+                    {suggested.map((t) => {
+                      const active = tags.includes(t);
+                      return (
+                        <button
+                          key={t}
+                          type="button"
+                          onClick={() => toggleTag(t)}
+                          style={{
+                            border: `1px solid ${active ? "var(--bos-blue)" : "var(--bos-border, rgba(148,163,184,0.35))"}`,
+                            background: active ? "color-mix(in srgb, var(--bos-blue) 14%, transparent)" : "transparent",
+                            color: "inherit",
+                            borderRadius: 999,
+                            padding: "3px 10px",
+                            fontSize: 12,
+                            fontWeight: active ? 600 : 400,
+                            cursor: "pointer",
+                          }}
+                        >
+                          {active ? "✓ " : "+ "}
+                          {t}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : null}
+                <div className="ims-row" style={{ gap: 6 }}>
+                  <Input
+                    id={id}
+                    size="sm"
+                    value={tagInput}
+                    placeholder="Add custom tag…"
+                    onChange={(e) => setTagInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        addTag();
+                      }
+                    }}
+                  />
+                  <Button size="sm" variant="secondary" onClick={addTag} disabled={!tagInput.trim()}>
+                    Add
+                  </Button>
+                </div>
+              </div>
+            );
+          }}
+        </Field>
+
+        {es.enableSiteVisits ? (
+          <label className="ims-row" style={{ gap: 8, cursor: "pointer", fontSize: 13 }}>
+            <Checkbox
+              checked={siteVisitRequired}
+              onChange={(checked) => setSiteVisitRequired(checked)}
+              aria-label="Site visit required"
+            />
+            <span>Site visit / technical survey required before raising quotation</span>
+          </label>
+        ) : null}
       </div>
     </Dialog>
   );

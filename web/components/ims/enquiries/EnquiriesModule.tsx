@@ -16,6 +16,7 @@ import {
 } from "@/components/bos";
 import {
   ACK_STATUS_META,
+  buildEnquiriesCsv,
   imsEnquiries,
   PRIORITY_META,
   SOURCE_META,
@@ -296,6 +297,24 @@ export default function EnquiriesModule() {
                   <Button size="sm" variant="secondary" onClick={() => setTab("capture")}>
                     🔌 Webhooks & Capture
                   </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={!enquiries.length}
+                    onClick={() => {
+                      const csv = buildEnquiriesCsv(enquiries);
+                      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement("a");
+                      a.href = url;
+                      a.download = `enquiries-${new Date().toISOString().slice(0, 10)}.csv`;
+                      a.click();
+                      URL.revokeObjectURL(url);
+                      toast.show({ tone: "emerald", title: `Exported ${enquiries.length} enquiries to CSV` });
+                    }}
+                  >
+                    ⬇ Export CSV
+                  </Button>
                   <Button size="sm" variant="ghost" onClick={() => navigate("settings", "enquiries")}>
                     ⚙ Settings
                   </Button>
@@ -391,7 +410,10 @@ export default function EnquiriesModule() {
                   />
                   <Select value={sourceFilter} onChange={(e) => setSourceFilter(e.target.value)} style={{ width: 175 }}>
                     <option value="">All Sources</option>
-                    {(Object.keys(SOURCE_META) as EnquirySource[]).map((s) => (
+                    {(meta?.enquirySettings.enabledSources?.length
+                      ? meta.enquirySettings.enabledSources
+                      : (Object.keys(SOURCE_META) as EnquirySource[])
+                    ).map((s) => (
                       <option key={s} value={s}>
                         {SOURCE_META[s].icon} {SOURCE_META[s].label}
                       </option>
@@ -415,7 +437,12 @@ export default function EnquiriesModule() {
               <LoadingBlock />
             ) : tab === "pipeline" ? (
               enquiries.length ? (
-                <EnquiryPipelineBoard enquiries={enquiries} onOpen={(e) => setSelectedId(e.id)} onMoveStage={(e, st) => void handleMoveStage(e, st)} />
+                <EnquiryPipelineBoard
+                  enquiries={enquiries}
+                  enableSiteVisits={meta?.enquirySettings.enableSiteVisits ?? true}
+                  onOpen={(e) => setSelectedId(e.id)}
+                  onMoveStage={(e, st) => void handleMoveStage(e, st)}
+                />
               ) : (
                 <EmptyState
                   glyph="📩"
@@ -470,6 +497,7 @@ export default function EnquiriesModule() {
               <EnquiryCaptureHub
                 meta={meta}
                 onRotated={refresh}
+                onOpenSettings={() => navigate("settings", "enquiries")}
                 onTestCaptured={(id) => {
                   refresh();
                   setSelectedId(id);

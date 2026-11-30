@@ -36,16 +36,21 @@ import { inr, timeAgo } from "@/lib/ims/format";
 
 export function EnquiryPipelineBoard({
   enquiries,
+  enableSiteVisits = true,
   onOpen,
   onMoveStage,
 }: {
   enquiries: ImsEnquiry[];
+  enableSiteVisits?: boolean;
   onOpen: (enq: ImsEnquiry) => void;
   onMoveStage: (enq: ImsEnquiry, toStage: EnquiryStage) => void;
 }) {
   const byId = new Map(enquiries.map((e) => [e.id, e]));
+  const visibleStages = enableSiteVisits
+    ? PIPELINE_STAGES
+    : PIPELINE_STAGES.filter((st) => st !== "site_visit_scheduled" && st !== "site_visit_done");
 
-  const columns: BosKanbanColumn[] = PIPELINE_STAGES.map((st) => {
+  const columns: BosKanbanColumn[] = visibleStages.map((st) => {
     const info = STAGE_META[st];
     const list = enquiries.filter((e) => e.stage === st);
     return {
@@ -426,10 +431,12 @@ export function EnquiryCaptureHub({
   meta,
   onRotated,
   onTestCaptured,
+  onOpenSettings,
 }: {
   meta: ImsEnquiryMeta | null;
   onRotated: () => void;
   onTestCaptured: (id: string) => void;
+  onOpenSettings?: () => void;
 }) {
   const toast = useToast();
   const [rotating, setRotating] = useState(false);
@@ -513,8 +520,46 @@ export function EnquiryCaptureHub({
     }
   };
 
+  const webhookEnabled = meta?.enquirySettings.allowPublicWebhook ?? true;
+
+  const htmlFormSnippet = `<form id="ims-enquiry-form">
+  <input name="customerName" placeholder="Your Name" required />
+  <input name="phone" placeholder="Phone / WhatsApp" required />
+  <input name="email" type="email" placeholder="Email" />
+  <input name="subject" placeholder="Requirement" required />
+  <textarea name="requirements" placeholder="Tell us more..."></textarea>
+  <button type="submit">Submit Enquiry</button>
+</form>
+<script>
+document.getElementById("ims-enquiry-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const fd = Object.fromEntries(new FormData(e.target));
+  const res = await fetch("${endpoint || "https://your-domain/api/public/ims-enquiry/YOUR_TOKEN"}", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ...fd, source: "website", parentSystem: "Company Website", parentAcknowledged: false })
+  });
+  const data = await res.json();
+  alert(res.ok ? "Thank you! Ref: " + data.enquiryNo : (data.error || "Could not submit"));
+  if (res.ok) e.target.reset();
+});
+</script>`;
+
   return (
     <div className="bos-stack" style={{ gap: 16 }}>
+      {!webhookEnabled ? (
+        <Alert tone="amber" title="Public Capture Webhook is Currently Paused">
+          <div className="ims-between" style={{ flexWrap: "wrap", gap: 8 }}>
+            <span>External leads posted to this URL will receive 403 until re-enabled in IMS Settings → Enquiries.</span>
+            {onOpenSettings ? (
+              <Button size="sm" variant="secondary" onClick={onOpenSettings}>
+                Open Enquiry Settings
+              </Button>
+            ) : null}
+          </div>
+        </Alert>
+      ) : null}
+
       <Alert tone="blue" title="Omnichannel Intake — Zero Missed Enquiries, Zero Double Acknowledgements">
         Point your Company Website form, WhatsApp Business webhook, Meta / Google Lead Ads (via Zapier, Make, or n8n), IVR call system, or IndiaMART/JustDial connector to this endpoint. Pass <code>"parentAcknowledged": true</code> when the parent system already replied, or <code>false</code> so IMS automatically acknowledges (or flags it in your SLA queue).
       </Alert>
@@ -574,6 +619,17 @@ export function EnquiryCaptureHub({
           </div>
         </WidgetCard>
       </div>
+
+      <WidgetCard
+        title="Drop-in Website HTML Form Snippet"
+        note={
+          <Button size="sm" variant="ghost" onClick={() => void copyText(htmlFormSnippet, "HTML form snippet")}>
+            Copy HTML
+          </Button>
+        }
+      >
+        <div className="ims-enq-code">{htmlFormSnippet}</div>
+      </WidgetCard>
     </div>
   );
 }

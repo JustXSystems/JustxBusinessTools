@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildEnquiriesCsv,
   DEFAULT_IMS_ENQUIRY_SETTINGS,
   PIPELINE_STAGES,
   STAGE_META,
@@ -127,5 +128,17 @@ describe("IMS Enquiries client helpers", () => {
     expect(SOURCE_META.whatsapp.label).toBe("WhatsApp");
     expect(SOURCE_META.social_media.label).toBe("Social Media");
     expect(SOURCE_META.campaign.label).toBe("Ad Campaign");
+  });
+
+  it("exports enquiries to RFC-4180 CSV with proper escaping", () => {
+    const enq = sampleEnquiry();
+    enq.subject = '10kW "Rooftop", Solar';
+    const csv = buildEnquiriesCsv([enq]);
+    const lines = csv.split("\r\n");
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toContain("Enquiry No");
+    expect(lines[1]).toContain("ENQ/26-27/0042");
+    expect(lines[1]).toContain('"10kW ""Rooftop"", Solar"');
+    expect(lines[1]).toContain("solar; rooftop");
   });
 });
