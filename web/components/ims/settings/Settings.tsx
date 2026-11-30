@@ -10,17 +10,19 @@ import { PREFIX_FIELDS, PREFIX_RE, diffSettings, isValidGstin, settingsApi, unkn
 import { Loaded, PageHeader, Stack, SubTabs, useIms, useImsAction, useImsData } from "../core";
 import { CatalogTab, PermissionsTab } from "./AccessTabs";
 import { DataTab } from "./DataTab";
+import { EnquiriesTab } from "./EnquiriesTab";
 import { BusinessTab, DocumentsTab } from "./GeneralTabs";
 import { MapTab } from "./MapTab";
 import type { SetDraft, SettingsErrors } from "./parts";
 import { RemindersTab } from "./RemindersTab";
 import { TeamTab } from "./TeamTab";
 
-type Tab = "business" | "documents" | "team" | "permissions" | "catalog" | "reminders" | "map" | "footer" | "data";
+type Tab = "business" | "documents" | "enquiries" | "team" | "permissions" | "catalog" | "reminders" | "map" | "footer" | "data";
 
 const TABS: ReadonlyArray<{ value: Tab; label: string }> = [
   { value: "business", label: "Business" },
   { value: "documents", label: "Documents & numbering" },
+  { value: "enquiries", label: "Enquiries" },
   { value: "team", label: "Team & access" },
   { value: "permissions", label: "Role permissions" },
   { value: "catalog", label: "Catalog lists" },
@@ -300,6 +302,8 @@ function SettingsEditor({ meta, initialTab }: { meta: ImsSettingsMeta; initialTa
           <BusinessTab {...tabProps} meta={meta} />
         ) : tab === "documents" ? (
           <DocumentsTab {...tabProps} />
+        ) : tab === "enquiries" ? (
+          <EnquiriesTab {...tabProps} />
         ) : tab === "team" ? (
           <TeamTab />
         ) : tab === "permissions" ? (

@@ -211,6 +211,7 @@ export function SiteVisitModal({
   enquiry,
   visit,
   team,
+  defaultSyncToFieldTrack = true,
   onSaved,
 }: {
   open: boolean;
@@ -218,6 +219,7 @@ export function SiteVisitModal({
   enquiry: ImsEnquiry;
   visit?: ImsEnquirySiteVisit | null;
   team: { userId: number; name: string; role: string }[];
+  defaultSyncToFieldTrack?: boolean;
   onSaved: (enquiry: ImsEnquiry, visit: ImsEnquirySiteVisit) => void;
 }) {
   const [status, setStatus] = useState<SiteVisitStatus>("scheduled");
@@ -278,9 +280,9 @@ export function SiteVisitModal({
       setRecommendedScope("");
       setPhotoNote("");
       setMeasurements([{ label: "Roof / Floor Area", value: "" }, { label: "Sanctioned Load / Capacity", value: "" }]);
-      setSyncToFieldTrack(true);
+      setSyncToFieldTrack(defaultSyncToFieldTrack);
     }
-  }, [open, visit, enquiry]);
+  }, [open, visit, enquiry, defaultSyncToFieldTrack]);
 
   const captureGps = () => {
     if (typeof navigator === "undefined" || !navigator.geolocation) {
@@ -511,12 +513,14 @@ export function LinkQuotationModal({
   open,
   onClose,
   enquiry,
+  defaultCloseEnquiry = true,
   onCreated,
   onLinked,
 }: {
   open: boolean;
   onClose: () => void;
   enquiry: ImsEnquiry;
+  defaultCloseEnquiry?: boolean;
   onCreated: (res: { quotationId: string; quoteNo: string; enquiry: ImsEnquiry }) => void;
   onLinked: (res: { quotationId: string; quoteNo: string; enquiry: ImsEnquiry }) => void;
 }) {
@@ -525,7 +529,7 @@ export function LinkQuotationModal({
   const [loadingQuotes, setLoadingQuotes] = useState(false);
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState("");
-  const [closeEnquiry, setCloseEnquiry] = useState(true);
+  const [closeEnquiry, setCloseEnquiry] = useState(defaultCloseEnquiry);
   const [includeSiteFindings, setIncludeSiteFindings] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -534,7 +538,7 @@ export function LinkQuotationModal({
     if (!open) return;
     setError(null);
     setMode("create");
-    setCloseEnquiry(true);
+    setCloseEnquiry(defaultCloseEnquiry);
     setSelectedId("");
     setSearch("");
     setLoadingQuotes(true);
@@ -543,7 +547,7 @@ export function LinkQuotationModal({
       .then((r) => setQuotes(r.quotations))
       .catch(() => setQuotes([]))
       .finally(() => setLoadingQuotes(false));
-  }, [open]);
+  }, [open, defaultCloseEnquiry]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();

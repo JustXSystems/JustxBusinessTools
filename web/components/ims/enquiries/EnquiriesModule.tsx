@@ -296,6 +296,9 @@ export default function EnquiriesModule() {
                   <Button size="sm" variant="secondary" onClick={() => setTab("capture")}>
                     🔌 Webhooks & Capture
                   </Button>
+                  <Button size="sm" variant="ghost" onClick={() => navigate("settings", "enquiries")}>
+                    ⚙ Settings
+                  </Button>
                   <Button
                     size="sm"
                     variant="primary"
@@ -482,6 +485,7 @@ export default function EnquiriesModule() {
           onClose={() => setFormOpen(false)}
           editing={editing}
           team={meta?.team ?? []}
+          settings={meta?.enquirySettings}
           onOpenExisting={(id) => setSelectedId(id)}
           onSaved={(saved, isNew) => {
             toast.show({
@@ -512,6 +516,7 @@ export default function EnquiriesModule() {
             open
             onClose={() => setQuickQuoteEnq(null)}
             enquiry={quickQuoteEnq}
+            defaultCloseEnquiry={meta?.enquirySettings.autoCloseOnQuotation ?? true}
             onCreated={(res) => {
               toast.show({ tone: "emerald", title: `Created quotation ${res.quoteNo}` });
               refresh();

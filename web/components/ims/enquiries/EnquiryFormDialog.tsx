@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { Alert, Badge, Button, Checkbox, Dialog, Field, FormGrid, Input, Select, Textarea } from "@/components/bos";
+import type { ImsEnquirySettings } from "@/lib/ims/api";
 import {
+  DEFAULT_IMS_ENQUIRY_SETTINGS,
   imsEnquiries,
   PRIORITY_META,
   SOURCE_META,
@@ -19,6 +21,7 @@ type Props = {
   onClose: () => void;
   editing?: ImsEnquiry | null;
   team: ImsEnquiryTeamMember[];
+  settings?: ImsEnquirySettings;
   onSaved: (enquiry: ImsEnquiry, isNew: boolean) => void;
   onOpenExisting?: (id: string) => void;
 };
@@ -43,7 +46,12 @@ const ENGAGEMENTS = [
   { value: "misc", label: "Other" },
 ] as const;
 
-export function EnquiryFormDialog({ open, onClose, editing, team, onSaved, onOpenExisting }: Props) {
+export function EnquiryFormDialog({ open, onClose, editing, team, settings, onSaved, onOpenExisting }: Props) {
+  const es = settings ?? DEFAULT_IMS_ENQUIRY_SETTINGS;
+  const availableSources: EnquirySource[] =
+    es.enabledSources && es.enabledSources.length > 0
+      ? es.enabledSources
+      : (Object.keys(SOURCE_META) as EnquirySource[]);
   const [customerName, setCustomerName] = useState("");
   const [customerCompany, setCustomerCompany] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
@@ -113,23 +121,24 @@ export function EnquiryFormDialog({ open, onClose, editing, team, onSaved, onOpe
       setCustomerAddress("");
       setCustomerGstin("");
       setSubject("");
-      setCategory("solar");
-      setEngagement("sale");
+      setCategory(es.defaultCategory || "solar");
+      setEngagement(es.defaultEngagement || "epc");
       setRequirements("");
-      setSource("website");
+      const defSrc = es.defaultSource || availableSources[0] || "website";
+      setSource(defSrc);
       setSubSource("");
       setCampaignName("");
       setParentSystem("");
-      setParentAcknowledged(false);
-      setPriority("medium");
+      setParentAcknowledged((es.parentAckedSources ?? []).includes(defSrc));
+      setPriority(es.defaultPriority || "medium");
       setEstimatedValue("");
       setExpectedCloseDate("");
       setSiteVisitRequired(false);
-      setOwnerUserId("");
+      setOwnerUserId(es.defaultOwnerUserId ? String(es.defaultOwnerUserId) : "");
       setNextFollowUpAt("");
       setNextAction("");
     }
-  }, [open, editing]);
+  }, [open, editing, es]);
 
   // Live duplicate check on phone / email
   useEffect(() => {
@@ -277,8 +286,18 @@ export function EnquiryFormDialog({ open, onClose, editing, team, onSaved, onOpe
           </Field>
           <Field label="Source Channel">
             {({ id }) => (
-              <Select id={id} value={source} onChange={(e) => setSource(e.target.value as EnquirySource)}>
-                {(Object.keys(SOURCE_META) as EnquirySource[]).map((s) => (
+              <Select
+                id={id}
+                value={source}
+                onChange={(e) => {
+                  const nextSrc = e.target.value as EnquirySource;
+                  setSource(nextSrc);
+                  if (!editing) {
+                    setParentAcknowledged((es.parentAckedSources ?? []).includes(nextSrc));
+                  }
+                }}
+              >
+                {(editing && !availableSources.includes(source) ? [source, ...availableSources] : availableSources).map((s) => (
                   <option key={s} value={s}>
                     {SOURCE_META[s].icon} {SOURCE_META[s].label}
                   </option>

@@ -145,10 +145,12 @@ describe("IMS enquiry-logic", () => {
     expect(a2.cta).toBe("create_quote");
   });
 
-  it("enforces quotation linkage when closing as quoted and lost reason when closing as lost", () => {
+  it("enforces quotation linkage when closing as quoted and lost reason when closing as lost (and honors settings overrides)", () => {
     expect(validateStageTransition("quoted", { hasLinkedQuotation: false }).ok).toBe(false);
     expect(validateStageTransition("quoted", { hasLinkedQuotation: true }).ok).toBe(true);
+    expect(validateStageTransition("quoted", { hasLinkedQuotation: false }, { requireQuotationToClose: false, requireLostReason: true }).ok).toBe(true);
     expect(validateStageTransition("lost", { hasLinkedQuotation: false, lostReason: "" }).ok).toBe(false);
+    expect(validateStageTransition("lost", { hasLinkedQuotation: false, lostReason: "" }, { requireQuotationToClose: true, requireLostReason: false }).ok).toBe(true);
     expect(validateStageTransition("lost", { hasLinkedQuotation: false, lostReason: "Went with competitor" }).ok).toBe(true);
   });
 
@@ -170,18 +172,67 @@ describe("IMS enquiry-logic", () => {
     expect(msg).toContain("Asha (9876543210)");
   });
 
-  it("normalizes enquiry settings safely", () => {
+  it("normalizes all configurable enquiry settings safely and applies custom scoring thresholds", () => {
     const s = normalizeEnquirySettings({
       enquiryPrefix: "enq-9!",
       ackSlaMinutes: 2,
       followupSlaHours: 999,
+      autoAckOnManualCreate: true,
+      allowPublicWebhook: false,
       roundRobinEnabled: true,
       roundRobinUserIds: [5, 5, -1, 8],
+      defaultOwnerUserId: 12,
+      defaultSource: "whatsapp",
+      defaultPriority: "urgent",
+      defaultCategory: "ups",
+      defaultEngagement: "amc",
+      enabledSources: ["website", "whatsapp", "invalid_src"],
+      parentAckedSources: ["website"],
+      requireQuotationToClose: false,
+      requireLostReason: false,
+      autoCloseOnQuotation: false,
+      enableSiteVisits: false,
+      autoSyncSiteVisitToFieldTrack: false,
+      dedupeWindowDays: 45,
+      hotScoreThreshold: 80,
+      warmScoreThreshold: 50,
+      highValueThreshold: 1_000_000,
+      midValueThreshold: 300_000,
+      customTags: ["VIP", "VIP", "Solar"],
     });
     expect(s.enquiryPrefix).toBe("ENQ9");
     expect(s.ackSlaMinutes).toBe(5);
-    expect(s.followupSlaHours).toBe(168);
+    expect(s.followupSlaHours).toBe(720);
+    expect(s.autoAckOnManualCreate).toBe(true);
+    expect(s.allowPublicWebhook).toBe(false);
     expect(s.roundRobinEnabled).toBe(true);
     expect(s.roundRobinUserIds).toEqual([5, 8]);
+    expect(s.defaultOwnerUserId).toBe(12);
+    expect(s.defaultSource).toBe("whatsapp");
+    expect(s.defaultPriority).toBe("urgent");
+    expect(s.defaultCategory).toBe("ups");
+    expect(s.defaultEngagement).toBe("amc");
+    expect(s.enabledSources).toEqual(["website", "whatsapp"]);
+    expect(s.parentAckedSources).toEqual(["website"]);
+    expect(s.requireQuotationToClose).toBe(false);
+    expect(s.enableSiteVisits).toBe(false);
+    expect(s.dedupeWindowDays).toBe(45);
+    expect(s.hotScoreThreshold).toBe(80);
+    expect(s.warmScoreThreshold).toBe(50);
+    expect(s.customTags).toEqual(["VIP", "Solar"]);
+
+    const scHighThresholds = computeLeadScore(
+      { customerPhone: "9876543210", customerEmail: "a@b.com", estimatedValue: 400_000, priority: "high", source: "website" },
+      s,
+    );
+    expect(scHighThresholds.score).toBe(38);
+    expect(scHighThresholds.temperature).toBe("cold"); // below custom warmScoreThreshold (50)
+
+    const scLowThresholds = computeLeadScore(
+      { customerPhone: "9876543210", customerEmail: "a@b.com", estimatedValue: 400_000, priority: "high", source: "website" },
+      { hotScoreThreshold: 40, warmScoreThreshold: 30, highValueThreshold: 350_000, midValueThreshold: 100_000 },
+    );
+    expect(scLowThresholds.score).toBe(42);
+    expect(scLowThresholds.temperature).toBe("hot"); // meets custom hotScoreThreshold (40)
   });
 });

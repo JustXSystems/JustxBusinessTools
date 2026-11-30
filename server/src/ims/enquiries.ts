@@ -397,7 +397,7 @@ async function recomputeAndPersistScore(conn: Queryable, tenantId: number, enqui
 async function findDuplicates(
   db: Queryable,
   tenantId: number,
-  params: { phone?: string | null; email?: string | null; excludeId?: string | null },
+  params: { phone?: string | null; email?: string | null; excludeId?: string | null; windowDays?: number },
 ) {
   const phoneNorm = normalizePhoneDigits(params.phone);
   const email = clip(params.email, 180)?.toLowerCase() ?? null;
@@ -419,6 +419,10 @@ async function findDuplicates(
   if (params.excludeId) {
     sql += ` AND id <> :excludeId`;
     q.excludeId = params.excludeId;
+  }
+  if (params.windowDays && params.windowDays > 0) {
+    sql += ` AND created_at >= DATE_SUB(NOW(), INTERVAL :windowDays DAY)`;
+    q.windowDays = Math.min(365, Math.round(params.windowDays));
   }
   sql += ` ORDER BY created_at DESC LIMIT 5`;
   const list = await rows<{
@@ -732,7 +736,7 @@ export async function createEnquiryRecord(
     settings.businessName || "JBT",
   );
 
-  // Resolve owner: explicit owner → round-robin (if enabled) → creator
+  // Resolve owner: explicit owner → round-robin (if enabled) → defaultOwnerUserId → creator
   let ownerUserId = payload.ownerUserId ?? null;
   let ownerName = clip(payload.ownerName, 120);
   if (!ownerUserId && eqSettings.roundRobinEnabled && eqSettings.roundRobinUserIds.length > 0) {
@@ -748,6 +752,10 @@ export async function createEnquiryRecord(
         { tenantId, json: JSON.stringify(updatedSettings) },
       ).catch(() => undefined);
     }
+  } else if (!ownerUserId && eqSettings.defaultOwnerUserId) {
+    ownerUserId = eqSettings.defaultOwnerUserId;
+    const member = teamLookup?.get(ownerUserId);
+    ownerName = clip(member?.name || member?.email, 120) || ownerName;
   } else if (ownerUserId && !ownerName && teamLookup) {
     const member = teamLookup.get(ownerUserId);
     ownerName = clip(member?.name || member?.email, 120);
@@ -757,33 +765,39 @@ export async function createEnquiryRecord(
     ownerName = ownerName || creator.name;
   }
 
-  const parentAck = Boolean(payload.parentAcknowledged);
+  const source: EnquirySource = normalizeEnquirySource(payload.source ?? eqSettings.defaultSource);
+  const parentAck =
+    payload.parentAcknowledged !== undefined
+      ? Boolean(payload.parentAcknowledged)
+      : eqSettings.parentAckedSources.includes(source);
   const ackStatus: AckStatus = parentAck ? "skipped_by_parent" : "pending";
   const stage: EnquiryStage = parentAck ? "acknowledged" : "new";
-  const priority: EnquiryPriority = normalizeEnquiryPriority(payload.priority);
-  const source: EnquirySource = normalizeEnquirySource(payload.source);
-  const category = normalizeQuoteCategory(payload.category);
-  const engagement = normalizeQuoteEngagement(payload.engagement);
+  const priority: EnquiryPriority = normalizeEnquiryPriority(payload.priority ?? eqSettings.defaultPriority);
+  const category = normalizeQuoteCategory(payload.category ?? eqSettings.defaultCategory);
+  const engagement = normalizeQuoteEngagement(payload.engagement ?? eqSettings.defaultEngagement);
   const phoneNorm = normalizePhoneDigits(payload.customerPhone);
   const estVal = round2(Math.max(0, Number(payload.estimatedValue) || 0));
   const bant = payload.bant ?? {};
   const tags = Array.isArray(payload.tags) ? [...new Set(payload.tags.map((t) => String(t).trim()).filter(Boolean))].slice(0, 20) : [];
 
-  const scoreInfo = computeLeadScore({
-    customerPhone: payload.customerPhone,
-    customerEmail: payload.customerEmail,
-    customerCompany: payload.customerCompany,
-    customerCity: payload.customerCity,
-    estimatedValue: estVal,
-    priority,
-    source,
-    ackStatus,
-    stage,
-    bant,
-    analysisNotes: payload.analysisNotes,
-    activityCount: 1,
-    siteVisitCount: 0,
-  });
+  const scoreInfo = computeLeadScore(
+    {
+      customerPhone: payload.customerPhone,
+      customerEmail: payload.customerEmail,
+      customerCompany: payload.customerCompany,
+      customerCity: payload.customerCity,
+      estimatedValue: estVal,
+      priority,
+      source,
+      ackStatus,
+      stage,
+      bant,
+      analysisNotes: payload.analysisNotes,
+      activityCount: 1,
+      siteVisitCount: 0,
+    },
+    eqSettings,
+  );
 
   const now = new Date();
   const ackSlaDueAt = addMinutesMysql(now, eqSettings.ackSlaMinutes || 30);
@@ -1096,10 +1110,13 @@ export function registerEnquiries(router: Router, deps: ImsDeps): void {
   router.get("/enquiries/check-duplicate", async (req, res) => {
     const actor = actorOf(res);
     requireAnyPerm(res, CAN_ENQ);
+    const settings = await getSettings(deps, actor.tenantId);
+    const eqSettings = normalizeEnquirySettings(settings.enquirySettings);
     const duplicates = await findDuplicates(deps.db, actor.tenantId, {
       phone: qstr(req.query.phone, 40),
       email: qstr(req.query.email, 180),
       excludeId: qstr(req.query.excludeId, 64) || null,
+      windowDays: eqSettings.dedupeWindowDays,
     });
     res.json({ duplicates });
   });
@@ -1427,11 +1444,38 @@ export function registerEnquiries(router: Router, deps: ImsDeps): void {
       ),
     );
 
-    const mapped = mapEnquiry(created.row);
+    const eqSettings = normalizeEnquirySettings(settings.enquirySettings);
+    let finalRow = created.row;
+
+    // Optional auto-acknowledgement on manual create when enabled in Settings
+    if (!created.deduplicated && eqSettings.autoAckOnManualCreate && finalRow.ack_status === "pending") {
+      const ch = eqSettings.autoAckChannel;
+      const tryEmail = (ch === "email" || ch === "both") && Boolean(finalRow.customer_email);
+      const tryWa = (ch === "whatsapp" || ch === "both") && Boolean(finalRow.customer_phone);
+      const chosen = tryEmail ? "email" : tryWa ? "whatsapp" : null;
+      if (chosen) {
+        const resAck = await executeAcknowledgement(deps.db, actor.tenantId, settings, finalRow, {
+          channel: chosen,
+          actorUserId: actor.userId,
+          actorDisplayName: actorName(actor) || "Team member",
+        }).catch(() => null);
+        if (resAck) {
+          const refreshed = await one<EnquiryRow>(
+            deps.db,
+            `SELECT * FROM ims_enquiries WHERE tenant_id = :tenantId AND id = :id LIMIT 1`,
+            { tenantId: actor.tenantId, id: finalRow.id },
+          );
+          if (refreshed) finalRow = refreshed;
+        }
+      }
+    }
+
+    const mapped = mapEnquiry(finalRow);
     const duplicates = await findDuplicates(deps.db, actor.tenantId, {
-      phone: created.row.customer_phone,
-      email: created.row.customer_email,
-      excludeId: created.row.id,
+      phone: finalRow.customer_phone,
+      email: finalRow.customer_email,
+      excludeId: finalRow.id,
+      windowDays: eqSettings.dedupeWindowDays,
     });
 
     await recordEvent(deps, actor, {
@@ -1466,6 +1510,9 @@ export function registerEnquiries(router: Router, deps: ImsDeps): void {
     requireAnyPerm(res, CAN_ENQ);
     const input = parse(PatchEnquirySchema, req.body);
 
+    const settings = await getSettings(deps, actor.tenantId);
+    const eqSettings = normalizeEnquirySettings(settings.enquirySettings);
+
     const updated = await tx(deps.db, async (conn) => {
       const existing = await one<EnquiryRow>(
         conn,
@@ -1484,10 +1531,14 @@ export function registerEnquiries(router: Router, deps: ImsDeps): void {
       const nextStage = input.stage ? normalizeEnquiryStage(input.stage) : normalizeEnquiryStage(existing.stage);
       const stageChanged = input.stage !== undefined && nextStage !== existing.stage;
       if (stageChanged) {
-        const check = validateStageTransition(nextStage, {
-          hasLinkedQuotation: Boolean(existing.primary_quotation_id),
-          lostReason: input.lostReason ?? existing.lost_reason,
-        });
+        const check = validateStageTransition(
+          nextStage,
+          {
+            hasLinkedQuotation: Boolean(existing.primary_quotation_id),
+            lostReason: input.lostReason ?? existing.lost_reason,
+          },
+          eqSettings,
+        );
         if (!check.ok) throw badRequest(check.reason);
         add("stage", "stage", nextStage);
         if (CLOSED_ENQUIRY_STAGES.has(nextStage) && !existing.closed_at) {

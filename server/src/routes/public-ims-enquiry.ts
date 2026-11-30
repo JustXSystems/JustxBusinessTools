@@ -94,11 +94,20 @@ router.post("/:token", async (req, res) => {
 
     const source = normalizeEnquirySource(str("source", "channel", "leadSource", "lead_source") || "website");
     const parentSystem = str("parentSystem", "parent_system", "originSystem", "platform") || (source === "website" ? "Company Website" : undefined);
-    const parentAcknowledged = boolVal("parentAcknowledged", "parent_acknowledged", "alreadyAcknowledged", "acknowledged");
+    const hasExplicitAck = ["parentAcknowledged", "parent_acknowledged", "alreadyAcknowledged", "acknowledged"].some((k) => body[k] !== undefined);
+    const parentAcknowledged = hasExplicitAck
+      ? boolVal("parentAcknowledged", "parent_acknowledged", "alreadyAcknowledged", "acknowledged")
+      : undefined;
     const externalRefId = str("externalRefId", "external_ref_id", "leadId", "lead_id", "refId", "submissionId");
 
     const deps = { db: pool, host: jbtImsHost, sources: [], catalogs: [] };
     const settings = await getSettings(deps, tenant.tenantId);
+    const eqSettings = normalizeEnquirySettings(settings.enquirySettings);
+
+    if (!eqSettings.allowPublicWebhook) {
+      res.status(403).json({ error: "Public enquiry webhook capture is currently paused in IMS Settings." });
+      return;
+    }
 
     // Load active team lookup for round-robin display name
     const teamRows = await rows<{ user_id: number; display_name: string | null }>(

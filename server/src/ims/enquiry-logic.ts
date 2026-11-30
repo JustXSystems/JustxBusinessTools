@@ -126,44 +126,103 @@ export type EnquiryBant = {
   technicalSpecs?: string;
 };
 
+export type EnquiryCategory = "solar" | "ups" | "battery" | "inverter" | "other";
+export const ENQUIRY_CATEGORIES: readonly EnquiryCategory[] = ["solar", "ups", "battery", "inverter", "other"];
+
+export type EnquiryEngagement = "epc" | "amc" | "srv" | "setup" | "sale" | "pm" | "stin" | "gsr" | "misc";
+export const ENQUIRY_ENGAGEMENTS: readonly EnquiryEngagement[] = ["epc", "amc", "srv", "setup", "sale", "pm", "stin", "gsr", "misc"];
+
 export type ImsEnquirySettings = {
   enquiryPrefix: string;
-  /** Target minutes to acknowledge a new enquiry when not acknowledged by parent system (5–1440, default 30). */
+  /** Target minutes to acknowledge a new enquiry when not acknowledged by parent system (5–10080, default 30). */
   ackSlaMinutes: number;
-  /** Target hours to first follow-up after creation (1–168, default 24). */
+  /** Target hours to first follow-up after creation (1–720, default 24). */
   followupSlaHours: number;
   /** Automatically send Email/WhatsApp acknowledgement on webhook capture when parentAcknowledged=false. */
   autoAckOnIngest: boolean;
+  /** Also auto-send acknowledgement when staff manually creates an enquiry with parentAcknowledged=false. */
+  autoAckOnManualCreate: boolean;
   /** Default channel when auto-acknowledging ("email" | "whatsapp" | "both"). */
   autoAckChannel: "email" | "whatsapp" | "both";
+  /** Master switch to enable/pause the public omnichannel capture webhook without rotating the token. */
+  allowPublicWebhook: boolean;
   /** Round-robin auto-assignment for unassigned enquiries. */
   roundRobinEnabled: boolean;
   roundRobinUserIds: number[];
   lastAssignedUserId: number | null;
+  /** Fallback owner when round-robin is disabled or pool is empty. */
+  defaultOwnerUserId: number | null;
   /** Per-tenant secret token for public omnichannel webhook capture (/api/public/ims-enquiry/:token). */
   captureToken: string;
+  /** Default field values for new enquiries. */
+  defaultSource: EnquirySource;
+  defaultPriority: EnquiryPriority;
+  defaultCategory: EnquiryCategory;
+  defaultEngagement: EnquiryEngagement;
+  /** Active sources shown in New Enquiry & filters. */
+  enabledSources: EnquirySource[];
+  /** Sources whose upstream system already acknowledges the customer by default. */
+  parentAckedSources: EnquirySource[];
+  /** Lifecycle & governance rules. */
+  requireQuotationToClose: boolean;
+  requireLostReason: boolean;
+  autoCloseOnQuotation: boolean;
+  enableSiteVisits: boolean;
+  autoSyncSiteVisitToFieldTrack: boolean;
+  /** Lookback window (days) for duplicate phone/email detection (0 = all time). */
+  dedupeWindowDays: number;
+  /** Configurable AI Lead Score thresholds. */
+  hotScoreThreshold: number;
+  warmScoreThreshold: number;
+  highValueThreshold: number;
+  midValueThreshold: number;
+  /** Acknowledgement templates. */
   ackEmailSubject: string;
   ackEmailBody: string;
   ackWhatsappBody: string;
+  /** Custom dropdown lists. */
   lostReasons: string[];
+  customTags: string[];
 };
+
+export const DEFAULT_ENQUIRY_TAGS = ["VIP", "Urgent", "Commercial", "Residential", "Subsidy", "Tender", "Repeat Customer"] as const;
 
 export const DEFAULT_IMS_ENQUIRY_SETTINGS: ImsEnquirySettings = {
   enquiryPrefix: "ENQ",
   ackSlaMinutes: 30,
   followupSlaHours: 24,
   autoAckOnIngest: true,
+  autoAckOnManualCreate: false,
   autoAckChannel: "both",
+  allowPublicWebhook: true,
   roundRobinEnabled: false,
   roundRobinUserIds: [],
   lastAssignedUserId: null,
+  defaultOwnerUserId: null,
   captureToken: "",
+  defaultSource: "website",
+  defaultPriority: "medium",
+  defaultCategory: "solar",
+  defaultEngagement: "epc",
+  enabledSources: [...ENQUIRY_SOURCES],
+  parentAckedSources: [],
+  requireQuotationToClose: true,
+  requireLostReason: true,
+  autoCloseOnQuotation: true,
+  enableSiteVisits: true,
+  autoSyncSiteVisitToFieldTrack: true,
+  dedupeWindowDays: 90,
+  hotScoreThreshold: 68,
+  warmScoreThreshold: 40,
+  highValueThreshold: 500_000,
+  midValueThreshold: 200_000,
   ackEmailSubject: "Thank you for your enquiry ({{enquiryNo}}) — {{businessName}}",
   ackEmailBody:
     "Dear {{customerName}},\n\nThank you for reaching out to {{businessName}} regarding \"{{subject}}\".\n\nWe have registered your enquiry under reference {{enquiryNo}}. {{ownerLine}}will review your requirements and get in touch shortly.\n\nWarm regards,\n{{businessName}}",
   ackWhatsappBody:
     "Hello {{customerName}}, thank you for contacting {{businessName}}! Your enquiry ({{enquiryNo}}) for \"{{subject}}\" has been received. {{ownerLine}}will connect with you shortly.",
   lostReasons: [...DEFAULT_LOST_REASONS],
+  customTags: [...DEFAULT_ENQUIRY_TAGS],
 };
 
 export function normalizeEnquiryStage(v: unknown): EnquiryStage {
@@ -228,12 +287,12 @@ export function normalizeEnquirySettings(raw: unknown): ImsEnquirySettings {
 
   const ackSlaRaw = Number(obj.ackSlaMinutes);
   const ackSlaMinutes = Number.isFinite(ackSlaRaw)
-    ? Math.max(5, Math.min(1440, Math.round(ackSlaRaw)))
+    ? Math.max(5, Math.min(10080, Math.round(ackSlaRaw)))
     : DEFAULT_IMS_ENQUIRY_SETTINGS.ackSlaMinutes;
 
   const fuSlaRaw = Number(obj.followupSlaHours);
   const followupSlaHours = Number.isFinite(fuSlaRaw)
-    ? Math.max(1, Math.min(168, Math.round(fuSlaRaw)))
+    ? Math.max(1, Math.min(720, Math.round(fuSlaRaw)))
     : DEFAULT_IMS_ENQUIRY_SETTINGS.followupSlaHours;
 
   const autoAckChannel =
@@ -248,20 +307,97 @@ export function normalizeEnquirySettings(raw: unknown): ImsEnquirySettings {
   const lastAssignedRaw = Number(obj.lastAssignedUserId);
   const lastAssignedUserId = Number.isInteger(lastAssignedRaw) && lastAssignedRaw > 0 ? lastAssignedRaw : null;
 
+  const defaultOwnerRaw = Number(obj.defaultOwnerUserId);
+  const defaultOwnerUserId = Number.isInteger(defaultOwnerRaw) && defaultOwnerRaw > 0 ? defaultOwnerRaw : null;
+
+  const defaultSource = (ENQUIRY_SOURCES as readonly string[]).includes(String(obj.defaultSource ?? ""))
+    ? (String(obj.defaultSource) as EnquirySource)
+    : DEFAULT_IMS_ENQUIRY_SETTINGS.defaultSource;
+
+  const defaultPriority = normalizeEnquiryPriority(obj.defaultPriority ?? DEFAULT_IMS_ENQUIRY_SETTINGS.defaultPriority);
+
+  const defaultCategory = (ENQUIRY_CATEGORIES as readonly string[]).includes(String(obj.defaultCategory ?? ""))
+    ? (String(obj.defaultCategory) as EnquiryCategory)
+    : DEFAULT_IMS_ENQUIRY_SETTINGS.defaultCategory;
+
+  const defaultEngagement = (ENQUIRY_ENGAGEMENTS as readonly string[]).includes(String(obj.defaultEngagement ?? ""))
+    ? (String(obj.defaultEngagement) as EnquiryEngagement)
+    : DEFAULT_IMS_ENQUIRY_SETTINGS.defaultEngagement;
+
+  const enabledSourcesRaw = Array.isArray(obj.enabledSources)
+    ? [...new Set(obj.enabledSources.map((s) => String(s ?? "")).filter((s): s is EnquirySource => (ENQUIRY_SOURCES as readonly string[]).includes(s)))]
+    : [...ENQUIRY_SOURCES];
+  const enabledSources: EnquirySource[] = enabledSourcesRaw.length ? enabledSourcesRaw : [...ENQUIRY_SOURCES];
+
+  const parentAckedSources: EnquirySource[] = Array.isArray(obj.parentAckedSources)
+    ? [...new Set(obj.parentAckedSources.map((s) => String(s ?? "")).filter((s): s is EnquirySource => (ENQUIRY_SOURCES as readonly string[]).includes(s)))]
+    : [];
+
+  const dedupeRaw = Number(obj.dedupeWindowDays);
+  const dedupeWindowDays = Number.isFinite(dedupeRaw)
+    ? Math.max(0, Math.min(365, Math.round(dedupeRaw)))
+    : DEFAULT_IMS_ENQUIRY_SETTINGS.dedupeWindowDays;
+
+  const hotRaw = Number(obj.hotScoreThreshold);
+  const hotScoreThreshold = Number.isFinite(hotRaw)
+    ? Math.max(40, Math.min(95, Math.round(hotRaw)))
+    : DEFAULT_IMS_ENQUIRY_SETTINGS.hotScoreThreshold;
+
+  const warmRaw = Number(obj.warmScoreThreshold);
+  const warmScoreThreshold = Number.isFinite(warmRaw)
+    ? Math.max(10, Math.min(hotScoreThreshold - 5, Math.round(warmRaw)))
+    : Math.min(hotScoreThreshold - 5, DEFAULT_IMS_ENQUIRY_SETTINGS.warmScoreThreshold);
+
+  const highValRaw = Number(obj.highValueThreshold);
+  const highValueThreshold = Number.isFinite(highValRaw) && highValRaw >= 1000
+    ? Math.min(1e9, Math.round(highValRaw))
+    : DEFAULT_IMS_ENQUIRY_SETTINGS.highValueThreshold;
+
+  const midValRaw = Number(obj.midValueThreshold);
+  const midValueThreshold = Number.isFinite(midValRaw) && midValRaw >= 500
+    ? Math.min(highValueThreshold, Math.round(midValRaw))
+    : Math.min(highValueThreshold, DEFAULT_IMS_ENQUIRY_SETTINGS.midValueThreshold);
+
   const lostReasons = Array.isArray(obj.lostReasons)
     ? [...new Set(obj.lostReasons.map((s) => String(s ?? "").trim()).filter(Boolean))].slice(0, 40)
     : [...DEFAULT_LOST_REASONS];
+
+  const customTags = Array.isArray(obj.customTags)
+    ? [...new Set(obj.customTags.map((s) => String(s ?? "").trim().slice(0, 40)).filter(Boolean))].slice(0, 40)
+    : [...DEFAULT_ENQUIRY_TAGS];
 
   return {
     enquiryPrefix: prefix,
     ackSlaMinutes,
     followupSlaHours,
     autoAckOnIngest: typeof obj.autoAckOnIngest === "boolean" ? obj.autoAckOnIngest : DEFAULT_IMS_ENQUIRY_SETTINGS.autoAckOnIngest,
+    autoAckOnManualCreate: typeof obj.autoAckOnManualCreate === "boolean" ? obj.autoAckOnManualCreate : DEFAULT_IMS_ENQUIRY_SETTINGS.autoAckOnManualCreate,
     autoAckChannel,
+    allowPublicWebhook: typeof obj.allowPublicWebhook === "boolean" ? obj.allowPublicWebhook : DEFAULT_IMS_ENQUIRY_SETTINGS.allowPublicWebhook,
     roundRobinEnabled: typeof obj.roundRobinEnabled === "boolean" ? obj.roundRobinEnabled : false,
     roundRobinUserIds,
     lastAssignedUserId,
+    defaultOwnerUserId,
     captureToken: typeof obj.captureToken === "string" ? obj.captureToken.trim().slice(0, 96) : "",
+    defaultSource,
+    defaultPriority,
+    defaultCategory,
+    defaultEngagement,
+    enabledSources,
+    parentAckedSources,
+    requireQuotationToClose: typeof obj.requireQuotationToClose === "boolean" ? obj.requireQuotationToClose : DEFAULT_IMS_ENQUIRY_SETTINGS.requireQuotationToClose,
+    requireLostReason: typeof obj.requireLostReason === "boolean" ? obj.requireLostReason : DEFAULT_IMS_ENQUIRY_SETTINGS.requireLostReason,
+    autoCloseOnQuotation: typeof obj.autoCloseOnQuotation === "boolean" ? obj.autoCloseOnQuotation : DEFAULT_IMS_ENQUIRY_SETTINGS.autoCloseOnQuotation,
+    enableSiteVisits: typeof obj.enableSiteVisits === "boolean" ? obj.enableSiteVisits : DEFAULT_IMS_ENQUIRY_SETTINGS.enableSiteVisits,
+    autoSyncSiteVisitToFieldTrack:
+      typeof obj.autoSyncSiteVisitToFieldTrack === "boolean"
+        ? obj.autoSyncSiteVisitToFieldTrack
+        : DEFAULT_IMS_ENQUIRY_SETTINGS.autoSyncSiteVisitToFieldTrack,
+    dedupeWindowDays,
+    hotScoreThreshold,
+    warmScoreThreshold,
+    highValueThreshold,
+    midValueThreshold,
     ackEmailSubject:
       typeof obj.ackEmailSubject === "string" && obj.ackEmailSubject.trim()
         ? obj.ackEmailSubject.trim().slice(0, 240)
@@ -275,6 +411,7 @@ export function normalizeEnquirySettings(raw: unknown): ImsEnquirySettings {
         ? obj.ackWhatsappBody.trim().slice(0, 1500)
         : DEFAULT_IMS_ENQUIRY_SETTINGS.ackWhatsappBody,
     lostReasons: lostReasons.length ? lostReasons : [...DEFAULT_LOST_REASONS],
+    customTags,
   };
 }
 
@@ -348,8 +485,16 @@ export type LeadScoreInput = {
   hasQuotation?: boolean;
 };
 
-export function computeLeadScore(input: LeadScoreInput): LeadScoreResult {
+export function computeLeadScore(
+  input: LeadScoreInput,
+  cfg?: Pick<ImsEnquirySettings, "hotScoreThreshold" | "warmScoreThreshold" | "highValueThreshold" | "midValueThreshold">,
+): LeadScoreResult {
   const factors: LeadScoreFactor[] = [];
+  const highVal = cfg?.highValueThreshold ?? DEFAULT_IMS_ENQUIRY_SETTINGS.highValueThreshold;
+  const midVal = cfg?.midValueThreshold ?? DEFAULT_IMS_ENQUIRY_SETTINGS.midValueThreshold;
+  const lowVal = Math.max(1000, Math.round(midVal / 4));
+  const hotMin = cfg?.hotScoreThreshold ?? DEFAULT_IMS_ENQUIRY_SETTINGS.hotScoreThreshold;
+  const warmMin = cfg?.warmScoreThreshold ?? DEFAULT_IMS_ENQUIRY_SETTINGS.warmScoreThreshold;
 
   // 1. Contact completeness (max 15)
   let contactPts = 0;
@@ -362,9 +507,9 @@ export function computeLeadScore(input: LeadScoreInput): LeadScoreResult {
   // 2. Commercial potential (max 20)
   const val = Math.max(0, Number(input.estimatedValue) || 0);
   let valuePts = 0;
-  if (val >= 500_000) valuePts = 20;
-  else if (val >= 200_000) valuePts = 16;
-  else if (val >= 50_000) valuePts = 12;
+  if (val >= highVal) valuePts = 20;
+  else if (val >= midVal) valuePts = 16;
+  else if (val >= lowVal) valuePts = 12;
   else if (val > 0) valuePts = 7;
   factors.push({ key: "value", label: "Deal value potential", points: valuePts, max: 20 });
 
@@ -425,7 +570,7 @@ export function computeLeadScore(input: LeadScoreInput): LeadScoreResult {
 
   const rawScore = factors.reduce((s, f) => s + f.points, 0);
   const score = Math.max(0, Math.min(100, Math.round(rawScore)));
-  const temperature: EnquiryTemperature = score >= 68 ? "hot" : score >= 40 ? "warm" : "cold";
+  const temperature: EnquiryTemperature = score >= hotMin ? "hot" : score >= warmMin ? "warm" : "cold";
 
   return { score, temperature, factors };
 }
@@ -639,18 +784,21 @@ export function computeNextBestAction(
   };
 }
 
-/** Validate stage transitions so 'quoted' always requires a quotation reference. */
+/** Validate stage transitions honoring tenant governance settings. */
 export function validateStageTransition(
   to: EnquiryStage,
   ctx: { hasLinkedQuotation: boolean; lostReason?: string | null },
+  cfg?: Pick<ImsEnquirySettings, "requireQuotationToClose" | "requireLostReason">,
 ): { ok: true } | { ok: false; reason: string } {
-  if (to === "quoted" && !ctx.hasLinkedQuotation) {
+  const requireQuote = cfg?.requireQuotationToClose ?? DEFAULT_IMS_ENQUIRY_SETTINGS.requireQuotationToClose;
+  const requireReason = cfg?.requireLostReason ?? DEFAULT_IMS_ENQUIRY_SETTINGS.requireLostReason;
+  if (to === "quoted" && requireQuote && !ctx.hasLinkedQuotation) {
     return {
       ok: false,
       reason: "To close an enquiry as Quoted, create a new quotation or link an existing quotation to it.",
     };
   }
-  if ((to === "lost" || to === "disqualified") && !String(ctx.lostReason ?? "").trim()) {
+  if ((to === "lost" || to === "disqualified") && requireReason && !String(ctx.lostReason ?? "").trim()) {
     return {
       ok: false,
       reason: `Please select a reason before marking the enquiry as ${to}.`,

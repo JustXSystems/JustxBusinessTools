@@ -268,9 +268,11 @@ export function EnquiryDetailWorkspace({ enquiryId, meta, onBack, onEdit, onOpen
           ) : null}
           {!isClosed ? (
             <>
-              <Button size="sm" variant="secondary" onClick={() => setVisitModal({ open: true, visit: null })}>
-                🧭 Site Visit
-              </Button>
+              {(meta?.enquirySettings.enableSiteVisits ?? true) ? (
+                <Button size="sm" variant="secondary" onClick={() => setVisitModal({ open: true, visit: null })}>
+                  🧭 Site Visit
+                </Button>
+              ) : null}
               <Button size="sm" variant="primary" onClick={() => setQuoteModalOpen(true)}>
                 📑 Raise / Link Quotation
               </Button>
@@ -1036,6 +1038,7 @@ export function EnquiryDetailWorkspace({ enquiryId, meta, onBack, onEdit, onOpen
         enquiry={enquiry}
         visit={visitModal.visit}
         team={meta?.team ?? []}
+        defaultSyncToFieldTrack={meta?.enquirySettings.autoSyncSiteVisitToFieldTrack ?? true}
         onSaved={(updated) => {
           setEnquiry(updated);
           toast.show({ tone: "emerald", title: "Site visit saved" });
@@ -1047,6 +1050,7 @@ export function EnquiryDetailWorkspace({ enquiryId, meta, onBack, onEdit, onOpen
         open={quoteModalOpen}
         onClose={() => setQuoteModalOpen(false)}
         enquiry={enquiry}
+        defaultCloseEnquiry={meta?.enquirySettings.autoCloseOnQuotation ?? true}
         onCreated={(res) => {
           setEnquiry(res.enquiry);
           toast.show({

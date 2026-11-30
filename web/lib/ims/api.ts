@@ -220,15 +220,70 @@ export type ImsEnquirySettings = {
   ackSlaMinutes: number;
   followupSlaHours: number;
   autoAckOnIngest: boolean;
+  autoAckOnManualCreate: boolean;
   autoAckChannel: "email" | "whatsapp" | "both";
+  allowPublicWebhook: boolean;
   roundRobinEnabled: boolean;
   roundRobinUserIds: number[];
   lastAssignedUserId: number | null;
+  defaultOwnerUserId: number | null;
   captureToken: string;
+  defaultSource:
+    | "website"
+    | "phone"
+    | "whatsapp"
+    | "social_media"
+    | "campaign"
+    | "email"
+    | "walk_in"
+    | "referral"
+    | "marketplace"
+    | "partner"
+    | "other";
+  defaultPriority: "low" | "medium" | "high" | "urgent";
+  defaultCategory: "solar" | "ups" | "battery" | "inverter" | "other";
+  defaultEngagement: "epc" | "amc" | "srv" | "setup" | "sale" | "pm" | "stin" | "gsr" | "misc";
+  enabledSources: Array<
+    | "website"
+    | "phone"
+    | "whatsapp"
+    | "social_media"
+    | "campaign"
+    | "email"
+    | "walk_in"
+    | "referral"
+    | "marketplace"
+    | "partner"
+    | "other"
+  >;
+  parentAckedSources: Array<
+    | "website"
+    | "phone"
+    | "whatsapp"
+    | "social_media"
+    | "campaign"
+    | "email"
+    | "walk_in"
+    | "referral"
+    | "marketplace"
+    | "partner"
+    | "other"
+  >;
+  requireQuotationToClose: boolean;
+  requireLostReason: boolean;
+  autoCloseOnQuotation: boolean;
+  enableSiteVisits: boolean;
+  autoSyncSiteVisitToFieldTrack: boolean;
+  dedupeWindowDays: number;
+  hotScoreThreshold: number;
+  warmScoreThreshold: number;
+  highValueThreshold: number;
+  midValueThreshold: number;
   ackEmailSubject: string;
   ackEmailBody: string;
   ackWhatsappBody: string;
   lostReasons: string[];
+  customTags: string[];
 };
 
 export type ImsSettings = {
