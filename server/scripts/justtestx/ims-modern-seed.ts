@@ -103,7 +103,7 @@ export async function seedImsModernModules(
   };
 
   const quoteSettings = {
-    quotePrefix: "QT",
+    quotePrefix: "JUS-QT",
     numberingMode: "v1_category",
     defaultValidityDays: 15,
     tagline: "Electrical · Solar · UPS · Networking Distribution",
@@ -332,7 +332,7 @@ export async function seedImsModernModules(
     const catCode = qd.category.slice(0, 3).toUpperCase();
     const engCode = qd.engagement.slice(0, 3).toUpperCase();
     const ym = qDate.slice(0, 7).replace("-", "/");
-    const baseNo = `QT-${catCode}/${engCode}-${ym}-${String(i + 1).padStart(4, "0")}`;
+    const baseNo = `JUS-QT-${catCode}/${engCode}-${ym}-${String(i + 1).padStart(4, "0")}`;
     const quoteNo = qd.revision && qd.revision > 1 ? `${baseNo}-R${qd.revision}` : baseNo;
 
     const it1 = items[(i * 2) % Math.max(1, items.length)];

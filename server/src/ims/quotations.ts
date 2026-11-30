@@ -257,12 +257,15 @@ export async function loadQuotationConfig(deps: ImsDeps, tenantId: number, setti
   };
 
   const name = String(profileRow?.business_name || settings.businessName || legacyCompany.name || "Your Company").trim();
-  const quotePrefix =
+  const orgCode = name.replace(/[^A-Za-z0-9]/g, "").slice(0, 3).toUpperCase();
+  const customPrefix =
     qs.quotePrefix ||
-    (typeof legacyCompany.quotePrefix === "string" && legacyCompany.quotePrefix.trim()
+    (typeof legacyCompany.quotePrefix === "string" &&
+    legacyCompany.quotePrefix.trim() &&
+    legacyCompany.quotePrefix.trim().toUpperCase() !== "QT"
       ? legacyCompany.quotePrefix.trim().toUpperCase()
-      : "") ||
-    "QT";
+      : "");
+  const quotePrefix = customPrefix || (orgCode ? `${orgCode}-QT` : "QT");
 
   const addressFromProfile = [profileRow?.address_line1, profileRow?.address_line2]
     .map((s) => String(s ?? "").trim())

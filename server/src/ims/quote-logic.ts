@@ -249,7 +249,13 @@ export function formatV1QuoteNo(input: {
   dateIso: string;
   seq: number;
 }): string {
-  const p = (input.prefix || "QT").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6) || "QT";
+  const p =
+    (input.prefix || "QT")
+      .toUpperCase()
+      .replace(/[^A-Z0-9-]/g, "")
+      .replace(/-{2,}/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 12) || "QT";
   const catCode = (QUOTE_CATEGORY_META[input.category]?.code ?? "OTH").slice(0, 6);
   const engCode = quoteEngMeta(input.category, input.engagement).code.slice(0, 6);
   const d = /^\d{4}-\d{2}/.test(input.dateIso) ? input.dateIso : new Date().toISOString().slice(0, 10);
