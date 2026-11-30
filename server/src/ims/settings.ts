@@ -9,6 +9,10 @@ import {
   type DocRequiredFieldMap,
 } from "./doc-required-fields.js";
 import {
+  ENQUIRY_CATEGORIES,
+  ENQUIRY_ENGAGEMENTS,
+  ENQUIRY_PRIORITIES,
+  ENQUIRY_SOURCES,
   normalizeEnquirySettings,
   type ImsEnquirySettings,
 } from "./enquiry-logic.js";
@@ -239,6 +243,7 @@ export type ImsSettings = {
   soPrefix: string;
   soDcPrefix: string;
   billPrefix: string;
+  payrunPrefix: string;
   returnPrefix: string;
   checkPrefix: string;
   ticketPrefix: string;
@@ -351,6 +356,7 @@ type SettingsRow = {
   so_prefix?: string;
   so_dc_prefix?: string;
   bill_prefix: string;
+  payrun_prefix?: string | null;
   return_prefix: string;
   check_prefix: string;
   ticket_prefix: string;
@@ -434,6 +440,7 @@ const mapSettings = (r: SettingsRow): ImsSettings => ({
   soPrefix: r.so_prefix || "SO",
   soDcPrefix: r.so_dc_prefix || "SODC",
   billPrefix: r.bill_prefix,
+  payrunPrefix: r.payrun_prefix || "RUN",
   returnPrefix: r.return_prefix,
   checkPrefix: r.check_prefix,
   ticketPrefix: r.ticket_prefix,
@@ -522,7 +529,7 @@ export async function getSettings(deps: ImsDeps, tenantId: number, db: Queryable
 
 const prefix = z.string().trim().min(1).max(12).regex(/^[A-Za-z0-9-]+$/, "Letters, digits and dashes only");
 
-const SettingsInput = z.object({
+export const SettingsInput = z.object({
   businessName: z.string().trim().max(200).optional(),
   businessType: z.enum(BUSINESS_TYPES.map((b) => b.key) as [string, ...string[]]).optional(),
   gstin: optText(20),
@@ -553,6 +560,7 @@ const SettingsInput = z.object({
   soPrefix: prefix.optional(),
   soDcPrefix: prefix.optional(),
   billPrefix: prefix.optional(),
+  payrunPrefix: prefix.optional(),
   returnPrefix: prefix.optional(),
   checkPrefix: prefix.optional(),
   ticketPrefix: prefix.optional(),
@@ -574,6 +582,8 @@ const SettingsInput = z.object({
       returns: z.array(z.enum(DOC_REQUIRED_FIELD_SPEC.returns.fields)).max(12).optional(),
       po: z.array(z.enum(DOC_REQUIRED_FIELD_SPEC.po.fields)).max(12).optional(),
       invoice: z.array(z.enum(DOC_REQUIRED_FIELD_SPEC.invoice.fields)).max(12).optional(),
+      salesOrder: z.array(z.enum(DOC_REQUIRED_FIELD_SPEC.salesOrder.fields)).max(12).optional(),
+      quotation: z.array(z.enum(DOC_REQUIRED_FIELD_SPEC.quotation.fields)).max(12).optional(),
     })
     .optional(),
   quoteSettings: z
@@ -597,18 +607,38 @@ const SettingsInput = z.object({
   enquirySettings: z
     .object({
       enquiryPrefix: z.string().trim().max(12).optional(),
-      ackSlaMinutes: z.coerce.number().int().min(5).max(1440).optional(),
-      followupSlaHours: z.coerce.number().int().min(1).max(168).optional(),
+      ackSlaMinutes: z.coerce.number().int().min(5).max(10080).optional(),
+      followupSlaHours: z.coerce.number().int().min(1).max(720).optional(),
       autoAckOnIngest: z.boolean().optional(),
+      autoAckOnManualCreate: z.boolean().optional(),
       autoAckChannel: z.enum(["email", "whatsapp", "both"]).optional(),
+      allowPublicWebhook: z.boolean().optional(),
       roundRobinEnabled: z.boolean().optional(),
       roundRobinUserIds: z.array(z.coerce.number().int().positive()).max(100).optional(),
       lastAssignedUserId: z.coerce.number().int().positive().nullable().optional(),
+      defaultOwnerUserId: z.coerce.number().int().positive().nullable().optional(),
       captureToken: z.string().trim().max(96).optional(),
+      defaultSource: z.enum(ENQUIRY_SOURCES).optional(),
+      defaultPriority: z.enum(ENQUIRY_PRIORITIES).optional(),
+      defaultCategory: z.enum(ENQUIRY_CATEGORIES as [string, ...string[]]).optional(),
+      defaultEngagement: z.enum(ENQUIRY_ENGAGEMENTS as [string, ...string[]]).optional(),
+      enabledSources: z.array(z.enum(ENQUIRY_SOURCES)).min(1).max(20).optional(),
+      parentAckedSources: z.array(z.enum(ENQUIRY_SOURCES)).max(20).optional(),
+      requireQuotationToClose: z.boolean().optional(),
+      requireLostReason: z.boolean().optional(),
+      autoCloseOnQuotation: z.boolean().optional(),
+      enableSiteVisits: z.boolean().optional(),
+      autoSyncSiteVisitToFieldTrack: z.boolean().optional(),
+      dedupeWindowDays: z.coerce.number().int().min(0).max(365).optional(),
+      hotScoreThreshold: z.coerce.number().int().min(40).max(95).optional(),
+      warmScoreThreshold: z.coerce.number().int().min(10).max(90).optional(),
+      highValueThreshold: z.coerce.number().min(1000).max(1e9).optional(),
+      midValueThreshold: z.coerce.number().min(500).max(1e9).optional(),
       ackEmailSubject: z.string().trim().max(240).optional(),
       ackEmailBody: z.string().trim().max(4000).optional(),
       ackWhatsappBody: z.string().trim().max(1500).optional(),
       lostReasons: z.array(z.string().trim().min(1).max(120)).max(40).optional(),
+      customTags: z.array(z.string().trim().min(1).max(40)).max(40).optional(),
     })
     .optional(),
   bomScheduleColumns: z.array(z.enum(BOM_SCHEDULE_COLUMN_IDS)).max(16).nullable().optional(),
@@ -718,6 +748,7 @@ const COLUMN: Record<string, string> = {
   soPrefix: "so_prefix",
   soDcPrefix: "so_dc_prefix",
   billPrefix: "bill_prefix",
+  payrunPrefix: "payrun_prefix",
   returnPrefix: "return_prefix",
   checkPrefix: "check_prefix",
   ticketPrefix: "ticket_prefix",
@@ -835,9 +866,11 @@ export async function updateSettings(deps: ImsDeps, actor: ImsActor, body: unkno
         params.bomRequireQuotationRefSync = normalized.bom.includes("quotationRef") ? 1 : 0;
       }
     } else if (key === "quoteSettings") {
-      v = JSON.stringify(normalizeImsQuoteSettings(value));
+      const merged = { ...current.quoteSettings, ...(value as Record<string, unknown>) };
+      v = JSON.stringify(normalizeImsQuoteSettings(merged));
     } else if (key === "enquirySettings") {
-      v = JSON.stringify(normalizeEnquirySettings(value));
+      const merged = { ...current.enquirySettings, ...(value as Record<string, unknown>) };
+      v = JSON.stringify(normalizeEnquirySettings(merged));
     } else if (typeof value === "boolean") v = value ? 1 : 0;
     else if (typeof value === "string" && key.endsWith("Prefix")) v = value.toUpperCase();
     sets.push(`${COLUMN[key]} = :${key}`);
@@ -966,6 +999,14 @@ const CLEAR_TABLES: ReadonlyArray<{ key: string; sql: string }> = [
   { key: "invoiceSoDcLinks", sql: "DELETE FROM ims_invoice_so_dc_links WHERE tenant_id = :tenantId" },
   { key: "soDcs", sql: "DELETE FROM ims_so_dcs WHERE tenant_id = :tenantId" },
   { key: "salesOrders", sql: "DELETE FROM ims_sales_orders WHERE tenant_id = :tenantId" },
+  { key: "enquiryQuotations", sql: "DELETE FROM ims_enquiry_quotations WHERE tenant_id = :tenantId" },
+  { key: "enquirySiteVisits", sql: "DELETE FROM ims_enquiry_site_visits WHERE tenant_id = :tenantId" },
+  { key: "enquiryActivities", sql: "DELETE FROM ims_enquiry_activities WHERE tenant_id = :tenantId" },
+  { key: "enquiries", sql: "DELETE FROM ims_enquiries WHERE tenant_id = :tenantId" },
+  { key: "quotationAlerts", sql: "DELETE FROM ims_quotation_alerts WHERE tenant_id = :tenantId" },
+  { key: "quotations", sql: "DELETE FROM ims_quotations WHERE tenant_id = :tenantId" },
+  { key: "recurringInvoices", sql: "DELETE FROM ims_recurring_invoices WHERE tenant_id = :tenantId" },
+  { key: "itemSerials", sql: "DELETE FROM ims_item_serials WHERE tenant_id = :tenantId" },
   { key: "bomDcReturnLines", sql: "DELETE FROM ims_bom_dc_return_lines WHERE tenant_id = :tenantId" },
   { key: "bomDcReturns", sql: "DELETE FROM ims_bom_dc_returns WHERE tenant_id = :tenantId" },
   { key: "bomDcLines", sql: "DELETE FROM ims_bom_dc_lines WHERE tenant_id = :tenantId" },

@@ -655,7 +655,7 @@ export function registerPayables(router: Router, deps: ImsDeps): void {
         .filter((b) => b.balance > 0.005);
       if (!payable.length) throw badRequest("Every selected bill is already paid");
       const total = round2(payable.reduce((s, b) => s + b.balance, 0));
-      const runNo = await nextDocNo(conn, actor.tenantId, "payrun", "RUN", input.runDate, settings.businessName);
+      const runNo = await nextDocNo(conn, actor.tenantId, "payrun", settings.payrunPrefix || "RUN", input.runDate, settings.businessName);
       await exec(
         conn,
         `INSERT INTO ims_payment_runs (id, tenant_id, run_no, status, run_date, method, reference, bill_ids, bill_count, total, notes, paid_at, created_by, created_by_name)

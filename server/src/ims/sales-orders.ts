@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { actorName, actorOf, isoDate, optText, parse, qstr, recordEvent, requireAnyPerm, requirePerm, type ImsDeps } from "./context.js";
 import { exec, isoOf, json, likeOf, money, one, rows, tsOf, tx, type Queryable } from "./db.js";
+import { assertDocRequiredFields } from "./doc-required-fields.js";
 import { badRequest, conflict, notFound, type ImsActor } from "./host.js";
 import { computeTotals, formatINR, gstStateName, intraStateFor, round2, todayISO, type ImsLine } from "./logic.js";
 import { loadParty } from "./parties.js";
@@ -496,6 +497,18 @@ export function registerSalesOrders(router: Router, deps: ImsDeps): void {
     if (row.status !== "draft") throw conflict(`A ${row.status} sales order can't be confirmed`);
     if (!json<ImsLine[]>(row.lines, []).length) throw badRequest("Add at least one line before confirming");
     if (!row.customer_name.trim()) throw badRequest("Pick a customer before confirming");
+    const settings = await getSettings(deps, actor.tenantId);
+    assertDocRequiredFields(
+      "salesOrder",
+      settings.docRequiredFields,
+      {
+        customerPoRef: row.customer_po_ref,
+        expectedDeliveryDate: isoOf(row.delivery_date),
+        shipToAddress: row.ship_to_address,
+        terms: row.terms,
+      },
+      "confirming this sales order",
+    );
     const out = await exec(deps.db, `UPDATE ims_sales_orders SET status = 'confirmed', confirmed_at = CURRENT_TIMESTAMP WHERE tenant_id = :tenantId AND id = :id AND status = 'draft'`, {
       tenantId: actor.tenantId,
       id: row.id,
@@ -615,6 +628,7 @@ export function registerSalesOrders(router: Router, deps: ImsDeps): void {
       if (!SO_OPEN_STATUSES.includes(statusOf(ctx.row.status))) throw conflict(`A ${ctx.row.status} sales order can't ship goods`);
       const dc = mapDc(dcRow, null);
       if (!dc.lines.length) throw conflict("This delivery challan has no lines");
+      assertDocRequiredFields("dc", settings.docRequiredFields, dc, "approving this delivery challan");
       // Re-check quantities under the lock: other challans or direct invoices may have taken the qty since drafting.
       const others = progressOf(ctx.lines, ctx.act, dc.id);
       for (const l of dc.lines) {

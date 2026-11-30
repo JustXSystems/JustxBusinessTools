@@ -30,6 +30,8 @@ describe("normalizeDocRequiredFieldsSetting", () => {
         returns: ["notes", "reason"],
         po: ["terms", "expectedDate", "paymentTermsDays"],
         invoice: ["shipToAddress", "customerPoNo"],
+        salesOrder: ["terms", "customerPoRef"],
+        quotation: ["preparedBy", "validUntil", "customerPhone"],
       }),
     );
     expect(parsed).toEqual({
@@ -38,6 +40,8 @@ describe("normalizeDocRequiredFieldsSetting", () => {
       returns: ["reason", "notes"],
       po: ["expectedDate", "paymentTermsDays", "terms"],
       invoice: ["customerPoNo", "shipToAddress"],
+      salesOrder: ["customerPoRef", "terms"],
+      quotation: ["validUntil", "customerPhone", "preparedBy"],
     });
   });
 });

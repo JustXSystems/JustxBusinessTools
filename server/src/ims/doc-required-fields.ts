@@ -29,6 +29,14 @@ export const DOC_REQUIRED_FIELD_SPEC = {
     label: "Invoice",
     fields: ["customerPoNo", "placeOfSupply", "shipToAddress"] as const,
   },
+  salesOrder: {
+    label: "Sales Order",
+    fields: ["customerPoRef", "expectedDeliveryDate", "shipToAddress", "terms"] as const,
+  },
+  quotation: {
+    label: "Quotation",
+    fields: ["validUntil", "customerPhone", "customerEmail", "customerGstin", "preparedBy", "followUpDate"] as const,
+  },
 } as const;
 
 export type DocRequiredType = keyof typeof DOC_REQUIRED_FIELD_SPEC;
@@ -56,14 +64,20 @@ export const DOC_REQUIRED_FIELD_LABELS: Record<string, string> = {
   paymentTermsDays: "Payment terms (days)",
   terms: "Terms & conditions",
   customerPoNo: "Customer PO number",
+  customerPoRef: "Customer PO reference",
+  expectedDeliveryDate: "Expected delivery date",
   placeOfSupply: "Place of supply",
   shipToAddress: "Ship-to address",
+  customerPhone: "Customer phone",
+  customerEmail: "Customer email",
+  customerGstin: "Customer GSTIN",
+  followUpDate: "Follow-up date",
 };
 
 const NUMERIC_FIELDS = new Set<string>(["paymentTermsDays"]);
 
 export function emptyDocRequiredFields(): DocRequiredFieldMap {
-  return { bom: [], dc: [], returns: [], po: [], invoice: [] };
+  return { bom: [], dc: [], returns: [], po: [], invoice: [], salesOrder: [], quotation: [] };
 }
 
 /**

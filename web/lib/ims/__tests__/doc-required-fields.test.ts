@@ -20,10 +20,14 @@ describe("doc-required-fields", () => {
       bom: ["location", "quotationRef", "unknown"],
       dc: ["shipTo", "transporter"],
       invoice: ["customerPoNo"],
+      salesOrder: ["terms", "customerPoRef"],
+      quotation: ["preparedBy", "validUntil"],
     });
     expect(out.bom).toEqual(["quotationRef", "location"]);
     expect(out.dc).toEqual(["transporter", "shipTo"]);
     expect(out.invoice).toEqual(["customerPoNo"]);
+    expect(out.salesOrder).toEqual(["customerPoRef", "terms"]);
+    expect(out.quotation).toEqual(["validUntil", "preparedBy"]);
   });
 
   it("formats human-readable summary", () => {

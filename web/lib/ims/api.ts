@@ -314,6 +314,7 @@ export type ImsSettings = {
   soPrefix: string;
   soDcPrefix: string;
   billPrefix: string;
+  payrunPrefix: string;
   returnPrefix: string;
   checkPrefix: string;
   ticketPrefix: string;

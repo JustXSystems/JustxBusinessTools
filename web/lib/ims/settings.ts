@@ -125,6 +125,28 @@ export function docNoSample(docType: string, today: string, companyName: string,
   return `${code}-${type}-${yyyy}/${mm}-${String(seq).padStart(4, "0")}`;
 }
 
+/** What the next quotation number will look like in either V1 Category/For or IMS Standard mode. */
+export function quoteNoSample(
+  quotePrefix: string | null | undefined,
+  numberingMode: "v1_category" | "ims_fy" | null | undefined,
+  today: string,
+  companyName: string,
+  seq = 1,
+): string {
+  const cleanPrefix = String(quotePrefix ?? "")
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "")
+    .slice(0, 8);
+  if (numberingMode === "ims_fy") {
+    return docNoSample(cleanPrefix || "QTN", today, companyName, seq);
+  }
+  const code = companyCodeFromName(companyName);
+  const effPrefix = cleanPrefix || `${code}-QT`;
+  const yyyy = String(today || "").slice(0, 4) || String(new Date().getFullYear());
+  const mm = String(today || "").slice(5, 7) || "01";
+  return `${effPrefix}-SOL/INST-${yyyy}/${mm}-${String(seq).padStart(4, "0")}`;
+}
+
 export const PREFIX_RE = /^[A-Za-z0-9-]{1,12}$/;
 
 export type PrefixKey =
@@ -137,28 +159,41 @@ export type PrefixKey =
   | "soPrefix"
   | "soDcPrefix"
   | "billPrefix"
+  | "payrunPrefix"
   | "returnPrefix"
   | "checkPrefix"
   | "ticketPrefix"
   | "bomPrefix"
   | "bomDcPrefix"
   | "bomDcReturnPrefix";
-export const PREFIX_FIELDS: ReadonlyArray<{ key: PrefixKey; label: string; hint: string }> = [
-  { key: "poPrefix", label: "Purchase orders", hint: "Raised to suppliers" },
-  { key: "invoicePrefix", label: "Sales invoices", hint: "GST tax invoices" },
-  { key: "cnPrefix", label: "Credit notes", hint: "Issued against tax invoices" },
-  { key: "dnPrefix", label: "Debit notes", hint: "Supplier-side adjustments" },
-  { key: "proformaPrefix", label: "Proforma invoices", hint: "Non-AR quotes to bill" },
-  { key: "retainerPrefix", label: "Retainer / advance", hint: "Customer advances applied later" },
-  { key: "soPrefix", label: "Sales orders", hint: "Customer orders before delivery & billing" },
-  { key: "soDcPrefix", label: "Sales order delivery challans", hint: "Dispatch against a sales order" },
-  { key: "billPrefix", label: "Supplier bills", hint: "Created on goods receipt" },
-  { key: "returnPrefix", label: "Returns", hint: "Customer & supplier returns" },
-  { key: "checkPrefix", label: "Stock checks", hint: "Physical count sessions" },
-  { key: "ticketPrefix", label: "Help desk tickets", hint: "Support requests" },
-  { key: "bomPrefix", label: "Bill of Materials", hint: "Confirmed BOM proposals" },
-  { key: "bomDcPrefix", label: "BOM delivery challans", hint: "Material issue against a BOM" },
-  { key: "bomDcReturnPrefix", label: "BOM DC returns", hint: "Unused materials returned from a DC" },
+
+export type PrefixGroupId = "sales" | "purchasing" | "bom" | "ops";
+export type PrefixFieldDef = { key: PrefixKey; label: string; hint: string; group: PrefixGroupId };
+
+export const PREFIX_FIELDS: ReadonlyArray<PrefixFieldDef> = [
+  { key: "soPrefix", label: "Sales orders", hint: "Customer orders before delivery & billing", group: "sales" },
+  { key: "soDcPrefix", label: "Sales order delivery challans", hint: "Dispatch against a sales order", group: "sales" },
+  { key: "invoicePrefix", label: "Sales invoices", hint: "GST tax invoices", group: "sales" },
+  { key: "proformaPrefix", label: "Proforma invoices", hint: "Non-AR quotes to bill", group: "sales" },
+  { key: "retainerPrefix", label: "Retainer / advance", hint: "Customer advances applied later", group: "sales" },
+  { key: "cnPrefix", label: "Credit notes", hint: "Issued against tax invoices", group: "sales" },
+  { key: "dnPrefix", label: "Debit notes", hint: "Supplier-side adjustments", group: "sales" },
+  { key: "poPrefix", label: "Purchase orders", hint: "Raised to suppliers", group: "purchasing" },
+  { key: "billPrefix", label: "Supplier bills", hint: "Created on goods receipt", group: "purchasing" },
+  { key: "payrunPrefix", label: "Payment runs", hint: "Batch supplier bill payment runs", group: "purchasing" },
+  { key: "bomPrefix", label: "Bill of Materials", hint: "Confirmed BOM proposals", group: "bom" },
+  { key: "bomDcPrefix", label: "BOM delivery challans", hint: "Material issue against a BOM", group: "bom" },
+  { key: "bomDcReturnPrefix", label: "BOM DC returns", hint: "Unused materials returned from a DC", group: "bom" },
+  { key: "returnPrefix", label: "Returns", hint: "Customer & supplier returns", group: "ops" },
+  { key: "checkPrefix", label: "Stock checks", hint: "Physical count sessions", group: "ops" },
+  { key: "ticketPrefix", label: "Help desk tickets", hint: "Support requests", group: "ops" },
+];
+
+export const PREFIX_GROUPS: ReadonlyArray<{ id: PrefixGroupId; title: string }> = [
+  { id: "sales", title: "Sales & Billing" },
+  { id: "purchasing", title: "Purchasing & Payables" },
+  { id: "bom", title: "Bill of Materials" },
+  { id: "ops", title: "Inventory & Support" },
 ];
 
 /* ---------- Pick-lists ---------- */
@@ -389,7 +424,7 @@ function opsThresholdFields(settings: Partial<ImsSettings>): Pick<ImsSettings, W
 export function withOpsSettingsDefaults<T extends Partial<ImsSettings>>(
   settings: T,
 ): T &
-  Pick<ImsSettings, "bomPrefix" | "bomDcPrefix" | "bomDcReturnPrefix" | "printPackMax" | "attachmentMaxBytes" | "agingBreaks" | "arPriority" | "apDueSoonDays" | Wave3Keys | Wave4Keys> {
+  Pick<ImsSettings, "payrunPrefix" | "bomPrefix" | "bomDcPrefix" | "bomDcReturnPrefix" | "printPackMax" | "attachmentMaxBytes" | "agingBreaks" | "arPriority" | "apDueSoonDays" | Wave3Keys | Wave4Keys> {
   const reminders = settings.reminders
     ? {
         ...settings.reminders,
@@ -399,6 +434,7 @@ export function withOpsSettingsDefaults<T extends Partial<ImsSettings>>(
   return {
     ...settings,
     ...(reminders ? { reminders } : {}),
+    payrunPrefix: settings.payrunPrefix || "RUN",
     bomPrefix: settings.bomPrefix || "BOM",
     bomDcPrefix: settings.bomDcPrefix || "DC",
     bomDcReturnPrefix: settings.bomDcReturnPrefix || "RTN",

@@ -59,6 +59,7 @@ const SAVE_KEYS: ReadonlyArray<keyof SettingsPatch> = [
   "dnPrefix",
   "proformaPrefix",
   "billPrefix",
+  "payrunPrefix",
   "returnPrefix",
   "checkPrefix",
   "ticketPrefix",
@@ -146,6 +147,11 @@ const ERROR_TAB: Record<string, Tab> = {
   commonCurrencies: "business",
   categories: "catalog",
   reminders: "reminders",
+  enquiryPrefix: "documents",
+  quotePrefix: "documents",
+  quoteValidityDays: "documents",
+  quoteSalesEmail: "documents",
+  quoteManagerEmail: "documents",
   ...Object.fromEntries(PREFIX_FIELDS.map((f) => [f.key, "documents"])),
 };
 
@@ -160,6 +166,21 @@ function validate(d: ImsSettings): SettingsErrors {
   if (d.email && !EMAIL_RE.test(d.email.trim())) e.email = "Not a valid email";
   if (d.phone && !/^[+\d][\d\s-]{5,39}$/.test(d.phone.trim())) e.phone = "Not a valid phone number";
   for (const f of PREFIX_FIELDS) if (!PREFIX_RE.test(d[f.key])) e[f.key] = "1–12 letters, digits or dashes";
+  if (d.enquirySettings?.enquiryPrefix !== undefined && !/^[A-Za-z0-9]{1,8}$/.test(d.enquirySettings.enquiryPrefix.trim())) {
+    e.enquiryPrefix = "1–8 letters or digits (e.g. ENQ)";
+  }
+  if (d.quoteSettings?.quotePrefix && !/^[A-Za-z0-9]{1,8}$/.test(d.quoteSettings.quotePrefix.trim())) {
+    e.quotePrefix = "Leave blank for auto, or 1–8 letters/digits";
+  }
+  if (d.quoteSettings?.defaultValidityDays !== undefined && !intIn(d.quoteSettings.defaultValidityDays, 0, 365)) {
+    e.quoteValidityDays = "Whole days, 0–365";
+  }
+  if (d.quoteSettings?.salesEmail?.trim() && !EMAIL_RE.test(d.quoteSettings.salesEmail.trim())) {
+    e.quoteSalesEmail = "Not a valid email";
+  }
+  if (d.quoteSettings?.managerEmail?.trim() && !EMAIL_RE.test(d.quoteSettings.managerEmail.trim())) {
+    e.quoteManagerEmail = "Not a valid email";
+  }
   if (!Number.isFinite(d.poApprovalLimit) || d.poApprovalLimit < 0) e.poApprovalLimit = "Enter 0 or more";
   if (!Number.isFinite(d.invoiceApprovalLimit) || d.invoiceApprovalLimit < 0) e.invoiceApprovalLimit = "Enter 0 or more";
   if (!intIn(d.draftPoPurgeDays, 0, 365)) e.draftPoPurgeDays = "Whole days, 0–365";

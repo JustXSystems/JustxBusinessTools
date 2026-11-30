@@ -3,6 +3,7 @@ import { commonCurrenciesFor, defaultPayMethodFor, dunningCopy, dunningPayWithin
 import { GST_RATES, gstRatesFor } from "../format";
 import {
   PREFIX_FIELDS,
+  PREFIX_GROUPS,
   normalizeAuditRules,
   normalizeAuditSeverityAmount,
   normalizeBankMatchDefaults,
@@ -11,6 +12,7 @@ import {
   normalizeReorderFallbackFactor,
   parseCodeList,
   parseNumberList,
+  quoteNoSample,
   termChipLabel,
   withOpsSettingsDefaults,
   withSalesDefaults,
@@ -93,11 +95,26 @@ describe("withOpsSettingsDefaults", () => {
 });
 
 describe("PREFIX_FIELDS", () => {
-  it("includes BOM / DC / return numbering keys", () => {
+  it("includes BOM / DC / return / payrun numbering keys and every field belongs to a declared group", () => {
     const keys = PREFIX_FIELDS.map((f) => f.key);
     expect(keys).toContain("bomPrefix");
     expect(keys).toContain("bomDcPrefix");
     expect(keys).toContain("bomDcReturnPrefix");
+    expect(keys).toContain("payrunPrefix");
+    const groupIds = new Set(PREFIX_GROUPS.map((g) => g.id));
+    for (const f of PREFIX_FIELDS) expect(groupIds.has(f.group)).toBe(true);
+  });
+
+  it("fills payrunPrefix default when missing", () => {
+    expect(withOpsSettingsDefaults({}).payrunPrefix).toBe("RUN");
+    expect(withOpsSettingsDefaults({ payrunPrefix: "PRUN" }).payrunPrefix).toBe("PRUN");
+  });
+
+  it("previews quotation numbers accurately for both V1 Category/For and IMS Standard modes", () => {
+    expect(quoteNoSample("", "v1_category", "2026-11-30", "Zigma Technologies")).toBe("ZIG-QT-SOL/INST-2026/11-0001");
+    expect(quoteNoSample("QT", "v1_category", "2026-11-30", "Zigma Technologies")).toBe("QT-SOL/INST-2026/11-0001");
+    expect(quoteNoSample("", "ims_fy", "2026-11-30", "Zigma Technologies")).toBe("ZIG-QTN-2026/11-0001");
+    expect(quoteNoSample("QT", "ims_fy", "2026-11-30", "Zigma Technologies")).toBe("ZIG-QT-2026/11-0001");
   });
 });
 

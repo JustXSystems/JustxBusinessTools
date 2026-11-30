@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Alert, Button, Field, FormGrid, Input, Select, Textarea, useToast } from "@/components/bos";
 import type { ImsQuoteSettings } from "@/lib/ims/api";
 import { DEFAULT_IMS_QUOTE_SETTINGS, imsQuotations } from "@/lib/ims/quotations";
+import { quoteNoSample } from "@/lib/ims/settings";
 import { BASE_TERMS, quoteTermsForOptions, type EngagementKey } from "@/lib/quotation-v1";
 import { QUOTATION_EMAIL_TEMPLATES } from "@/lib/quotation-email-templates";
 import { useIms } from "../core";
@@ -11,13 +12,15 @@ import { SectionCard, ToggleRow, type TabProps } from "./parts";
 
 const ENGAGEMENT_OPTIONS = quoteTermsForOptions();
 
-export function QuotationSettingsCard({ draft, set, readOnly }: TabProps) {
+export function QuotationSettingsCard({ draft, set, errors, readOnly }: TabProps) {
+  const { session } = useIms();
   const qs: ImsQuoteSettings = {
     ...DEFAULT_IMS_QUOTE_SETTINGS,
     ...(draft.quoteSettings ?? {}),
     termsByEngagement: { ...(draft.quoteSettings?.termsByEngagement ?? {}) },
   };
   const [activeEng, setActiveEng] = useState<EngagementKey>("epc");
+  const sampleQuoteNo = quoteNoSample(qs.quotePrefix, qs.numberingMode, session.today, draft.businessName);
 
   const patch = (next: Partial<ImsQuoteSettings>) => set("quoteSettings", { ...qs, ...next });
   const setTerm = (eng: EngagementKey, value: string) => {
@@ -33,19 +36,21 @@ export function QuotationSettingsCard({ draft, set, readOnly }: TabProps) {
       desc="Numbering, letterhead extras, sheet defaults, email template and per-engagement terms for IMS Quotations. Business name, logo, GSTIN, address and accent come from Business Profile."
     >
       <FormGrid>
-        <Field label="Quotation prefix" hint="Blank = auto 3-letter code from company name (e.g. JXS)">
-          {({ id, describedBy }) => (
+        <Field label="Quotation prefix" error={errors.quotePrefix} hint={errors.quotePrefix ? undefined : `Preview: ${sampleQuoteNo}`}>
+          {({ id, describedBy, invalid }) => (
             <Input
               id={id}
               aria-describedby={describedBy}
+              aria-invalid={invalid}
+              className="ims-mono"
               value={qs.quotePrefix}
               maxLength={8}
-              placeholder="e.g. QT"
+              placeholder="Auto (e.g. QT)"
               onChange={(e) => patch({ quotePrefix: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "") })}
             />
           )}
         </Field>
-        <Field label="Numbering format" hint="V1 Category/For format keeps existing client numbering seamless">
+        <Field label="Numbering format" hint="V1 Category/For keeps existing client numbering seamless">
           {({ id, describedBy }) => (
             <Select
               id={id}
@@ -54,15 +59,16 @@ export function QuotationSettingsCard({ draft, set, readOnly }: TabProps) {
               onChange={(e) => patch({ numberingMode: e.target.value as ImsQuoteSettings["numberingMode"] })}
             >
               <option value="v1_category">V1 Category / For (PREFIX-SOL/INST-YYYY/MM-0001)</option>
-              <option value="ims_fy">IMS Fiscal Year (PREFIX/26-27/0001)</option>
+              <option value="ims_fy">IMS Standard (CompanyCode-PREFIX-YYYY/MM-0001)</option>
             </Select>
           )}
         </Field>
-        <Field label="Default validity (days)" hint="Auto-fills Valid Till from Quotation Date">
-          {({ id, describedBy }) => (
+        <Field label="Default validity (days)" error={errors.quoteValidityDays} hint="Auto-fills Valid Till from Quotation Date">
+          {({ id, describedBy, invalid }) => (
             <Input
               id={id}
               aria-describedby={describedBy}
+              aria-invalid={invalid}
               type="number"
               min={0}
               max={365}
@@ -119,14 +125,14 @@ export function QuotationSettingsCard({ draft, set, readOnly }: TabProps) {
             <Input id={id} value={qs.website} maxLength={160} placeholder="https://..." onChange={(e) => patch({ website: e.target.value })} />
           )}
         </Field>
-        <Field label="Sales email" hint="Optional CC / letterhead sales contact">
-          {({ id }) => (
-            <Input id={id} type="email" value={qs.salesEmail} maxLength={180} onChange={(e) => patch({ salesEmail: e.target.value })} />
+        <Field label="Sales email" error={errors.quoteSalesEmail} hint="Optional CC / letterhead sales contact">
+          {({ id, describedBy, invalid }) => (
+            <Input id={id} aria-describedby={describedBy} aria-invalid={invalid} type="email" value={qs.salesEmail} maxLength={180} onChange={(e) => patch({ salesEmail: e.target.value })} />
           )}
         </Field>
-        <Field label="Manager email" hint="Optional escalation / approval contact">
-          {({ id }) => (
-            <Input id={id} type="email" value={qs.managerEmail} maxLength={180} onChange={(e) => patch({ managerEmail: e.target.value })} />
+        <Field label="Manager email" error={errors.quoteManagerEmail} hint="Optional escalation / approval contact">
+          {({ id, describedBy, invalid }) => (
+            <Input id={id} aria-describedby={describedBy} aria-invalid={invalid} type="email" value={qs.managerEmail} maxLength={180} onChange={(e) => patch({ managerEmail: e.target.value })} />
           )}
         </Field>
         <Field label="Default GST note" hint="Shown beside totals on the quote sheet (blank = built-in default)">

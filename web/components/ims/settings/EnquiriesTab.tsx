@@ -48,7 +48,7 @@ function hydrateEnquirySettings(raw?: Partial<ImsEnquirySettings> | null): ImsEn
   };
 }
 
-export function EnquiriesTab({ draft, set, readOnly }: TabProps) {
+export function EnquiriesTab({ draft, set, errors, readOnly }: TabProps) {
   const { navigate } = useIms();
   const teamState = useImsData(() => settingsApi.team(), []);
   const activeMembers: ImsMember[] = useMemo(
@@ -97,16 +97,17 @@ export function EnquiriesTab({ draft, set, readOnly }: TabProps) {
         }
       >
         <FormGrid>
-          <Field label="Enquiry prefix" hint={`Preview: ${sampleNo}`}>
-            {({ id, describedBy }) => (
+          <Field label="Enquiry prefix" error={errors.enquiryPrefix} hint={errors.enquiryPrefix ? undefined : `Preview: ${sampleNo}`}>
+            {({ id, describedBy, invalid }) => (
               <Input
                 id={id}
                 aria-describedby={describedBy}
+                aria-invalid={invalid}
                 className="ims-mono"
                 value={es.enquiryPrefix}
                 maxLength={8}
                 placeholder="ENQ"
-                onChange={(e) => patch({ enquiryPrefix: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "") || "ENQ" })}
+                onChange={(e) => patch({ enquiryPrefix: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "") })}
               />
             )}
           </Field>

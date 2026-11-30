@@ -48,6 +48,7 @@ import {
   type QuoteLineInput,
 } from "./quote-logic.js";
 import { getSettings, type ImsSettings } from "./settings.js";
+import { assertDocRequiredFields } from "./doc-required-fields.js";
 import { nextDocNo } from "./stock.js";
 import { loadReservedQtyByItem } from "./stock-state.js";
 
@@ -311,23 +312,23 @@ export async function allocateQuoteNo(
   quoteDate: string,
 ): Promise<string> {
   if (settings.quoteSettings.numberingMode === "ims_fy") {
-    return nextDocNo(conn, tenantId, "quotation", prefix || "QTN", quoteDate, settings.businessName);
+    return nextDocNo(conn, tenantId, "quotation", settings.quoteSettings.quotePrefix || "QTN", quoteDate, settings.businessName);
   }
   const ym = /^\d{4}-\d{2}/.test(quoteDate) ? quoteDate.slice(0, 7) : todayISO().slice(0, 7);
-  const seqType = `qtn:${category}:${engagement}`;
-  const existingSeq = await one<{ next_no: number }>(
+  const seqKey = `qtn:${category}:${engagement}`;
+  const existingSeq = await one<{ seq_value: number }>(
     conn,
-    `SELECT next_no FROM ims_sequences WHERE tenant_id = :tenantId AND doc_type = :seqType AND fiscal_year = :ym FOR UPDATE`,
-    { tenantId, seqType, ym },
+    `SELECT seq_value FROM ims_sequences WHERE tenant_id = :tenantId AND seq_key = :seqKey AND period = :ym FOR UPDATE`,
+    { tenantId, seqKey, ym },
   );
 
   let nextNo: number;
   if (existingSeq) {
-    nextNo = Number(existingSeq.next_no);
+    nextNo = Number(existingSeq.seq_value) + 1;
     await exec(
       conn,
-      `UPDATE ims_sequences SET next_no = next_no + 1 WHERE tenant_id = :tenantId AND doc_type = :seqType AND fiscal_year = :ym`,
-      { tenantId, seqType, ym },
+      `UPDATE ims_sequences SET seq_value = :nextNo WHERE tenant_id = :tenantId AND seq_key = :seqKey AND period = :ym`,
+      { tenantId, seqKey, ym, nextNo },
     );
   } else {
     // Seed past any existing IMS or legacy V1 quotes for the same category/engagement/month.
@@ -351,9 +352,9 @@ export async function allocateQuoteNo(
     nextNo = maxSeq + 1;
     await exec(
       conn,
-      `INSERT INTO ims_sequences (tenant_id, doc_type, fiscal_year, next_no) VALUES (:tenantId, :seqType, :ym, :after)
-       ON DUPLICATE KEY UPDATE next_no = GREATEST(next_no + 1, :after)`,
-      { tenantId, seqType, ym, after: nextNo + 1 },
+      `INSERT INTO ims_sequences (tenant_id, seq_key, period, seq_value) VALUES (:tenantId, :seqKey, :ym, :nextNo)
+       ON DUPLICATE KEY UPDATE seq_value = GREATEST(seq_value + 1, :nextNo)`,
+      { tenantId, seqKey, ym, nextNo },
     );
   }
 
@@ -934,6 +935,22 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
       companyState: company.state,
     });
     const historyAction = String(req.body?.historyAction ?? "");
+
+    if (status === "submitted" || status === "sent" || status === "approved") {
+      assertDocRequiredFields(
+        "quotation",
+        settings.docRequiredFields,
+        {
+          validUntil: validTill,
+          customerPhone: customer.phone,
+          customerEmail: customer.email,
+          customerGstin: customer.gstin,
+          preparedBy: body.preparedBy,
+          followUpDate,
+        },
+        `${status === "submitted" ? "submitting" : status === "sent" ? "sending" : "approving"} this quotation`,
+      );
+    }
 
     const saved = await tx(deps.db, async (conn) => {
       const incomingId = clip(body.id, 64);

@@ -32,6 +32,16 @@ export const DOC_REQUIRED_FIELD_SPEC = {
     stage: "issue",
     fields: ["customerPoNo", "placeOfSupply", "shipToAddress"] as const,
   },
+  salesOrder: {
+    label: "Sales Order",
+    stage: "confirm",
+    fields: ["customerPoRef", "expectedDeliveryDate", "shipToAddress", "terms"] as const,
+  },
+  quotation: {
+    label: "Quotation",
+    stage: "submit / send / approve",
+    fields: ["validUntil", "customerPhone", "customerEmail", "customerGstin", "preparedBy", "followUpDate"] as const,
+  },
 } as const;
 
 export const DOC_REQUIRED_TYPES = Object.keys(DOC_REQUIRED_FIELD_SPEC) as DocRequiredType[];
@@ -61,12 +71,18 @@ export const DOC_REQUIRED_FIELD_LABELS: Record<string, string> = {
   paymentTermsDays: "Payment terms (days)",
   terms: "Terms & conditions",
   customerPoNo: "Customer PO number",
+  customerPoRef: "Customer PO reference",
+  expectedDeliveryDate: "Expected delivery date",
   placeOfSupply: "Place of supply",
   shipToAddress: "Ship-to address",
+  customerPhone: "Customer phone",
+  customerEmail: "Customer email",
+  customerGstin: "Customer GSTIN",
+  followUpDate: "Follow-up date",
 };
 
 export function emptyDocRequiredFields(): DocRequiredFieldMap {
-  return { bom: [], dc: [], returns: [], po: [], invoice: [] };
+  return { bom: [], dc: [], returns: [], po: [], invoice: [], salesOrder: [], quotation: [] };
 }
 
 export function normalizeDocRequiredFields(

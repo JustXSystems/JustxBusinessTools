@@ -43,9 +43,11 @@ import {
   normalizeDocRequiredFields,
   type DocRequiredType,
 } from "@/lib/ims/doc-required-fields";
+import { DEFAULT_IMS_ENQUIRY_SETTINGS } from "@/lib/ims/enquiries";
 import { commonCurrenciesFor, methodLabel, PAY_METHODS, POS_PAY_METHODS } from "@/lib/ims/finance";
 import { gstRatesFor, inr } from "@/lib/ims/format";
-import { GST_STATES, MONTHS, PREFIX_FIELDS, docNoSample, fiscalYearLabel, gstinPlace } from "@/lib/ims/settings";
+import { DEFAULT_IMS_QUOTE_SETTINGS } from "@/lib/ims/quotations";
+import { GST_STATES, MONTHS, PREFIX_FIELDS, PREFIX_GROUPS, docNoSample, fiscalYearLabel, gstinPlace, quoteNoSample } from "@/lib/ims/settings";
 import "../bom/bom.css";
 import { BomPaper } from "../bom/BomPaper";
 import { useIms } from "../core";
@@ -261,6 +263,10 @@ export function DocumentsTab({ draft, set, errors, readOnly }: TabProps) {
   const density = normalizeBomPaperDensity(draft.bomPaperDensity);
   const hideMargin = Boolean(draft.bomHideMargin);
   const selectedQuoteStatuses = normalizeBomQuotationStatuses(draft.bomQuotationStatuses);
+  const quoteCfg = { ...DEFAULT_IMS_QUOTE_SETTINGS, ...(draft.quoteSettings ?? {}) };
+  const enquiryCfg = { ...DEFAULT_IMS_ENQUIRY_SETTINGS, ...(draft.enquirySettings ?? {}) };
+  const patchQuote = (next: Partial<typeof quoteCfg>) => set("quoteSettings", { ...quoteCfg, ...next });
+  const patchEnquiry = (next: Partial<typeof enquiryCfg>) => set("enquirySettings", { ...enquiryCfg, ...next });
   const requiredFields = normalizeDocRequiredFields(draft.docRequiredFields, Boolean(draft.bomRequireQuotationRef));
   const toggleRequiredField = (docType: DocRequiredType, field: string) => {
     const cur = requiredFields[docType] as readonly string[];
@@ -499,7 +505,7 @@ export function DocumentsTab({ draft, set, errors, readOnly }: TabProps) {
 
       <SectionCard
         title="Required fields before finalising"
-        desc="Drafts can always be saved incomplete. Selected fields below are enforced at each document’s final step (BOM confirm, DC approve, Return record, PO submit/send, Invoice issue)."
+        desc="Drafts can always be saved incomplete. Selected fields below are enforced at each document’s final step (BOM confirm, DC approve, Return record, PO submit/send, Invoice issue, Sales Order confirm, Quotation submit/send/approve)."
       >
         {DOC_REQUIRED_TYPES.map((docType) => {
           const spec = DOC_REQUIRED_FIELD_SPEC[docType];
@@ -534,17 +540,102 @@ export function DocumentsTab({ draft, set, errors, readOnly }: TabProps) {
         })}
       </SectionCard>
 
-      <SectionCard title="Document numbering" desc="Format matches Quotation V1: CompanyCode-DOCTYPE-YYYY/MM-XXXX. Sequence restarts each calendar month. DOC TYPE uses letters, digits and dashes only (up to 12).">
-        <div className="ims-prefix-grid">
-          {PREFIX_FIELDS.map((f) => (
-            <div key={f.key} className="ims-prefix">
-              <Field label={f.label} hint={errors[f.key] ? undefined : f.hint} error={errors[f.key]}>
-                {({ id, describedBy, invalid }) => (
-                  <Input id={id} aria-describedby={describedBy} aria-invalid={invalid} size="sm" className="ims-mono" maxLength={12} value={draft[f.key]} onChange={(e) => set(f.key, e.target.value.toUpperCase().replace(/\s/g, ""))} />
-                )}
-              </Field>
-              <div className="ims-prefix-sample" aria-live="polite">
-                Next: <b>{docNoSample(draft[f.key], today, draft.businessName)}</b>
+      <SectionCard title="Document numbering" desc="Every numbered IMS module in one place. Standard format: CompanyCode-DOCTYPE-YYYY/MM-XXXX (sequence restarts each calendar month). Quotations also support V1 Category/For numbering.">
+        <div className="ims-prefix-groups">
+          <div>
+            <h4 className="ims-prefix-group-title">Enquiries &amp; Quotations</h4>
+            <div className="ims-prefix-grid">
+              <div className="ims-prefix">
+                <Field label="Enquiries" hint={errors.enquiryPrefix ? undefined : "Omnichannel customer leads & enquiries"} error={errors.enquiryPrefix}>
+                  {({ id, describedBy, invalid }) => (
+                    <Input
+                      id={id}
+                      aria-describedby={describedBy}
+                      aria-invalid={invalid}
+                      size="sm"
+                      className="ims-mono"
+                      maxLength={8}
+                      placeholder="ENQ"
+                      value={enquiryCfg.enquiryPrefix}
+                      onChange={(e) => patchEnquiry({ enquiryPrefix: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "") })}
+                    />
+                  )}
+                </Field>
+                <div className="ims-prefix-sample" aria-live="polite">
+                  Next: <b>{docNoSample(enquiryCfg.enquiryPrefix || "ENQ", today, draft.businessName)}</b>
+                </div>
+              </div>
+              <div className="ims-prefix">
+                <Field
+                  label="Quotations"
+                  hint={errors.quotePrefix ? undefined : "Blank = auto company code (e.g. ZIG-QT)"}
+                  error={errors.quotePrefix}
+                >
+                  {({ id, describedBy, invalid }) => (
+                    <Input
+                      id={id}
+                      aria-describedby={describedBy}
+                      aria-invalid={invalid}
+                      size="sm"
+                      className="ims-mono"
+                      maxLength={8}
+                      placeholder="Auto (e.g. QT)"
+                      value={quoteCfg.quotePrefix}
+                      onChange={(e) => patchQuote({ quotePrefix: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "") })}
+                    />
+                  )}
+                </Field>
+                <div className="ims-prefix-sample" aria-live="polite">
+                  Next: <b>{quoteNoSample(quoteCfg.quotePrefix, quoteCfg.numberingMode, today, draft.businessName)}</b>
+                </div>
+              </div>
+              <div className="ims-prefix">
+                <Field label="Quotation numbering format" hint="Synced with Quotations card below">
+                  {({ id, describedBy }) => (
+                    <Select
+                      id={id}
+                      aria-describedby={describedBy}
+                      size="sm"
+                      value={quoteCfg.numberingMode}
+                      onChange={(e) => patchQuote({ numberingMode: e.target.value as typeof quoteCfg.numberingMode })}
+                    >
+                      <option value="v1_category">V1 Category / For</option>
+                      <option value="ims_fy">IMS Standard</option>
+                    </Select>
+                  )}
+                </Field>
+                <div className="ims-prefix-sample" aria-live="polite">
+                  Mode: <b>{quoteCfg.numberingMode === "ims_fy" ? "Company-PREFIX-YYYY/MM-XXXX" : "PREFIX-CAT/ENG-YYYY/MM-XXXX"}</b>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {PREFIX_GROUPS.map((group) => (
+            <div key={group.id}>
+              <h4 className="ims-prefix-group-title">{group.title}</h4>
+              <div className="ims-prefix-grid">
+                {PREFIX_FIELDS.filter((f) => f.group === group.id).map((f) => (
+                  <div key={f.key} className="ims-prefix">
+                    <Field label={f.label} hint={errors[f.key] ? undefined : f.hint} error={errors[f.key]}>
+                      {({ id, describedBy, invalid }) => (
+                        <Input
+                          id={id}
+                          aria-describedby={describedBy}
+                          aria-invalid={invalid}
+                          size="sm"
+                          className="ims-mono"
+                          maxLength={12}
+                          value={draft[f.key]}
+                          onChange={(e) => set(f.key, e.target.value.toUpperCase().replace(/\s/g, ""))}
+                        />
+                      )}
+                    </Field>
+                    <div className="ims-prefix-sample" aria-live="polite">
+                      Next: <b>{docNoSample(draft[f.key], today, draft.businessName)}</b>
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
           ))}
