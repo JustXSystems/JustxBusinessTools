@@ -25,6 +25,10 @@ export const DOC_REQUIRED_FIELD_SPEC = {
     label: "Purchase Order",
     fields: ["expectedDate", "deliveryAddress", "paymentTermsDays", "terms"] as const,
   },
+  bill: {
+    label: "Supplier Bill",
+    fields: ["supplierBillNo", "dueDate", "category", "notes"] as const,
+  },
   invoice: {
     label: "Invoice",
     fields: ["customerPoNo", "placeOfSupply", "shipToAddress"] as const,
@@ -72,12 +76,15 @@ export const DOC_REQUIRED_FIELD_LABELS: Record<string, string> = {
   customerEmail: "Customer email",
   customerGstin: "Customer GSTIN",
   followUpDate: "Follow-up date",
+  supplierBillNo: "Supplier bill number",
+  dueDate: "Due date",
+  category: "Category",
 };
 
 const NUMERIC_FIELDS = new Set<string>(["paymentTermsDays"]);
 
 export function emptyDocRequiredFields(): DocRequiredFieldMap {
-  return { bom: [], dc: [], returns: [], po: [], invoice: [], salesOrder: [], quotation: [] };
+  return { bom: [], dc: [], returns: [], po: [], bill: [], invoice: [], salesOrder: [], quotation: [] };
 }
 
 /**

@@ -295,6 +295,8 @@ export type ImsQuoteSettings = {
   termsByEngagement: Partial<Record<QuoteEngagement, string>>;
   /** Optional default email template id (matches QuotationEmailTemplateId). */
   defaultEmailTemplateId: string;
+  /** Days after quote date to auto-fill follow-up date (0 = leave blank). */
+  autoFollowUpDays: number;
 };
 
 export const DEFAULT_IMS_QUOTE_SETTINGS: ImsQuoteSettings = {
@@ -312,6 +314,7 @@ export const DEFAULT_IMS_QUOTE_SETTINGS: ImsQuoteSettings = {
   defaultBuybackLabel: "",
   termsByEngagement: {},
   defaultEmailTemplateId: "classic",
+  autoFollowUpDays: 3,
 };
 
 const clip = (v: unknown, max: number): string => String(v ?? "").trim().slice(0, max);
@@ -368,6 +371,10 @@ export function normalizeImsQuoteSettings(raw: unknown): ImsQuoteSettings {
     defaultBuybackLabel: clip(obj.defaultBuybackLabel, 120),
     termsByEngagement,
     defaultEmailTemplateId: clip(obj.defaultEmailTemplateId, 40) || DEFAULT_IMS_QUOTE_SETTINGS.defaultEmailTemplateId,
+    autoFollowUpDays: (() => {
+      const f = Number(obj.autoFollowUpDays);
+      return Number.isFinite(f) ? Math.max(0, Math.min(365, Math.trunc(f))) : DEFAULT_IMS_QUOTE_SETTINGS.autoFollowUpDays;
+    })(),
   };
 }
 

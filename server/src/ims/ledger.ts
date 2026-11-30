@@ -672,10 +672,14 @@ export function registerLedger(router: Router, deps: ImsDeps): void {
     );
     const date = input.date ?? todayISO();
     if (date > todayISO()) throw badRequest("You can't close a day that hasn't happened yet");
+    const settings = await getSettings(deps, actor.tenantId);
+    const closingCfg = settings.moduleConfigs.closing;
     const day = await computeDay(deps.db, actor.tenantId, date, input.openingCash);
     const expected = day.figures.expectedCash;
     const variance = round2(input.countedCash - expected);
-    if (Math.abs(variance) >= 1 && !input.notes?.trim()) throw badRequest(`Cash is ${variance > 0 ? "over" : "short"} by ${formatINR(Math.abs(variance))}. Add a note explaining the difference.`);
+    if (Math.abs(variance) >= closingCfg.varianceNoteThreshold && !input.notes?.trim()) {
+      throw badRequest(`Cash is ${variance > 0 ? "over" : "short"} by ${formatINR(Math.abs(variance))}. Add a note explaining the difference.`);
+    }
     const summary = JSON.stringify({ ...day.figures, sales: day.sales, expenseCount: day.expenses.length, expenseTotal: day.figures.totals.expenses });
     const id = await tx(deps.db, async (conn) => {
       const existing = await one<ClosingRow>(conn, `SELECT * FROM ims_daily_closings WHERE tenant_id = :tenantId AND closing_date = :date FOR UPDATE`, { tenantId: actor.tenantId, date });
@@ -716,7 +720,7 @@ export function registerLedger(router: Router, deps: ImsDeps): void {
       entityType: "closing",
       entityId: id,
       summary: `Closed ${dateText(date)} — sales ${formatINR(day.sales.total)}, cash ${variance === 0 ? "matched" : `${variance > 0 ? "over" : "short"} by ${formatINR(Math.abs(variance))}`}`,
-      notice: Math.abs(variance) >= 100 ? { kind: "alert", title: `Cash ${variance > 0 ? "excess" : "shortage"} on ${dateText(date)}`, body: `Counted ${formatINR(input.countedCash)} vs expected ${formatINR(expected)}`, path: `?m=closing&open=${id}` } : undefined,
+      notice: Math.abs(variance) >= closingCfg.varianceAlertThreshold ? { kind: "alert", title: `Cash ${variance > 0 ? "excess" : "shortage"} on ${dateText(date)}`, body: `Counted ${formatINR(input.countedCash)} vs expected ${formatINR(expected)}`, path: `?m=closing&open=${id}` } : undefined,
     });
     const row = await one<ClosingRow>(deps.db, `SELECT * FROM ims_daily_closings WHERE tenant_id = :tenantId AND id = :id`, { tenantId: actor.tenantId, id });
     res.status(201).json({ closing: row ? mapClosing(row) : null });

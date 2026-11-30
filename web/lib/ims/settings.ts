@@ -6,6 +6,7 @@
 import { ims, type AuditRuleSettings, type AuditSeverityAmount, type BankMatchSettings, type ImsRole, type ImsSettings, type ReminderRuleKey, type Taxonomy } from "./api";
 import { commonCurrenciesFor, defaultPayMethodFor, dunningPayWithinDaysFor, installmentDefaultsFor, payMethodsFor, posPayMethodsFor } from "./finance";
 import { GST_RATES } from "./format";
+import { hydrateModuleConfigs } from "./module-configs";
 
 export const settingsApi = {
   meta: ims.settings,
@@ -450,6 +451,7 @@ export function withOpsSettingsDefaults<T extends Partial<ImsSettings>>(
       medium: Math.max(1, Math.floor(Number(settings.arPriority?.medium) || 31)),
     },
     apDueSoonDays: Math.max(1, Math.min(365, Math.floor(Number(settings.apDueSoonDays) || 7))),
+    moduleConfigs: hydrateModuleConfigs(settings.moduleConfigs),
     ...salesDefaultFields(settings),
     ...opsThresholdFields(settings),
   };

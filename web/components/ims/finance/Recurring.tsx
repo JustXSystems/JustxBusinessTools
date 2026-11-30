@@ -182,7 +182,7 @@ function RecurringForm({
   const [repeatEvery, setRepeatEvery] = useState(String(profile?.repeatEvery ?? 1));
   const [startOn, setStartOn] = useState(profile?.startOn ?? today);
   const [endOn, setEndOn] = useState(profile?.endOn ?? "");
-  const [autoIssue, setAutoIssue] = useState(profile?.autoIssue ?? false);
+  const [autoIssue, setAutoIssue] = useState(profile?.autoIssue ?? session.settings?.moduleConfigs?.sales?.recurringAutoIssue ?? false);
   const [notes, setNotes] = useState(profile?.notes ?? "");
   const [terms, setTerms] = useState(profile?.terms ?? session.settings.terms ?? "");
   const [lines, setLines] = useState<EditableLine[]>(() =>

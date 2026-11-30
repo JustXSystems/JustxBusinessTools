@@ -37,14 +37,14 @@ type Form = {
 
 const str = (v: number | string | null | undefined) => (v === null || v === undefined ? "" : String(v));
 
-function formOf(item: ImsItem | null, defaults: { gstRate: number; barcode?: string }): Form {
+function formOf(item: ImsItem | null, defaults: { gstRate: number; unit: string; barcode?: string }): Form {
   return {
     name: item?.name ?? "",
     sku: item?.sku ?? "",
     barcode: item?.barcode ?? defaults.barcode ?? "",
     category: item?.category ?? "",
     brand: item?.brand ?? "",
-    unit: item?.unit ?? "pcs",
+    unit: item?.unit ?? defaults.unit,
     hsn: item?.hsn ?? "",
     gstRate: str(item ? item.gstRate : defaults.gstRate),
     supplierId: item?.supplierId ?? "",
@@ -133,7 +133,8 @@ function ItemForm({
   const { run, busy } = useImsAction();
   const listId = useId().replace(/:/g, "");
   const defaultGstRate = Number.isFinite(Number(session.settings?.defaultGstRate)) ? Number(session.settings.defaultGstRate) : 18;
-  const [f, setF] = useState<Form>(() => formOf(item, { gstRate: defaultGstRate, barcode: initialBarcode }));
+  const defaultUnit = session.settings?.moduleConfigs?.inventory?.defaultUnit || "pcs";
+  const [f, setF] = useState<Form>(() => formOf(item, { gstRate: defaultGstRate, unit: defaultUnit, barcode: initialBarcode }));
   const [touched, setTouched] = useState(false);
   const [catHint, setCatHint] = useState<string | null>(null);
   const excise = Boolean(session.settings?.exciseActive);
@@ -183,7 +184,7 @@ function ItemForm({
     if (!out) return;
     onSaved?.(out.item);
     if (again && !item) {
-      const fresh = formOf(null, { gstRate: defaultGstRate });
+      const fresh = formOf(null, { gstRate: defaultGstRate, unit: defaultUnit });
       for (const k of STICKY) (fresh as Record<keyof Form, unknown>)[k] = f[k];
       setF(fresh);
       setTouched(false);

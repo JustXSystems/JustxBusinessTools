@@ -48,18 +48,33 @@ describe("SettingsInput schema", () => {
         quotePrefix: "QT",
         numberingMode: "ims_fy",
         defaultValidityDays: 30,
+        autoFollowUpDays: 5,
       },
       docRequiredFields: {
+        bill: ["supplierBillNo", "dueDate"],
         salesOrder: ["customerPoRef", "terms"],
         quotation: ["validUntil", "customerPhone"],
+      },
+      moduleConfigs: {
+        inventory: { defaultUnit: "nos", stockCheckAutoApproveMax: 1500, requireSerialsOnOut: true },
+        purchasing: { billApprovalLimit: 25000, poAutoCreateBill: false, defaultCreditLimit: 100000 },
+        sales: { creditLimitAction: "block", maxDiscountPct: 12, invoiceTerms: "Net 15", posDefaultCustomer: "Counter Cash", recurringAutoIssue: true },
+        bom: { defaultMarginPct: 10, defaultTaxPct: 18, defaultValidityDays: 21, defaultConvertMode: "explode_lines" },
+        closing: { varianceNoteThreshold: 5, varianceAlertThreshold: 250 },
+        field: { maxAccuracyM: 150, minStepM: 35, maxSpeedKmh: 120, requireGpsOnCheckin: true, defaultTaskPriority: "high", defaultVisitPurpose: "installation" },
+        helpdesk: { defaultCategory: "sales", defaultPriority: "high", slaHours: 12, defaultAssigneeUserId: 9 },
       },
     });
 
     expect(parsed.payrunPrefix).toBe("PRUN");
+    expect(parsed.docRequiredFields?.bill).toEqual(["supplierBillNo", "dueDate"]);
     expect(parsed.docRequiredFields?.salesOrder).toEqual(["customerPoRef", "terms"]);
     expect(parsed.docRequiredFields?.quotation).toEqual(["validUntil", "customerPhone"]);
     expect(parsed.quoteSettings?.quotePrefix).toBe("QT");
     expect(parsed.quoteSettings?.numberingMode).toBe("ims_fy");
+    expect(parsed.quoteSettings?.autoFollowUpDays).toBe(5);
+    expect(parsed.moduleConfigs?.sales?.creditLimitAction).toBe("block");
+    expect(parsed.moduleConfigs?.helpdesk?.slaHours).toBe(12);
 
     const normalized = normalizeEnquirySettings(parsed.enquirySettings);
     expect(normalized).toEqual(fullEnquiry);

@@ -1340,8 +1340,11 @@ export function cleanTrack<T extends TrackPoint>(
   return out;
 }
 
-export function trackKm(points: ReadonlyArray<TrackPoint>): number {
-  return travelKm(cleanTrack(points));
+export function trackKm(
+  points: ReadonlyArray<TrackPoint>,
+  opts?: { maxAccuracyM?: number; minStepKm?: number; maxSpeedKmh?: number },
+): number {
+  return travelKm(cleanTrack(points, opts));
 }
 
 export function minutesBetween(fromMs: number, toMs: number): number {

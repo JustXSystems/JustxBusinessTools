@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { accessOf, actorName, actorOf, can, isoDate, optText, parse, parsePatch, qint, qstr, recordEvent, requirePerm, type ImsDeps } from "./context.js";
 import { exec, isoOf, likeOf, money, one, rows, type Queryable } from "./db.js";
-import { ImsError, conflict, forbidden, notFound, type ImsActor } from "./host.js";
+import { ImsError, badRequest, conflict, forbidden, notFound, type ImsActor } from "./host.js";
 import {
   FIELD_STATUSES,
   FIELD_STATUS_LABELS,
@@ -23,7 +23,7 @@ import {
   type FieldStatus,
   type FieldTaskStatus,
 } from "./logic.js";
-import { listMembers } from "./settings.js";
+import { getSettings, listMembers } from "./settings.js";
 
 /* ---------- Time helpers ---------- */
 
@@ -257,6 +257,8 @@ async function buildOverview(deps: ImsDeps, res: Response, date: string) {
   const me = meId(actor);
   const tenantId = actor.tenantId;
   const nowMs = Date.now();
+  const fieldCfg = (await getSettings(deps, tenantId)).moduleConfigs.field;
+  const trackOpts = { maxAccuracyM: fieldCfg.maxAccuracyM, minStepKm: fieldCfg.minStepM / 1000, maxSpeedKmh: fieldCfg.maxSpeedKmh };
 
   const people = new Map<number, Person>();
   if (manager) {
@@ -305,7 +307,7 @@ async function buildOverview(deps: ImsDeps, res: Response, date: string) {
     const last = located[located.length - 1] ?? null;
     const openVisit = date === today ? (visits.find((v) => v.userId === p.userId && v.open) ?? null) : null;
     const dayVisits = visits.filter((v) => v.userId === p.userId && v.date === date);
-    const km = trackKm(located.map((t) => ({ lat: coord(t.lat), lng: coord(t.lng), accuracy: t.accuracy_m, at: epochMs(t.ts) })));
+    const km = trackKm(located.map((t) => ({ lat: coord(t.lat), lng: coord(t.lng), accuracy: t.accuracy_m, at: epochMs(t.ts) })), trackOpts);
     const myTasks = tasks.filter((t) => t.assigneeUserId === p.userId);
     const status = effectiveFieldStatus(latest ? { status: latest.field_status, date } : null, date, Boolean(openVisit));
     return {
@@ -458,7 +460,15 @@ export function registerField(router: Router, deps: ImsDeps): void {
 
   router.post("/field/checkin", async (req, res) => {
     const actor = actorOf(res);
-    const input = parse(CheckInInput, req.body);
+    const rawBody = (req.body ?? {}) as Record<string, unknown>;
+    const fieldCfg = (await getSettings(deps, actor.tenantId)).moduleConfigs.field;
+    const input = parse(CheckInInput, {
+      ...rawBody,
+      purpose: rawBody.purpose ?? fieldCfg.defaultVisitPurpose,
+    });
+    if (fieldCfg.requireGpsOnCheckin && (input.lat == null || input.lng == null)) {
+      throw badRequest("GPS location is required to check in (Settings → Operations & Support).");
+    }
     const me = meId(actor);
     const open = await openVisitOf(deps.db, actor.tenantId, me);
     if (open) throw conflict(`You're already checked in at ${open.site_name}. Check out there first.`);
@@ -641,11 +651,13 @@ export function registerField(router: Router, deps: ImsDeps): void {
     }
     for (const t of done) timeline.push({ at: t.completedAt, kind: "task_done", title: `Completed task · ${t.title}`, detail: t.partyName, lat: t.lat, lng: t.lng });
     timeline.sort((a, b) => String(a.at).localeCompare(String(b.at)));
+    const fieldCfg = (await getSettings(deps, actor.tenantId)).moduleConfigs.field;
+    const trackOpts = { maxAccuracyM: fieldCfg.maxAccuracyM, minStepKm: fieldCfg.minStepM / 1000, maxSpeedKmh: fieldCfg.maxSpeedKmh };
     res.json({
       userId,
       date,
       pings,
-      km: trackKm(trail.filter((t) => t.lat != null).map((t) => ({ lat: coord(t.lat), lng: coord(t.lng), accuracy: t.accuracy_m, at: epochMs(t.ts) }))),
+      km: trackKm(trail.filter((t) => t.lat != null).map((t) => ({ lat: coord(t.lat), lng: coord(t.lng), accuracy: t.accuracy_m, at: epochMs(t.ts) })), trackOpts),
       visits,
       timeline,
     });
@@ -701,7 +713,12 @@ export function registerField(router: Router, deps: ImsDeps): void {
   router.post("/field/tasks", async (req, res) => {
     const actor = actorOf(res);
     requirePerm(res, "field", "Only field managers can assign tasks. Ask an owner to grant Field ops in Settings → Role permissions.");
-    const input = parse(TaskInput, req.body);
+    const rawBody = (req.body ?? {}) as Record<string, unknown>;
+    const fieldCfg = (await getSettings(deps, actor.tenantId)).moduleConfigs.field;
+    const input = parse(TaskInput, {
+      ...rawBody,
+      priority: rawBody.priority ?? fieldCfg.defaultTaskPriority,
+    });
     const assignee = await resolveAssignee(deps, actor, input.assigneeUserId);
     const id = randomUUID();
     const status = input.status === "done" || input.status === "cancelled" ? "open" : (input.status ?? "open");

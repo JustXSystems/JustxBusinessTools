@@ -77,6 +77,20 @@ export function QuotationSettingsCard({ draft, set, errors, readOnly }: TabProps
             />
           )}
         </Field>
+        <Field label="Default follow-up after (days)" error={errors.quoteFollowUpDays} hint="Auto-fills Follow-up Date from Quotation Date (0 = leave blank)">
+          {({ id, describedBy, invalid }) => (
+            <Input
+              id={id}
+              aria-describedby={describedBy}
+              aria-invalid={invalid}
+              type="number"
+              min={0}
+              max={365}
+              value={qs.autoFollowUpDays ?? 3}
+              onChange={(e) => patch({ autoFollowUpDays: Math.max(0, Math.min(365, Number(e.target.value) || 0)) })}
+            />
+          )}
+        </Field>
         <Field label="Default email template" hint="Used when sending quotations via Email">
           {({ id, describedBy }) => (
             <Select

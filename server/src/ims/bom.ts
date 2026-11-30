@@ -6,7 +6,7 @@ import { getRequestContext } from "../lib/request-context.js";
 import { actorOf, can, isOwner, isoDate, optText, parse, parsePatch, qint, qstr, recordEvent, requireAnyPerm, requirePerm, type ImsDeps } from "./context.js";
 import { exec, isoOf, likeOf, money, one, rows, tsOf, tx, type Queryable } from "./db.js";
 import { badRequest, conflict, forbidden, notFound } from "./host.js";
-import { periodRange, round2, round3, todayISO, type ImsLineInput } from "./logic.js";
+import { addDaysISO, periodRange, round2, round3, todayISO, type ImsLineInput } from "./logic.js";
 import { confirmBomDoc, reopenBomDoc, registerBomEnhance } from "./bom-enhance-api.js";
 import {
   explodeNestedPackageLines,
@@ -1323,10 +1323,17 @@ export function registerBom(router: Router, deps: ImsDeps): void {
     const raw = req.body && typeof req.body === "object" ? (req.body as Record<string, unknown>) : {};
     const body = parse(docInput, req.body);
     const settings = await getSettings(deps, actor.tenantId);
+    const bomCfg = settings.moduleConfigs.bom;
     let packageName: string | null = null;
     let lines = body.lines ?? [];
-    let marginPct = body.marginPct;
-    let taxPct = body.taxPct;
+    let marginPct =
+      raw.marginPct === undefined || raw.marginPct === null || raw.marginPct === ""
+        ? bomCfg.defaultMarginPct
+        : body.marginPct;
+    let taxPct =
+      raw.taxPct === undefined || raw.taxPct === null || raw.taxPct === ""
+        ? (bomCfg.defaultTaxPct ?? settings.defaultGstRate)
+        : body.taxPct;
     let capacityLabel = body.capacityLabel ?? null;
     let title = body.title ?? null;
     let docOptions: Record<string, boolean> | null = body.options !== undefined ? normalizeOptionSelection(body.options) : null;
@@ -1428,10 +1435,10 @@ export function registerBom(router: Router, deps: ImsDeps): void {
           grandTotal: totals.grandTotal,
           notes: body.notes ?? null,
           preparedBy: body.preparedBy ?? actor.name ?? actor.email ?? null,
-          validUntil: body.validUntil ?? null,
-          paymentTerms: body.paymentTerms ?? null,
-          deliveryTerms: body.deliveryTerms ?? null,
-          warrantyTerms: body.warrantyTerms ?? null,
+          validUntil: body.validUntil ?? (bomCfg.defaultValidityDays > 0 ? addDaysISO(docDate, bomCfg.defaultValidityDays) : null),
+          paymentTerms: body.paymentTerms ?? (bomCfg.defaultPaymentTerms || null),
+          deliveryTerms: body.deliveryTerms ?? (bomCfg.defaultDeliveryTerms || null),
+          warrantyTerms: body.warrantyTerms ?? (bomCfg.defaultWarrantyTerms || null),
           scopeOfSupply: body.scopeOfSupply ?? null,
           exclusions: body.exclusions ?? null,
           paper: body.paper ? JSON.stringify(body.paper) : null,

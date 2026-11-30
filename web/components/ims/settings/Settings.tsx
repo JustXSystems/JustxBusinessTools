@@ -9,24 +9,46 @@ import { withBomPaperSettingsDefaults } from "@/lib/ims/bom-paper";
 import { PREFIX_FIELDS, PREFIX_RE, diffSettings, isValidGstin, settingsApi, unknownPlaceholders, withOpsSettingsDefaults, type SettingsPatch } from "@/lib/ims/settings";
 import { Loaded, PageHeader, Stack, SubTabs, useIms, useImsAction, useImsData } from "../core";
 import { CatalogTab, PermissionsTab } from "./AccessTabs";
+import { BomSettingsTab } from "./BomSettingsTab";
 import { DataTab } from "./DataTab";
 import { EnquiriesTab } from "./EnquiriesTab";
 import { BusinessTab, DocumentsTab } from "./GeneralTabs";
+import { InventoryPurchasingTab } from "./InventoryPurchasingTab";
 import { MapTab } from "./MapTab";
+import { OperationsSupportTab } from "./OperationsSupportTab";
 import type { SetDraft, SettingsErrors } from "./parts";
 import { RemindersTab } from "./RemindersTab";
+import { SalesBillingTab } from "./SalesBillingTab";
 import { TeamTab } from "./TeamTab";
 
-type Tab = "business" | "documents" | "enquiries" | "team" | "permissions" | "catalog" | "reminders" | "map" | "footer" | "data";
+type Tab =
+  | "business"
+  | "documents"
+  | "sales"
+  | "inventory"
+  | "bom"
+  | "enquiries"
+  | "operations"
+  | "reminders"
+  | "team"
+  | "permissions"
+  | "catalog"
+  | "map"
+  | "footer"
+  | "data";
 
 const TABS: ReadonlyArray<{ value: Tab; label: string }> = [
   { value: "business", label: "Business" },
   { value: "documents", label: "Documents & numbering" },
+  { value: "sales", label: "Sales & Billing" },
+  { value: "inventory", label: "Inventory & Purchasing" },
+  { value: "bom", label: "BOM" },
   { value: "enquiries", label: "Enquiries" },
+  { value: "operations", label: "Operations & Support" },
+  { value: "reminders", label: "Reminders & Audit" },
   { value: "team", label: "Team & access" },
   { value: "permissions", label: "Role permissions" },
   { value: "catalog", label: "Catalog lists" },
-  { value: "reminders", label: "Reminders" },
   { value: "map", label: "Field map" },
   { value: "footer", label: "Footer & Clock" },
   { value: "data", label: "Data" },
@@ -76,6 +98,7 @@ const SAVE_KEYS: ReadonlyArray<keyof SettingsPatch> = [
   "docRequiredFields",
   "quoteSettings",
   "enquirySettings",
+  "moduleConfigs",
   "bomScheduleColumns",
   "poApprovalLimit",
   "invoiceApprovalLimit",
@@ -121,25 +144,42 @@ const ERROR_TAB: Record<string, Tab> = {
   dunningSequences: "reminders",
   phone: "business",
   email: "business",
-  poApprovalLimit: "documents",
-  invoiceApprovalLimit: "documents",
-  draftPoPurgeDays: "documents",
-  paymentTermsDays: "documents",
+  poApprovalLimit: "inventory",
+  billApprovalLimit: "inventory",
+  defaultCreditLimit: "inventory",
+  defaultUnit: "inventory",
+  stockCheckAutoApproveMax: "inventory",
+  draftPoPurgeDays: "inventory",
+  paymentTermsDays: "inventory",
+  reorderFallbackFactor: "inventory",
+  invoiceApprovalLimit: "sales",
+  maxDiscountPct: "sales",
+  paymentTermPresets: "sales",
+  defaultRetentionPct: "sales",
+  gstRateOptions: "sales",
+  payMethods: "sales",
+  defaultPayMethod: "sales",
+  posPayMethods: "sales",
+  defaultInstallmentCount: "sales",
+  installmentEveryMonths: "sales",
+  maxInstallments: "sales",
+  quoteValidityDays: "sales",
+  quoteFollowUpDays: "sales",
+  quoteSalesEmail: "sales",
+  quoteManagerEmail: "sales",
+  bomDefaultMarginPct: "bom",
+  bomDefaultValidityDays: "bom",
+  closingVarianceNote: "operations",
+  closingVarianceAlert: "operations",
+  fieldMaxAccuracyM: "operations",
+  fieldMinStepM: "operations",
+  fieldMaxSpeedKmh: "operations",
+  helpdeskSlaHours: "operations",
   printPackMax: "documents",
   attachmentMaxBytes: "documents",
   agingBreaks: "reminders",
   arPriority: "reminders",
   apDueSoonDays: "reminders",
-  paymentTermPresets: "documents",
-  defaultRetentionPct: "documents",
-  gstRateOptions: "documents",
-  payMethods: "documents",
-  defaultPayMethod: "documents",
-  posPayMethods: "documents",
-  defaultInstallmentCount: "documents",
-  installmentEveryMonths: "documents",
-  maxInstallments: "documents",
-  reorderFallbackFactor: "documents",
   bankMatchDefaults: "reminders",
   auditRules: "reminders",
   auditSeverityAmount: "reminders",
@@ -149,9 +189,6 @@ const ERROR_TAB: Record<string, Tab> = {
   reminders: "reminders",
   enquiryPrefix: "documents",
   quotePrefix: "documents",
-  quoteValidityDays: "documents",
-  quoteSalesEmail: "documents",
-  quoteManagerEmail: "documents",
   ...Object.fromEntries(PREFIX_FIELDS.map((f) => [f.key, "documents"])),
 };
 
@@ -174,6 +211,25 @@ function validate(d: ImsSettings): SettingsErrors {
   }
   if (d.quoteSettings?.defaultValidityDays !== undefined && !intIn(d.quoteSettings.defaultValidityDays, 0, 365)) {
     e.quoteValidityDays = "Whole days, 0–365";
+  }
+  if (d.quoteSettings?.autoFollowUpDays !== undefined && !intIn(d.quoteSettings.autoFollowUpDays, 0, 365)) {
+    e.quoteFollowUpDays = "Whole days, 0–365";
+  }
+  const mc = d.moduleConfigs;
+  if (mc) {
+    if (!mc.inventory.defaultUnit.trim() || mc.inventory.defaultUnit.trim().length > 20) e.defaultUnit = "1–20 characters";
+    if (!Number.isFinite(mc.inventory.stockCheckAutoApproveMax) || mc.inventory.stockCheckAutoApproveMax < 0 || mc.inventory.stockCheckAutoApproveMax > 1e9) e.stockCheckAutoApproveMax = "Enter 0 or more";
+    if (!Number.isFinite(mc.purchasing.billApprovalLimit) || mc.purchasing.billApprovalLimit < 0) e.billApprovalLimit = "Enter 0 or more";
+    if (!Number.isFinite(mc.purchasing.defaultCreditLimit) || mc.purchasing.defaultCreditLimit < 0) e.defaultCreditLimit = "Enter 0 or more";
+    if (!Number.isFinite(mc.sales.maxDiscountPct) || mc.sales.maxDiscountPct < 0 || mc.sales.maxDiscountPct > 100) e.maxDiscountPct = "Between 0 and 100";
+    if (!Number.isFinite(mc.bom.defaultMarginPct) || mc.bom.defaultMarginPct < 0 || mc.bom.defaultMarginPct > 100) e.bomDefaultMarginPct = "Between 0 and 100";
+    if (!intIn(mc.bom.defaultValidityDays, 0, 365)) e.bomDefaultValidityDays = "Whole days, 0–365";
+    if (!Number.isFinite(mc.closing.varianceNoteThreshold) || mc.closing.varianceNoteThreshold < 0 || mc.closing.varianceNoteThreshold > 1e6) e.closingVarianceNote = "₹0–10,00,000";
+    if (!Number.isFinite(mc.closing.varianceAlertThreshold) || mc.closing.varianceAlertThreshold < 0 || mc.closing.varianceAlertThreshold > 1e6) e.closingVarianceAlert = "₹0–10,00,000";
+    if (!intIn(mc.field.maxAccuracyM, 10, 5000)) e.fieldMaxAccuracyM = "10–5000 meters";
+    if (!intIn(mc.field.minStepM, 5, 1000)) e.fieldMinStepM = "5–1000 meters";
+    if (!intIn(mc.field.maxSpeedKmh, 20, 500)) e.fieldMaxSpeedKmh = "20–500 km/h";
+    if (!intIn(mc.helpdesk.slaHours, 1, 720)) e.helpdeskSlaHours = "Whole hours, 1–720";
   }
   if (d.quoteSettings?.salesEmail?.trim() && !EMAIL_RE.test(d.quoteSettings.salesEmail.trim())) {
     e.quoteSalesEmail = "Not a valid email";
@@ -323,8 +379,16 @@ function SettingsEditor({ meta, initialTab }: { meta: ImsSettingsMeta; initialTa
           <BusinessTab {...tabProps} meta={meta} />
         ) : tab === "documents" ? (
           <DocumentsTab {...tabProps} />
+        ) : tab === "sales" ? (
+          <SalesBillingTab {...tabProps} />
+        ) : tab === "inventory" ? (
+          <InventoryPurchasingTab {...tabProps} />
+        ) : tab === "bom" ? (
+          <BomSettingsTab {...tabProps} />
         ) : tab === "enquiries" ? (
           <EnquiriesTab {...tabProps} />
+        ) : tab === "operations" ? (
+          <OperationsSupportTab {...tabProps} />
         ) : tab === "team" ? (
           <TeamTab />
         ) : tab === "permissions" ? (

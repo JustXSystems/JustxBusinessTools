@@ -158,11 +158,12 @@ function TicketTable({ data, onOpen, onNew }: { data: TicketList; onOpen: (id: s
 }
 
 function NewTicketDialog({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: (t: Ticket) => void }) {
+  const { session } = useIms();
   const { run, isBusy } = useImsAction();
   const meta = useImsData(() => imsSystem.tickets({ scope: "mine", status: "active" }).then((r) => r.categories), []);
   const [subject, setSubject] = useState("");
-  const [category, setCategory] = useState("general");
-  const [priority, setPriority] = useState<TicketPriority>("normal");
+  const [category, setCategory] = useState(() => session.settings?.moduleConfigs?.helpdesk?.defaultCategory || "general");
+  const [priority, setPriority] = useState<TicketPriority>(() => session.settings?.moduleConfigs?.helpdesk?.defaultPriority || "normal");
   const [description, setDescription] = useState("");
   const valid = subject.trim().length >= 4 && description.trim().length >= 10;
   const submit = async () => {

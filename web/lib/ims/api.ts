@@ -5,6 +5,7 @@
 import { apiUrl } from "@/lib/api-base";
 import type { BomQuotationStatus } from "./bom-quotation-status";
 import type { DocRequiredFieldMap } from "./doc-required-fields";
+import type { ImsModuleConfigs } from "./module-configs";
 
 export class ImsApiError extends Error {
   status: number;
@@ -213,6 +214,7 @@ export type ImsQuoteSettings = {
   defaultBuybackLabel: string;
   termsByEngagement: Record<string, string>;
   defaultEmailTemplateId: string;
+  autoFollowUpDays?: number;
 };
 
 export type ImsEnquirySettings = {
@@ -338,6 +340,8 @@ export type ImsSettings = {
   quoteSettings?: ImsQuoteSettings;
   /** IMS Enquiry settings (SLA, auto-ack templates, round-robin assignment, webhook capture token). */
   enquirySettings?: ImsEnquirySettings;
+  /** Per-module operational configurations (Inventory, Purchasing, Sales, BOM, Closing, Field, Helpdesk). */
+  moduleConfigs?: ImsModuleConfigs;
   /** Null/omitted = industry-pack column defaults. */
   bomScheduleColumns?: BomScheduleColumnId[] | null;
   poApprovalLimit: number;

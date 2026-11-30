@@ -216,8 +216,13 @@ export function registerRecurring(deps: ImsDeps, router: Router): void {
   router.post("/recurring-invoices", async (req, res) => {
     const actor = actorOf(res);
     requirePerm(res, "sales");
-    const input = parse(RecurringInput, req.body);
+    const rawBody = (req.body ?? {}) as Record<string, unknown>;
     const settings = await getSettings(deps, actor.tenantId);
+    const input = parse(RecurringInput, {
+      ...rawBody,
+      autoIssue: rawBody.autoIssue ?? settings.moduleConfigs.sales.recurringAutoIssue,
+      roundToRupee: rawBody.roundToRupee ?? settings.defaultRoundToRupee,
+    });
     const startOn = input.startOn ?? todayISO();
     if (input.endOn && input.endOn < startOn) throw badRequest("End date can't be before the start date");
     const id = randomUUID();

@@ -5,7 +5,7 @@ import { accessOf, actorName, actorOf, can, isOwner, parse, qstr, recordEvent, t
 import { exec, json, likeOf, one, rows, tsOf, tx } from "./db.js";
 import { ImsError, forbidden, notFound, type ImsActor } from "./host.js";
 import { IMS_ROLE_LABELS, TICKET_CATEGORIES, TICKET_PRIORITIES, TICKET_STATUSES, appendThread, todayISO, type ThreadEntry } from "./logic.js";
-import { getSettings } from "./settings.js";
+import { getSettings, listMembers } from "./settings.js";
 import { nextDocNo } from "./stock.js";
 
 type TicketRow = {
@@ -119,12 +119,14 @@ export function registerSupport(router: Router, deps: ImsDeps): void {
       `SELECT status, COUNT(*) AS n FROM ims_tickets WHERE tenant_id = :tenantId ${scope === "mine" ? "AND raised_by = :userId" : ""} GROUP BY status`,
       { tenantId: actor.tenantId, userId: actor.userId },
     );
+    const settings = await getSettings(deps, actor.tenantId);
     res.json({
       tickets: list.map((r) => mapTicket(r, false)),
       counts: Object.fromEntries(counts.map((c) => [c.status, Number(c.n)])),
       scope,
       canManage: manager,
       categories: TICKET_CATEGORIES,
+      slaHours: settings.moduleConfigs.helpdesk.slaHours,
       businessCode: `JBT-${String(actor.tenantId).padStart(4, "0")}`,
     });
   });
@@ -138,16 +140,32 @@ export function registerSupport(router: Router, deps: ImsDeps): void {
 
   router.post("/tickets", async (req, res) => {
     const actor = actorOf(res);
-    const input = parse(TicketInput, req.body);
+    const rawBody = (req.body ?? {}) as Record<string, unknown>;
     const settings = await getSettings(deps, actor.tenantId);
+    const hd = settings.moduleConfigs.helpdesk;
+    const input = parse(TicketInput, {
+      ...rawBody,
+      category: rawBody.category ?? hd.defaultCategory,
+      priority: rawBody.priority ?? hd.defaultPriority,
+    });
+    let assignedTo: number | null = null;
+    let assignedToName: string | null = null;
+    if (hd.defaultAssigneeUserId) {
+      const members = await listMembers(deps, actor).catch(() => []);
+      const target = members.find((m) => m.userId === hd.defaultAssigneeUserId && m.active);
+      if (target) {
+        assignedTo = target.userId;
+        assignedToName = target.name || target.email || `User #${target.userId}`;
+      }
+    }
     const id = randomUUID();
     const ticketNo = await tx(deps.db, async (conn) => {
       const no = await nextDocNo(conn, actor.tenantId, "ticket", settings.ticketPrefix, todayISO(), settings.businessName);
       await exec(
         conn,
-        `INSERT INTO ims_tickets (id, tenant_id, ticket_no, subject, category, priority, status, description, thread, raised_by, raised_by_name)
-         VALUES (:id, :tenantId, :ticketNo, :subject, :category, :priority, 'open', :description, :thread, :userId, :userName)`,
-        { id, tenantId: actor.tenantId, ticketNo: no, ...input, thread: JSON.stringify([]), userId: actor.userId, userName: actorName(actor) },
+        `INSERT INTO ims_tickets (id, tenant_id, ticket_no, subject, category, priority, status, description, thread, raised_by, raised_by_name, assigned_to, assigned_to_name)
+         VALUES (:id, :tenantId, :ticketNo, :subject, :category, :priority, 'open', :description, :thread, :userId, :userName, :assignedTo, :assignedToName)`,
+        { id, tenantId: actor.tenantId, ticketNo: no, ...input, thread: JSON.stringify([]), userId: actor.userId, userName: actorName(actor), assignedTo, assignedToName },
       );
       return no;
     });

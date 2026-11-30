@@ -26,6 +26,8 @@ import {
 } from "./logic.js";
 import { LineInput, PaymentInput, assertDayOpen, dateText, insertPayment, mapPayment, type PaymentRow } from "./sales.js";
 import { getSettings } from "./settings.js";
+import { assertDocRequiredFields } from "./doc-required-fields.js";
+import { billAutoApproves } from "./module-configs.js";
 import { nextDocNo } from "./stock.js";
 import { resolveFx } from "./wave6-logic.js";
 
@@ -322,7 +324,7 @@ export function registerPayables(router: Router, deps: ImsDeps): void {
          SUM(CASE WHEN status = 'pending_approval' THEN grand_total - amount_paid ELSE 0 END) AS pending,
          SUM(CASE WHEN status = 'pending_approval' THEN 1 ELSE 0 END) AS pending_n
        FROM ims_bills WHERE tenant_id = :tenantId AND status <> 'cancelled' AND grand_total - amount_paid > 0.005`,
-      { tenantId: actor.tenantId, today, weekEnd: addDaysISO(today, 7) },
+      { tenantId: actor.tenantId, today, weekEnd: addDaysISO(today, settings.apDueSoonDays) },
     );
     const paidMonth = await one<{ total: string | null; n: string | null }>(deps.db, `SELECT SUM(amount) AS total, COUNT(*) AS n FROM ims_payments WHERE tenant_id = :tenantId AND direction = 'out' AND paid_on >= :monthStart`, {
       tenantId: actor.tenantId,
@@ -363,8 +365,20 @@ export function registerPayables(router: Router, deps: ImsDeps): void {
     requirePerm(res, "payables");
     const input = parse(BillInput.extend({ approveNow: z.boolean().default(true) }), req.body);
     const v = await billValues(deps, actor, input);
+    assertDocRequiredFields(
+      "bill",
+      v.settings.docRequiredFields,
+      {
+        supplierBillNo: input.supplierBillNo,
+        dueDate: v.dueDate,
+        category: input.category,
+        notes: input.notes,
+      },
+      "recording this supplier bill",
+    );
     await assertNoDuplicate(deps.db, actor.tenantId, v.supplierId, input.supplierName, input.supplierBillNo);
-    const approved = input.approveNow && can(res, "approvals");
+    const autoApproved = billAutoApproves(v.grandTotal, v.settings.moduleConfigs.purchasing.billApprovalLimit);
+    const approved = (input.approveNow && can(res, "approvals")) || autoApproved;
     const id = randomUUID();
     const billNo = await tx(deps.db, async (conn) => {
       const no = await nextDocNo(conn, actor.tenantId, "bill", v.settings.billPrefix, input.billDate, v.settings.businessName);
@@ -471,6 +485,18 @@ export function registerPayables(router: Router, deps: ImsDeps): void {
     const input = parse(z.object({ note: optText(500) }), req.body);
     const row = await loadBillRow(deps.db, actor.tenantId, req.params.id);
     if (row.status !== "pending_approval" && row.status !== "on_hold") throw conflict(row.status === "cancelled" ? "This bill is cancelled" : "This bill is already approved");
+    const settings = await getSettings(deps, actor.tenantId);
+    assertDocRequiredFields(
+      "bill",
+      settings.docRequiredFields,
+      {
+        supplierBillNo: row.supplier_bill_no,
+        dueDate: row.due_date ? isoOf(row.due_date) : null,
+        category: row.category,
+        notes: row.notes,
+      },
+      "approving this supplier bill",
+    );
     await exec(
       deps.db,
       `UPDATE ims_bills SET status = 'approved', hold_reason = NULL, decided_by = :userId, decided_by_name = :userName, decided_at = CURRENT_TIMESTAMP

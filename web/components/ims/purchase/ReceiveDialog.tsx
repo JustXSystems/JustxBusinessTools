@@ -26,7 +26,7 @@ export function ReceiveDialog({ order, open, onClose }: { order: PurchaseOrder |
 }
 
 function ReceiveBody({ order, onClose }: { order: PurchaseOrder; onClose: () => void }) {
-  const { navigate, can } = useIms();
+  const { session, navigate, can } = useIms();
   const { run, busy } = useImsAction();
   const today = todayLocal();
   const [drafts, setDrafts] = useState<Draft[]>(() => order.lines.map((l) => ({ qty: String(remainingOf(l) || ""), cost: String(netCost(l)), serialsText: "", showSerials: false })));
@@ -34,7 +34,7 @@ function ReceiveBody({ order, onClose }: { order: PurchaseOrder; onClose: () => 
   const [billNo, setBillNo] = useState("");
   const [billDate, setBillDate] = useState("");
   const [notes, setNotes] = useState("");
-  const [createBill, setCreateBill] = useState(true);
+  const [createBill, setCreateBill] = useState(() => session.settings?.moduleConfigs?.purchasing?.poAutoCreateBill ?? true);
   const [touched, setTouched] = useState(false);
   const [done, setDone] = useState<{ bill: PoBill | null; order: PurchaseOrder } | null>(null);
 

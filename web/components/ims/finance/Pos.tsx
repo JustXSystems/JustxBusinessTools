@@ -152,7 +152,7 @@ export function PosCounter({ onOpen }: { onOpen: (id: string) => void }) {
           <div style={{ marginTop: 12 }}>
             {showCustomer ? (
               <FormGrid columns="1fr 1fr">
-                <Field label="Customer name">{({ id }) => <Input id={id} size="sm" value={customerName} onChange={(e) => setCustomerName(e.target.value)} placeholder="Walk-in customer" maxLength={200} />}</Field>
+                <Field label="Customer name">{({ id }) => <Input id={id} size="sm" value={customerName} onChange={(e) => setCustomerName(e.target.value)} placeholder={session.settings?.moduleConfigs?.sales?.posDefaultCustomer || "Walk-in Customer"} maxLength={200} />}</Field>
                 <Field label="Mobile">{({ id }) => <Input id={id} size="sm" type="tel" value={customerMobile} onChange={(e) => setCustomerMobile(e.target.value)} maxLength={40} />}</Field>
                 <Field label="GSTIN (B2B bill)" full>
                   {({ id }) => <Input id={id} size="sm" value={customerGstin} onChange={(e) => setCustomerGstin(e.target.value.toUpperCase())} maxLength={15} />}

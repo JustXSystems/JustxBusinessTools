@@ -2,11 +2,12 @@ import type { Router } from "express";
 import type { PoolConnection } from "mysql2/promise";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { actorName, actorOf, isoDate, optText, parse, qstr, recordEvent, requireAnyPerm, requirePerm, type ImsDeps } from "./context.js";
+import { actorName, actorOf, can, isoDate, optText, parse, qstr, recordEvent, requireAnyPerm, requirePerm, type ImsDeps } from "./context.js";
 import { exec, isoOf, json, likeOf, money, one, rows, tsOf, tx, type Queryable } from "./db.js";
 import { assertDocRequiredFields } from "./doc-required-fields.js";
-import { badRequest, conflict, notFound, type ImsActor } from "./host.js";
+import { badRequest, conflict, forbidden, notFound, type ImsActor } from "./host.js";
 import { computeTotals, formatINR, gstStateName, intraStateFor, round2, todayISO, type ImsLine } from "./logic.js";
+import { exceedingDiscountPct } from "./module-configs.js";
 import { loadParty } from "./parties.js";
 import { assertDayOpen, createLinkedInvoice, LineInput } from "./sales.js";
 import { getSettings, type ImsSettings } from "./settings.js";
@@ -367,7 +368,7 @@ async function buildSo(deps: ImsDeps, actor: ImsActor, input: SoInputT, settings
     taxTotal: totals.taxTotal,
     grandTotal: totals.grandTotal,
     notes: input.notes?.trim() || null,
-    terms: input.terms === undefined ? settings.terms : input.terms?.trim() || null,
+    terms: input.terms === undefined ? (settings.moduleConfigs.sales.invoiceTerms || settings.terms) : input.terms?.trim() || null,
   };
 }
 
@@ -451,6 +452,12 @@ export function registerSalesOrders(router: Router, deps: ImsDeps): void {
     requirePerm(res, "sales");
     const input = parse(SoInput, req.body);
     const settings = await getSettings(deps, actor.tenantId);
+    if (!can(res, "approvals")) {
+      const worst = exceedingDiscountPct(input.lines, settings.moduleConfigs.sales.maxDiscountPct);
+      if (worst !== null) {
+        throw forbidden(`Line discount (${worst}%) exceeds the ${settings.moduleConfigs.sales.maxDiscountPct}% limit — ask an approver or reduce the discount (Settings → Sales & Billing).`);
+      }
+    }
     const built = await buildSo(deps, actor, input, settings);
     const id = randomUUID();
     const soNo = await nextDocNo(deps.db, actor.tenantId, "sales_order", settings.soPrefix, built.orderDate, settings.businessName);
@@ -475,6 +482,12 @@ export function registerSalesOrders(router: Router, deps: ImsDeps): void {
     if (row.status !== "draft") throw conflict("Only draft sales orders can be edited");
     const input = parse(SoInput, req.body);
     const settings = await getSettings(deps, actor.tenantId);
+    if (!can(res, "approvals")) {
+      const worst = exceedingDiscountPct(input.lines, settings.moduleConfigs.sales.maxDiscountPct);
+      if (worst !== null) {
+        throw forbidden(`Line discount (${worst}%) exceeds the ${settings.moduleConfigs.sales.maxDiscountPct}% limit — ask an approver or reduce the discount (Settings → Sales & Billing).`);
+      }
+    }
     const built = await buildSo(deps, actor, input, settings);
     const out = await exec(
       deps.db,

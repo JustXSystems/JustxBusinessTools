@@ -1,41 +1,8 @@
 "use client";
 
-import { Alert, Button, Field, FormGrid, Input, Select, Textarea } from "@/components/bos";
-import { QuotationSettingsCard } from "./QuotationSettingsCard";
-import type {
-  BomIndustryPackId,
-  BomPaperDensity,
-  BomPaperTemplateId,
-  BomPaperTone,
-  BomScheduleColumnId,
-  ImsSettingsMeta,
-} from "@/lib/ims/api";
-import {
-  BOM_COLUMN_LABEL,
-  BOM_CONFIGURABLE_COLUMNS,
-  BOM_INDUSTRY_PACK_META,
-  BOM_PAPER_DENSITIES,
-  BOM_PAPER_PURPOSE_META,
-  BOM_PAPER_TONES,
-  BOM_REQUIRED_COLUMNS,
-  bomIndustryPackMeta,
-  bomPackFromBusinessType,
-  bomPaperPurposeMeta,
-  normalizeBomIndustryPack,
-  normalizeBomPaperDensity,
-  normalizeBomPaperPurpose,
-  normalizeBomPaperTone,
-  normalizeBomScheduleColumns,
-  sampleBomPaperModel,
-  scheduleColumnsFor,
-  withCommercialSample,
-  type BomScheduleColumn,
-} from "@/lib/ims/bom-paper";
-import {
-  BOM_QUOTATION_STATUSES,
-  BOM_QUOTATION_STATUS_LABEL,
-  normalizeBomQuotationStatuses,
-} from "@/lib/ims/bom-quotation-status";
+import { Field, FormGrid, Input, Select, Textarea } from "@/components/bos";
+import type { ImsSettingsMeta } from "@/lib/ims/api";
+import { bomPackFromBusinessType } from "@/lib/ims/bom-paper";
 import {
   DOC_REQUIRED_FIELD_LABELS,
   DOC_REQUIRED_FIELD_SPEC,
@@ -44,14 +11,11 @@ import {
   type DocRequiredType,
 } from "@/lib/ims/doc-required-fields";
 import { DEFAULT_IMS_ENQUIRY_SETTINGS } from "@/lib/ims/enquiries";
-import { commonCurrenciesFor, methodLabel, PAY_METHODS, POS_PAY_METHODS } from "@/lib/ims/finance";
-import { gstRatesFor, inr } from "@/lib/ims/format";
+import { commonCurrenciesFor } from "@/lib/ims/finance";
 import { DEFAULT_IMS_QUOTE_SETTINGS } from "@/lib/ims/quotations";
 import { GST_STATES, MONTHS, PREFIX_FIELDS, PREFIX_GROUPS, docNoSample, fiscalYearLabel, gstinPlace, quoteNoSample } from "@/lib/ims/settings";
-import "../bom/bom.css";
-import { BomPaper } from "../bom/BomPaper";
 import { useIms } from "../core";
-import { CodeListInput, MethodPicker, NumberListInput, SectionCard, ToggleRow, type TabProps } from "./parts";
+import { CodeListInput, SectionCard, ToggleRow, type TabProps } from "./parts";
 
 export const EXCISE_TYPES = new Set(["liquor_retail", "bar_pub"]);
 
@@ -257,12 +221,6 @@ export function BusinessTab({ draft, set, errors, readOnly, meta }: TabProps & {
 export function DocumentsTab({ draft, set, errors, readOnly }: TabProps) {
   const { session } = useIms();
   const today = session.today;
-  const purpose = normalizeBomPaperPurpose(draft.bomPaperTemplate);
-  const pack = normalizeBomIndustryPack(draft.bomIndustryPack);
-  const tone = normalizeBomPaperTone(draft.bomPaperTone);
-  const density = normalizeBomPaperDensity(draft.bomPaperDensity);
-  const hideMargin = Boolean(draft.bomHideMargin);
-  const selectedQuoteStatuses = normalizeBomQuotationStatuses(draft.bomQuotationStatuses);
   const quoteCfg = { ...DEFAULT_IMS_QUOTE_SETTINGS, ...(draft.quoteSettings ?? {}) };
   const enquiryCfg = { ...DEFAULT_IMS_ENQUIRY_SETTINGS, ...(draft.enquirySettings ?? {}) };
   const patchQuote = (next: Partial<typeof quoteCfg>) => set("quoteSettings", { ...quoteCfg, ...next });
@@ -276,270 +234,9 @@ export function DocumentsTab({ draft, set, errors, readOnly }: TabProps) {
       normalizeDocRequiredFields({ ...requiredFields, [docType]: nextList }),
     );
   };
-  const purposeMeta = bomPaperPurposeMeta(purpose);
-  const packMeta = bomIndustryPackMeta(pack);
-  const packDefaultCols = scheduleColumnsFor(purpose, pack);
-  const selectedCols = normalizeBomScheduleColumns(
-    draft.bomScheduleColumns?.length ? draft.bomScheduleColumns : packDefaultCols,
-    packDefaultCols,
-  );
-  const usingPackDefaults = !draft.bomScheduleColumns?.length;
-  const toggleColumn = (col: BomScheduleColumn) => {
-    if ((BOM_REQUIRED_COLUMNS as readonly string[]).includes(col)) return;
-    const next = new Set(selectedCols);
-    if (next.has(col)) next.delete(col);
-    else next.add(col);
-    set("bomScheduleColumns", normalizeBomScheduleColumns([...next], packDefaultCols) as BomScheduleColumnId[]);
-  };
-  const sample = sampleBomPaperModel(draft.businessName || session.brand?.name || "Your business", pack);
-  const previewModel = {
-    ...withCommercialSample(sample),
-    template: purpose,
-    industryPack: pack,
-    tone,
-    density,
-    hideMargin,
-    customerState: sample.customerState || draft.state || null,
-    scheduleColumns: selectedCols,
-  };
 
   return (
     <fieldset className="ims-set-fieldset" disabled={readOnly}>
-      <SectionCard
-        title="BOM document purpose"
-        desc="Five document jobs for preview and print/PDF — pick purpose, industry pack, and tone. Legacy skins migrate automatically."
-      >
-        <div className="ims-bom-tpl-mini-grid" role="radiogroup" aria-label="BOM document purpose">
-          {BOM_PAPER_PURPOSE_META.map((t) => {
-            const selected = purpose === t.id;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                title={`${t.label} — ${t.tagline}`}
-                className={`ims-bom-tpl-mini${selected ? " is-selected" : ""}`}
-                disabled={readOnly}
-                onClick={() => set("bomPaperTemplate", t.id as BomPaperTemplateId)}
-              >
-                <span className={`ims-bom-tpl-swatch ims-bom-tpl-swatch--${t.id}`} aria-hidden>
-                  <span className="ims-bom-tpl-swatch-rail" />
-                  <span className="ims-bom-tpl-swatch-block is-a" />
-                  <span className="ims-bom-tpl-swatch-block is-b" />
-                  <span className="ims-bom-tpl-swatch-lines" />
-                </span>
-                <span className="ims-bom-tpl-mini-label">{t.short}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="ims-bom-tpl-inspect" aria-live="polite">
-          <div className="ims-bom-tpl-inspect-main">
-            <div className="ims-bom-tpl-inspect-title">
-              <strong>{purposeMeta.label}</strong>
-              <span className="ims-bom-tpl-era">{packMeta.short}</span>
-            </div>
-            <p>{purposeMeta.tagline}</p>
-            <div className="ims-bom-tpl-audience">{purposeMeta.audience}</div>
-          </div>
-          <ul className="ims-bom-tpl-inspect-feats">
-            {purposeMeta.features.map((f) => (
-              <li key={f}>{f}</li>
-            ))}
-          </ul>
-        </div>
-
-        <FormGrid>
-          <Field label="Industry pack" hint={packMeta.tagline}>
-            {({ id, describedBy }) => (
-              <Select
-                id={id}
-                aria-describedby={describedBy}
-                value={pack}
-                onChange={(e) => {
-                  set("bomIndustryPack", e.target.value as BomIndustryPackId);
-                  // Follow the new pack’s defaults until the user customizes columns again.
-                  set("bomScheduleColumns", null);
-                }}
-              >
-                {BOM_INDUSTRY_PACK_META.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.label}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
-          <Field label="Tone" hint="Visual voice of the paper">
-            {({ id, describedBy }) => (
-              <Select
-                id={id}
-                aria-describedby={describedBy}
-                value={tone}
-                onChange={(e) => set("bomPaperTone", e.target.value as BomPaperTone)}
-              >
-                {BOM_PAPER_TONES.map((t) => (
-                  <option key={t} value={t}>
-                    {t[0]!.toUpperCase() + t.slice(1)}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
-          <Field label="Density" hint="Table padding for print">
-            {({ id, describedBy }) => (
-              <Select
-                id={id}
-                aria-describedby={describedBy}
-                value={density}
-                onChange={(e) => set("bomPaperDensity", e.target.value as BomPaperDensity)}
-              >
-                {BOM_PAPER_DENSITIES.map((d) => (
-                  <option key={d} value={d}>
-                    {d[0]!.toUpperCase() + d.slice(1)}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
-        </FormGrid>
-
-        <ToggleRow
-          label="Hide margin on customer PDF"
-          desc="Fold margin into supply total — internal cost stays in the builder"
-          checked={hideMargin}
-          onChange={(v) => set("bomHideMargin", v)}
-          disabled={readOnly}
-        />
-
-        <ToggleRow
-          label="Confirm needs Approvals"
-          desc="Only owners and roles with Approvals can confirm a BOM — staff can still draft and edit"
-          checked={Boolean(draft.bomConfirmNeedsApproval)}
-          onChange={(v) => set("bomConfirmNeedsApproval", v)}
-          disabled={readOnly}
-        />
-
-        <div className="ims-bom-col-config" aria-label="Quotation statuses for BOM">
-          <div className="ims-bom-col-config-head">
-            <div>
-              <div className="ims-bom-col-config-title">Quotation statuses for BOM</div>
-              <div className="ims-bom-col-config-desc">
-                Quotes in the selected statuses are suggested when you link a BOM to a quotation. At least one stays selected.
-              </div>
-            </div>
-          </div>
-          <div className="ims-bom-col-chips" role="group" aria-label="Quotation statuses">
-            {BOM_QUOTATION_STATUSES.map((status) => {
-              const on = selectedQuoteStatuses.includes(status);
-              const locked = on && selectedQuoteStatuses.length === 1;
-              return (
-                <button
-                  key={status}
-                  type="button"
-                  className={`ims-bom-col-chip${on ? " is-on" : ""}${locked ? " is-locked" : ""}`}
-                  aria-pressed={on}
-                  disabled={readOnly || locked}
-                  title={locked ? "At least one status must stay selected" : BOM_QUOTATION_STATUS_LABEL[status]}
-                  onClick={() => {
-                    const next = on ? selectedQuoteStatuses.filter((s) => s !== status) : [...selectedQuoteStatuses, status];
-                    set("bomQuotationStatuses", normalizeBomQuotationStatuses(next));
-                  }}
-                >
-                  {BOM_QUOTATION_STATUS_LABEL[status]}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="ims-bom-col-config" aria-label="Schedule columns">
-          <div className="ims-bom-col-config-head">
-            <div>
-              <div className="ims-bom-col-config-title">Schedule columns</div>
-              <div className="ims-bom-col-config-desc">
-                Choose which columns appear on preview and PDF. Item and Qty stay on. Field purpose hides rate/amount automatically.
-              </div>
-            </div>
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={readOnly || usingPackDefaults}
-              onClick={() => set("bomScheduleColumns", null)}
-            >
-              Reset to pack
-            </Button>
-          </div>
-          <div className="ims-bom-col-chips" role="group">
-            {BOM_CONFIGURABLE_COLUMNS.map((col) => {
-              const on = selectedCols.includes(col);
-              const locked = (BOM_REQUIRED_COLUMNS as readonly string[]).includes(col);
-              return (
-                <button
-                  key={col}
-                  type="button"
-                  className={`ims-bom-col-chip${on ? " is-on" : ""}${locked ? " is-locked" : ""}`}
-                  aria-pressed={on}
-                  disabled={readOnly || locked}
-                  title={locked ? "Required on every schedule" : BOM_COLUMN_LABEL[col]}
-                  onClick={() => toggleColumn(col)}
-                >
-                  {BOM_COLUMN_LABEL[col]}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="ims-bom-tpl-preview" aria-label="BOM template preview">
-          <div className="ims-bom-tpl-preview-label">
-            Live preview · {purposeMeta.label} · {packMeta.label}
-          </div>
-          <div className="ims-bom-tpl-preview-frame">
-            <BomPaper model={previewModel} />
-          </div>
-        </div>
-      </SectionCard>
-
-      <SectionCard
-        title="Required fields before finalising"
-        desc="Drafts can always be saved incomplete. Selected fields below are enforced at each document’s final step (BOM confirm, DC approve, Return record, PO submit/send, Invoice issue, Sales Order confirm, Quotation submit/send/approve)."
-      >
-        {DOC_REQUIRED_TYPES.map((docType) => {
-          const spec = DOC_REQUIRED_FIELD_SPEC[docType];
-          const picked = requiredFields[docType] as readonly string[];
-          return (
-            <div key={docType} className="ims-bom-col-config" aria-label={`${spec.label} required fields`}>
-              <div className="ims-bom-col-config-head">
-                <div>
-                  <div className="ims-bom-col-config-title">{spec.label}</div>
-                  <div className="ims-bom-col-config-desc">Enforced on {spec.stage}</div>
-                </div>
-              </div>
-              <div className="ims-bom-col-chips" role="group" aria-label={`${spec.label} required fields`}>
-                {spec.fields.map((field) => {
-                  const on = picked.includes(field);
-                  return (
-                    <button
-                      key={field}
-                      type="button"
-                      className={`ims-bom-col-chip${on ? " is-on" : ""}`}
-                      aria-pressed={on}
-                      disabled={readOnly}
-                      onClick={() => toggleRequiredField(docType, field)}
-                    >
-                      {DOC_REQUIRED_FIELD_LABELS[field] ?? field}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          );
-        })}
-      </SectionCard>
-
       <SectionCard title="Document numbering" desc="Every numbered IMS module in one place. Standard format: CompanyCode-DOCTYPE-YYYY/MM-XXXX (sequence restarts each calendar month). Quotations also support V1 Category/For numbering.">
         <div className="ims-prefix-groups">
           <div>
@@ -590,7 +287,7 @@ export function DocumentsTab({ draft, set, errors, readOnly }: TabProps) {
                 </div>
               </div>
               <div className="ims-prefix">
-                <Field label="Quotation numbering format" hint="Synced with Quotations card below">
+                <Field label="Quotation numbering format" hint="Synced with Sales & Billing → Quotations">
                   {({ id, describedBy }) => (
                     <Select
                       id={id}
@@ -642,172 +339,42 @@ export function DocumentsTab({ draft, set, errors, readOnly }: TabProps) {
         </div>
       </SectionCard>
 
-      <SectionCard title="Purchasing & sales approvals" desc="How purchase orders and large invoices flow to Approvals.">
-        <FormGrid>
-          <Field label="PO approval limit (₹)" error={errors.poApprovalLimit} hint={draft.poApprovalLimit > 0 ? `POs of ${inr(draft.poApprovalLimit)} or more need an approver` : "0 — every submitted PO needs approval"}>
-            {({ id, describedBy, invalid }) => <Input id={id} aria-describedby={describedBy} aria-invalid={invalid} type="number" min={0} step={500} inputMode="decimal" value={draft.poApprovalLimit} onChange={(e) => set("poApprovalLimit", Number(e.target.value))} />}
-          </Field>
-          <Field
-            label="Invoice approval limit (₹)"
-            error={errors.invoiceApprovalLimit}
-            hint={
-              draft.invoiceApprovalLimit > 0
-                ? `Tax invoices / retainers of ${inr(draft.invoiceApprovalLimit)} or more queue for Approvals on Save & issue`
-                : "0 — issue immediately (no invoice approval)"
-            }
-          >
-            {({ id, describedBy, invalid }) => (
-              <Input
-                id={id}
-                aria-describedby={describedBy}
-                aria-invalid={invalid}
-                type="number"
-                min={0}
-                step={500}
-                inputMode="decimal"
-                value={draft.invoiceApprovalLimit}
-                onChange={(e) => set("invoiceApprovalLimit", Number(e.target.value))}
-              />
-            )}
-          </Field>
-          <Field label="Delete untouched drafts after (days)" error={errors.draftPoPurgeDays} hint={draft.draftPoPurgeDays > 0 ? `Drafts idle for ${draft.draftPoPurgeDays} days are removed` : "0 — keep drafts forever"}>
-            {({ id, describedBy, invalid }) => <Input id={id} aria-describedby={describedBy} aria-invalid={invalid} type="number" min={0} max={365} value={draft.draftPoPurgeDays} onChange={(e) => set("draftPoPurgeDays", Number(e.target.value))} />}
-          </Field>
-          <Field label="Default payment terms (days)" error={errors.paymentTermsDays} hint="Used when a party has no terms of its own">
-            {({ id, describedBy, invalid }) => <Input id={id} aria-describedby={describedBy} aria-invalid={invalid} type="number" min={0} max={365} value={draft.paymentTermsDays} onChange={(e) => set("paymentTermsDays", Number(e.target.value))} />}
-          </Field>
-          <Field label="Default GST rate" hint="Pre-filled on new items and blank lines">
-            {({ id, describedBy }) => (
-              <Select id={id} aria-describedby={describedBy} value={draft.defaultGstRate} onChange={(e) => set("defaultGstRate", Number(e.target.value))}>
-                {gstRatesFor(draft, [draft.defaultGstRate]).map((r) => (
-                  <option key={r} value={r}>
-                    {r}%
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
-          <Field label="Default terms & conditions" full hint="Printed at the foot of new purchase orders">
-            {({ id, describedBy }) => <Textarea id={id} aria-describedby={describedBy} rows={4} maxLength={4000} value={draft.terms ?? ""} onChange={(e) => set("terms", e.target.value || null)} />}
-          </Field>
-        </FormGrid>
-      </SectionCard>
-
       <SectionCard
-        title="Sales & payment defaults"
-        desc="Pre-fills for the invoice editor, counter (POS), payment dialogs and installment plans. Existing documents are never changed."
+        title="Required fields before finalising"
+        desc="Drafts can always be saved incomplete. Selected fields below are enforced at each document’s final step (BOM confirm, DC approve, Return record, PO submit/send, Supplier Bill record/approve, Invoice issue, Sales Order confirm, Quotation submit/send/approve)."
       >
-        <FormGrid>
-          <Field label="Payment term chips (days)" error={errors.paymentTermPresets} hint="Quick-pick buttons on invoices; 0 shows as “On receipt”. Up to 12, each 0–365.">
-            {({ id, describedBy, invalid }) => (
-              <NumberListInput id={id} describedBy={describedBy} invalid={invalid} readOnly={readOnly} values={draft.paymentTermPresets ?? []} onChange={(v) => set("paymentTermPresets", v)} placeholder="0, 7, 15, 30, 45, 60" />
-            )}
-          </Field>
-          <Field label="GST rate options (%)" error={errors.gstRateOptions} hint="Offered in line editors, items, categories and the default GST list. Up to 20 rates.">
-            {({ id, describedBy, invalid }) => (
-              <NumberListInput id={id} describedBy={describedBy} invalid={invalid} readOnly={readOnly} values={draft.gstRateOptions ?? []} onChange={(v) => set("gstRateOptions", v)} placeholder="0, 5, 12, 18, 28" />
-            )}
-          </Field>
-          <Field label="Default retention %" error={errors.defaultRetentionPct} hint="Pre-filled on new invoices (0 = none)">
-            {({ id, describedBy, invalid }) => (
-              <Input id={id} aria-describedby={describedBy} aria-invalid={invalid} type="number" min={0} max={100} step="0.01" value={draft.defaultRetentionPct ?? 0} onChange={(e) => set("defaultRetentionPct", Number(e.target.value))} />
-            )}
-          </Field>
-          <Field label="Default payment method" error={errors.defaultPayMethod} hint="Pre-selected when recording receipts and expenses">
-            {({ id, describedBy, invalid }) => (
-              <Select id={id} aria-describedby={describedBy} aria-invalid={invalid} value={draft.defaultPayMethod} onChange={(e) => set("defaultPayMethod", e.target.value)}>
-                {(draft.payMethods ?? []).map((m) => (
-                  <option key={m} value={m}>
-                    {methodLabel(m)}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
-          <Field label="Payment methods" full error={errors.payMethods} hint="Methods offered in payment dialogs. At least one stays on.">
-            {() => (
-              <MethodPicker
-                label="Payment methods"
-                readOnly={readOnly}
-                options={PAY_METHODS.map((m) => ({ value: m, label: methodLabel(m) }))}
-                values={draft.payMethods ?? []}
-                onChange={(next) => {
-                  set("payMethods", next);
-                  if (!next.includes(draft.defaultPayMethod)) set("defaultPayMethod", next.includes("cash") ? "cash" : (next[0] ?? "cash"));
-                }}
-              />
-            )}
-          </Field>
-          <Field label="Counter (POS) methods" full error={errors.posPayMethods} hint="Cash, UPI and card are the only methods the counter supports.">
-            {() => (
-              <MethodPicker
-                label="Counter methods"
-                readOnly={readOnly}
-                options={POS_PAY_METHODS.map((m) => ({ value: m, label: methodLabel(m) }))}
-                values={draft.posPayMethods ?? []}
-                onChange={(next) => set("posPayMethods", next)}
-              />
-            )}
-          </Field>
-          <Field label="Default installments" error={errors.defaultInstallmentCount} hint="Pre-filled in the payment-plan form (1–60, not above the maximum)">
-            {({ id, describedBy, invalid }) => (
-              <Input id={id} aria-describedby={describedBy} aria-invalid={invalid} type="number" min={1} max={60} value={draft.defaultInstallmentCount ?? 3} onChange={(e) => set("defaultInstallmentCount", Number(e.target.value))} />
-            )}
-          </Field>
-          <Field label="Months between installments" error={errors.installmentEveryMonths} hint="Gap used when a plan is split automatically (1–12)">
-            {({ id, describedBy, invalid }) => (
-              <Input id={id} aria-describedby={describedBy} aria-invalid={invalid} type="number" min={1} max={12} value={draft.installmentEveryMonths ?? 1} onChange={(e) => set("installmentEveryMonths", Number(e.target.value))} />
-            )}
-          </Field>
-          <Field label="Max installments per plan" error={errors.maxInstallments} hint="Ceiling enforced by the server (1–60)">
-            {({ id, describedBy, invalid }) => (
-              <Input id={id} aria-describedby={describedBy} aria-invalid={invalid} type="number" min={1} max={60} value={draft.maxInstallments ?? 60} onChange={(e) => set("maxInstallments", Number(e.target.value))} />
-            )}
-          </Field>
-        </FormGrid>
-        <ToggleRow
-          label="Round new invoices to the nearest rupee"
-          desc="Default for the “Round total” switch on new invoices"
-          checked={draft.defaultRoundToRupee ?? true}
-          disabled={readOnly}
-          onChange={(v) => set("defaultRoundToRupee", v)}
-        />
-        <ToggleRow
-          label="Round counter (POS) bills to the nearest rupee"
-          desc="Applies to every counter sale"
-          checked={draft.posRoundToRupee ?? true}
-          disabled={readOnly}
-          onChange={(v) => set("posRoundToRupee", v)}
-        />
+        {DOC_REQUIRED_TYPES.map((docType) => {
+          const spec = DOC_REQUIRED_FIELD_SPEC[docType];
+          const picked = requiredFields[docType] as readonly string[];
+          return (
+            <div key={docType} className="ims-bom-col-config" aria-label={`${spec.label} required fields`}>
+              <div className="ims-bom-col-config-head">
+                <div>
+                  <div className="ims-bom-col-config-title">{spec.label}</div>
+                  <div className="ims-bom-col-config-desc">Enforced on {spec.stage}</div>
+                </div>
+              </div>
+              <div className="ims-bom-col-chips" role="group" aria-label={`${spec.label} required fields`}>
+                {spec.fields.map((field) => {
+                  const on = picked.includes(field);
+                  return (
+                    <button
+                      key={field}
+                      type="button"
+                      className={`ims-bom-col-chip${on ? " is-on" : ""}`}
+                      aria-pressed={on}
+                      disabled={readOnly}
+                      onClick={() => toggleRequiredField(docType, field)}
+                    >
+                      {DOC_REQUIRED_FIELD_LABELS[field] ?? field}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
       </SectionCard>
-
-      <SectionCard title="Stock rules">
-        <ToggleRow
-          label="Allow negative stock"
-          desc="Let stock-out and sales go below zero. Keep this off unless you bill before receiving goods."
-          checked={draft.allowNegativeStock}
-          disabled={readOnly}
-          onChange={(v) => set("allowNegativeStock", v)}
-        />
-        {draft.allowNegativeStock ? (
-          <Alert tone="amber" title="Negative stock is allowed">
-            Reports may show negative quantities until goods are received.
-          </Alert>
-        ) : null}
-        <FormGrid>
-          <Field
-            label="Reorder fallback (× minimum)"
-            error={errors.reorderFallbackFactor}
-            hint="Suggested reorder target for items with no max stock or reorder qty: this many times the minimum (default 2). Used by Restock, reorder drafts and Ask AI."
-          >
-            {({ id, describedBy, invalid }) => (
-              <Input id={id} aria-describedby={describedBy} aria-invalid={invalid} type="number" min={1} max={20} step="0.25" value={draft.reorderFallbackFactor ?? 2} onChange={(e) => set("reorderFallbackFactor", Number(e.target.value))} />
-            )}
-          </Field>
-        </FormGrid>
-      </SectionCard>
-
-      <QuotationSettingsCard draft={draft} set={set} errors={errors} readOnly={readOnly} />
 
       <SectionCard title="Print & attachments" desc="Batch printing and file upload limits used across Sales, Bills and Audit.">
         <FormGrid>

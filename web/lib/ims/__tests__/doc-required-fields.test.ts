@@ -19,12 +19,14 @@ describe("doc-required-fields", () => {
     const out = normalizeDocRequiredFields({
       bom: ["location", "quotationRef", "unknown"],
       dc: ["shipTo", "transporter"],
+      bill: ["notes", "supplierBillNo"],
       invoice: ["customerPoNo"],
       salesOrder: ["terms", "customerPoRef"],
       quotation: ["preparedBy", "validUntil"],
     });
     expect(out.bom).toEqual(["quotationRef", "location"]);
     expect(out.dc).toEqual(["transporter", "shipTo"]);
+    expect(out.bill).toEqual(["supplierBillNo", "notes"]);
     expect(out.invoice).toEqual(["customerPoNo"]);
     expect(out.salesOrder).toEqual(["customerPoRef", "terms"]);
     expect(out.quotation).toEqual(["validUntil", "preparedBy"]);

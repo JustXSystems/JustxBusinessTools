@@ -22,6 +22,12 @@ import {
   QUOTE_NUMBERING_MODES,
   type ImsQuoteSettings,
 } from "./quote-logic.js";
+import {
+  mergeModuleConfigs,
+  ModuleConfigsInput,
+  normalizeModuleConfigs,
+  type ImsModuleConfigs,
+} from "./module-configs.js";
 import { badRequest, forbidden, type ImsActor } from "./host.js";
 import {
   BUSINESS_TYPES,
@@ -268,6 +274,8 @@ export type ImsSettings = {
   quoteSettings: ImsQuoteSettings;
   /** IMS Enquiry settings (SLA, auto-ack templates, round-robin assignment, webhook capture token). */
   enquirySettings: ImsEnquirySettings;
+  /** Per-module operational configurations (Inventory, Purchasing, Sales, BOM, Closing, Field, Helpdesk). */
+  moduleConfigs: ImsModuleConfigs;
   /** Null = use industry-pack column defaults. */
   bomScheduleColumns: BomScheduleColumnId[] | null;
   poApprovalLimit: number;
@@ -374,6 +382,7 @@ type SettingsRow = {
   doc_required_fields_json?: unknown;
   quote_settings_json?: unknown;
   enquiry_settings_json?: unknown;
+  module_configs_json?: unknown;
   bom_schedule_columns_json?: unknown;
   po_approval_limit: string | number;
   invoice_approval_limit?: string | number;
@@ -458,6 +467,7 @@ const mapSettings = (r: SettingsRow): ImsSettings => ({
   docRequiredFields: normalizeDocRequiredFieldsSetting(r.doc_required_fields_json, Boolean(r.bom_require_quotation_ref)),
   quoteSettings: normalizeImsQuoteSettings(r.quote_settings_json),
   enquirySettings: normalizeEnquirySettings(r.enquiry_settings_json),
+  moduleConfigs: normalizeModuleConfigs(r.module_configs_json),
   bomScheduleColumns: normalizeBomScheduleColumnsSetting(r.bom_schedule_columns_json),
   poApprovalLimit: money(r.po_approval_limit),
   invoiceApprovalLimit: money(r.invoice_approval_limit ?? 0),
@@ -581,6 +591,7 @@ export const SettingsInput = z.object({
       dc: z.array(z.enum(DOC_REQUIRED_FIELD_SPEC.dc.fields)).max(12).optional(),
       returns: z.array(z.enum(DOC_REQUIRED_FIELD_SPEC.returns.fields)).max(12).optional(),
       po: z.array(z.enum(DOC_REQUIRED_FIELD_SPEC.po.fields)).max(12).optional(),
+      bill: z.array(z.enum(DOC_REQUIRED_FIELD_SPEC.bill.fields)).max(12).optional(),
       invoice: z.array(z.enum(DOC_REQUIRED_FIELD_SPEC.invoice.fields)).max(12).optional(),
       salesOrder: z.array(z.enum(DOC_REQUIRED_FIELD_SPEC.salesOrder.fields)).max(12).optional(),
       quotation: z.array(z.enum(DOC_REQUIRED_FIELD_SPEC.quotation.fields)).max(12).optional(),
@@ -602,6 +613,7 @@ export const SettingsInput = z.object({
       defaultBuybackLabel: z.string().trim().max(120).optional(),
       termsByEngagement: z.record(z.enum(QUOTE_ENGAGEMENTS), z.string().max(6000)).optional(),
       defaultEmailTemplateId: z.string().trim().max(40).optional(),
+      autoFollowUpDays: z.coerce.number().int().min(0).max(365).optional(),
     })
     .optional(),
   enquirySettings: z
@@ -641,6 +653,7 @@ export const SettingsInput = z.object({
       customTags: z.array(z.string().trim().min(1).max(40)).max(40).optional(),
     })
     .optional(),
+  moduleConfigs: ModuleConfigsInput.optional(),
   bomScheduleColumns: z.array(z.enum(BOM_SCHEDULE_COLUMN_IDS)).max(16).nullable().optional(),
   poApprovalLimit: z.coerce.number().min(0).max(1e12).optional(),
   invoiceApprovalLimit: z.coerce.number().min(0).max(1e12).optional(),
@@ -766,6 +779,7 @@ const COLUMN: Record<string, string> = {
   docRequiredFields: "doc_required_fields_json",
   quoteSettings: "quote_settings_json",
   enquirySettings: "enquiry_settings_json",
+  moduleConfigs: "module_configs_json",
   bomScheduleColumns: "bom_schedule_columns_json",
   poApprovalLimit: "po_approval_limit",
   invoiceApprovalLimit: "invoice_approval_limit",
@@ -871,6 +885,8 @@ export async function updateSettings(deps: ImsDeps, actor: ImsActor, body: unkno
     } else if (key === "enquirySettings") {
       const merged = { ...current.enquirySettings, ...(value as Record<string, unknown>) };
       v = JSON.stringify(normalizeEnquirySettings(merged));
+    } else if (key === "moduleConfigs") {
+      v = JSON.stringify(mergeModuleConfigs(current.moduleConfigs, value));
     } else if (typeof value === "boolean") v = value ? 1 : 0;
     else if (typeof value === "string" && key.endsWith("Prefix")) v = value.toUpperCase();
     sets.push(`${COLUMN[key]} = :${key}`);

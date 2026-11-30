@@ -64,6 +64,7 @@ export const DEFAULT_IMS_QUOTE_SETTINGS: ImsQuoteSettings = {
   defaultBuybackLabel: "",
   termsByEngagement: {},
   defaultEmailTemplateId: "classic",
+  autoFollowUpDays: 3,
 };
 
 export const imsQuotations = {

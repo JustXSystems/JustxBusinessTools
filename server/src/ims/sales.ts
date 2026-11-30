@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { actorName, actorOf, can, isoDate, optText, parse, qint, qstr, recordEvent, requireAnyPerm, requirePerm, type ImsDeps } from "./context.js";
 import { exec, isoOf, json, likeOf, money, one, rows, tsOf, tx, type Queryable } from "./db.js";
-import { ImsError, badRequest, conflict, notFound, type ImsActor } from "./host.js";
+import { ImsError, badRequest, conflict, forbidden, notFound, type ImsActor } from "./host.js";
 import {
   PAY_METHODS,
   addDaysISO,
@@ -47,6 +47,7 @@ import { GspError, buildIrnPayload, cancelIrn, pushIrn, type IrnResult } from ".
 import { loadGsp, logSync, noteGspOutcome } from "./integrations.js";
 import { assertDocRequiredFields } from "./doc-required-fields.js";
 import { getSettings, listMembers, type ImsSettings } from "./settings.js";
+import { creditLimitBreached, exceedingDiscountPct } from "./module-configs.js";
 import { nextDocNo, postMovement } from "./stock.js";
 import { serialsAvgCost, syncSerializedItemCost } from "./stock-state.js";
 import { allocateInvoicePlanPayment, cancelInvoicePlan, deallocateInvoicePlanPayment, lastDunningByCustomer } from "./wave6-db.js";
@@ -668,7 +669,7 @@ async function invoiceValues(db: Queryable, actor: ImsActor, settings: ImsSettin
         ? input.accountManagerName?.trim() || null
         : (party?.account_manager_name ?? null),
     notes: input.notes ?? null,
-    terms: input.terms ?? settings.terms ?? null,
+    terms: input.terms ?? (settings.moduleConfigs.sales.invoiceTerms || settings.terms || null),
   };
 }
 
@@ -797,6 +798,32 @@ async function issueDraft(
       },
       "issuing this invoice",
     );
+  }
+
+  // Enforce customer credit limit when policy is set to "block" (tax invoices & debit notes).
+  if (
+    settings.moduleConfigs.sales.creditLimitAction === "block" &&
+    row.customer_id &&
+    (docKind === "tax_invoice" || docKind === "debit_note")
+  ) {
+    const creditRow = await one<{ credit_limit: string | null; outstanding: string | null }>(
+      conn,
+      `SELECT p.credit_limit,
+         (SELECT COALESCE(SUM(GREATEST(0, grand_total - amount_paid - COALESCE(credit_applied, 0) - COALESCE(advance_applied, 0))), 0)
+            FROM ims_invoices
+            WHERE tenant_id = :tenantId AND customer_id = :customerId AND status = 'issued'
+              AND COALESCE(doc_kind, 'tax_invoice') IN ('tax_invoice', 'debit_note')) AS outstanding
+       FROM ims_parties p WHERE p.tenant_id = :tenantId AND p.id = :customerId LIMIT 1`,
+      { tenantId: actor.tenantId, customerId: row.customer_id },
+    );
+    const limit = creditRow?.credit_limit == null ? null : round2(money(creditRow.credit_limit));
+    const outstanding = round2(money(creditRow?.outstanding));
+    const invTotal = round2(money(row.grand_total));
+    if (creditLimitBreached(settings.moduleConfigs.sales.creditLimitAction, limit, outstanding, invTotal)) {
+      throw conflict(
+        `Issuing this invoice (${formatINR(invTotal)}) would put ${row.customer_name} at ${formatINR(round2(outstanding + invTotal))}, exceeding their credit limit of ${formatINR(limit!)} (Settings → Sales & Billing).`,
+      );
+    }
   }
 
   // Gate tax invoices / debit notes / retainers over the approval limit (POS never queues).
@@ -968,6 +995,16 @@ async function issueDraft(
         const uniqueSerials = l.serials?.length ? [...new Set(l.serials.map((s) => s.trim()).filter(Boolean))] : [];
         if (uniqueSerials.length && uniqueSerials.length !== Math.round(l.qty)) {
           throw badRequest(`${l.name}: quantity (${l.qty}) must match the number of scan codes selected (${uniqueSerials.length}).`);
+        }
+        if (settings.moduleConfigs.inventory.requireSerialsOnOut && !uniqueSerials.length) {
+          const itemMeta = await one<{ track_serials: number }>(
+            conn,
+            `SELECT track_serials FROM ims_items WHERE tenant_id = :tenantId AND id = :itemId LIMIT 1`,
+            { tenantId: actor.tenantId, itemId: l.itemId },
+          );
+          if (itemMeta?.track_serials) {
+            throw badRequest(`${l.name}: scan codes / serial numbers are required when invoicing serialized items (Settings → Inventory & Purchasing).`);
+          }
         }
         const specificCost = uniqueSerials.length ? await serialsAvgCost(conn, actor.tenantId, l.itemId, uniqueSerials) : null;
         const mv = await postMovement(
@@ -1420,6 +1457,13 @@ export function registerSales(router: Router, deps: ImsDeps): void {
     if (input.docKind === "credit_note" || input.docKind === "debit_note") {
       throw badRequest("Create credit notes from an issued invoice (Credit note action). Debit notes land in Wave 2.");
     }
+    const settings = await getSettings(deps, actor.tenantId);
+    if (!can(res, "approvals")) {
+      const worst = exceedingDiscountPct(input.lines, settings.moduleConfigs.sales.maxDiscountPct);
+      if (worst !== null) {
+        throw forbidden(`Line discount (${worst}%) exceeds the ${settings.moduleConfigs.sales.maxDiscountPct}% limit — ask an approver or reduce the discount (Settings → Sales & Billing).`);
+      }
+    }
     const created = await createLinkedInvoice(deps, actor, {
       ...input,
       sourceTool: null,
@@ -1434,6 +1478,12 @@ export function registerSales(router: Router, deps: ImsDeps): void {
     requirePerm(res, "sales");
     const input = parse(InvoiceInput, req.body);
     const settings = await getSettings(deps, actor.tenantId);
+    if (!can(res, "approvals")) {
+      const worst = exceedingDiscountPct(input.lines, settings.moduleConfigs.sales.maxDiscountPct);
+      if (worst !== null) {
+        throw forbidden(`Line discount (${worst}%) exceeds the ${settings.moduleConfigs.sales.maxDiscountPct}% limit — ask an approver or reduce the discount (Settings → Sales & Billing).`);
+      }
+    }
     const v = await invoiceValues(deps.db, actor, settings, input);
     await tx(deps.db, async (conn) => {
       const existing = await loadInvoiceRow(conn, actor.tenantId, req.params.id, true);
@@ -2224,7 +2274,7 @@ export function registerSales(router: Router, deps: ImsDeps): void {
     const today = todayISO();
     const values = await invoiceValues(deps.db, actor, settings, {
       customerId: input.customerId ?? null,
-      customerName: input.customerName?.trim() || "Walk-in customer",
+      customerName: input.customerName?.trim() || settings.moduleConfigs.sales.posDefaultCustomer || "Walk-in Customer",
       customerGstin: input.customerGstin,
       customerMobile: input.customerMobile,
       invoiceDate: today,

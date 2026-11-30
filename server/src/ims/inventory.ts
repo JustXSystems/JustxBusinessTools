@@ -32,6 +32,7 @@ import { inventItemFromBomLine } from "./item-invent.js";
 import { groupSerializedImportRows, type SerialStatus } from "./serials.js";
 import { assertDocRequiredFields } from "./doc-required-fields.js";
 import { getSettings } from "./settings.js";
+import { stockCheckAutoApproves } from "./module-configs.js";
 import { nextDocNo, postMovement, type PostedMovement } from "./stock.js";
 import { loadStockSignals, serialsAvgCost, syncSerializedItemCost } from "./stock-state.js";
 
@@ -843,15 +844,17 @@ export function registerInventory(router: Router, deps: ImsDeps): void {
     }
     for (const code of rawSerials) await assertUniqueBarcode(deps, actor.tenantId, code);
     const settings = await getSettings(deps, actor.tenantId);
+    const hasExplicitUnit = typeof body.unit === "string" && body.unit.trim().length > 0;
+    const itemInput = hasExplicitUnit ? input : { ...input, unit: settings.moduleConfigs.inventory.defaultUnit || input.unit };
     const id = await insertItem(
       deps,
       actor,
-      input,
+      itemInput,
       openingQty ? { qty: openingQty } : null,
       settings.allowNegativeStock,
-      rawSerials.length ? rawSerials.map((serialNo) => ({ serialNo, purchasePrice: input.purchasePrice })) : undefined,
+      rawSerials.length ? rawSerials.map((serialNo) => ({ serialNo, purchasePrice: itemInput.purchasePrice })) : undefined,
     );
-    await recordEvent(deps, actor, { type: "item.created", entityType: "item", entityId: id, summary: `Added item ${input.name}${openingQty ? ` with ${openingQty} ${input.unit} opening stock` : ""}` });
+    await recordEvent(deps, actor, { type: "item.created", entityType: "item", entityId: id, summary: `Added item ${itemInput.name}${openingQty ? ` with ${openingQty} ${itemInput.unit} opening stock` : ""}` });
     res.status(201).json({ item: await getItem(deps, actor.tenantId, id) });
   });
 
@@ -1391,6 +1394,20 @@ export function registerInventory(router: Router, deps: ImsDeps): void {
         if (uniqueSerials.length && uniqueSerials.length !== Math.round(Math.abs(line.qty))) {
           throw new ImsError(400, `Quantity (${line.qty}) must match the number of scan codes provided (${uniqueSerials.length}).`);
         }
+        if (
+          settings.moduleConfigs.inventory.requireSerialsOnOut &&
+          !uniqueSerials.length &&
+          (input.type === "OUT" || input.type === "RETURN_OUT")
+        ) {
+          const itemMeta = await one<{ name: string; track_serials: number }>(
+            conn,
+            `SELECT name, track_serials FROM ims_items WHERE tenant_id = :tenantId AND id = :itemId LIMIT 1`,
+            { tenantId: actor.tenantId, itemId: line.itemId },
+          );
+          if (itemMeta?.track_serials) {
+            throw new ImsError(400, `Scan codes / serial numbers are required when moving serialized item “${itemMeta.name}” out of stock (Settings → Inventory & Purchasing).`);
+          }
+        }
         const specificCost =
           uniqueSerials.length && (input.type === "OUT" || input.type === "RETURN_OUT" || input.type === "DAMAGE" || input.type === "WRITE_OFF")
             ? await serialsAvgCost(conn, actor.tenantId, line.itemId, uniqueSerials)
@@ -1727,13 +1744,47 @@ export function registerInventory(router: Router, deps: ImsDeps): void {
     if (row.status !== "counting") throw conflict("Only an open count can be submitted");
     const lines = json<CheckLine[]>(row.lines, []);
     if (!lines.some((l) => l.physicalQty !== null)) throw new ImsError(400, "Count at least one item before submitting");
+    const settings = await getSettings(deps, actor.tenantId);
+    const varianceVal = round2(money(row.variance_value));
+    if (stockCheckAutoApproves(varianceVal, settings.moduleConfigs.inventory.stockCheckAutoApproveMax)) {
+      const diffs = lines.filter((l) => l.physicalQty !== null && Math.abs(l.difference) > 0.0005);
+      await tx(deps.db, async (conn) => {
+        for (const l of diffs) {
+          await postMovement(
+            conn,
+            actor,
+            { itemId: l.itemId, type: "ADJUSTMENT", qty: l.difference, refType: "check", refId: row.id, refNo: row.check_no, reason: "Physical count correction (auto-approved)", notes: l.note },
+            { allowNegative: true },
+          );
+        }
+        await exec(
+          conn,
+          `UPDATE ims_stock_checks SET status = :status, decided_by = :userId, decided_by_name = :userName, decided_at = CURRENT_TIMESTAMP WHERE tenant_id = :tenantId AND id = :id`,
+          {
+            tenantId: actor.tenantId,
+            id: row.id,
+            status: diffs.length ? "adjusted" : "approved",
+            userId: actor.userId,
+            userName: actor.name ?? actor.email,
+          },
+        );
+      });
+      await recordEvent(deps, actor, {
+        type: "check.approved",
+        entityType: "check",
+        entityId: row.id,
+        summary: `Auto-approved stock check ${row.check_no} (variance within ₹${settings.moduleConfigs.inventory.stockCheckAutoApproveMax} limit)${diffs.length ? ` — ${diffs.length} adjustments posted` : ""}`,
+      });
+      res.json({ check: mapCheck(await loadCheck(deps, actor.tenantId, row.id)) });
+      return;
+    }
     await exec(deps.db, `UPDATE ims_stock_checks SET status = 'submitted' WHERE tenant_id = :tenantId AND id = :id`, { tenantId: actor.tenantId, id: row.id });
     await recordEvent(deps, actor, {
       type: "check.submitted",
       entityType: "check",
       entityId: row.id,
       summary: `Submitted stock check ${row.check_no} for approval`,
-      notice: { kind: "approval_requested", title: `Stock check ${row.check_no} awaits approval`, body: `${row.title} · variance ₹${round2(money(row.variance_value)).toLocaleString("en-IN")}`, path: `?m=checks&open=${row.id}` },
+      notice: { kind: "approval_requested", title: `Stock check ${row.check_no} awaits approval`, body: `${row.title} · variance ₹${varianceVal.toLocaleString("en-IN")}`, path: `?m=checks&open=${row.id}` },
     });
     res.json({ check: mapCheck(await loadCheck(deps, actor.tenantId, row.id)) });
   });
