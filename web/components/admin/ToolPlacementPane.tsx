@@ -45,6 +45,7 @@ export const ToolPlacementPane = forwardRef<
   ref,
 ) {
   const { config, refresh: refreshConfig } = usePlatformConfig();
+  const isIms = toolId === "imsdealer";
   const [busy, setBusy] = useState(false);
   const [syncHome, setSyncHome] = useState(true);
   const serverContentWidth =
@@ -65,7 +66,6 @@ export const ToolPlacementPane = forwardRef<
   const livePersonalRef = useRef(personalUsage);
   livePersonalRef.current = personalUsage;
   const canStandalone = supportsStandaloneApp(toolId);
-  const isIms = toolId === "imsdealer";
 
   useEffect(() => {
     if (personalToolIdRef.current !== toolId) {
