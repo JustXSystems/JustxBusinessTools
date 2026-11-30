@@ -78,6 +78,15 @@ describe("IMS quote-logic (V1 parity)", () => {
     expect(parseQuoteTrailingSeq(no)).toBe(42);
     expect(parseQuoteTrailingSeq(`${no}-R2`)).toBe(42);
     expect(quoteEngMeta("ups", "sale").code).toBe("SEL");
+    expect(
+      formatV1QuoteNo({
+        prefix: "",
+        category: "solar",
+        engagement: "epc",
+        dateIso: "2026-11-27",
+        seq: 1,
+      }),
+    ).toBe("QT-SOL/INST-2026/11-0001");
   });
 
   it("normalizes IMS quote settings safely", () => {

@@ -257,13 +257,11 @@ export async function loadQuotationConfig(deps: ImsDeps, tenantId: number, setti
   };
 
   const name = String(profileRow?.business_name || settings.businessName || legacyCompany.name || "Your Company").trim();
-  const prefixFromName = name.replace(/[^A-Za-z0-9]/g, "").slice(0, 3).toUpperCase();
   const quotePrefix =
     qs.quotePrefix ||
-    (typeof legacyCompany.quotePrefix === "string" && legacyCompany.quotePrefix.trim() && legacyCompany.quotePrefix !== "QT"
+    (typeof legacyCompany.quotePrefix === "string" && legacyCompany.quotePrefix.trim()
       ? legacyCompany.quotePrefix.trim().toUpperCase()
       : "") ||
-    prefixFromName ||
     "QT";
 
   const addressFromProfile = [profileRow?.address_line1, profileRow?.address_line2]

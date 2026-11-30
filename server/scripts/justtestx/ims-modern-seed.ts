@@ -103,7 +103,7 @@ export async function seedImsModernModules(
   };
 
   const quoteSettings = {
-    quotePrefix: "JTX",
+    quotePrefix: "QT",
     numberingMode: "v1_category",
     defaultValidityDays: 15,
     tagline: "Electrical · Solar · UPS · Networking Distribution",
@@ -330,9 +330,9 @@ export async function seedImsModernModules(
     const validUntil = addDays(qDate, 15);
     const followUpDate = qd.followUpOffsetDays !== undefined ? addDays(IMS_TODAY, qd.followUpOffsetDays) : null;
     const catCode = qd.category.slice(0, 3).toUpperCase();
-    const engCode = qd.engagement.toUpperCase();
+    const engCode = qd.engagement.slice(0, 3).toUpperCase();
     const ym = qDate.slice(0, 7).replace("-", "/");
-    const baseNo = `JTX-${catCode}/${engCode}-${ym}-${String(i + 1).padStart(4, "0")}`;
+    const baseNo = `QT-${catCode}/${engCode}-${ym}-${String(i + 1).padStart(4, "0")}`;
     const quoteNo = qd.revision && qd.revision > 1 ? `${baseNo}-R${qd.revision}` : baseNo;
 
     const it1 = items[(i * 2) % Math.max(1, items.length)];
