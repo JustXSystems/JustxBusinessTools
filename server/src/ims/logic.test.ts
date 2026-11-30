@@ -275,7 +275,7 @@ describe("roles & settings", () => {
   it("gives owners everything and others their matrix row", () => {
     expect(permissionsFor("owner", DEFAULT_PERMISSIONS)).toContain("settings");
     expect(permissionsFor("owner", DEFAULT_PERMISSIONS)).toContain("bomPackages");
-    expect(permissionsFor("field", DEFAULT_PERMISSIONS)).toEqual(["field"]);
+    expect(permissionsFor("field", DEFAULT_PERMISSIONS)).toEqual(["enquiries", "field"]);
     expect(permissionsFor("manager", DEFAULT_PERMISSIONS)).not.toContain("settings");
     expect(permissionsFor("manager", DEFAULT_PERMISSIONS)).not.toContain("bomPackages");
     expect(permissionsFor("manager", DEFAULT_PERMISSIONS)).toContain("bom");

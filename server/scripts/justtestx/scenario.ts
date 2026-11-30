@@ -32,7 +32,8 @@ import {
 } from "./lib.js";
 
 export const TODAY = todayISO(new Date(), "Asia/Kolkata");
-export const WINDOW_START = addDays(TODAY, -365);
+export const WINDOW_DAYS = Math.max(30, Number(process.env.JUSTTESTX_BOS_DAYS || process.env.JUSTTESTX_DAYS || 365) || 365);
+export const WINDOW_START = addDays(TODAY, -WINDOW_DAYS);
 
 export const OWNER_EMAIL = process.env.JUSTTESTX_EMAIL ?? "santhosh.hs@justxsystems.com";
 export const OWNER_PASSWORD = process.env.JUSTTESTX_PASSWORD ?? "Justx@2026";

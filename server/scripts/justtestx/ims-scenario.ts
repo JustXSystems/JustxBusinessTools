@@ -25,7 +25,9 @@ const SEED_PDF_B64 = SEED_PDF_BYTES.toString("base64");
 const SEED_PDF_SHA = createHash("sha256").update(SEED_PDF_BYTES).digest("hex");
 
 export const IMS_TODAY = todayISO(new Date(), "Asia/Kolkata");
-export const IMS_WINDOW_START = addDays(IMS_TODAY, -730);
+export const IMS_WINDOW_DAYS = Math.max(30, Number(process.env.JUSTTESTX_IMS_DAYS || process.env.JUSTTESTX_DAYS || 730) || 730);
+export const IMS_WINDOW_START = addDays(IMS_TODAY, -IMS_WINDOW_DAYS);
+export const IMS_DEAD_FREEZE_DATE = IMS_WINDOW_DAYS >= 365 ? addDays(IMS_WINDOW_START, 240) : addDays(IMS_TODAY, -95);
 export const OWNER_NAME = "Santhosh HS";
 
 export const IMS_SETTINGS = {
@@ -341,7 +343,7 @@ export function buildImsWorld(userId: number, fieldStaff: FieldStaff[] = []): Bu
     });
   };
 
-  // Opening stock
+  // Opening stock (for dead-stock SKUs in shorter windows, date opening 100d ago so >90d idle aging triggers cleanly)
   for (const it of items) {
     if (it.opening <= 0) continue;
     move({
@@ -349,7 +351,7 @@ export function buildImsWorld(userId: number, fieldStaff: FieldStaff[] = []): Bu
       type: "OPENING",
       qty: it.opening,
       delta: it.opening,
-      date: IMS_WINDOW_START,
+      date: DEAD_STOCK_KEYS.has(it.key) && IMS_WINDOW_DAYS < 180 ? addDays(IMS_TODAY, -100) : IMS_WINDOW_START,
       refType: "manual",
       refNo: "OPENING",
       unitCost: it.purchase,
@@ -376,7 +378,7 @@ export function buildImsWorld(userId: number, fieldStaff: FieldStaff[] = []): Bu
     if (opts.orderDate < IMS_WINDOW_START || opts.orderDate > IMS_TODAY) return;
     poIdx += 1;
     const supplier = suppliers.find((s) => s.key === opts.supplierKey) ?? suppliers[poIdx % suppliers.length]!;
-    const freezeDead = opts.orderDate >= addMonths(IMS_WINDOW_START, 8);
+    const freezeDead = opts.orderDate >= IMS_DEAD_FREEZE_DATE;
     const lineItems = activeItems
       .filter((it, i) => (i + poIdx) % 3 === 0)
       .filter((it) => !(freezeDead && DEAD_STOCK_KEYS.has(it.key)))
@@ -452,7 +454,7 @@ export function buildImsWorld(userId: number, fieldStaff: FieldStaff[] = []): Bu
     let billStatus =
       status === "partially_received"
         ? "on_hold"
-        : poIdx % 17 === 0
+        : poIdx % 17 === 0 || (IMS_WINDOW_DAYS < 180 && poIdx === 6)
           ? "cancelled"
           : poIdx % 11 === 0
             ? "pending_approval"
@@ -517,6 +519,7 @@ export function buildImsWorld(userId: number, fieldStaff: FieldStaff[] = []): Bu
     }
   };
 
+  let seededOver90Ar = false;
   for (const ym of eachMonth(IMS_WINDOW_START.slice(0, 7), IMS_TODAY.slice(0, 7))) {
     // Week-1 status-mix PO + mid-month force-received replenishment + late-month top-up
     pushPo({
@@ -538,6 +541,14 @@ export function buildImsWorld(userId: number, fieldStaff: FieldStaff[] = []): Bu
       forceReceived: true,
       statusOverride: "received",
     });
+    if (IMS_WINDOW_DAYS < 180 && ym === IMS_TODAY.slice(0, 7)) {
+      pushPo({
+        orderDate: addDays(IMS_TODAY, -5),
+        supplierKey: suppliers[0]!.key,
+        note: "Approved restock PO awaiting vendor dispatch",
+        statusOverride: "approved",
+      });
+    }
 
     // Near-daily sales: every workday, 1–3 invoices (high business volume)
     const dim = daysInMonth(ym);
@@ -548,7 +559,7 @@ export function buildImsWorld(userId: number, fieldStaff: FieldStaff[] = []): Bu
       // Skip first 2 days so receipts (day 3) land before heavy sales in the month
       if (day < 3) continue;
 
-      const freezeDead = invDate >= addMonths(IMS_WINDOW_START, 8);
+      const freezeDead = invDate >= IMS_DEAD_FREEZE_DATE;
       const slots = 1 + (day % 3); // 1–3 invoices/day
       for (let slot = 0; slot < slots; slot++) {
         invIdx += 1;
@@ -617,7 +628,12 @@ export function buildImsWorld(userId: number, fieldStaff: FieldStaff[] = []): Bu
           }
         }
 
-        const dueDate = addDays(invDate, customer.terms || 7);
+        let dueDate = addDays(invDate, customer.terms || 7);
+        if (IMS_WINDOW_DAYS < 180 && status === "issued" && !seededOver90Ar) {
+          dueDate = addDays(IMS_TODAY, -91);
+          amountPaid = 0;
+          seededOver90Ar = true;
+        }
         invoices.push({
           id: invId,
           invoiceNo: status === "draft" ? `DRAFT-${invId.slice(0, 8)}` : no,
@@ -785,7 +801,7 @@ export function buildImsWorld(userId: number, fieldStaff: FieldStaff[] = []): Bu
     const dmgDate = `${ym}-17`;
     if (dmgDate < IMS_WINDOW_START || dmgDate > IMS_TODAY) continue;
     dmgIdx += 1;
-    const freezeDead = dmgDate >= addMonths(IMS_WINDOW_START, 8);
+    const freezeDead = dmgDate >= IMS_DEAD_FREEZE_DATE;
     const pool = activeItems.filter((it) => !(freezeDead && DEAD_STOCK_KEYS.has(it.key)));
     if (!pool.length) continue;
     const it = pool[dmgIdx % pool.length]!;
@@ -1657,7 +1673,7 @@ export function buildImsWorld(userId: number, fieldStaff: FieldStaff[] = []): Bu
   }
 
   // Dead-stock SKUs: drop any post-freeze activity, then leave residual on-hand for the Dead Stock report
-  const freezeDate = addMonths(IMS_WINDOW_START, 8);
+  const freezeDate = IMS_DEAD_FREEZE_DATE;
   const idToKey = new Map(items.map((i) => [itemId(i.key), i.key]));
   for (let i = movements.length - 1; i >= 0; i--) {
     const m = movements[i]!;

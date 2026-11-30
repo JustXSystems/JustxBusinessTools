@@ -75,12 +75,25 @@ async function main() {
     ["bom_dcs", "ims_bom_dcs"],
     ["bom_rate_cards", "ims_bom_rate_cards"],
     ["excise", "ims_excise_records"],
+    ["enquiries", "ims_enquiries"],
+    ["enquiry_activities", "ims_enquiry_activities"],
+    ["enquiry_site_visits", "ims_enquiry_site_visits"],
+    ["enquiry_quotations", "ims_enquiry_quotations"],
+    ["quotations", "ims_quotations"],
+    ["quotation_alerts", "ims_quotation_alerts"],
+    ["sales_orders", "ims_sales_orders"],
+    ["so_dcs", "ims_so_dcs"],
+    ["item_serials", "ims_item_serials"],
+    ["recurring_invoices", "ims_recurring_invoices"],
+    ["installment_plans", "ims_installment_plans"],
+    ["dunning_runs", "ims_dunning_runs"],
   ] as const) {
     coverage[k] = await count(`SELECT COUNT(*) AS n FROM ${table} WHERE tenant_id = :t`, { t });
     if (coverage[k]! <= 0) bad(`Empty: ${k}`);
     else pass(`${k}=${coverage[k]}`);
   }
-  if ((coverage.invoices ?? 0) < 400) soft(`Invoice volume only ${coverage.invoices} (want ≥400 for everyday high-volume)`);
+  const minInvoices = Number(process.env.JUSTTESTX_IMS_DAYS || process.env.JUSTTESTX_DAYS || 730) < 180 ? 80 : 400;
+  if ((coverage.invoices ?? 0) < minInvoices) soft(`Invoice volume only ${coverage.invoices} (want ≥${minInvoices} for everyday high-volume)`);
   else pass(`High-volume invoices=${coverage.invoices}`);
   console.log("\n=== COVERAGE ===");
   console.log(coverage);
@@ -99,6 +112,14 @@ async function main() {
     ["ims_tickets", "status"],
     ["ims_bom_docs", "status"],
     ["ims_bom_dcs", "status"],
+    ["ims_enquiries", "stage"],
+    ["ims_enquiries", "ack_status"],
+    ["ims_quotations", "status"],
+    ["ims_sales_orders", "status"],
+    ["ims_so_dcs", "status"],
+    ["ims_item_serials", "status"],
+    ["ims_recurring_invoices", "status"],
+    ["ims_dunning_runs", "status"],
   ] as const) {
     const d = await many<{ k: string; n: number }>(`SELECT ${col} AS k, COUNT(*) AS n FROM ${table} WHERE tenant_id = :t GROUP BY ${col}`, { t });
     console.log(`${table}.${col}:`, d.map((x) => `${x.k}=${x.n}`).join(", ") || "(none)");
@@ -149,7 +170,8 @@ async function main() {
   );
   if (span?.mn && span?.mx) {
     const days = Math.round((Date.parse(span.mx) - Date.parse(span.mn)) / 86400000);
-    if (days < 600) soft(`Invoice span only ${days} days (want ≥ ~700)`);
+    const minSpan = Number(process.env.JUSTTESTX_IMS_DAYS || process.env.JUSTTESTX_DAYS || 730) < 180 ? 80 : 600;
+    if (days < minSpan) soft(`Invoice span only ${days} days (want ≥ ~${minSpan})`);
     else pass(`Invoice date span ${days} days (${span.mn} → ${span.mx})`);
   }
 

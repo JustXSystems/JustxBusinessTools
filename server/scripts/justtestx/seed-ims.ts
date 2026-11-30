@@ -25,6 +25,7 @@ import {
   IMS_SETTINGS,
   IMS_SUPPLIERS,
   IMS_TODAY,
+  IMS_WINDOW_DAYS,
   IMS_WINDOW_START,
   OWNER_NAME,
   buildImsWorld,
@@ -33,6 +34,7 @@ import {
   type FieldStaff,
 } from "./ims-scenario.js";
 import { OWNER_PASSWORD } from "./scenario.js";
+import { seedImsModernModules } from "./ims-modern-seed.js";
 
 type Counts = Record<string, number>;
 
@@ -905,6 +907,10 @@ async function seedIms(
     bump("events");
   }
 
+  // Deep seed for all modern IMS modules (Enquiries, Quotations, Sales Orders, SO DCs,
+  // Item Serials, Recurring Invoices, Installment Plans, Dunning Runs & Corporate Invoice Varieties)
+  await seedImsModernModules(conn, tenantId, userId, fieldStaff, counts);
+
   return counts;
 }
 
@@ -982,7 +988,7 @@ async function main() {
 
   console.log("\nJustTestX IMS seed complete.");
   console.log(`  Profile: ${COMPANY}  id=${found.profileId}`);
-  console.log(`  Window:  ${IMS_WINDOW_START} → ${IMS_TODAY} (≥2 years)`);
+  console.log(`  Window:  ${IMS_WINDOW_START} → ${IMS_TODAY} (${IMS_WINDOW_DAYS} days)`);
   console.log("  Counts:");
   for (const [k, v] of Object.entries(result).sort(([a], [b]) => a.localeCompare(b))) {
     console.log(`    ${k.padEnd(22)} ${v}`);

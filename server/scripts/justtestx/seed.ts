@@ -366,7 +366,7 @@ async function seedBos(conn: PoolConnection, tenantId: number, userId: number): 
   for (const inv of invoices) {
     const { party, totals, paid, intra } = invoiceMoney(inv);
     const fy = fiscalYearLabel(inv.issue);
-    const seq = Number(inv.no.split("/").pop());
+    const seq = Number(inv.no.split("/").pop()) || 0;
     seqMax.set(fy, Math.max(seqMax.get(fy) ?? 0, seq));
     await exec(
       conn,

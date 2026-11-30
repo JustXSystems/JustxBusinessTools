@@ -321,17 +321,23 @@ export function buildBomSeedWorld(opts: {
     });
   });
 
-  const months = eachMonth(windowStart.slice(0, 7), today.slice(0, 7));
+  const rawMonths = Array.from(eachMonth(windowStart.slice(0, 7), today.slice(0, 7)));
+  const bomSlots: Array<{ ym: string; docDate: string; slotKey: string }> = [];
+  for (const ym of rawMonths) {
+    bomSlots.push({ ym, docDate: `${ym}-08`, slotKey: `${ym}-a` });
+    if (rawMonths.length <= 5) {
+      bomSlots.push({ ym, docDate: `${ym}-20`, slotKey: `${ym}-b` });
+    }
+  }
   const statusesCycle = ["draft", "confirmed", "confirmed", "confirmed", "cancelled", "draft"] as const;
   const proposalCycle = [null, "sent", "viewed", "accepted", "rejected", "revoked"] as const;
 
-  months.forEach((ym, mi) => {
-    const docDate = `${ym}-08`;
+  bomSlots.forEach(({ ym, docDate, slotKey }, mi) => {
     if (docDate < windowStart || docDate > today) return;
     const pkg = PKG_DEFS[mi % PKG_DEFS.length]!;
     const customer = customers[mi % customers.length]!;
     const status = statusesCycle[mi % statusesCycle.length]!;
-    const docId = tid(`ims:bom:doc:${ym}:${pkg.key}`);
+    const docId = tid(`ims:bom:doc:${slotKey}:${pkg.key}`);
     const docNo = nextBomNo(docDate);
     const marginPct = pkg.margin;
     const taxPct = 18;
@@ -358,7 +364,7 @@ export function buildBomSeedWorld(opts: {
       materials += amount;
       materialsCost += Math.round(lk.qty * it.purchase * 100) / 100;
       linesBuilt.push({
-        id: tid(`ims:bom:dl:${ym}:${lk.itemKey}`),
+        id: tid(`ims:bom:dl:${slotKey}:${lk.itemKey}`),
         itemKey: lk.itemKey,
         description: it.name,
         makeText: it.brand,
@@ -421,7 +427,7 @@ export function buildBomSeedWorld(opts: {
       parentDocId: null,
       variablesJson: JSON.stringify({ capacitySqft: 1000 + mi * 50 }),
       optionsJson: JSON.stringify({ includeTools: true }),
-      proposalToken: proposalStatus ? tid(`ims:bom:tok:${ym}`).replace(/-/g, "").slice(0, 32) : null,
+      proposalToken: proposalStatus ? tid(`ims:bom:tok:${slotKey}`).replace(/-/g, "").slice(0, 32) : null,
       proposalStatus,
       proposalSentAt: proposalStatus ? `${addDays(docDate, 1)} 10:00:00` : null,
       proposalRespondedAt:
@@ -468,7 +474,7 @@ export function buildBomSeedWorld(opts: {
     });
 
     revisions.push({
-      id: tid(`ims:bom:rev:doc:${ym}:1`),
+      id: tid(`ims:bom:rev:doc:${slotKey}:1`),
       entityType: "doc",
       entityId: docId,
       revision: 1,
@@ -476,7 +482,7 @@ export function buildBomSeedWorld(opts: {
     });
     if (status === "confirmed") {
       revisions.push({
-        id: tid(`ims:bom:rev:doc:${ym}:2`),
+        id: tid(`ims:bom:rev:doc:${slotKey}:2`),
         entityType: "doc",
         entityId: docId,
         revision: 2,
@@ -491,7 +497,7 @@ export function buildBomSeedWorld(opts: {
     if (dcDate > today) return;
 
     const makeDc = (suffix: string, dcStatus: "draft" | "verified" | "approved" | "cancelled", partial = false) => {
-      const dcId = tid(`ims:bom:dc:${ym}:${suffix}`);
+      const dcId = tid(`ims:bom:dc:${slotKey}:${suffix}`);
       const docNoDc = nextDcNo(dcDate);
       const approved = dcStatus === "approved";
       dcs.push({
@@ -524,7 +530,7 @@ export function buildBomSeedWorld(opts: {
       }> = [];
       lineSlice.forEach((ln, idx) => {
         const qty = partial ? Math.max(1, Math.floor(ln.qty / 2)) : ln.qty;
-        const lineId = tid(`ims:bom:dcl:${ym}:${suffix}:${ln.itemKey}`);
+        const lineId = tid(`ims:bom:dcl:${slotKey}:${suffix}:${ln.itemKey}`);
         createdDcLines.push({
           id: lineId,
           bomLineId: ln.id,
@@ -571,10 +577,10 @@ export function buildBomSeedWorld(opts: {
         invoiceDcLinks.push({ invoiceId: linkInv.id, dcId });
       }
 
-      if (approved && mi % 5 === 0 && createdDcLines[0]) {
+      if (approved && (mi % 5 === 0 || (rawMonths.length <= 5 && mi === 2)) && createdDcLines[0]) {
         const rtnDate = addDays(dcDate, 5);
         if (rtnDate <= today) {
-          const rtnId = tid(`ims:bom:dcrtn:${ym}`);
+          const rtnId = tid(`ims:bom:dcrtn:${slotKey}`);
           const returnNo = nextRtnNo(rtnDate);
           const src = createdDcLines[0]!;
           const rtnQty = Math.max(1, Math.floor(src.qty / 4));
@@ -587,7 +593,7 @@ export function buildBomSeedWorld(opts: {
             notes: "Unused material returned from site",
           });
           dcReturnLines.push({
-            id: tid(`ims:bom:dcrtnl:${ym}:${src.itemKey}`),
+            id: tid(`ims:bom:dcrtnl:${slotKey}:${src.itemKey}`),
             returnId: rtnId,
             dcId,
             dcLineId: src.id,
@@ -630,6 +636,7 @@ export function buildBomSeedWorld(opts: {
     } else {
       makeDc("a", "approved", false);
       makeDc("x", "cancelled", true);
+      if (rawMonths.length <= 5 && mi === 3) makeDc("ver", "verified", true);
     }
   });
 
