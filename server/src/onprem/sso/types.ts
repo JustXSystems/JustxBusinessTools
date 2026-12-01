@@ -1,4 +1,4 @@
-import type { OnPremRole } from "../auth.js";
+import type { OnPremAllowedProduct, OnPremRole } from "../auth.js";
 
 export type SsoProtocol = "oidc" | "saml";
 export type SsoAuthzMode = "sso_synced" | "hybrid";
@@ -38,6 +38,8 @@ export type SsoRoleMappingRule = {
   claimValue: string;
   role: OnPremRole;
   imsRole?: string | null;
+  /** Optional Suite product scope (`["ims"]`, `["bos"]`, or `["ims","bos"]`). Null/omitted = all licensed products. */
+  allowedProducts?: OnPremAllowedProduct[] | null;
   priority?: number;
 };
 

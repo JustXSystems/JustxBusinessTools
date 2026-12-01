@@ -76,6 +76,7 @@ type UserItem = {
   email: string;
   name: string | null;
   role: string;
+  allowedProducts?: Array<"ims" | "bos"> | null;
   isLocalAdmin: boolean;
   authSource: string;
   active: boolean;
@@ -136,6 +137,7 @@ export default function OnPremAdminPage() {
   const [uName, setUName] = useState("");
   const [uEmail, setUEmail] = useState("");
   const [uRole, setURole] = useState<"viewer" | "staff" | "admin" | "owner">("staff");
+  const [uProductScope, setUProductScope] = useState<"all" | "ims" | "bos">("all");
   const [uPassword, setUPassword] = useState("");
 
   // Add Branch dialog
@@ -230,8 +232,12 @@ export default function OnPremAdminPage() {
       .filter(Boolean)
       .map((line) => {
         const [claimValue, rest] = line.split("=").map((s) => s.trim());
-        const [role, imsRole] = (rest || "viewer").split(":").map((s) => s.trim());
-        return { claimValue, role, ...(imsRole ? { imsRole } : {}) };
+        const [rolePart, scopePart] = (rest || "viewer").split("@").map((s) => s.trim());
+        const [role, imsRole] = (rolePart || "viewer").split(":").map((s) => s.trim());
+        const scope = scopePart?.toLowerCase();
+        const allowedProducts =
+          scope === "ims" ? ["ims"] : scope === "bos" ? ["bos"] : scope === "both" || scope === "suite" ? ["ims", "bos"] : undefined;
+        return { claimValue, role, ...(imsRole ? { imsRole } : {}), ...(allowedProducts ? { allowedProducts } : {}) };
       })
       .filter((r) => r.claimValue);
 
@@ -295,24 +301,35 @@ export default function OnPremAdminPage() {
   const createUser = async (e: FormEvent) => {
     e.preventDefault();
     try {
+      const allowedProducts = uProductScope === "all" ? null : [uProductScope];
       await api("/onprem/admin/users", {
         method: "POST",
         body: JSON.stringify({
           name: uName.trim(),
           email: uEmail.trim(),
           role: uRole,
+          allowedProducts,
           ...(uPassword ? { password: uPassword } : {}),
         }),
       });
       setUserDialogOpen(false);
       setUName("");
       setUEmail("");
+      setUProductScope("all");
       setUPassword("");
       setNotice({ tone: "emerald", title: "User created." });
       await loadAll();
     } catch (err) {
       setNotice({ tone: "coral", title: "Could not create user", text: err instanceof Error ? err.message : undefined });
     }
+  };
+
+  const updateUserProducts = async (u: UserItem, scope: "all" | "ims" | "bos") => {
+    await api(`/onprem/admin/users/${u.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ allowedProducts: scope === "all" ? null : [scope] }),
+    });
+    await loadAll();
   };
 
   const toggleUserActive = async (u: UserItem) => {
@@ -595,19 +612,38 @@ export default function OnPremAdminPage() {
                     <th style={{ padding: 8 }}>Name</th>
                     <th style={{ padding: 8 }}>Email</th>
                     <th style={{ padding: 8 }}>Role</th>
+                    <th style={{ padding: 8 }}>Apps</th>
                     <th style={{ padding: 8 }}>Auth Source</th>
                     <th style={{ padding: 8 }}>Status</th>
                     <th style={{ padding: 8 }}>Action</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {users.map((u) => (
+                  {users.map((u) => {
+                    const scopeVal: "all" | "ims" | "bos" =
+                      u.allowedProducts?.length === 1 ? u.allowedProducts[0] : "all";
+                    return (
                     <tr key={u.id} style={{ borderBottom: "1px solid var(--bos-border-subtle, #f1f5f9)" }}>
                       <td style={{ padding: 8 }}>
                         {u.name || "—"} {u.isLocalAdmin ? <Badge tone="amber" auto>Break-Glass</Badge> : null}
                       </td>
                       <td style={{ padding: 8 }}>{u.email}</td>
                       <td style={{ padding: 8 }}>{u.role}</td>
+                      <td style={{ padding: 8 }}>
+                        {u.isLocalAdmin ? (
+                          <Badge tone="neutral" auto>All</Badge>
+                        ) : (
+                          <Select
+                            aria-label={`App access for ${u.email}`}
+                            value={scopeVal}
+                            onChange={(e) => void updateUserProducts(u, e.target.value as "all" | "ims" | "bos")}
+                          >
+                            <option value="all">All Licensed</option>
+                            <option value="ims">IMS Only</option>
+                            <option value="bos">BOS Only</option>
+                          </Select>
+                        )}
+                      </td>
                       <td style={{ padding: 8 }}>{u.authSource.toUpperCase()}</td>
                       <td style={{ padding: 8 }}>
                         <Badge tone={u.active ? "emerald" : "coral"}>{u.active ? "active" : "disabled"}</Badge>
@@ -620,7 +656,8 @@ export default function OnPremAdminPage() {
                         ) : null}
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </Card>
@@ -763,7 +800,7 @@ export default function OnPremAdminPage() {
                 </>
               )}
 
-              <Field label="Group → Role Mappings (one per line: GroupName=role or GroupName=role:ims_role)" full>
+              <Field label="Group → Role Mappings (one per line: Group=role, Group=role:ims_role, or Group=role@ims|bos)" full>
                 {({ id }) => <Textarea id={id} rows={3} value={roleMappingText} onChange={(e) => setRoleMappingText(e.target.value)} />}
               </Field>
             </FormGrid>
@@ -799,7 +836,16 @@ export default function OnPremAdminPage() {
                   </Select>
                 )}
               </Field>
-              <Field label="Password (min 8 chars)">
+              <Field label="Allowed Apps (Suite Mode)">
+                {({ id }) => (
+                  <Select id={id} value={uProductScope} onChange={(e) => setUProductScope(e.target.value as "all" | "ims" | "bos")}>
+                    <option value="all">All Licensed Apps</option>
+                    <option value="ims">IMS Only</option>
+                    <option value="bos">BOS Only</option>
+                  </Select>
+                )}
+              </Field>
+              <Field label="Password (min 8 chars)" full>
                 {({ id }) => <Input id={id} type="password" minLength={8} value={uPassword} onChange={(e) => setUPassword(e.target.value)} required />}
               </Field>
             </FormGrid>

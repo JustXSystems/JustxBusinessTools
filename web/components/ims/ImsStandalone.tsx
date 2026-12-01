@@ -82,6 +82,29 @@ export function ImsStandalone() {
     );
   }
 
+  if (user.allowedProducts && !user.allowedProducts.includes("ims")) {
+    return (
+      <Gate productName={productName} logoSrc={logoSrc}>
+        <div className="ims-gate-card" style={{ display: "grid", gap: 12 }}>
+          <h2 style={{ margin: "0 0 2px", fontSize: 20, fontWeight: 600 }}>IMS access not assigned</h2>
+          <p className="bos-text-muted" style={{ margin: "0 0 6px" }}>
+            Your account does not have permission to open {productName}. Ask your IT administrator to grant IMS access.
+          </p>
+          <div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
+            {user.allowedProducts.includes("bos") ? (
+              <a className="bos-btn bos-btn-primary" href={withBasePath("/bos")}>
+                Open BOS
+              </a>
+            ) : null}
+            <button type="button" className="bos-btn" onClick={() => void signOut()}>
+              Sign out
+            </button>
+          </div>
+        </div>
+      </Gate>
+    );
+  }
+
   return (
     <>
       <ImpersonationBanner />

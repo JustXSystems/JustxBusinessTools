@@ -17,6 +17,12 @@ export function OnPremSuiteHome() {
   const router = useRouter();
   const runtimeProduct = user?.license?.product ?? user?.product ?? null;
   const product = resolveEffectiveOnPremProduct(runtimeProduct);
+  const imsAllowed =
+    isProductEnabled("ims", undefined, runtimeProduct) &&
+    (!user?.allowedProducts || user.allowedProducts.includes("ims"));
+  const bosAllowed =
+    isProductEnabled("bos", undefined, runtimeProduct) &&
+    (!user?.allowedProducts || user.allowedProducts.includes("bos"));
 
   useEffect(() => {
     if (product === "ims") {
@@ -25,8 +31,11 @@ export function OnPremSuiteHome() {
       router.replace("/bos");
     } else if (!loading && !user) {
       router.replace("/login");
+    } else if (!loading && user && !user.isOnPremAdmin) {
+      if (imsAllowed && !bosAllowed) router.replace("/ims");
+      else if (bosAllowed && !imsAllowed) router.replace("/bos");
     }
-  }, [product, loading, user, router]);
+  }, [product, loading, user, imsAllowed, bosAllowed, router]);
 
   if (product === "ims" || product === "bos" || loading || !user) {
     return (
@@ -39,8 +48,6 @@ export function OnPremSuiteHome() {
   }
 
   const lic = user.license;
-  const imsAllowed = isProductEnabled("ims", undefined, runtimeProduct);
-  const bosAllowed = isProductEnabled("bos", undefined, runtimeProduct);
 
   return (
     <BosRoot canvas>

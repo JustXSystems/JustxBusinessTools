@@ -40,6 +40,7 @@ const RoleRuleSchema = z.object({
   claimValue: z.string().trim().min(1).max(200),
   role: z.enum(["owner", "admin", "staff", "viewer"]),
   imsRole: z.string().trim().max(40).optional().nullable(),
+  allowedProducts: z.array(z.enum(["ims", "bos"])).nullable().optional(),
   priority: z.number().int().min(0).max(1000).optional(),
 });
 

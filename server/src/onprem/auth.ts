@@ -6,6 +6,37 @@ import { pool } from "../db.js";
 import type { OnPremLicenseClient, LicenseCheckOutcome } from "./license-client.js";
 
 export type OnPremRole = "owner" | "admin" | "staff" | "viewer";
+export type OnPremAllowedProduct = "ims" | "bos";
+
+export function normalizeAllowedProducts(raw: unknown): OnPremAllowedProduct[] | null {
+  if (raw === null || raw === undefined || raw === "") return null;
+  let arr: unknown = raw;
+  if (typeof raw === "string") {
+    try {
+      arr = JSON.parse(raw);
+    } catch {
+      arr = raw.split(",").map((s) => s.trim());
+    }
+  }
+  if (!Array.isArray(arr)) return null;
+  const out = new Set<OnPremAllowedProduct>();
+  for (const item of arr) {
+    const v = String(item ?? "").trim().toLowerCase();
+    if (v === "ims" || v === "bos") out.add(v);
+  }
+  if (out.size === 0) return null;
+  return (["ims", "bos"] as const).filter((p) => out.has(p));
+}
+
+export function isUserAllowedProduct(
+  sess: Pick<OnPremSessionContext, "allowedProducts" | "isLocalAdmin"> | null | undefined,
+  product: OnPremAllowedProduct,
+): boolean {
+  if (!sess) return false;
+  if (sess.isLocalAdmin) return true;
+  if (!sess.allowedProducts || sess.allowedProducts.length === 0) return true;
+  return sess.allowedProducts.includes(product);
+}
 
 export type OnPremBranch = {
   id: number;
@@ -25,6 +56,7 @@ export type OnPremSessionContext = {
   name: string | null;
   phone: string | null;
   role: OnPremRole;
+  allowedProducts: OnPremAllowedProduct[] | null;
   isLocalAdmin: boolean;
   authSource: "local" | "oidc" | "saml";
   activeTenantId: number;
@@ -144,7 +176,7 @@ export async function issueOnPremSession(
   }
 
   const [uRows] = await db.query<RowDataPacket[]>(
-    `SELECT id, email, name, phone, role, is_local_admin, auth_source, active
+    `SELECT id, email, name, phone, role, allowed_products, is_local_admin, auth_source, active
      FROM onprem_users WHERE id = :userId LIMIT 1`,
     { userId: opts.userId },
   );
@@ -198,6 +230,7 @@ export async function issueOnPremSession(
     name: u.name == null ? null : String(u.name),
     phone: u.phone == null ? null : String(u.phone),
     role,
+    allowedProducts: normalizeAllowedProducts(u.allowed_products),
     isLocalAdmin: Number(u.is_local_admin ?? 0) === 1,
     authSource: (String(u.auth_source || "local") as "local" | "oidc" | "saml"),
     activeTenantId: chosenBranch.id,
@@ -232,7 +265,7 @@ export async function resolveOnPremSession(
   const tokenHash = hashSessionToken(rawToken);
   const [rows] = await db.query<RowDataPacket[]>(
     `SELECT s.id AS session_id, s.user_id, s.active_tenant_id, s.expires_at, s.revoked_at,
-            u.email, u.name, u.phone, u.role, u.is_local_admin, u.auth_source, u.active
+            u.email, u.name, u.phone, u.role, u.allowed_products, u.is_local_admin, u.auth_source, u.active
      FROM onprem_sessions s
      INNER JOIN onprem_users u ON u.id = s.user_id
      WHERE s.token_hash = :tokenHash
@@ -261,6 +294,7 @@ export async function resolveOnPremSession(
     name: row.name == null ? null : String(row.name),
     phone: row.phone == null ? null : String(row.phone),
     role,
+    allowedProducts: normalizeAllowedProducts(row.allowed_products),
     isLocalAdmin: Number(row.is_local_admin ?? 0) === 1,
     authSource: (String(row.auth_source || "local") as "local" | "oidc" | "saml"),
     activeTenantId: validTenant.id,
@@ -337,6 +371,7 @@ export function toFrontendSessionUser(
     authSource: sess.authSource,
     deploymentMode: "onprem" as const,
     product: extra?.product,
+    allowedProducts: sess.allowedProducts,
     license: extra?.license,
     branches: sess.branches,
   };

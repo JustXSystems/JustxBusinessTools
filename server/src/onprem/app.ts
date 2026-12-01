@@ -34,6 +34,8 @@ import {
   hashLocalPassword,
   hashSessionToken,
   issueOnPremSession,
+  isUserAllowedProduct,
+  normalizeAllowedProducts,
   normalizeOnPremRole,
   ONPREM_SESSION_COOKIE,
   requireOnPremAdmin,
@@ -111,6 +113,7 @@ const UserCreateSchema = z.object({
   name: z.string().trim().min(1).max(160),
   phone: z.string().trim().max(40).optional().nullable(),
   role: z.enum(["owner", "admin", "staff", "viewer"]).default("staff"),
+  allowedProducts: z.array(z.enum(["ims", "bos"])).nullable().optional(),
   password: z.string().min(8).max(128).optional(),
   tenantIds: z.array(z.number().int().positive()).optional(),
 });
@@ -119,6 +122,7 @@ const UserPatchSchema = z.object({
   name: z.string().trim().min(1).max(160).optional(),
   phone: z.string().trim().max(40).optional().nullable(),
   role: z.enum(["owner", "admin", "staff", "viewer"]).optional(),
+  allowedProducts: z.array(z.enum(["ims", "bos"])).nullable().optional(),
   active: z.boolean().optional(),
   password: z.string().min(8).max(128).optional(),
   tenantIds: z.array(z.number().int().positive()).optional(),
@@ -765,7 +769,7 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
 
   onPremAdminRouter.get("/users", async (_req, res) => {
     const [rows] = await db.query<RowDataPacket[]>(
-      `SELECT id, email, name, phone, role, is_local_admin, auth_source, active, last_login_at, created_at
+      `SELECT id, email, name, phone, role, allowed_products, is_local_admin, auth_source, active, last_login_at, created_at
        FROM onprem_users ORDER BY id ASC`,
     );
     const [utRows] = await db.query<RowDataPacket[]>(`SELECT user_id, tenant_id FROM onprem_user_tenants`);
@@ -783,6 +787,7 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
         name: r.name == null ? null : String(r.name),
         phone: r.phone == null ? null : String(r.phone),
         role: normalizeOnPremRole(r.role),
+        allowedProducts: normalizeAllowedProducts(r.allowed_products),
         isLocalAdmin: Number(r.is_local_admin ?? 0) === 1,
         authSource: String(r.auth_source || "local"),
         active: Number(r.active ?? 1) === 1,
@@ -811,15 +816,17 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
     }
     const d = parsed.data;
     const passwordHash = d.password ? await hashLocalPassword(d.password) : null;
+    const normAllowed = normalizeAllowedProducts(d.allowedProducts);
     try {
       const [ins] = await db.query(
-        `INSERT INTO onprem_users (email, name, phone, role, password_hash, auth_source, active)
-         VALUES (:email, :name, :phone, :role, :passwordHash, 'local', 1)`,
+        `INSERT INTO onprem_users (email, name, phone, role, allowed_products, password_hash, auth_source, active)
+         VALUES (:email, :name, :phone, :role, :allowedProducts, :passwordHash, 'local', 1)`,
         {
           email: d.email.toLowerCase(),
           name: d.name,
           phone: d.phone ?? null,
           role: d.role,
+          allowedProducts: normAllowed ? JSON.stringify(normAllowed) : null,
           passwordHash,
         },
       );
@@ -866,6 +873,11 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
     if (d.role !== undefined) {
       sets.push("role = :role");
       params.role = d.role;
+    }
+    if (d.allowedProducts !== undefined) {
+      const norm = normalizeAllowedProducts(d.allowedProducts);
+      sets.push("allowed_products = :allowedProducts");
+      params.allowedProducts = norm ? JSON.stringify(norm) : null;
     }
     if (d.active !== undefined) {
       sets.push("active = :active");
@@ -1164,6 +1176,19 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
       next();
     };
 
+  const requireUserProductAccess =
+    (required: "ims" | "bos"): express.RequestHandler =>
+    (req, res, next) => {
+      if (req.onpremSession && !isUserAllowedProduct(req.onpremSession, required)) {
+        res.status(403).json({
+          code: "PRODUCT_ACCESS_DENIED",
+          error: `Your account does not have access to ${required.toUpperCase()}. Contact your IT administrator.`,
+        });
+        return;
+      }
+      next();
+    };
+
   if (product === "ims" || product === "suite" || product === "auto") {
     const imsRouter = createImsRouter({
       db,
@@ -1171,12 +1196,12 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
       catalogs: product === "suite" || product === "auto" ? [bosCatalogSource(db)] : [],
     });
     if (product === "auto") {
-      app.use("/api/ims", requireDynamicProduct("ims"), imsRouter);
+      app.use("/api/ims", requireDynamicProduct("ims"), requireUserProductAccess("ims"), imsRouter);
       app.use("/api/public/bom-proposal", requireDynamicProduct("ims"), createPublicBomProposalRouter({ db, host: imsHost }));
       app.use("/api/public/invoice-portal", requireDynamicProduct("ims"), createPublicInvoicePortalRouter({ db, host: imsHost }));
       app.use("/api/public/ims-enquiry", requireDynamicProduct("ims"), createPublicImsEnquiryRouter({ db, host: imsHost }));
     } else {
-      app.use("/api/ims", imsRouter);
+      app.use("/api/ims", requireUserProductAccess("ims"), imsRouter);
       app.use("/api/public/bom-proposal", createPublicBomProposalRouter({ db, host: imsHost }));
       app.use("/api/public/invoice-portal", createPublicInvoicePortalRouter({ db, host: imsHost }));
       app.use("/api/public/ims-enquiry", createPublicImsEnquiryRouter({ db, host: imsHost }));
@@ -1194,9 +1219,9 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
       connectors: product === "suite" || product === "auto" ? [imsDealerConnector(db)] : [],
     });
     if (product === "auto") {
-      app.use("/api/bos", requireDynamicProduct("bos"), bosRouter);
+      app.use("/api/bos", requireDynamicProduct("bos"), requireUserProductAccess("bos"), bosRouter);
     } else {
-      app.use("/api/bos", bosRouter);
+      app.use("/api/bos", requireUserProductAccess("bos"), bosRouter);
     }
   } else {
     app.use("/api/bos", (_req, res) => {

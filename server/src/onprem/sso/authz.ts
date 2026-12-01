@@ -1,5 +1,10 @@
 import type { Pool, RowDataPacket } from "mysql2/promise";
-import { normalizeOnPremRole, type OnPremRole } from "../auth.js";
+import {
+  normalizeAllowedProducts,
+  normalizeOnPremRole,
+  type OnPremAllowedProduct,
+  type OnPremRole,
+} from "../auth.js";
 import type { OnPremLicenseClient } from "../license-client.js";
 import { writeOnPremAudit } from "../services.js";
 import type { SsoAuthenticatedProfile, SsoProviderRecord } from "./types.js";
@@ -15,12 +20,14 @@ export type ResolvedSsoAuthz = {
   matchedAnyRoleRule: boolean;
   role: OnPremRole;
   imsRole: string | null;
+  /** `null` = all licensed products allowed; otherwise union of matched rules' `allowedProducts`. */
+  allowedProducts: OnPremAllowedProduct[] | null;
   tenantIds: number[];
 };
 
 /**
  * Pure authorization resolver: maps an IdP user's group/role claims against the provider's
- * role & branch mapping rules. Highest privilege (or explicit rule `priority`) wins.
+ * role & branch mapping rules. Highest privilege (or explicit rule `priority`) wins; product scopes union across matched rules.
  */
 export function resolveSsoAuthorization(
   provider: Pick<SsoProviderRecord, "roleMapping" | "branchMapping" | "defaultRole" | "defaultTenantId">,
@@ -33,6 +40,8 @@ export function resolveSsoAuthorization(
   let bestImsRole: string | null = null;
   let bestScore = -1;
   let matchedAnyRoleRule = false;
+  let sawUnrestrictedRule = false;
+  const productUnion = new Set<OnPremAllowedProduct>();
 
   for (const rule of provider.roleMapping) {
     const target = rule.claimValue.trim().toLowerCase();
@@ -45,7 +54,18 @@ export function resolveSsoAuthorization(
       bestRole = role;
       bestImsRole = rule.imsRole?.trim() || null;
     }
+    const ruleProducts = normalizeAllowedProducts(rule.allowedProducts);
+    if (!ruleProducts) {
+      sawUnrestrictedRule = true;
+    } else {
+      for (const p of ruleProducts) productUnion.add(p);
+    }
   }
+
+  const allowedProducts: OnPremAllowedProduct[] | null =
+    !matchedAnyRoleRule || sawUnrestrictedRule || productUnion.size === 0
+      ? null
+      : (["ims", "bos"] as const).filter((p) => productUnion.has(p));
 
   const activeSet = new Set(allActiveTenantIds);
   const mappedTenants = new Set<number>();
@@ -70,6 +90,7 @@ export function resolveSsoAuthorization(
     matchedAnyRoleRule,
     role: bestRole,
     imsRole: bestImsRole,
+    allowedProducts,
     tenantIds,
   };
 }
@@ -150,15 +171,17 @@ export async function provisionAndSyncSsoUser(opts: {
     }
 
     effectiveRole = resolved.role;
+    const allowedProductsJson = resolved.allowedProducts ? JSON.stringify(resolved.allowedProducts) : null;
     const [ins] = await db.query(
       `INSERT INTO onprem_users
-         (email, name, role, is_local_admin, auth_source, sso_provider_id, external_subject, active)
+         (email, name, role, allowed_products, is_local_admin, auth_source, sso_provider_id, external_subject, active)
        VALUES
-         (:email, :name, :role, 0, :authSource, :pid, :sub, 1)`,
+         (:email, :name, :role, :allowedProducts, 0, :authSource, :pid, :sub, 1)`,
       {
         email: profile.email,
         name: profile.name || profile.email.split("@")[0],
         role: effectiveRole,
+        allowedProducts: allowedProductsJson,
         authSource: provider.protocol,
         pid: provider.id,
         sub: profile.subject,
@@ -181,10 +204,12 @@ export async function provisionAndSyncSsoUser(opts: {
 
     if (provider.authzMode === "sso_synced" && Number(existing.is_local_admin ?? 0) !== 1) {
       effectiveRole = resolved.role;
+      const allowedProductsJson = resolved.allowedProducts ? JSON.stringify(resolved.allowedProducts) : null;
       await db.query(
         `UPDATE onprem_users
          SET name = COALESCE(:name, name),
              role = :role,
+             allowed_products = :allowedProducts,
              auth_source = :authSource,
              sso_provider_id = :pid,
              external_subject = :sub
@@ -193,6 +218,7 @@ export async function provisionAndSyncSsoUser(opts: {
           userId,
           name: profile.name,
           role: effectiveRole,
+          allowedProducts: allowedProductsJson,
           authSource: provider.protocol,
           pid: provider.id,
           sub: profile.subject,

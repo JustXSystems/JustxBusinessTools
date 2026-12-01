@@ -213,6 +213,7 @@ function createFullInMemoryOnPremDb() {
         name: params?.name,
         phone: params?.phone ?? null,
         role: params?.role ?? "owner",
+        allowed_products: params?.allowedProducts ?? null,
         password_hash: params?.passwordHash ?? null,
         is_local_admin: sql.includes("is_local_admin") && !sql.includes(", 0,") ? 1 : 0,
         auth_source: params?.authSource ?? "local",
@@ -239,6 +240,7 @@ function createFullInMemoryOnPremDb() {
       if (u) {
         u.role = params?.role;
         if (params?.name) u.name = params.name;
+        if (params && "allowedProducts" in params) u.allowed_products = params.allowedProducts ?? null;
         u.sso_provider_id = params?.pid;
         u.external_subject = params?.sub;
       }
@@ -378,6 +380,30 @@ describe("On-Premise Enterprise SSO (OIDC + SAML 2.0 + AuthZ + Break-Glass MFA)"
     expect(res.tenantIds).toEqual([1, 2]);
   });
 
+  it("resolves per-product Suite authorization (IMS-only, BOS-only, union, and unrestricted)", () => {
+    const provider = {
+      defaultRole: "viewer" as const,
+      defaultTenantId: 1,
+      roleMapping: [
+        { claimValue: "IMS-Sales", role: "staff" as const, imsRole: "sales_exec", allowedProducts: ["ims" as const] },
+        { claimValue: "BOS-HR", role: "staff" as const, allowedProducts: ["bos" as const] },
+        { claimValue: "ERP-Admins", role: "admin" as const },
+      ],
+      branchMapping: [],
+    };
+    const imsOnly = resolveSsoAuthorization(provider, ["IMS-Sales"], [1]);
+    expect(imsOnly.allowedProducts).toEqual(["ims"]);
+
+    const bosOnly = resolveSsoAuthorization(provider, ["BOS-HR"], [1]);
+    expect(bosOnly.allowedProducts).toEqual(["bos"]);
+
+    const both = resolveSsoAuthorization(provider, ["IMS-Sales", "BOS-HR"], [1]);
+    expect(both.allowedProducts).toEqual(["ims", "bos"]);
+
+    const admin = resolveSsoAuthorization(provider, ["IMS-Sales", "ERP-Admins"], [1]);
+    expect(admin.allowedProducts).toBeNull();
+  });
+
   it("executes full OIDC PKCE + JWKS + JIT + Role/Branch sync + mandatory JBT Online license check, SAML 2.0 XMLDSig, and Break-Glass MFA", async () => {
     clearOidcCachesForTests();
 
@@ -510,7 +536,7 @@ describe("On-Premise Enterprise SSO (OIDC + SAML 2.0 + AuthZ + Break-Glass MFA)"
           defaultRole: "viewer",
           config: { issuerUrl: oidcOrigin, clientId: "erp-client-id", groupsClaim: "groups" },
           clientSecret: "super-secret-value",
-          roleMapping: [{ claimValue: "IMS-Sales", role: "staff", imsRole: "sales_exec" }],
+          roleMapping: [{ claimValue: "IMS-Sales", role: "staff", imsRole: "sales_exec", allowedProducts: ["ims"] }],
           branchMapping: [{ claimValue: "Branch-HQ", tenantIds: [1] }],
         }),
       });
@@ -543,12 +569,18 @@ describe("On-Premise Enterprise SSO (OIDC + SAML 2.0 + AuthZ + Break-Glass MFA)"
       expect(ssoCookie).toContain("jbt_session=");
       expect(mem.imsMembers.some((m) => m.ims_role === "sales_exec")).toBe(true);
 
-      // Verify /api/auth/me reflects JIT-provisioned SSO user
+      // Verify /api/auth/me reflects JIT-provisioned SSO user + IMS-only allowedProducts enforcement on Suite server
       const meRes = await closeFetch(`${erpUrl}/api/auth/me`, { headers: { Cookie: ssoCookie } });
       const meJson = (await meRes.json()) as { user: Record<string, unknown> };
       expect(meJson.user.email).toBe("priya@globalsolar.com");
       expect(meJson.user.role).toBe("staff");
       expect(meJson.user.authSource).toBe("oidc");
+      expect(meJson.user.allowedProducts).toEqual(["ims"]);
+
+      // IMS-only SSO user is blocked from /api/bos/* with 403 PRODUCT_ACCESS_DENIED even on a Suite server!
+      const bosForbidden = await closeFetch(`${erpUrl}/api/bos/overview`, { headers: { Cookie: ssoCookie } });
+      expect(bosForbidden.status).toBe(403);
+      expect(((await bosForbidden.json()) as { code: string }).code).toBe("PRODUCT_ACCESS_DENIED");
 
       // 4. Configure SAML 2.0 Provider with real self-signed X.509 cert
       const samlCert = generateSelfSignedRsaCert();
