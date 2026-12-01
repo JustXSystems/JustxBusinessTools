@@ -1,0 +1,295 @@
+import fs from "node:fs/promises";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
+import express from "express";
+import type { Pool } from "mysql2/promise";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { generateEd25519KeyPair } from "./onprem-license-crypto.js";
+import { generateInstallerKitToken, readInstallerEngineAsset } from "./onprem-installer.js";
+import { createPublicInstallerRouter } from "../routes/public-installer.js";
+// @ts-expect-error ESM zero-dependency installer engine outside server/src
+import { createInstallerServer, generateEnvFile, runInstallationPipeline, verifyManifestEd25519 } from "../../../installer/engine.mjs";
+
+function makeMinimalDb() {
+  const tokens: Array<Record<string, unknown>> = [];
+  const telemetryLog: Array<Record<string, unknown>> = [];
+  const lics: Array<Record<string, unknown>> = [];
+  let nextId = 1;
+  let nextLic = 100;
+
+  const db = {
+    query: async (sql: string, params?: Record<string, unknown>) => {
+      const s = sql.replace(/\s+/g, " ").trim().toLowerCase();
+      if (s.startsWith("create table")) return [[], []];
+      if (s.includes("from business_profiles")) {
+        return [[{
+          id: 10,
+          organization_id: 5,
+          business_name: "Vertex Industrial Corp",
+          organization_name: "Vertex Group",
+          gstin: "29AAACV9999K1Z2",
+          email: "it@vertex.test",
+        }], []];
+      }
+      if (s.includes("from profile_tool_licenses")) {
+        return [[
+          { tool_id: "imsdealer", current_period_end: new Date(Date.now() + 365 * 86_400_000).toISOString() },
+          { tool_id: "bos", current_period_end: new Date(Date.now() + 365 * 86_400_000).toISOString() },
+        ], []];
+      }
+      if (s.startsWith("insert into onprem_licenses ")) {
+        const id = nextLic++;
+        lics.push({
+          id,
+          organization_id: 5,
+          business_profile_id: 10,
+          license_key_prefix: params?.prefix ?? "JBT-SUITE",
+          product: params?.product ?? "suite",
+          status: "active",
+          valid_until: params?.validUntil,
+          max_users: 25,
+          max_branches: 5,
+          grace_hours: 24,
+          lease_ttl_hours: 4,
+          created_at: new Date(),
+          updated_at: new Date(),
+        });
+        return [{ insertId: id }, []];
+      }
+      if (s.includes("from onprem_licenses") && s.includes("where l.id =")) {
+        const found = lics.find((l) => l.id === params?.id);
+        return [found ? [{ ...found, organization_name: "Vertex Group", business_name: "Vertex Industrial Corp" }] : [], []];
+      }
+      if (s.startsWith("insert into onprem_installer_tokens")) {
+        const id = nextId++;
+        tokens.push({
+          id,
+          token_prefix: params?.prefix,
+          token_hash: params?.hash,
+          organization_id: 5,
+          business_profile_id: 10,
+          product: params?.product,
+          license_id: params?.licenseId,
+          license_key_enc: params?.licKeyEnc,
+          status: "issued",
+          progress_pct: 5,
+          expires_at: params?.expiresAt,
+        });
+        return [{ insertId: id }, []];
+      }
+      if (s.includes("from onprem_installer_tokens") && s.includes("token_hash =")) {
+        const row = tokens.find((t) => t.token_hash === params?.hash);
+        if (!row) return [[], []];
+        return [[{
+          ...row,
+          organization_name: "Vertex Group",
+          business_name: "Vertex Industrial Corp",
+          gstin: "29AAACV9999K1Z2",
+          email: "it@vertex.test",
+          license_key_prefix: "JBT-SUITE",
+        }], []];
+      }
+      if (s.startsWith("insert into onprem_installer_events")) {
+        telemetryLog.push({ ...params });
+        return [{ insertId: telemetryLog.length }, []];
+      }
+      return [[], []];
+    },
+  } as unknown as Pool;
+
+  return { db, telemetryLog };
+}
+
+describe("Futuristic Local Interactive Installer Engine (Issue #80)", () => {
+  const keyPair = generateEd25519KeyPair("engine-test-kid");
+  const encKey = "engine-test-secret-32-chars-minimum-ok";
+  const { db, telemetryLog } = makeMinimalDb();
+
+  let jbtServer: http.Server;
+  let jbtBaseUrl = "";
+  let erpServer: http.Server;
+  let erpPort = 0;
+  let capturedSetupPayload: Record<string, unknown> | null = null;
+  let tmpDir = "";
+
+  beforeAll(async () => {
+    tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "jbt-installer-test-"));
+
+    // 1. Live JBT Control Plane server
+    const jbtApp = express();
+    jbtApp.use(express.json());
+    jbtApp.use("/api/installer/v1", createPublicInstallerRouter({ db, keyPair, encryptionKey: encKey }));
+    jbtServer = jbtApp.listen(0, "127.0.0.1");
+    await new Promise<void>((r) => jbtServer.once("listening", r));
+    jbtBaseUrl = `http://127.0.0.1:${(jbtServer.address() as { port: number }).port}`;
+
+    // 2. Live Mock Local ERP API server
+    const erpApp = express();
+    erpApp.use(express.json());
+    erpApp.get("/api/health", (_req, res) => res.json({ status: "ok", mode: "onprem" }));
+    erpApp.post("/api/onprem/setup", (req, res) => {
+      capturedSetupPayload = req.body as Record<string, unknown>;
+      res.json({ ok: true, activated: true });
+    });
+    erpServer = erpApp.listen(0, "127.0.0.1");
+    await new Promise<void>((r) => erpServer.once("listening", r));
+    erpPort = (erpServer.address() as { port: number }).port;
+  });
+
+  afterAll(async () => {
+    jbtServer.closeAllConnections?.();
+    erpServer.closeAllConnections?.();
+    await Promise.all([
+      new Promise<void>((r) => jbtServer.close(() => r())),
+      new Promise<void>((r) => erpServer.close(() => r())),
+    ]);
+    await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => undefined);
+  });
+
+  it("serves installer/engine.mjs via /api/installer/v1/engine.mjs with matching SHA-256 header", async () => {
+    const asset = await readInstallerEngineAsset();
+    expect(asset).not.toBeNull();
+    const res = await fetch(`${jbtBaseUrl}/api/installer/v1/engine.mjs`, { headers: { Connection: "close" } });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("x-justx-sha256")).toBe(asset?.sha256);
+    const body = await res.text();
+    expect(body).toContain("runInstallationPipeline");
+  });
+
+  it("executes the full 8-stage automated pipeline: signed manifest -> verified bundle -> .env -> docker -> health -> auto-activate -> telemetry", async () => {
+    const issued = await generateInstallerKitToken({
+      organizationId: 5,
+      businessProfileId: 10,
+      actorUserId: 1,
+      product: "suite",
+      db,
+      encryptionKey: encKey,
+    });
+
+    const installDir = path.join(tmpDir, "erp-suite");
+    const executedCmds: string[] = [];
+    const stagesSeen: string[] = [];
+
+    const mockExec = async (cmd: string, args: string[], opts?: { onLine?: (l: string) => void }) => {
+      executedCmds.push(`${cmd} ${args.join(" ")}`);
+      if (args.includes("pull")) opts?.onLine?.("Pulled ghcr.io/justxsystems/justx-onprem-api:latest");
+      if (args.includes("up")) opts?.onLine?.("Container justx-erp-api Started");
+      return { code: 0, stdout: "Docker version 27.0.0", stderr: "" };
+    };
+
+    const summary = await runInstallationPipeline({
+      jbtUrl: jbtBaseUrl,
+      token: issued.token,
+      installDir,
+      webPort: 3100,
+      apiPort: erpPort,
+      dbPort: 3307,
+      adminEmail: "ops@vertex.test",
+      adminPassword: "StrongPassword#2026",
+      execCommand: mockExec,
+      healthPollIntervalMs: 25,
+      healthMaxAttempts: 5,
+      onEvent: (ev: { type: string; stage?: string }) => {
+        if (ev.type === "stage" && ev.stage) stagesSeen.push(ev.stage);
+      },
+    });
+
+    expect(summary.ok).toBe(true);
+    expect(summary.product).toBe("suite");
+    expect(summary.activated).toBe(true);
+    expect(summary.appUrl).toBe("http://127.0.0.1:3100");
+    expect(stagesSeen).toEqual(
+      expect.arrayContaining(["manifest", "preflight", "download", "configure", "pull", "bringup", "health", "activate"]),
+    );
+
+    // Verify Docker Compose pull & up were invoked
+    expect(executedCmds.some((c) => c.includes("compose") && c.includes("pull"))).toBe(true);
+    expect(executedCmds.some((c) => c.includes("compose") && c.includes("up -d"))).toBe(true);
+
+    // Verify downloaded docker-compose.yml & generated .env exist with strong secrets & APP_PRODUCT=auto
+    const envText = await fs.readFile(path.join(installDir, ".env"), "utf8");
+    expect(envText).toContain("APP_DEPLOYMENT_MODE=onprem");
+    expect(envText).toContain("APP_PRODUCT=auto");
+    expect(envText).toContain("ONPREM_ENCRYPTION_KEY=");
+    expect(envText).toContain("JBT_LICENSE_PUBLIC_KEY_PEM=");
+    const composeText = await fs.readFile(path.join(installDir, "docker-compose.yml"), "utf8");
+    expect(composeText).toContain("APP_PRODUCT");
+
+    // Verify auto-activation submitted the one-time JBT license key & Break-Glass Admin credentials!
+    expect(capturedSetupPayload).not.toBeNull();
+    expect(String(capturedSetupPayload?.licenseKey)).toMatch(/^JBT-SUITE-/);
+    expect(capturedSetupPayload?.adminEmail).toBe("ops@vertex.test");
+    expect(capturedSetupPayload?.businessName).toBe("Vertex Industrial Corp");
+
+    // Verify completion telemetry reached JBT Online
+    expect(telemetryLog.some((t) => t.stage === "completed" && t.pct === 100)).toBe(true);
+  });
+
+  it("aborts immediately if a manifest signature is tampered with", () => {
+    expect(verifyManifestEd25519({ publicKeyPem: keyPair.publicKeyPem, signature: "bad" })).toBe(false);
+    const env = generateEnvFile(
+      { licenseServerUrl: "https://jbt.test", publicKeyPem: keyPair.publicKeyPem, dockerImages: {} },
+      { webPort: 8080, apiPort: 8081, dbPort: 3306, domain: "erp.vertex.test" },
+    );
+    expect(env).toContain("PUBLIC_URL=https://erp.vertex.test");
+    expect(env).toContain("ONPREM_DOMAIN=erp.vertex.test");
+  });
+
+  it("serves the futuristic local interactive Web UI, preflight API & SSE stream", async () => {
+    const issued = await generateInstallerKitToken({
+      organizationId: 5,
+      businessProfileId: 10,
+      product: "ims",
+      db,
+      encryptionKey: encKey,
+    });
+
+    const uiServer = createInstallerServer({
+      jbtUrl: jbtBaseUrl,
+      token: issued.token,
+      installDir: path.join(tmpDir, "erp-ui-run"),
+      skipDocker: true,
+      autoStart: false,
+      healthPollIntervalMs: 20,
+      healthMaxAttempts: 5,
+      execCommand: async () => ({ code: 0, stdout: "Docker version 27.0.0", stderr: "" }),
+    });
+    await new Promise<void>((r) => uiServer.listen(0, "127.0.0.1", r));
+    const uiUrl = `http://127.0.0.1:${(uiServer.address() as { port: number }).port}`;
+
+    try {
+      const htmlRes = await fetch(`${uiUrl}/`, { headers: { Connection: "close" } });
+      expect(htmlRes.status).toBe(200);
+      const html = await htmlRes.text();
+      expect(html).toContain("Justxsystems ERP Setup");
+      expect(html).toContain("EventSource");
+
+      const pfRes = await fetch(`${uiUrl}/api/preflight`, { headers: { Connection: "close" } });
+      expect(pfRes.status).toBe(200);
+      const pf = (await pfRes.json()) as { ready: boolean; checks: Array<{ id: string }> };
+      expect(pf.ready).toBe(true);
+      expect(pf.checks.map((c) => c.id)).toEqual(["os", "hardware", "disk", "ports", "docker"]);
+
+      const startRes = await fetch(`${uiUrl}/api/start`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Connection: "close" },
+        body: JSON.stringify({ apiPort: erpPort, webPort: 3200 }),
+      });
+      expect(startRes.status).toBe(202);
+
+      // Wait briefly for pipeline completion
+      let statusJson: { running: boolean; summary: { ok: boolean } | null } = { running: true, summary: null };
+      for (let i = 0; i < 40; i++) {
+        const sRes = await fetch(`${uiUrl}/api/status`, { headers: { Connection: "close" } });
+        statusJson = (await sRes.json()) as typeof statusJson;
+        if (!statusJson.running && statusJson.summary) break;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      expect(statusJson.summary?.ok).toBe(true);
+    } finally {
+      uiServer.closeAllConnections?.();
+      await new Promise<void>((r) => uiServer.close(() => r()));
+    }
+  });
+});

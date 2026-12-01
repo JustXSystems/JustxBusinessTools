@@ -1,0 +1,1147 @@
+#!/usr/bin/env node
+/**
+ * Justxsystems ERP — Futuristic Slim Online Interactive Installation Engine
+ * Zero external dependencies (pure Node.js >= 18).
+ *
+ * Downloaded on-demand & SHA-256 verified by the slim OS launcher kit.
+ * Orchestrates:
+ *   1. Signed Release Manifest fetch & Ed25519 signature verification
+ *   2. Live Host Preflight Diagnostics (CPU, RAM, Disk, Ports, Docker, Cloud)
+ *   3. SHA-256 Verified Deployment Bundle Download
+ *   4. Cryptographic Secret Generation & .env Provisioning (APP_PRODUCT=auto)
+ *   5. Docker Compose Pull & Stack Bringup with Live SSE Log Streaming
+ *   6. Local ERP Health Readiness Probe
+ *   7. Zero-Touch License Auto-Activation (/api/onprem/setup)
+ *   8. OS Shortcuts Registration & Real-Time JBT Telemetry Sync
+ */
+
+import crypto from "node:crypto";
+import fs from "node:fs/promises";
+import http from "node:http";
+import net from "node:net";
+import os from "node:os";
+import path from "node:path";
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+export const INSTALLER_ENGINE_VERSION = "1.0.0";
+
+export const PIPELINE_STAGES = [
+  { id: "manifest", label: "Verify JBT Subscription & Manifest", pct: 12 },
+  { id: "preflight", label: "System & Docker Preflight Check", pct: 22 },
+  { id: "download", label: "Download Verified Deployment Bundle", pct: 38 },
+  { id: "configure", label: "Generate Secrets & ERP Configuration", pct: 50 },
+  { id: "pull", label: "Pull Container Runtime Images", pct: 70 },
+  { id: "bringup", label: "Start Database, API & Web Stack", pct: 84 },
+  { id: "health", label: "Verify ERP Server Health", pct: 92 },
+  { id: "activate", label: "Auto-Activate License & Shortcuts", pct: 100 },
+];
+
+export function defaultInstallDir() {
+  if (process.platform === "win32") {
+    return path.join(os.homedir(), "Justxsystems-ERP");
+  }
+  return path.join(os.homedir(), "justxsystems-erp");
+}
+
+export function verifyManifestEd25519(manifest) {
+  try {
+    if (!manifest || !manifest.signature || !manifest.publicKeyPem) return false;
+    const { signature, ...unsigned } = manifest;
+    const pub = crypto.createPublicKey(manifest.publicKeyPem);
+    return crypto.verify(
+      null,
+      Buffer.from(JSON.stringify(unsigned), "utf8"),
+      pub,
+      Buffer.from(String(signature), "base64url"),
+    );
+  } catch {
+    return false;
+  }
+}
+
+export async function isPortFree(port, host = "127.0.0.1") {
+  return new Promise((resolve) => {
+    const srv = net.createServer();
+    srv.once("error", () => resolve(false));
+    srv.once("listening", () => {
+      srv.close(() => resolve(true));
+    });
+    srv.listen(port, host);
+  });
+}
+
+export async function runCommand(cmd, args, opts = {}) {
+  return new Promise((resolve) => {
+    const child = spawn(cmd, args, {
+      cwd: opts.cwd,
+      env: { ...process.env, ...(opts.env || {}) },
+      shell: false,
+      windowsHide: true,
+    });
+    let stdout = "";
+    let stderr = "";
+    child.stdout?.on("data", (chunk) => {
+      const text = chunk.toString("utf8");
+      stdout += text;
+      if (opts.onLine) {
+        for (const line of text.split(/\r?\n/)) {
+          if (line.trim()) opts.onLine(line, "stdout");
+        }
+      }
+    });
+    child.stderr?.on("data", (chunk) => {
+      const text = chunk.toString("utf8");
+      stderr += text;
+      if (opts.onLine) {
+        for (const line of text.split(/\r?\n/)) {
+          if (line.trim()) opts.onLine(line, "stderr");
+        }
+      }
+    });
+    child.on("error", (err) => {
+      resolve({ code: -1, stdout, stderr: err.message });
+    });
+    child.on("close", (code) => {
+      resolve({ code: code ?? 1, stdout, stderr });
+    });
+  });
+}
+
+export async function runPreflightChecks(opts = {}) {
+  const webPort = Number(opts.webPort || 3000);
+  const apiPort = Number(opts.apiPort || 4000);
+  const dbPort = Number(opts.dbPort || 3306);
+  const installDir = opts.installDir || defaultInstallDir();
+  const cmdRunner = opts.execCommand || runCommand;
+
+  const cpus = os.cpus()?.length || 1;
+  const totalMemGb = Number((os.totalmem() / 1024 ** 3).toFixed(1));
+  const freeMemGb = Number((os.freemem() / 1024 ** 3).toFixed(1));
+
+  let freeDiskGb = null;
+  try {
+    const parent = path.dirname(installDir);
+    const stat = await fs.statfs(parent);
+    freeDiskGb = Number(((Number(stat.bavail) * Number(stat.bsize)) / 1024 ** 3).toFixed(1));
+  } catch {
+    freeDiskGb = null;
+  }
+
+  const [webFree, apiFree, dbFree, dockerVer, composeVer] = await Promise.all([
+    isPortFree(webPort),
+    isPortFree(apiPort),
+    isPortFree(dbPort),
+    cmdRunner("docker", ["--version"]),
+    cmdRunner("docker", ["compose", "version"]),
+  ]);
+
+  const dockerOk = dockerVer.code === 0;
+  const composeOk = composeVer.code === 0;
+  let dockerDaemonOk = false;
+  if (dockerOk) {
+    const info = await cmdRunner("docker", ["info", "--format", "{{.ServerVersion}}"]);
+    dockerDaemonOk = info.code === 0;
+  }
+
+  const checks = [
+    {
+      id: "os",
+      label: "Operating System",
+      status: "ok",
+      detail: `${os.platform()} ${os.arch()} (${os.release()})`,
+    },
+    {
+      id: "hardware",
+      label: "Compute & Memory",
+      status: totalMemGb >= 3.5 ? "ok" : "warn",
+      detail: `${cpus} vCPU · ${totalMemGb} GB RAM (${freeMemGb} GB free)`,
+    },
+    {
+      id: "disk",
+      label: "Storage Capacity",
+      status: freeDiskGb === null ? "ok" : freeDiskGb >= 5 ? "ok" : "warn",
+      detail: freeDiskGb === null ? installDir : `${freeDiskGb} GB free at ${installDir}`,
+    },
+    {
+      id: "ports",
+      label: "Network Ports",
+      status: webFree && apiFree ? "ok" : "warn",
+      detail: `Web :${webPort} (${webFree ? "free" : "in use"}) · API :${apiPort} (${apiFree ? "free" : "in use"}) · DB :${dbPort} (${dbFree ? "free" : "in use"})`,
+    },
+    {
+      id: "docker",
+      label: "Docker Engine & Compose",
+      status: dockerOk && composeOk && dockerDaemonOk ? "ok" : dockerOk ? "warn" : "error",
+      detail:
+        dockerOk && composeOk && dockerDaemonOk
+          ? `${dockerVer.stdout.trim()} · Compose Ready`
+          : dockerOk && !dockerDaemonOk
+            ? "Docker installed but daemon is not running — start Docker Desktop / dockerd"
+            : "Docker Desktop / Docker Engine not detected",
+    },
+  ];
+
+  const ready = checks.every((c) => c.status !== "error");
+  return {
+    ready,
+    platform: os.platform(),
+    arch: os.arch(),
+    hostname: os.hostname(),
+    dockerAvailable: dockerOk && composeOk && dockerDaemonOk,
+    checks,
+  };
+}
+
+export function generateEnvFile(manifest, config) {
+  const encKey = crypto.randomBytes(32).toString("hex");
+  const dbPass = crypto.randomBytes(18).toString("base64url");
+  const rootPass = crypto.randomBytes(18).toString("base64url");
+  const hostId = `onprem-${crypto.randomBytes(8).toString("hex")}`;
+  const pubPemOneLine = String(manifest.publicKeyPem || "").trim().replace(/\r?\n/g, "\\n");
+  const webPort = Number(config.webPort || 3000);
+  const apiPort = Number(config.apiPort || 4000);
+  const publicUrl = config.domain
+    ? `https://${config.domain.replace(/^https?:\/\//, "").replace(/\/+$/, "")}`
+    : `http://127.0.0.1:${webPort}`;
+
+  const lines = [
+    "# Auto-generated by Justxsystems ERP Interactive Installer Kit",
+    `# Generated at ${new Date().toISOString()}`,
+    `APP_DEPLOYMENT_MODE=onprem`,
+    `APP_PRODUCT=auto`,
+    `ONPREM_HOST_ID=${hostId}`,
+    `ONPREM_ENCRYPTION_KEY=${encKey}`,
+    `JBT_LICENSE_SERVER_URL=${manifest.licenseServerUrl}`,
+    `JBT_LICENSE_PUBLIC_KEY_PEM="${pubPemOneLine}"`,
+    `WEB_PORT=${webPort}`,
+    `API_PORT=${apiPort}`,
+    `DB_PORT=${Number(config.dbPort || 3306)}`,
+    `DB_NAME=justx_erp`,
+    `DB_USER=justx_erp`,
+    `DB_PASSWORD=${dbPass}`,
+    `MYSQL_ROOT_PASSWORD=${rootPass}`,
+    `PUBLIC_URL=${publicUrl}`,
+    `ONPREM_API_IMAGE=${manifest.dockerImages?.api || "ghcr.io/justxsystems/justx-onprem-api:latest"}`,
+    `ONPREM_WEB_IMAGE=${manifest.dockerImages?.web || "ghcr.io/justxsystems/justx-onprem-web:latest"}`,
+  ];
+  if (config.domain) {
+    lines.push(`ONPREM_DOMAIN=${config.domain.replace(/^https?:\/\//, "").replace(/\/+$/, "")}`);
+  }
+  return `${lines.join("\n")}\n`;
+}
+
+export async function createOsLaunchShortcut(installDir, appUrl, productLabel) {
+  try {
+    if (process.platform === "win32") {
+      const urlContent = `[InternetShortcut]\r\nURL=${appUrl}\r\nIconIndex=0\r\n`;
+      const target = path.join(installDir, `Launch Justxsystems ${productLabel}.url`);
+      await fs.writeFile(target, urlContent, "utf8");
+      const desktop = path.join(os.homedir(), "Desktop");
+      await fs.writeFile(path.join(desktop, `Justxsystems ${productLabel}.url`), urlContent, "utf8").catch(() => {});
+      return target;
+    }
+    const script = `#!/usr/bin/env bash\n(command -v xdg-open >/dev/null && xdg-open "${appUrl}") || (command -v open >/dev/null && open "${appUrl}") || echo "Open ${appUrl}"\n`;
+    const target = path.join(installDir, "launch-erp.sh");
+    await fs.writeFile(target, script, { mode: 0o755 });
+    return target;
+  } catch {
+    return null;
+  }
+}
+
+export async function sendTelemetry(telemetryUrl, token, payload, fetchImpl = fetch) {
+  if (!telemetryUrl || !token) return;
+  try {
+    await fetchImpl(telemetryUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Connection: "close" },
+      body: JSON.stringify({
+        token,
+        os: os.platform(),
+        arch: os.arch(),
+        hostname: os.hostname(),
+        ...payload,
+      }),
+    });
+  } catch {
+    /* non-fatal telemetry failure */
+  }
+}
+
+export async function waitForErpHealth(apiBaseUrl, opts = {}) {
+  const fetchImpl = opts.fetchImpl || fetch;
+  const maxAttempts = Number(opts.maxAttempts ?? 45);
+  const intervalMs = Number(opts.intervalMs ?? 2000);
+  for (let i = 1; i <= maxAttempts; i++) {
+    try {
+      const res = await fetchImpl(`${apiBaseUrl}/api/health`, {
+        headers: { Connection: "close" },
+      });
+      if (res.ok) return { ok: true, attempts: i };
+    } catch {
+      /* keep polling */
+    }
+    if (opts.onPoll) opts.onPoll(i, maxAttempts);
+    await new Promise((r) => setTimeout(r, intervalMs));
+  }
+  return { ok: false, attempts: maxAttempts };
+}
+
+/**
+ * Execute the full automated 8-stage ERP installation pipeline.
+ * Supports dependency injection (`fetchImpl`, `execCommand`, `healthPollIntervalMs`)
+ * for deterministic automated testing and dry runs.
+ */
+export async function runInstallationPipeline(params) {
+  const {
+    jbtUrl,
+    token,
+    installDir = defaultInstallDir(),
+    webPort = 3000,
+    apiPort = 4000,
+    dbPort = 3306,
+    domain = "",
+    adminEmail = "",
+    adminPassword = "",
+    adminName = "ERP Administrator",
+    skipDocker = false,
+    onEvent = () => {},
+    fetchImpl = fetch,
+    execCommand = runCommand,
+    healthPollIntervalMs = 2000,
+    healthMaxAttempts = 45,
+  } = params;
+
+  const origin = String(jbtUrl || "").replace(/\/+$/, "");
+  let telemetryUrl = `${origin}/api/installer/v1/telemetry`;
+  const emit = (type, data) => onEvent({ type, ts: new Date().toISOString(), ...data });
+  const log = (line, level = "info") => emit("log", { line, level });
+  const stage = async (id, status, pct, message, extra = {}) => {
+    emit("stage", { stage: id, status, progressPct: pct, message, ...extra });
+    await sendTelemetry(
+      telemetryUrl,
+      token,
+      { stage: id, status: status === "error" ? "error" : status === "done" ? "ok" : "info", progressPct: pct, message, ...extra },
+      fetchImpl,
+    );
+  };
+
+  try {
+    // ── Stage 1: Fetch & verify signed Release Manifest ──────────────────────────
+    await stage("manifest", "running", 8, "Authenticating bootstrap token with JBT Online...");
+    const manRes = await fetchImpl(`${origin}/api/installer/v1/manifest`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Connection: "close" },
+      body: JSON.stringify({ token, os: os.platform(), arch: os.arch(), hostname: os.hostname() }),
+    });
+    const manJson = await manRes.json().catch(() => ({}));
+    if (!manRes.ok || !manJson.manifest) {
+      throw new Error(manJson.error || `JBT manifest fetch failed (HTTP ${manRes.status})`);
+    }
+    const manifest = manJson.manifest;
+    telemetryUrl = manifest.telemetryUrl || telemetryUrl;
+
+    if (!verifyManifestEd25519(manifest)) {
+      throw new Error("Ed25519 signature verification failed on JBT Release Manifest. Aborting for security.");
+    }
+    log(`Verified Ed25519 Release Manifest v${manifest.appVersion} for ${String(manifest.product).toUpperCase()}`, "ok");
+    emit("manifest", { manifest: { ...manifest, activation: { ...manifest.activation, licenseKey: manifest.activation?.licenseKey ? "[AUTO-PROVISIONED]" : null } } });
+    await stage("manifest", "done", 12, `Verified ${String(manifest.product).toUpperCase()} subscription for ${manifest.organization?.businessName || "Organization"}`);
+
+    // ── Stage 2: Preflight checks ────────────────────────────────────────────────
+    await stage("preflight", "running", 18, "Running host preflight & Docker diagnostics...");
+    const preflight = await runPreflightChecks({ webPort, apiPort, dbPort, installDir, execCommand });
+    emit("preflight", { preflight });
+    if (!skipDocker && !preflight.dockerAvailable) {
+      throw new Error("Docker Engine / Docker Desktop is required and must be running to launch the ERP stack.");
+    }
+    log(`Preflight passed on ${preflight.platform}/${preflight.arch} (${preflight.hostname})`, "ok");
+    await stage("preflight", "done", 22, "Host preflight checks passed");
+
+    // ── Stage 3: Download & SHA-256 verify deployment bundle ─────────────────────
+    await stage("download", "running", 28, "Downloading verified ERP deployment bundle from JBT Online...");
+    const bundleRes = await fetchImpl(manifest.artifacts.bundleUrl, { headers: { Connection: "close" } });
+    if (!bundleRes.ok) {
+      throw new Error(`Failed to download deployment bundle (HTTP ${bundleRes.status})`);
+    }
+    const bundleJson = await bundleRes.json();
+    const canonical = JSON.stringify({ version: bundleJson.version, files: bundleJson.files });
+    const actualSha = crypto.createHash("sha256").update(canonical, "utf8").digest("hex");
+    if (actualSha !== manifest.artifacts.bundleSha256) {
+      throw new Error(`Bundle SHA-256 mismatch! Expected ${manifest.artifacts.bundleSha256.slice(0, 12)}, got ${actualSha.slice(0, 12)}`);
+    }
+
+    await fs.mkdir(installDir, { recursive: true });
+    for (const [fileName, content] of Object.entries(bundleJson.files || {})) {
+      const safeName = path.basename(fileName);
+      await fs.writeFile(path.join(installDir, safeName), String(content), "utf8");
+      log(`Extracted ${safeName} (verified)`, "info");
+    }
+    await stage("download", "done", 38, `Downloaded & verified ${Object.keys(bundleJson.files || {}).length} deployment files (SHA-256 OK)`);
+
+    // ── Stage 4: Generate cryptographic secrets & .env ───────────────────────────
+    await stage("configure", "running", 44, "Generating cryptographic secrets & hardened .env...");
+    const envText = generateEnvFile(manifest, { webPort, apiPort, dbPort, domain });
+    await fs.writeFile(path.join(installDir, ".env"), envText, { mode: 0o600 });
+    log(`Provisioned ${path.join(installDir, ".env")} (APP_PRODUCT=auto, pinned Ed25519 key)`, "ok");
+    await stage("configure", "done", 50, "Configuration & encryption secrets generated");
+
+    // ── Stage 5: Pull Docker images ──────────────────────────────────────────────
+    const composeArgsBase = ["compose", "-f", path.join(installDir, "docker-compose.yml"), "--env-file", path.join(installDir, ".env")];
+    if (domain) composeArgsBase.push("--profile", "caddy");
+
+    if (!skipDocker) {
+      await stage("pull", "running", 58, "Pulling Justxsystems ERP & MySQL 8.4 container images...");
+      const pullRes = await execCommand("docker", [...composeArgsBase, "pull"], {
+        cwd: installDir,
+        onLine: (l) => log(`[docker pull] ${l}`),
+      });
+      if (pullRes.code !== 0) {
+        throw new Error(`docker compose pull failed (exit ${pullRes.code}): ${pullRes.stderr.slice(0, 260)}`);
+      }
+      await stage("pull", "done", 70, "Container images pulled & ready");
+
+      // ── Stage 6: Start stack ───────────────────────────────────────────────────
+      await stage("bringup", "running", 76, "Starting MySQL, ERP API & Web containers...");
+      const upRes = await execCommand("docker", [...composeArgsBase, "up", "-d"], {
+        cwd: installDir,
+        onLine: (l) => log(`[docker up] ${l}`),
+      });
+      if (upRes.code !== 0) {
+        throw new Error(`docker compose up failed (exit ${upRes.code}): ${upRes.stderr.slice(0, 260)}`);
+      }
+      await stage("bringup", "done", 84, "ERP containers started");
+    } else {
+      log("Skipping Docker execution (skipDocker=true)", "info");
+      await stage("pull", "done", 70, "Container runtime ready");
+      await stage("bringup", "done", 84, "ERP services started");
+    }
+
+    // ── Stage 7: Wait for ERP API Health ─────────────────────────────────────────
+    const apiBaseUrl = `http://127.0.0.1:${apiPort}`;
+    const appUrl = domain
+      ? `https://${domain.replace(/^https?:\/\//, "").replace(/\/+$/, "")}`
+      : `http://127.0.0.1:${webPort}`;
+
+    await stage("health", "running", 88, `Waiting for ERP API at ${apiBaseUrl}/api/health...`);
+    const health = await waitForErpHealth(apiBaseUrl, {
+      fetchImpl,
+      intervalMs: healthPollIntervalMs,
+      maxAttempts: healthMaxAttempts,
+      onPoll: (attempt, max) => {
+        if (attempt === 1 || attempt % 5 === 0) {
+          log(`Health check probe ${attempt}/${max} (${apiBaseUrl}/api/health)...`);
+        }
+      },
+    });
+    if (!health.ok) {
+      throw new Error(`ERP server did not become healthy at ${apiBaseUrl}/api/health after ${health.attempts} checks.`);
+    }
+    log(`ERP API is healthy after ${health.attempts} probe(s)!`, "ok");
+    await stage("health", "done", 92, "ERP server healthy & accepting requests");
+
+    // ── Stage 8: Auto-activate license & register shortcuts ──────────────────────
+    await stage("activate", "running", 95, "Activating JBT ERP license & configuring Break-Glass Admin...");
+    const effectiveAdminEmail =
+      (adminEmail || manifest.organization?.email || "admin@erp.local").trim().toLowerCase();
+    const effectiveAdminPassword =
+      adminPassword && adminPassword.length >= 10
+        ? adminPassword
+        : `Jbt#${crypto.randomBytes(9).toString("base64url")}`;
+
+    let activated = false;
+    if (manifest.activation?.licenseKey) {
+      const setupRes = await fetchImpl(`${apiBaseUrl}/api/onprem/setup`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Connection: "close" },
+        body: JSON.stringify({
+          licenseKey: manifest.activation.licenseKey,
+          organizationName: manifest.organization?.organizationName || manifest.organization?.businessName || "My Organization",
+          businessName: manifest.organization?.businessName || manifest.organization?.organizationName || "My Business",
+          gstin: manifest.organization?.gstin || undefined,
+          adminEmail: effectiveAdminEmail,
+          adminName: adminName || "ERP Administrator",
+          adminPassword: effectiveAdminPassword,
+        }),
+      });
+      if (setupRes.ok) {
+        activated = true;
+        log("Auto-activated ERP license & created Break-Glass Admin account!", "ok");
+      } else {
+        const errBody = await setupRes.json().catch(() => ({}));
+        log(`Auto-activation notice (HTTP ${setupRes.status}): ${errBody.error || "Complete setup in browser"}`, "warn");
+      }
+    }
+
+    const productLabel =
+      manifest.product === "suite" ? "IMS + BOS Suite" : String(manifest.product || "ERP").toUpperCase();
+    const shortcutPath = await createOsLaunchShortcut(installDir, appUrl, productLabel);
+    if (shortcutPath) log(`Created desktop launch shortcut: ${shortcutPath}`, "ok");
+
+    await sendTelemetry(
+      telemetryUrl,
+      token,
+      {
+        stage: "completed",
+        status: "ok",
+        progressPct: 100,
+        installedUrl: appUrl,
+        message: `Justxsystems ${productLabel} installed and running at ${appUrl}`,
+      },
+      fetchImpl,
+    );
+
+    const summary = {
+      ok: true,
+      product: manifest.product,
+      productLabel,
+      appVersion: manifest.appVersion,
+      installDir,
+      appUrl,
+      apiBaseUrl,
+      activated,
+      adminEmail: effectiveAdminEmail,
+      adminPassword: effectiveAdminPassword,
+      shortcutPath,
+    };
+    emit("stage", { stage: "activate", status: "done", progressPct: 100, message: "Installation complete! Your ERP is live." });
+    emit("completed", { summary });
+    return summary;
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    log(`ERROR: ${message}`, "error");
+    await sendTelemetry(
+      telemetryUrl,
+      token,
+      { stage: "failed", status: "error", error: message, message },
+      fetchImpl,
+    );
+    emit("failed", { error: message });
+    throw err;
+  }
+}
+
+function renderInstallerHtml(bootstrap) {
+  const safeJson = JSON.stringify(bootstrap).replace(/</g, "\\u003c");
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Justxsystems ERP — Interactive Setup Wizard</title>
+<style>
+  :root {
+    --bg: #050816;
+    --panel: rgba(15, 23, 42, 0.72);
+    --border: rgba(148, 163, 184, 0.16);
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --indigo: #6366f1;
+    --cyan: #22d3ee;
+    --emerald: #10b981;
+    --amber: #f59e0b;
+    --rose: #f43f5e;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background:
+      radial-gradient(900px 500px at 10% -10%, rgba(99, 102, 241, 0.25), transparent 60%),
+      radial-gradient(800px 450px at 90% 10%, rgba(34, 211, 238, 0.18), transparent 55%),
+      radial-gradient(700px 400px at 50% 110%, rgba(16, 185, 129, 0.15), transparent 60%),
+      var(--bg);
+    color: var(--text);
+    display: flex;
+    justify-content: center;
+    padding: 28px 16px 48px;
+  }
+  .shell {
+    width: 100%;
+    max-width: 980px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .card {
+    background: var(--panel);
+    backdrop-filter: blur(18px);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 22px 24px;
+    box-shadow: 0 24px 60px rgba(2, 6, 23, 0.55);
+  }
+  .hero {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .orb {
+    width: 48px;
+    height: 48px;
+    border-radius: 14px;
+    background: linear-gradient(135deg, var(--indigo), var(--cyan));
+    display: grid;
+    place-items: center;
+    font-weight: 800;
+    font-size: 18px;
+    box-shadow: 0 0 28px rgba(99, 102, 241, 0.55);
+  }
+  h1 { margin: 0; font-size: 21px; letter-spacing: -0.02em; }
+  .sub { margin: 3px 0 0; font-size: 13px; color: var(--muted); }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    border: 1px solid rgba(99, 102, 241, 0.35);
+    background: rgba(99, 102, 241, 0.14);
+    color: #c7d2fe;
+  }
+  .grid-2 {
+    display: grid;
+    grid-template-columns: 1.15fr 0.85fr;
+    gap: 18px;
+  }
+  @media (max-width: 820px) { .grid-2 { grid-template-columns: 1fr; } }
+  .check-list { display: grid; gap: 10px; margin-top: 12px; }
+  .check {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 14px;
+    border-radius: 12px;
+    background: rgba(2, 6, 23, 0.45);
+    border: 1px solid rgba(148, 163, 184, 0.12);
+    font-size: 13px;
+  }
+  .dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+  .dot.ok { background: var(--emerald); box-shadow: 0 0 10px var(--emerald); }
+  .dot.warn { background: var(--amber); box-shadow: 0 0 10px var(--amber); }
+  .dot.error { background: var(--rose); box-shadow: 0 0 10px var(--rose); }
+  .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 11px; }
+  .field label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; }
+  .field input {
+    background: rgba(2, 6, 23, 0.65);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 10px;
+    padding: 9px 12px;
+    color: var(--text);
+    font-size: 13px;
+    outline: none;
+  }
+  .field input:focus { border-color: var(--cyan); box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.16); }
+  .row-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .btn-primary {
+    width: 100%;
+    border: none;
+    border-radius: 14px;
+    padding: 13px 18px;
+    font-size: 14px;
+    font-weight: 700;
+    color: #fff;
+    cursor: pointer;
+    background: linear-gradient(135deg, var(--indigo), #4f46e5 55%, var(--cyan));
+    box-shadow: 0 12px 30px rgba(79, 70, 229, 0.45);
+    transition: transform 0.15s ease, opacity 0.15s ease;
+  }
+  .btn-primary:hover:not(:disabled) { transform: translateY(-1px); }
+  .btn-primary:disabled { opacity: 0.55; cursor: not-allowed; }
+  .btn-launch {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    text-decoration: none;
+    background: linear-gradient(135deg, #059669, var(--emerald), #34d399);
+    color: #022c22;
+    font-weight: 800;
+    padding: 14px 24px;
+    border-radius: 14px;
+    box-shadow: 0 12px 32px rgba(16, 185, 129, 0.45);
+  }
+  .progress-wrap {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    margin-bottom: 16px;
+  }
+  .ring { position: relative; width: 88px; height: 88px; flex-shrink: 0; }
+  .ring svg { transform: rotate(-90deg); width: 88px; height: 88px; }
+  .ring-val {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    font-size: 19px;
+    font-weight: 800;
+  }
+  .timeline { display: grid; gap: 8px; }
+  .step {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 9px 12px;
+    border-radius: 11px;
+    font-size: 13px;
+    background: rgba(2, 6, 23, 0.42);
+    border: 1px solid rgba(148, 163, 184, 0.1);
+  }
+  .step.running { border-color: rgba(34, 211, 238, 0.55); background: rgba(34, 211, 238, 0.08); }
+  .step.done { border-color: rgba(16, 185, 129, 0.4); }
+  .step.error { border-color: rgba(244, 63, 94, 0.55); background: rgba(244, 63, 94, 0.09); }
+  .console {
+    margin-top: 14px;
+    background: #020617;
+    border: 1px solid rgba(148, 163, 184, 0.16);
+    border-radius: 12px;
+    padding: 12px 14px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 11.5px;
+    line-height: 1.55;
+    max-height: 200px;
+    overflow-y: auto;
+    color: #cbd5e1;
+  }
+  .ok-banner {
+    display: none;
+    flex-direction: column;
+    gap: 14px;
+    border-color: rgba(16, 185, 129, 0.45);
+    background: linear-gradient(135deg, rgba(6, 78, 59, 0.42), rgba(15, 23, 42, 0.8));
+  }
+  .cred-box {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 10px;
+    padding: 12px;
+    border-radius: 12px;
+    background: rgba(2, 6, 23, 0.55);
+    font-size: 12.5px;
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <div class="card hero">
+    <div class="brand">
+      <div class="orb">JX</div>
+      <div>
+        <h1>Justxsystems ERP Setup</h1>
+        <p class="sub" id="org-subtitle">Connecting to JBT Online Control Plane…</p>
+      </div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <span class="pill" id="sku-pill">Slim Online Installer v${INSTALLER_ENGINE_VERSION}</span>
+      <span class="pill" style="border-color:rgba(34,211,238,0.35);background:rgba(34,211,238,0.12);color:#a5f3fc">Ed25519 Verified</span>
+    </div>
+  </div>
+
+  <div class="card ok-banner" id="complete-card">
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:14px">
+      <div>
+        <h2 style="margin:0;font-size:20px;color:#6ee7b7">Your Justxsystems ERP is Live!</h2>
+        <p class="sub" id="complete-sub">All services are healthy and your license has been activated automatically.</p>
+      </div>
+      <a class="btn-launch" id="launch-link" href="#" target="_blank" rel="noopener">Launch ERP Application &rarr;</a>
+    </div>
+    <div class="cred-box" id="cred-box"></div>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <h2 style="margin:0;font-size:15px">1. Deployment Configuration</h2>
+      <p class="sub" style="margin-bottom:14px">Pre-filled from your JBT subscription. Click Start to automate everything.</p>
+      <div class="field">
+        <label>Install Directory</label>
+        <input id="installDir" />
+      </div>
+      <div class="row-3">
+        <div class="field"><label>Web Port</label><input id="webPort" type="number" value="3000" /></div>
+        <div class="field"><label>API Port</label><input id="apiPort" type="number" value="4000" /></div>
+        <div class="field"><label>MySQL Port</label><input id="dbPort" type="number" value="3306" /></div>
+      </div>
+      <div class="field">
+        <label>Break-Glass Admin Email</label>
+        <input id="adminEmail" type="email" placeholder="admin@yourcompany.com" />
+      </div>
+      <div class="field">
+        <label>Break-Glass Admin Password (leave blank to auto-generate strong password)</label>
+        <input id="adminPassword" type="password" placeholder="Auto-generated 16+ char password" />
+      </div>
+      <div class="field">
+        <label>Optional HTTPS Domain (enables automatic Let's Encrypt TLS via Caddy)</label>
+        <input id="domain" placeholder="erp.yourcompany.com (optional)" />
+      </div>
+      <button class="btn-primary" id="start-btn">Start Automated ERP Installation &rarr;</button>
+
+      <h3 style="margin:18px 0 4px;font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:0.06em">System Preflight</h3>
+      <div class="check-list" id="preflight-list">
+        <div class="check"><span>Inspecting system hardware, ports & Docker…</span><span class="dot warn"></span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="progress-wrap">
+        <div class="ring">
+          <svg viewBox="0 0 88 88">
+            <circle cx="44" cy="44" r="36" fill="none" stroke="rgba(148,163,184,0.18)" stroke-width="7" />
+            <circle id="ring-arc" cx="44" cy="44" r="36" fill="none" stroke="url(#g)" stroke-width="7"
+              stroke-linecap="round" stroke-dasharray="226.2" stroke-dashoffset="226.2" />
+            <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#6366f1"/><stop offset="100%" stop-color="#22d3ee"/></linearGradient></defs>
+          </svg>
+          <div class="ring-val" id="ring-pct">0%</div>
+        </div>
+        <div>
+          <h2 style="margin:0;font-size:16px" id="status-title">Ready to Install</h2>
+          <p class="sub" id="status-msg">Zero-touch automated pipeline ready.</p>
+        </div>
+      </div>
+
+      <div class="timeline" id="timeline"></div>
+      <div class="console" id="console">[installer] Waiting to start...</div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const BOOT = ${safeJson};
+  const STAGES = ${JSON.stringify(PIPELINE_STAGES)};
+  const state = { running: false, stageStatus: {} };
+
+  document.getElementById("installDir").value = BOOT.defaultInstallDir || "";
+  document.getElementById("org-subtitle").textContent = "JBT Control Plane: " + BOOT.jbtUrl;
+
+  function renderTimeline() {
+    const el = document.getElementById("timeline");
+    el.innerHTML = STAGES.map(s => {
+      const st = state.stageStatus[s.id] || "pending";
+      const icon = st === "done" ? "✓" : st === "running" ? "◌" : st === "error" ? "✕" : "•";
+      return '<div class="step ' + st + '"><span>' + icon + ' &nbsp;' + s.label + '</span><span style="font-size:11px;color:#94a3b8">' + st.toUpperCase() + '</span></div>';
+    }).join("");
+  }
+
+  function setProgress(pct, title, msg) {
+    const p = Math.max(0, Math.min(100, Number(pct || 0)));
+    document.getElementById("ring-pct").textContent = p + "%";
+    document.getElementById("ring-arc").style.strokeDashoffset = String(226.2 * (1 - p / 100));
+    if (title) document.getElementById("status-title").textContent = title;
+    if (msg) document.getElementById("status-msg").textContent = msg;
+  }
+
+  function appendLog(line, level) {
+    const c = document.getElementById("console");
+    const div = document.createElement("div");
+    div.style.color = level === "error" ? "#fb7185" : level === "ok" ? "#6ee7b7" : level === "warn" ? "#fcd34d" : "#cbd5e1";
+    div.textContent = line;
+    c.appendChild(div);
+    c.scrollTop = c.scrollHeight;
+  }
+
+  function renderPreflight(pf) {
+    const el = document.getElementById("preflight-list");
+    el.innerHTML = (pf.checks || []).map(c =>
+      '<div class="check"><div><div style="font-weight:600">' + c.label + '</div><div style="font-size:11.5px;color:#94a3b8">' + c.detail + '</div></div><span class="dot ' + c.status + '"></span></div>'
+    ).join("");
+  }
+
+  async function loadPreflight() {
+    const r = await fetch("/api/preflight");
+    const d = await r.json();
+    renderPreflight(d);
+  }
+
+  const es = new EventSource("/api/events");
+  es.onmessage = (ev) => {
+    const msg = JSON.parse(ev.data);
+    if (msg.type === "stage") {
+      state.stageStatus[msg.stage] = msg.status;
+      renderTimeline();
+      setProgress(msg.progressPct, msg.status === "done" && msg.progressPct === 100 ? "Installation Complete" : "Installing ERP…", msg.message);
+    } else if (msg.type === "manifest" && msg.manifest) {
+      const m = msg.manifest;
+      document.getElementById("sku-pill").textContent = "Edition: " + String(m.product || "ERP").toUpperCase();
+      document.getElementById("org-subtitle").textContent = (m.organization?.businessName || "Organization") + " · Release v" + m.appVersion;
+      if (!document.getElementById("adminEmail").value && m.organization?.email) {
+        document.getElementById("adminEmail").value = m.organization.email;
+      }
+    } else if (msg.type === "preflight" && msg.preflight) {
+      renderPreflight(msg.preflight);
+    } else if (msg.type === "log") {
+      appendLog(msg.line, msg.level);
+    } else if (msg.type === "completed" && msg.summary) {
+      const s = msg.summary;
+      setProgress(100, "ERP Ready!", "Live at " + s.appUrl);
+      const card = document.getElementById("complete-card");
+      card.style.display = "flex";
+      document.getElementById("launch-link").href = s.appUrl;
+      document.getElementById("complete-sub").textContent = s.productLabel + " v" + s.appVersion + " is running locally and activated.";
+      document.getElementById("cred-box").innerHTML =
+        '<div><div style="color:#94a3b8;font-size:11px">APPLICATION URL</div><div style="font-weight:700">' + s.appUrl + '</div></div>' +
+        '<div><div style="color:#94a3b8;font-size:11px">BREAK-GLASS ADMIN</div><div style="font-weight:700">' + s.adminEmail + '</div></div>' +
+        '<div><div style="color:#94a3b8;font-size:11px">ADMIN PASSWORD</div><div style="font-weight:700;font-family:monospace">' + s.adminPassword + '</div></div>' +
+        '<div><div style="color:#94a3b8;font-size:11px">INSTALL FOLDER</div><div style="font-weight:700">' + s.installDir + '</div></div>';
+      document.getElementById("start-btn").disabled = false;
+      document.getElementById("start-btn").textContent = "Re-run Setup";
+    } else if (msg.type === "failed") {
+      setProgress(0, "Setup Failed", msg.error || "Check logs below");
+      document.getElementById("start-btn").disabled = false;
+      document.getElementById("start-btn").textContent = "Retry Automated Installation";
+    }
+  };
+
+  async function startInstall() {
+    if (state.running) return;
+    state.running = true;
+    document.getElementById("start-btn").disabled = true;
+    document.getElementById("start-btn").textContent = "Installing… Please keep this tab open";
+    document.getElementById("console").innerHTML = "";
+    const body = {
+      installDir: document.getElementById("installDir").value,
+      webPort: Number(document.getElementById("webPort").value || 3000),
+      apiPort: Number(document.getElementById("apiPort").value || 4000),
+      dbPort: Number(document.getElementById("dbPort").value || 3306),
+      adminEmail: document.getElementById("adminEmail").value,
+      adminPassword: document.getElementById("adminPassword").value,
+      domain: document.getElementById("domain").value,
+    };
+    const r = await fetch("/api/start", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (!r.ok) {
+      state.running = false;
+      document.getElementById("start-btn").disabled = false;
+      document.getElementById("start-btn").textContent = "Start Automated ERP Installation →";
+    }
+  }
+
+  document.getElementById("start-btn").addEventListener("click", startInstall);
+  renderTimeline();
+  loadPreflight().then(() => {
+    if (BOOT.autoStart) setTimeout(startInstall, 900);
+  });
+</script>
+</body>
+</html>`;
+}
+
+/**
+ * Create the local interactive installer HTTP + SSE server.
+ */
+export function createInstallerServer(opts) {
+  const sseClients = new Set();
+  const history = [];
+  let running = false;
+  let lastSummary = null;
+
+  const broadcast = (event) => {
+    history.push(event);
+    const payload = `data: ${JSON.stringify(event)}\n\n`;
+    for (const res of sseClients) {
+      try {
+        res.write(payload);
+      } catch {
+        sseClients.delete(res);
+      }
+    }
+  };
+
+  const server = http.createServer(async (req, res) => {
+    const u = new URL(req.url || "/", "http://127.0.0.1");
+
+    if (req.method === "GET" && u.pathname === "/") {
+      const html = renderInstallerHtml({
+        jbtUrl: opts.jbtUrl,
+        defaultInstallDir: opts.installDir || defaultInstallDir(),
+        autoStart: Boolean(opts.autoStart),
+      });
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+      res.end(html);
+      return;
+    }
+
+    if (req.method === "GET" && u.pathname === "/api/preflight") {
+      const pf = await runPreflightChecks({
+        installDir: opts.installDir || defaultInstallDir(),
+        execCommand: opts.execCommand,
+      });
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify(pf));
+      return;
+    }
+
+    if (req.method === "GET" && u.pathname === "/api/events") {
+      res.writeHead(200, {
+        "Content-Type": "text/event-stream",
+        "Cache-Control": "no-cache",
+        Connection: "keep-alive",
+      });
+      for (const h of history) {
+        res.write(`data: ${JSON.stringify(h)}\n\n`);
+      }
+      sseClients.add(res);
+      req.on("close", () => sseClients.delete(res));
+      return;
+    }
+
+    if (req.method === "GET" && u.pathname === "/api/status") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ running, summary: lastSummary, eventCount: history.length }));
+      return;
+    }
+
+    if (req.method === "POST" && u.pathname === "/api/start") {
+      if (running) {
+        res.writeHead(409, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ error: "Installation already in progress" }));
+        return;
+      }
+      let raw = "";
+      for await (const chunk of req) raw += chunk.toString("utf8");
+      const body = raw ? JSON.parse(raw) : {};
+      running = true;
+      res.writeHead(202, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ started: true }));
+
+      runInstallationPipeline({
+        jbtUrl: opts.jbtUrl,
+        token: opts.token,
+        installDir: body.installDir || opts.installDir || defaultInstallDir(),
+        webPort: body.webPort || 3000,
+        apiPort: body.apiPort || 4000,
+        dbPort: body.dbPort || 3306,
+        domain: body.domain || "",
+        adminEmail: body.adminEmail || "",
+        adminPassword: body.adminPassword || "",
+        skipDocker: Boolean(opts.skipDocker),
+        fetchImpl: opts.fetchImpl,
+        execCommand: opts.execCommand,
+        healthPollIntervalMs: opts.healthPollIntervalMs,
+        healthMaxAttempts: opts.healthMaxAttempts,
+        onEvent: broadcast,
+      })
+        .then((summary) => {
+          lastSummary = summary;
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          running = false;
+        });
+      return;
+    }
+
+    res.writeHead(404, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ error: "Not found" }));
+  });
+
+  return server;
+}
+
+function openBrowserUrl(targetUrl) {
+  try {
+    if (process.platform === "win32") {
+      spawn("cmd", ["/c", "start", "", targetUrl], { detached: true, stdio: "ignore", windowsHide: true }).unref();
+    } else if (process.platform === "darwin") {
+      spawn("open", [targetUrl], { detached: true, stdio: "ignore" }).unref();
+    } else {
+      spawn("xdg-open", [targetUrl], { detached: true, stdio: "ignore" }).unref();
+    }
+  } catch {
+    /* ignore in headless environments */
+  }
+}
+
+function parseCliArgs(argv) {
+  const out = {};
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a.startsWith("--")) {
+      const key = a.slice(2);
+      const next = argv[i + 1];
+      if (!next || next.startsWith("--")) {
+        out[key] = true;
+      } else {
+        out[key] = next;
+        i++;
+      }
+    }
+  }
+  return out;
+}
+
+async function main() {
+  const args = parseCliArgs(process.argv.slice(2));
+  let jbtUrl = args["jbt-url"] || process.env.JBT_INSTALLER_URL || "";
+  let token = args.token || process.env.JBT_INSTALLER_TOKEN || "";
+
+  if (args["token-file"]) {
+    const raw = JSON.parse(await fs.readFile(String(args["token-file"]), "utf8"));
+    jbtUrl = jbtUrl || raw.jbtUrl || "";
+    token = token || raw.token || "";
+  }
+
+  if (!jbtUrl || !token) {
+    console.error("Usage: node engine.mjs --jbt-url <https://...> --token <jbt_inst_...> [--headless] [--auto-start]");
+    process.exit(1);
+  }
+
+  if (args.headless) {
+    console.log(`\n🚀 Justxsystems ERP Slim Installer v${INSTALLER_ENGINE_VERSION} (Headless Mode)\n`);
+    const summary = await runInstallationPipeline({
+      jbtUrl,
+      token,
+      installDir: args["install-dir"] || defaultInstallDir(),
+      webPort: Number(args["web-port"] || 3000),
+      apiPort: Number(args["api-port"] || 4000),
+      dbPort: Number(args["db-port"] || 3306),
+      domain: String(args.domain || ""),
+      adminEmail: String(args["admin-email"] || ""),
+      adminPassword: String(args["admin-password"] || ""),
+      onEvent: (ev) => {
+        if (ev.type === "stage") console.log(`[${String(ev.progressPct).padStart(3)}%] ${ev.stage}: ${ev.message}`);
+        if (ev.type === "log") console.log(`      ${ev.line}`);
+      },
+    });
+    console.log(`\n✅ Justxsystems ${summary.productLabel} is live at: ${summary.appUrl}`);
+    console.log(`   Break-Glass Admin: ${summary.adminEmail}`);
+    console.log(`   Admin Password:    ${summary.adminPassword}\n`);
+    return;
+  }
+
+  const server = createInstallerServer({
+    jbtUrl,
+    token,
+    installDir: args["install-dir"] || defaultInstallDir(),
+    autoStart: args["auto-start"] !== "false",
+  });
+
+  await new Promise((resolve) => server.listen(Number(args.port || 0), "127.0.0.1", resolve));
+  const addr = server.address();
+  const uiUrl = `http://127.0.0.1:${addr.port}`;
+  console.log(`\n✨ Justxsystems ERP Interactive Installer running at ${uiUrl}`);
+  console.log(`   Opening your browser automatically... (Press Ctrl+C to exit after setup)\n`);
+  if (!args["no-browser"]) openBrowserUrl(uiUrl);
+}
+
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) {
+  main().catch((err) => {
+    console.error("\n❌ Installation failed:", err?.message || err);
+    process.exit(1);
+  });
+}
