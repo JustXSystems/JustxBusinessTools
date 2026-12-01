@@ -5,8 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch --import ./src/instrumentation.ts src/index.ts",
+    "dev:onprem": "tsx watch src/onprem/index.ts",
     "dev:e2e": "tsx --import ./src/instrumentation.ts src/index.ts",
     "start": "tsx --import ./src/instrumentation.ts src/index.ts",
+    "start:onprem": "tsx src/onprem/index.ts",
     "start:worker": "tsx --import ./src/instrumentation.ts src/worker.ts",
     "test": "vitest run",
     "db:seed": "tsx scripts/seed-admin.ts",

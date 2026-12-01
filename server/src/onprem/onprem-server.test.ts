@@ -1,0 +1,303 @@
+import express from "express";
+import type { Pool } from "mysql2/promise";
+import { describe, expect, it, vi } from "vitest";
+import { generateEd25519KeyPair, generateLicenseKey } from "../lib/onprem-license-crypto.js";
+import { createPublicLicenseRouter } from "../routes/public-license.js";
+import { createOnPremApp } from "./app.js";
+import { OnPremLicenseClient } from "./license-client.js";
+
+function createInMemoryOnPremDb() {
+  let instance: Record<string, unknown> | null = null;
+  let cache: Record<string, unknown> | null = null;
+  const tenants: Array<Record<string, unknown>> = [];
+  const users: Array<Record<string, unknown>> = [];
+  const userTenants: Array<{ user_id: number; tenant_id: number }> = [];
+  const sessions: Array<Record<string, unknown>> = [];
+  let nextTenantId = 1;
+  let nextUserId = 1;
+  let nextSessionId = 1;
+
+  const query = vi.fn(async (sql: string, params?: Record<string, unknown>) => {
+    if (sql.trim() === "SELECT 1") return [[{ 1: 1 }], []];
+    if (sql.includes("FROM onprem_instance")) return [instance ? [{ ...instance }] : [], []];
+    if (sql.includes("INSERT INTO onprem_instance")) {
+      if (!instance) {
+        instance = {
+          id: 1,
+          installation_id: params?.instId,
+          fingerprint_hash: params?.fp,
+          product: params?.product,
+          organization_name: "",
+          license_server_url: params?.serverUrl,
+          license_key_enc: null,
+          public_key_pem: params?.pubKey ?? null,
+          public_key_kid: null,
+          setup_completed_at: null,
+        };
+      }
+      return [{ affectedRows: 1 }, []];
+    }
+    if (sql.includes("UPDATE onprem_instance") && sql.includes("setup_completed_at")) {
+      if (instance) {
+        instance.organization_name = params?.orgName;
+        instance.setup_completed_at = new Date().toISOString();
+      }
+      return [{ affectedRows: 1 }, []];
+    }
+    if (sql.includes("UPDATE onprem_instance") && sql.includes("license_key_enc")) {
+      if (instance) {
+        instance.license_server_url = params?.serverUrl;
+        instance.license_key_enc = params?.keyEnc;
+        instance.public_key_pem = params?.pubKey;
+        instance.public_key_kid = params?.kid;
+        instance.product = params?.product;
+        if (params?.orgName) instance.organization_name = params.orgName;
+      }
+      return [{ affectedRows: 1 }, []];
+    }
+    if (sql.includes("FROM onprem_license_cache")) return [cache ? [{ ...cache }] : [], []];
+    if (sql.includes("INSERT INTO onprem_license_cache") && sql.includes("lease_token")) {
+      cache = {
+        id: 1,
+        license_id: params?.licenseId,
+        lease_token: params?.token,
+        lease_json: params?.leaseJson,
+        status: "active",
+        valid_until: params?.validUntil,
+        grace_until: params?.graceUntil,
+        last_online_verified_at: params?.serverTime,
+        max_seen_server_time: params?.serverTime,
+        last_error_code: null,
+        last_error_message: null,
+      };
+      return [{ affectedRows: 1 }, []];
+    }
+    if (sql.includes("INSERT INTO onprem_license_cache") && sql.includes("'unactivated'")) {
+      if (!cache) cache = { id: 1, status: "unactivated" };
+      return [{ affectedRows: 1 }, []];
+    }
+    if (sql.includes("INSERT INTO onprem_license_cache") && sql.includes("'denied'")) {
+      cache = { ...(cache ?? { id: 1 }), status: "denied", last_error_code: params?.code, last_error_message: params?.msg };
+      return [{ affectedRows: 1 }, []];
+    }
+    if (sql.includes("INSERT INTO onprem_tenants")) {
+      const id = nextTenantId++;
+      tenants.push({
+        id,
+        business_name: params?.businessName ?? params?.name,
+        gstin: params?.gstin ?? null,
+        is_default: 1,
+        active: 1,
+      });
+      return [{ insertId: id }, []];
+    }
+    if (sql.includes("SELECT COUNT(*) AS cnt FROM onprem_tenants")) {
+      return [[{ cnt: tenants.filter((t) => t.active === 1).length }], []];
+    }
+    if (sql.includes("FROM onprem_tenants")) {
+      return [tenants.filter((t) => t.active === 1), []];
+    }
+    if (sql.includes("INSERT INTO onprem_users")) {
+      const id = nextUserId++;
+      users.push({
+        id,
+        email: params?.email,
+        name: params?.name,
+        phone: params?.phone ?? null,
+        role: params?.role ?? "owner",
+        password_hash: params?.passwordHash,
+        is_local_admin: sql.includes("is_local_admin") ? 1 : 0,
+        auth_source: "local",
+        active: 1,
+      });
+      return [{ insertId: id }, []];
+    }
+    if (sql.includes("SELECT COUNT(*) AS cnt FROM onprem_users")) {
+      return [[{ cnt: users.filter((u) => u.active === 1).length }], []];
+    }
+    if (sql.includes("FROM onprem_users WHERE id = :userId")) {
+      const u = users.find((x) => x.id === params?.userId);
+      return [u ? [u] : [], []];
+    }
+    if (sql.includes("FROM onprem_users WHERE email = :email")) {
+      const u = users.find((x) => x.email === params?.email);
+      return [u ? [u] : [], []];
+    }
+    if (sql.includes("INSERT IGNORE INTO onprem_user_tenants")) {
+      userTenants.push({ user_id: Number(params?.userId ?? params?.id), tenant_id: Number(params?.tenantId ?? params?.tid) });
+      return [{ affectedRows: 1 }, []];
+    }
+    if (sql.includes("INSERT INTO onprem_sessions")) {
+      const id = nextSessionId++;
+      sessions.push({
+        session_id: id,
+        token_hash: params?.tokenHash,
+        user_id: params?.userId,
+        active_tenant_id: params?.tenantId,
+        expires_at: params?.expiresAt,
+        revoked_at: null,
+      });
+      return [{ insertId: id }, []];
+    }
+    if (sql.includes("FROM onprem_sessions s")) {
+      const s = sessions.find((x) => x.token_hash === params?.tokenHash);
+      if (!s) return [[], []];
+      const u = users.find((x) => x.id === s.user_id);
+      if (!u) return [[], []];
+      return [[{ ...s, ...u, session_id: s.session_id }], []];
+    }
+    return [[], []];
+  });
+
+  return { query } as unknown as Pool;
+}
+
+async function reqJson(baseUrl: string, method: string, path: string, body?: unknown, cookie?: string) {
+  const res = await fetch(`${baseUrl}${path}`, {
+    method,
+    headers: {
+      "Content-Type": "application/json",
+      Connection: "close",
+      ...(cookie ? { Cookie: cookie } : {}),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const setCookie = res.headers.get("set-cookie") ?? "";
+  const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  return { status: res.status, json, setCookie };
+}
+
+describe("Standalone On-Premise Server (createOnPremApp)", () => {
+  it("completes first-run setup, gates products, enforces live JBT license on login, and blocks after revocation", async () => {
+    const kp = generateEd25519KeyPair("jbt-e2e-v1");
+    const gen = generateLicenseKey("ims");
+    const licRow: Record<string, unknown> = {
+      id: 77,
+      organization_id: 3,
+      organization_name: "Enterprise Steel Ltd",
+      business_profile_id: 14,
+      business_name: "Enterprise Steel HQ",
+      gstin: "29STEEL1234F1Z2",
+      product: "ims",
+      license_key_prefix: gen.prefix,
+      license_key_hash: gen.hash,
+      status: "active",
+      valid_until: new Date(Date.now() + 180 * 86400_000).toISOString(),
+      max_users: 10,
+      max_branches: 2,
+      grace_hours: 24,
+      lease_ttl_hours: 4,
+      bound_installation_id: null,
+      bound_fingerprint_hash: null,
+      bound_hostname: null,
+      approval_status: "approved",
+      archived_at: null,
+    };
+    const licDb = {
+      query: vi.fn(async (sql: string, params?: Record<string, unknown>) => {
+        if (sql.includes("FROM onprem_licenses l")) {
+          if (params?.hash === licRow.license_key_hash) return [[{ ...licRow }], []];
+          return [[], []];
+        }
+        if (sql.includes("SET bound_installation_id = :inst")) {
+          licRow.bound_installation_id = params?.inst;
+          licRow.bound_fingerprint_hash = params?.fp;
+          return [{ affectedRows: 1 }, []];
+        }
+        return [[], []];
+      }),
+    } as unknown as Pool;
+
+    const authorityApp = express();
+    authorityApp.use(express.json());
+    authorityApp.use(
+      "/api/license/v1",
+      createPublicLicenseRouter({ db: licDb, keyPair: kp, loadImsModules: async () => null, loadFeatures: async () => ({}) }),
+    );
+    const authorityServer = authorityApp.listen(0);
+    const authorityPort = (authorityServer.address() as { port: number }).port;
+
+    const onpremDb = createInMemoryOnPremDb();
+    const licenseClient = new OnPremLicenseClient({
+      db: onpremDb,
+      product: "ims",
+      licenseServerUrl: `http://127.0.0.1:${authorityPort}`,
+      pinnedPublicKeyPem: kp.publicKeyPem,
+      fetchImpl: (input, init) =>
+        fetch(input, { ...init, headers: { ...(init?.headers as Record<string, string>), Connection: "close" } }),
+    });
+    const { app } = createOnPremApp({ db: onpremDb, product: "ims", licenseClient });
+    const onpremServer = app.listen(0);
+    const onpremPort = (onpremServer.address() as { port: number }).port;
+    const baseUrl = `http://127.0.0.1:${onpremPort}`;
+
+    try {
+      // 1. Pre-setup status
+      const st0 = await reqJson(baseUrl, "GET", "/api/onprem/status");
+      expect(st0.status).toBe(200);
+      expect(st0.json.setupCompleted).toBe(false);
+      expect(st0.json.product).toBe("ims");
+
+      // 2. BOS route is disabled on IMS-only server
+      const bosBlocked = await reqJson(baseUrl, "GET", "/api/bos/overview");
+      expect(bosBlocked.status).toBe(404);
+      expect(bosBlocked.json.code).toBe("PRODUCT_NOT_INSTALLED");
+
+      // 3. First-run setup activates license online & creates local Owner
+      const setup = await reqJson(baseUrl, "POST", "/api/onprem/setup", {
+        licenseKey: gen.plaintext,
+        organizationName: "Enterprise Steel Ltd",
+        businessName: "Enterprise Steel HQ",
+        adminName: "IT Admin",
+        adminEmail: "admin@steel.local",
+        adminPassword: "StrongPassword!123",
+      });
+      expect(setup.status).toBe(201);
+      expect(setup.json.setupCompleted).toBe(true);
+      const cookie = setup.setCookie.split(";")[0];
+      expect(cookie).toContain("jbt_session=");
+
+      // 4. Second setup attempt is locked out
+      const setup2 = await reqJson(baseUrl, "POST", "/api/onprem/setup", {
+        licenseKey: gen.plaintext,
+        organizationName: "Rogue",
+        businessName: "Rogue",
+        adminName: "Rogue",
+        adminEmail: "rogue@steel.local",
+        adminPassword: "StrongPassword!123",
+      });
+      expect(setup2.status).toBe(409);
+      expect(setup2.json.code).toBe("SETUP_ALREADY_COMPLETED");
+
+      // 5. /api/auth/me returns Frontend-compatible SessionUser
+      const me = await reqJson(baseUrl, "GET", "/api/auth/me", undefined, cookie);
+      expect(me.status).toBe(200);
+      expect((me.json.user as Record<string, unknown>).email).toBe("admin@steel.local");
+      expect((me.json.user as Record<string, unknown>).deploymentMode).toBe("onprem");
+
+      // 6. Subsequent login re-verifies live against JBT Online
+      const loginOk = await reqJson(baseUrl, "POST", "/api/auth/login", {
+        email: "admin@steel.local",
+        password: "StrongPassword!123",
+      });
+      expect(loginOk.status).toBe(200);
+
+      // 7. Revoke license in JBT Online → next login is immediately blocked (403 LICENSE_REVOKED)
+      licRow.status = "revoked";
+      const loginBlocked = await reqJson(baseUrl, "POST", "/api/auth/login", {
+        email: "admin@steel.local",
+        password: "StrongPassword!123",
+      });
+      expect(loginBlocked.status).toBe(403);
+      expect(loginBlocked.json.code).toBe("LICENSE_REVOKED");
+      expect(loginBlocked.json.licenseBlocked).toBe(true);
+    } finally {
+      onpremServer.closeAllConnections?.();
+      authorityServer.closeAllConnections?.();
+      await Promise.all([
+        new Promise<void>((r) => onpremServer.close(() => r())),
+        new Promise<void>((r) => authorityServer.close(() => r())),
+      ]);
+    }
+  });
+});

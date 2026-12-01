@@ -1,0 +1,1009 @@
+import cookieParser from "cookie-parser";
+import cors from "cors";
+import express, { Router } from "express";
+import type { Pool, RowDataPacket } from "mysql2/promise";
+import { z } from "zod";
+import { pool } from "../db.js";
+import type { OnPremProduct } from "../lib/onprem-license-crypto.js";
+import { createImsRouter } from "../ims/index.js";
+import { createBosRouter } from "../bos/index.js";
+import { bosCatalogSource } from "../ims/sources/bos-catalog.js";
+import { imsDealerConnector } from "../bos/connectors/ims-dealer.js";
+import { createOnPremImsHost } from "../ims/hosts/onprem.js";
+import { createOnPremBosHost } from "../bos/hosts/onprem.js";
+import { createPublicBomProposalRouter } from "../routes/public-bom-proposal.js";
+import { createPublicInvoicePortalRouter } from "../routes/public-invoice-portal.js";
+import { createPublicImsEnquiryRouter } from "../routes/public-ims-enquiry.js";
+import {
+  listRegistryParties,
+  loadRegistryParty,
+  partyToCustomerSnapshot,
+  suggestRegistryParties,
+  upsertRegistryParty,
+} from "../parties/index.js";
+import { rateLimit } from "../middleware/rate-limit.js";
+import { requestIdMiddleware } from "../middleware/request-id.js";
+import {
+  clearOnPremSessionCookie,
+  createOnPremSessionMiddleware,
+  hashLocalPassword,
+  hashSessionToken,
+  issueOnPremSession,
+  normalizeOnPremRole,
+  ONPREM_SESSION_COOKIE,
+  requireOnPremAdmin,
+  requireOnPremWrite,
+  setOnPremSessionCookie,
+  toFrontendSessionUser,
+  verifyLocalPassword,
+} from "./auth.js";
+import { OnPremLicenseClient } from "./license-client.js";
+import {
+  getOnPremSmtpConfig,
+  readOnPremFile,
+  saveOnPremFile,
+  saveOnPremSmtpConfig,
+  signOnPremFileUrl,
+  verifyOnPremFileToken,
+  writeOnPremAudit,
+} from "./services.js";
+
+export type OnPremAppOptions = {
+  db?: Pool;
+  product?: OnPremProduct;
+  licenseClient?: OnPremLicenseClient;
+  corsOrigin?: string | string[] | boolean;
+  mountExtraRoutes?: (
+    app: express.Express,
+    ctx: { db: Pool; product: OnPremProduct; licenseClient: OnPremLicenseClient },
+  ) => void;
+};
+
+const SetupBodySchema = z.object({
+  licenseKey: z.string().trim().min(8).max(128),
+  licenseServerUrl: z.string().trim().url().optional(),
+  organizationName: z.string().trim().min(2).max(200),
+  businessName: z.string().trim().min(2).max(200),
+  gstin: z.string().trim().max(20).optional().nullable(),
+  state: z.string().trim().max(80).optional().nullable(),
+  stateCode: z.string().trim().max(4).optional().nullable(),
+  addressLine1: z.string().trim().max(255).optional().nullable(),
+  phone: z.string().trim().max(40).optional().nullable(),
+  businessEmail: z.string().trim().email().optional().nullable().or(z.literal("")),
+  adminName: z.string().trim().min(2).max(160),
+  adminEmail: z.string().trim().email().max(190),
+  adminPassword: z.string().min(8).max(128),
+});
+
+const LoginBodySchema = z.object({
+  email: z.string().trim().email().max(190),
+  password: z.string().min(1).max(128),
+});
+
+const BranchCreateSchema = z.object({
+  businessName: z.string().trim().min(2).max(200),
+  gstin: z.string().trim().max(20).optional().nullable(),
+  pan: z.string().trim().max(16).optional().nullable(),
+  state: z.string().trim().max(80).optional().nullable(),
+  stateCode: z.string().trim().max(4).optional().nullable(),
+  addressLine1: z.string().trim().max(255).optional().nullable(),
+  addressLine2: z.string().trim().max(255).optional().nullable(),
+  email: z.string().trim().max(180).optional().nullable(),
+  phone: z.string().trim().max(40).optional().nullable(),
+  accent: z.string().trim().max(32).optional().nullable(),
+  isDefault: z.boolean().optional(),
+});
+
+const UserCreateSchema = z.object({
+  email: z.string().trim().email().max(190),
+  name: z.string().trim().min(1).max(160),
+  phone: z.string().trim().max(40).optional().nullable(),
+  role: z.enum(["owner", "admin", "staff", "viewer"]).default("staff"),
+  password: z.string().min(8).max(128).optional(),
+  tenantIds: z.array(z.number().int().positive()).optional(),
+});
+
+const UserPatchSchema = z.object({
+  name: z.string().trim().min(1).max(160).optional(),
+  phone: z.string().trim().max(40).optional().nullable(),
+  role: z.enum(["owner", "admin", "staff", "viewer"]).optional(),
+  active: z.boolean().optional(),
+  password: z.string().min(8).max(128).optional(),
+  tenantIds: z.array(z.number().int().positive()).optional(),
+});
+
+function resolveProduct(opt?: OnPremProduct): OnPremProduct {
+  if (opt) return opt;
+  const env = (process.env.APP_PRODUCT ?? "ims").trim().toLowerCase();
+  if (env === "bos" || env === "suite") return env;
+  return "ims";
+}
+
+export function createOnPremApp(opts: OnPremAppOptions = {}): {
+  app: express.Express;
+  licenseClient: OnPremLicenseClient;
+  product: OnPremProduct;
+} {
+  const db = opts.db ?? pool;
+  const product = resolveProduct(opts.product);
+  const licenseClient = opts.licenseClient ?? new OnPremLicenseClient({ db, product });
+  const app = express();
+
+  const corsOrigin = opts.corsOrigin ?? process.env.CORS_ORIGIN ?? "http://localhost:3000";
+  app.use(
+    cors({
+      origin: corsOrigin,
+      credentials: true,
+    }),
+  );
+  app.use(cookieParser());
+  app.use(express.json({ limit: "30mb" }));
+  app.use(requestIdMiddleware);
+  app.use((req, res, next) => {
+    if (!req.path.startsWith("/api/files")) {
+      res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, private");
+      res.setHeader("Pragma", "no-cache");
+    }
+    next();
+  });
+  app.use(createOnPremSessionMiddleware(db, licenseClient));
+
+  const authRateLimit = rateLimit({
+    name: "onprem-auth",
+    windowMs: 15 * 60_000,
+    max: Number(process.env.RATE_LIMIT_AUTH_MAX ?? 60),
+  });
+
+  // ── 1. Health & Public Bootstrap Status ────────────────────────────────────────────────
+  app.get("/api/health", async (_req, res) => {
+    let dbStatus: "ok" | "error" = "ok";
+    try {
+      await db.query("SELECT 1");
+    } catch {
+      dbStatus = "error";
+    }
+    const inst = await licenseClient.ensureInstance().catch(() => null);
+    const lic = await licenseClient.getStatus().catch(() => null);
+    const ok = dbStatus === "ok";
+    res.status(ok ? 200 : 503).json({
+      ok,
+      service: "justx-onprem-api",
+      mode: "onprem",
+      product,
+      db: dbStatus,
+      setupCompleted: Boolean(inst?.setupCompletedAt),
+      license: lic
+        ? {
+            activated: lic.activated,
+            status: lic.status,
+            mode: lic.mode,
+            validUntil: lic.validUntil,
+            graceRemainingHours: lic.graceRemainingHours,
+          }
+        : null,
+    });
+  });
+
+  app.get("/api/onprem/status", async (_req, res) => {
+    const inst = await licenseClient.ensureInstance();
+    const lic = await licenseClient.getStatus();
+    let ssoProviders: Array<{ id: number; slug: string; name: string; protocol: string; isDefault: boolean }> = [];
+    try {
+      const [rows] = await db.query<RowDataPacket[]>(
+        `SELECT id, slug, name, protocol, is_default
+         FROM onprem_sso_providers
+         WHERE enabled = 1
+         ORDER BY is_default DESC, id ASC`,
+      );
+      ssoProviders = (Array.isArray(rows) ? rows : []).map((r) => ({
+        id: Number(r.id),
+        slug: String(r.slug),
+        name: String(r.name),
+        protocol: String(r.protocol),
+        isDefault: Number(r.is_default ?? 0) === 1,
+      }));
+    } catch {
+      ssoProviders = [];
+    }
+    res.json({
+      mode: "onprem",
+      product,
+      setupCompleted: Boolean(inst.setupCompletedAt),
+      organizationName: inst.organizationName || lic.lease?.organizationName || lic.lease?.businessName || "",
+      installationId: inst.installationId,
+      license: {
+        activated: lic.activated,
+        status: lic.status,
+        mode: lic.mode,
+        validUntil: lic.validUntil,
+        graceRemainingHours: lic.graceRemainingHours,
+        lastOnlineVerifiedAt: lic.lastOnlineVerifiedAt,
+        lastErrorCode: lic.lastErrorCode,
+        lastErrorMessage: lic.lastErrorMessage,
+        maxUsers: lic.lease?.maxUsers ?? null,
+        maxBranches: lic.lease?.maxBranches ?? null,
+        licensedProduct: lic.lease?.product ?? null,
+      },
+      ssoProviders,
+    });
+  });
+
+  // ── 2. First-Run Setup & License Activation Wizard ─────────────────────────────────────
+  app.post("/api/onprem/setup", authRateLimit, async (req, res) => {
+    const inst = await licenseClient.ensureInstance();
+    if (inst.setupCompletedAt) {
+      res.status(409).json({
+        code: "SETUP_ALREADY_COMPLETED",
+        error: "This on-premise server has already completed initial setup.",
+      });
+      return;
+    }
+
+    const parsed = SetupBodySchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      res.status(400).json({
+        error: "Invalid setup payload",
+        details: parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`),
+      });
+      return;
+    }
+
+    const data = parsed.data;
+    const activation = await licenseClient.activate({
+      licenseKey: data.licenseKey,
+      licenseServerUrl: data.licenseServerUrl,
+      organizationName: data.organizationName,
+    });
+    if (!activation.allowed) {
+      res.status(403).json({
+        code: activation.code,
+        error: activation.error,
+        licenseBlocked: true,
+      });
+      return;
+    }
+
+    // Create default company/branch tenant if none exists
+    const [existingTenants] = await db.query<RowDataPacket[]>(`SELECT id FROM onprem_tenants LIMIT 1`);
+    let tenantId: number;
+    if (Array.isArray(existingTenants) && existingTenants.length > 0) {
+      tenantId = Number(existingTenants[0].id);
+    } else {
+      const [tRes] = await db.query(
+        `INSERT INTO onprem_tenants
+           (business_name, gstin, state, state_code, address_line1, phone, email, is_default, active)
+         VALUES
+           (:businessName, :gstin, :state, :stateCode, :addr1, :phone, :email, 1, 1)`,
+        {
+          businessName: data.businessName,
+          gstin: data.gstin?.trim() || activation.lease.gstin || null,
+          state: data.state?.trim() || null,
+          stateCode: data.stateCode?.trim() || null,
+          addr1: data.addressLine1?.trim() || null,
+          phone: data.phone?.trim() || null,
+          email: data.businessEmail?.trim() || data.adminEmail.toLowerCase(),
+        },
+      );
+      tenantId = Number((tRes as { insertId: number }).insertId);
+    }
+
+    // Create initial local break-glass Owner user
+    const passwordHash = await hashLocalPassword(data.adminPassword);
+    const adminEmail = data.adminEmail.trim().toLowerCase();
+    const [uRes] = await db.query(
+      `INSERT INTO onprem_users
+         (email, name, role, password_hash, is_local_admin, auth_source, active)
+       VALUES
+         (:email, :name, 'owner', :passwordHash, 1, 'local', 1)`,
+      {
+        email: adminEmail,
+        name: data.adminName.trim(),
+        passwordHash,
+      },
+    );
+    const userId = Number((uRes as { insertId: number }).insertId);
+
+    await db.query(
+      `INSERT IGNORE INTO onprem_user_tenants (user_id, tenant_id) VALUES (:userId, :tenantId)`,
+      { userId, tenantId },
+    );
+
+    await db.query(
+      `UPDATE onprem_instance SET organization_name = :orgName, setup_completed_at = CURRENT_TIMESTAMP WHERE id = 1`,
+      { orgName: data.organizationName.trim() },
+    );
+
+    await writeOnPremAudit(db, {
+      tenantId,
+      userId,
+      actorEmail: adminEmail,
+      action: "onprem.setup.completed",
+      entityType: "onprem_instance",
+      entityId: inst.installationId,
+      diff: { product, organizationName: data.organizationName, businessName: data.businessName },
+      ip: req.ip ?? null,
+    });
+
+    const issued = await issueOnPremSession({
+      db,
+      licenseClient,
+      userId,
+      authMethod: "local",
+      preferredTenantId: tenantId,
+      ip: req.ip ?? null,
+      userAgent: req.get("user-agent") ?? null,
+    });
+    if (!issued.ok) {
+      res.status(issued.status).json({ code: issued.code, error: issued.error, licenseBlocked: issued.licenseBlocked });
+      return;
+    }
+
+    setOnPremSessionCookie(res, issued.token, issued.expiresAt);
+    res.status(201).json({
+      setupCompleted: true,
+      user: toFrontendSessionUser(issued.session, {
+        product,
+        license: {
+          status: "active",
+          mode: issued.license.mode,
+          validUntil: issued.license.lease.validUntil,
+          graceRemainingHours: issued.license.graceRemainingHours,
+          maxUsers: issued.license.lease.maxUsers,
+          maxBranches: issued.license.lease.maxBranches,
+        },
+      }),
+    });
+  });
+
+  // ── 3. Auth Router (`/api/auth/*`) — Local Login + Mandatory Live JBT License Check ───
+  const authRouter = Router();
+
+  authRouter.get("/me", async (req, res) => {
+    const sess = req.onpremSession;
+    if (!sess) {
+      res.status(401).json({ error: "Not signed in" });
+      return;
+    }
+    const lic = await licenseClient.getStatus();
+    res.json({
+      user: toFrontendSessionUser(sess, {
+        product,
+        license: {
+          status: lic.status,
+          mode: lic.mode,
+          validUntil: lic.validUntil,
+          graceRemainingHours: lic.graceRemainingHours,
+          maxUsers: lic.lease?.maxUsers ?? null,
+          maxBranches: lic.lease?.maxBranches ?? null,
+        },
+      }),
+    });
+  });
+
+  authRouter.post("/login", authRateLimit, async (req, res) => {
+    const parsed = LoginBodySchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      res.status(400).json({ error: "Valid email and password are required" });
+      return;
+    }
+
+    const email = parsed.data.email.toLowerCase();
+    const [rows] = await db.query<RowDataPacket[]>(
+      `SELECT id, password_hash, active, auth_source FROM onprem_users WHERE email = :email LIMIT 1`,
+      { email },
+    );
+    const userRow = Array.isArray(rows) ? rows[0] : null;
+    if (!userRow || Number(userRow.active) !== 1) {
+      res.status(401).json({ error: "Invalid email or password" });
+      return;
+    }
+    if (!userRow.password_hash) {
+      res.status(403).json({
+        code: "SSO_REQUIRED",
+        error: "This account signs in via your organization's Single Sign-On (SSO).",
+      });
+      return;
+    }
+
+    const ok = await verifyLocalPassword(parsed.data.password, String(userRow.password_hash));
+    if (!ok) {
+      res.status(401).json({ error: "Invalid email or password" });
+      return;
+    }
+
+    const issued = await issueOnPremSession({
+      db,
+      licenseClient,
+      userId: Number(userRow.id),
+      authMethod: "local",
+      ip: req.ip ?? null,
+      userAgent: req.get("user-agent") ?? null,
+    });
+    if (!issued.ok) {
+      res.status(issued.status).json({
+        code: issued.code,
+        error: issued.error,
+        licenseBlocked: issued.licenseBlocked ?? false,
+      });
+      return;
+    }
+
+    setOnPremSessionCookie(res, issued.token, issued.expiresAt);
+    res.json({
+      user: toFrontendSessionUser(issued.session, {
+        product,
+        license: {
+          status: issued.license.mode === "grace" ? "grace" : "active",
+          mode: issued.license.mode,
+          validUntil: issued.license.lease.validUntil,
+          graceRemainingHours: issued.license.graceRemainingHours,
+          maxUsers: issued.license.lease.maxUsers,
+          maxBranches: issued.license.lease.maxBranches,
+        },
+      }),
+    });
+  });
+
+  authRouter.post("/logout", async (req, res) => {
+    const rawToken = typeof req.cookies?.[ONPREM_SESSION_COOKIE] === "string" ? req.cookies[ONPREM_SESSION_COOKIE] : null;
+    if (rawToken) {
+      await db
+        .query(`UPDATE onprem_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE token_hash = :h`, {
+          h: hashSessionToken(rawToken),
+        })
+        .catch(() => undefined);
+    }
+    clearOnPremSessionCookie(res);
+    res.json({ ok: true });
+  });
+
+  authRouter.post("/switch-branch", async (req, res) => {
+    const sess = req.onpremSession;
+    if (!sess) {
+      res.status(401).json({ error: "Not signed in" });
+      return;
+    }
+    const targetId = Number(req.body?.businessProfileId ?? req.body?.tenantId ?? 0);
+    if (!targetId || !sess.branches.some((b) => b.id === targetId)) {
+      res.status(403).json({ error: "You do not have access to this branch" });
+      return;
+    }
+    await db.query(`UPDATE onprem_sessions SET active_tenant_id = :tenantId WHERE id = :id`, {
+      tenantId: targetId,
+      id: sess.sessionId,
+    });
+    res.json({ ok: true, businessProfileId: targetId });
+  });
+
+  app.use("/api/auth", authRouter);
+
+  // ── 4. On-Premise IT Admin Router (`/api/onprem/admin/*`) ──────────────────────────────
+  const onPremAdminRouter = Router();
+  onPremAdminRouter.use(requireOnPremAdmin);
+
+  onPremAdminRouter.get("/license", async (_req, res) => {
+    const inst = await licenseClient.ensureInstance();
+    const lic = await licenseClient.getStatus();
+    const [[uRow], [bRow]] = await Promise.all([
+      db.query<RowDataPacket[]>(`SELECT COUNT(*) AS cnt FROM onprem_users WHERE active = 1`),
+      db.query<RowDataPacket[]>(`SELECT COUNT(*) AS cnt FROM onprem_tenants WHERE active = 1`),
+    ]);
+    res.json({
+      installationId: inst.installationId,
+      fingerprintPrefix: inst.fingerprintHash.slice(0, 16),
+      licenseServerUrl: inst.licenseServerUrl,
+      product,
+      organizationName: inst.organizationName,
+      activeUsers: Number(Array.isArray(uRow) ? uRow[0]?.cnt ?? 0 : 0),
+      activeBranches: Number(Array.isArray(bRow) ? bRow[0]?.cnt ?? 0 : 0),
+      license: lic,
+    });
+  });
+
+  onPremAdminRouter.post("/license/refresh", async (_req, res) => {
+    const result = await licenseClient.verifyForLogin("heartbeat");
+    if (!result.allowed) {
+      res.status(403).json({ code: result.code, error: result.error, licenseBlocked: true });
+      return;
+    }
+    res.json({ ok: true, mode: result.mode, lease: result.lease, graceRemainingHours: result.graceRemainingHours });
+  });
+
+  onPremAdminRouter.post("/license/activate", async (req, res) => {
+    const licenseKey = typeof req.body?.licenseKey === "string" ? req.body.licenseKey.trim() : "";
+    const licenseServerUrl = typeof req.body?.licenseServerUrl === "string" ? req.body.licenseServerUrl.trim() : undefined;
+    if (!licenseKey) {
+      res.status(400).json({ error: "licenseKey is required" });
+      return;
+    }
+    const result = await licenseClient.activate({ licenseKey, licenseServerUrl });
+    if (!result.allowed) {
+      res.status(403).json({ code: result.code, error: result.error, licenseBlocked: true });
+      return;
+    }
+    res.json({ ok: true, lease: result.lease });
+  });
+
+  onPremAdminRouter.get("/branches", async (_req, res) => {
+    const [rows] = await db.query<RowDataPacket[]>(
+      `SELECT id, business_name, gstin, pan, state, state_code, address_line1, address_line2, email, phone, accent, is_default, active, created_at
+       FROM onprem_tenants ORDER BY is_default DESC, id ASC`,
+    );
+    res.json({
+      branches: (Array.isArray(rows) ? rows : []).map((r) => ({
+        id: Number(r.id),
+        businessName: String(r.business_name),
+        gstin: r.gstin ?? null,
+        pan: r.pan ?? null,
+        state: r.state ?? null,
+        stateCode: r.state_code ?? null,
+        addressLine1: r.address_line1 ?? null,
+        addressLine2: r.address_line2 ?? null,
+        email: r.email ?? null,
+        phone: r.phone ?? null,
+        accent: r.accent ?? null,
+        isDefault: Number(r.is_default ?? 0) === 1,
+        active: Number(r.active ?? 1) === 1,
+      })),
+    });
+  });
+
+  onPremAdminRouter.post("/branches", async (req, res) => {
+    const parsed = BranchCreateSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      res.status(400).json({ error: "Invalid branch data", details: parsed.error.issues.map((i) => i.message) });
+      return;
+    }
+    const lic = await licenseClient.getStatus();
+    const maxBranches = lic.lease?.maxBranches ?? 1;
+    const [cntRows] = await db.query<RowDataPacket[]>(`SELECT COUNT(*) AS cnt FROM onprem_tenants WHERE active = 1`);
+    const current = Number(Array.isArray(cntRows) ? cntRows[0]?.cnt ?? 0 : 0);
+    if (current >= maxBranches) {
+      res.status(403).json({
+        code: "BRANCH_LIMIT_EXCEEDED",
+        error: `Branch limit reached (${current}/${maxBranches}). Upgrade your JBT license to add more branches.`,
+      });
+      return;
+    }
+    const d = parsed.data;
+    const [ins] = await db.query(
+      `INSERT INTO onprem_tenants
+         (business_name, gstin, pan, state, state_code, address_line1, address_line2, email, phone, accent, is_default, active)
+       VALUES
+         (:name, :gstin, :pan, :state, :stateCode, :a1, :a2, :email, :phone, :accent, :isDefault, 1)`,
+      {
+        name: d.businessName,
+        gstin: d.gstin ?? null,
+        pan: d.pan ?? null,
+        state: d.state ?? null,
+        stateCode: d.stateCode ?? null,
+        a1: d.addressLine1 ?? null,
+        a2: d.addressLine2 ?? null,
+        email: d.email ?? null,
+        phone: d.phone ?? null,
+        accent: d.accent ?? null,
+        isDefault: d.isDefault ? 1 : 0,
+      },
+    );
+    res.status(201).json({ id: Number((ins as { insertId: number }).insertId) });
+  });
+
+  onPremAdminRouter.get("/users", async (_req, res) => {
+    const [rows] = await db.query<RowDataPacket[]>(
+      `SELECT id, email, name, phone, role, is_local_admin, auth_source, active, last_login_at, created_at
+       FROM onprem_users ORDER BY id ASC`,
+    );
+    const [utRows] = await db.query<RowDataPacket[]>(`SELECT user_id, tenant_id FROM onprem_user_tenants`);
+    const map = new Map<number, number[]>();
+    for (const ut of Array.isArray(utRows) ? utRows : []) {
+      const uid = Number(ut.user_id);
+      const list = map.get(uid) ?? [];
+      list.push(Number(ut.tenant_id));
+      map.set(uid, list);
+    }
+    res.json({
+      users: (Array.isArray(rows) ? rows : []).map((r) => ({
+        id: Number(r.id),
+        email: String(r.email),
+        name: r.name == null ? null : String(r.name),
+        phone: r.phone == null ? null : String(r.phone),
+        role: normalizeOnPremRole(r.role),
+        isLocalAdmin: Number(r.is_local_admin ?? 0) === 1,
+        authSource: String(r.auth_source || "local"),
+        active: Number(r.active ?? 1) === 1,
+        lastLoginAt: r.last_login_at ? String(r.last_login_at) : null,
+        tenantIds: map.get(Number(r.id)) ?? [],
+      })),
+    });
+  });
+
+  onPremAdminRouter.post("/users", async (req, res) => {
+    const parsed = UserCreateSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      res.status(400).json({ error: "Invalid user payload", details: parsed.error.issues.map((i) => i.message) });
+      return;
+    }
+    const lic = await licenseClient.getStatus();
+    const maxUsers = lic.lease?.maxUsers ?? 15;
+    const [cntRows] = await db.query<RowDataPacket[]>(`SELECT COUNT(*) AS cnt FROM onprem_users WHERE active = 1`);
+    const current = Number(Array.isArray(cntRows) ? cntRows[0]?.cnt ?? 0 : 0);
+    if (current >= maxUsers) {
+      res.status(403).json({
+        code: "SEAT_LIMIT_EXCEEDED",
+        error: `Seat limit reached (${current}/${maxUsers}). Deactivate an existing user or upgrade your JBT license.`,
+      });
+      return;
+    }
+    const d = parsed.data;
+    const passwordHash = d.password ? await hashLocalPassword(d.password) : null;
+    try {
+      const [ins] = await db.query(
+        `INSERT INTO onprem_users (email, name, phone, role, password_hash, auth_source, active)
+         VALUES (:email, :name, :phone, :role, :passwordHash, 'local', 1)`,
+        {
+          email: d.email.toLowerCase(),
+          name: d.name,
+          phone: d.phone ?? null,
+          role: d.role,
+          passwordHash,
+        },
+      );
+      const userId = Number((ins as { insertId: number }).insertId);
+      const tids = d.tenantIds && d.tenantIds.length > 0 ? d.tenantIds : [req.onpremSession!.activeTenantId];
+      for (const tid of tids) {
+        await db.query(`INSERT IGNORE INTO onprem_user_tenants (user_id, tenant_id) VALUES (:userId, :tid)`, {
+          userId,
+          tid,
+        });
+      }
+      res.status(201).json({ id: userId });
+    } catch (err) {
+      if ((err as { code?: string }).code === "ER_DUP_ENTRY") {
+        res.status(409).json({ error: "A user with this email already exists" });
+        return;
+      }
+      throw err;
+    }
+  });
+
+  onPremAdminRouter.patch("/users/:id", async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      res.status(400).json({ error: "Invalid user id" });
+      return;
+    }
+    const parsed = UserPatchSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      res.status(400).json({ error: "Invalid user update", details: parsed.error.issues.map((i) => i.message) });
+      return;
+    }
+    const d = parsed.data;
+    const sets: string[] = [];
+    const params: Record<string, string | number | null> = { id };
+    if (d.name !== undefined) {
+      sets.push("name = :name");
+      params.name = d.name;
+    }
+    if (d.phone !== undefined) {
+      sets.push("phone = :phone");
+      params.phone = d.phone ?? null;
+    }
+    if (d.role !== undefined) {
+      sets.push("role = :role");
+      params.role = d.role;
+    }
+    if (d.active !== undefined) {
+      sets.push("active = :active");
+      params.active = d.active ? 1 : 0;
+    }
+    if (d.password) {
+      sets.push("password_hash = :passwordHash");
+      params.passwordHash = await hashLocalPassword(d.password);
+    }
+    if (sets.length > 0) {
+      await db.query(`UPDATE onprem_users SET ${sets.join(", ")} WHERE id = :id`, params);
+    }
+    if (d.tenantIds) {
+      await db.query(`DELETE FROM onprem_user_tenants WHERE user_id = :id`, { id });
+      for (const tid of d.tenantIds) {
+        await db.query(`INSERT IGNORE INTO onprem_user_tenants (user_id, tenant_id) VALUES (:id, :tid)`, { id, tid });
+      }
+    }
+    res.json({ ok: true });
+  });
+
+  onPremAdminRouter.get("/smtp", async (_req, res) => {
+    const cfg = await getOnPremSmtpConfig(db);
+    res.json({
+      smtp: {
+        host: cfg.host ?? "",
+        port: cfg.port ?? 587,
+        secure: Boolean(cfg.secure),
+        username: cfg.username ?? "",
+        hasPassword: Boolean(cfg.password),
+        fromEmail: cfg.fromEmail ?? "",
+        fromName: cfg.fromName ?? "",
+        webhookUrl: cfg.webhookUrl ?? "",
+        hasWebhookSecret: Boolean(cfg.webhookSecret),
+      },
+    });
+  });
+
+  onPremAdminRouter.put("/smtp", async (req, res) => {
+    const existing = await getOnPremSmtpConfig(db);
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    await saveOnPremSmtpConfig(db, {
+      host: typeof body.host === "string" ? body.host.trim() : existing.host,
+      port: typeof body.port === "number" ? body.port : existing.port,
+      secure: typeof body.secure === "boolean" ? body.secure : existing.secure,
+      username: typeof body.username === "string" ? body.username.trim() : existing.username,
+      password: typeof body.password === "string" && body.password ? body.password : existing.password,
+      fromEmail: typeof body.fromEmail === "string" ? body.fromEmail.trim() : existing.fromEmail,
+      fromName: typeof body.fromName === "string" ? body.fromName.trim() : existing.fromName,
+      webhookUrl: typeof body.webhookUrl === "string" ? body.webhookUrl.trim() : existing.webhookUrl,
+      webhookSecret:
+        typeof body.webhookSecret === "string" && body.webhookSecret ? body.webhookSecret : existing.webhookSecret,
+    });
+    res.json({ ok: true });
+  });
+
+  onPremAdminRouter.get("/audit", async (req, res) => {
+    const limit = Math.max(1, Math.min(200, Number(req.query.limit ?? 50)));
+    const [rows] = await db.query<RowDataPacket[]>(
+      `SELECT id, tenant_id, user_id, actor_email, action, entity_type, entity_id, ip, created_at
+       FROM onprem_audit_log ORDER BY id DESC LIMIT ${limit}`,
+    );
+    res.json({ entries: Array.isArray(rows) ? rows : [] });
+  });
+
+  app.use("/api/onprem/admin", onPremAdminRouter);
+
+  // ── 5. Frontend Compatibility Shims (`/api/config`, `/api/profile`, `/api/notifications`, `/api/files`, `/api/parties`) ──
+  app.get("/api/config/effective", async (_req, res) => {
+    const inst = await licenseClient.ensureInstance();
+    const orgName = inst.organizationName || "Justxsystems ERP";
+    res.json({
+      deploymentMode: "onprem",
+      product,
+      branding: {
+        appName: orgName,
+        legalName: orgName,
+        productName: product === "bos" ? "BOS" : product === "suite" ? "IMS + BOS Suite" : "IMS",
+        poweredBy: "Powered by Justxsystems",
+      },
+      features: {},
+      publicHome: { enabled: false },
+    });
+  });
+
+  app.get("/api/profile", async (req, res) => {
+    const sess = req.onpremSession;
+    if (!sess) {
+      res.status(401).json({ error: "Not signed in" });
+      return;
+    }
+    const [rows] = await db.query<RowDataPacket[]>(
+      `SELECT * FROM onprem_tenants WHERE id = :id LIMIT 1`,
+      { id: sess.activeTenantId },
+    );
+    const r = Array.isArray(rows) ? rows[0] : null;
+    if (!r) {
+      res.status(404).json({ error: "Branch profile not found" });
+      return;
+    }
+    res.json({
+      profile: {
+        id: Number(r.id),
+        businessName: String(r.business_name),
+        gstin: r.gstin ?? null,
+        pan: r.pan ?? null,
+        state: r.state ?? null,
+        stateCode: r.state_code ?? null,
+        addressLine1: r.address_line1 ?? null,
+        addressLine2: r.address_line2 ?? null,
+        email: r.email ?? null,
+        phone: r.phone ?? null,
+        logoDataUrl: r.logo_url ? signOnPremFileUrl(String(r.logo_url)) : null,
+        documentAccentColor: r.accent ?? null,
+        bankName: r.bank_name ?? null,
+        bankBranch: r.bank_branch ?? null,
+        bankAccount: r.bank_account ?? null,
+        bankIfsc: r.bank_ifsc ?? null,
+        bankUpi: r.bank_upi ?? null,
+      },
+    });
+  });
+
+  app.get("/api/notifications", async (req, res) => {
+    const sess = req.onpremSession;
+    if (!sess) {
+      res.status(401).json({ error: "Not signed in" });
+      return;
+    }
+    const [rows] = await db.query<RowDataPacket[]>(
+      `SELECT id, event_type, severity, title, body, href, entity_type, entity_id, read_at, created_at
+       FROM onprem_notifications
+       WHERE tenant_id = :tenantId AND (target_user_id IS NULL OR target_user_id = :userId)
+       ORDER BY id DESC LIMIT 50`,
+      { tenantId: sess.activeTenantId, userId: sess.userId },
+    );
+    const list = Array.isArray(rows) ? rows : [];
+    const unreadCount = list.filter((n) => !n.read_at).length;
+    res.json({ notifications: list, unreadCount });
+  });
+
+  app.post("/api/notifications/:id/read", async (req, res) => {
+    const sess = req.onpremSession;
+    if (!sess) {
+      res.status(401).json({ error: "Not signed in" });
+      return;
+    }
+    await db.query(
+      `UPDATE onprem_notifications SET read_at = CURRENT_TIMESTAMP WHERE id = :id AND tenant_id = :tenantId`,
+      { id: Number(req.params.id), tenantId: sess.activeTenantId },
+    );
+    res.json({ ok: true });
+  });
+
+  app.post("/api/files/upload", requireOnPremWrite, async (req, res) => {
+    const sess = req.onpremSession!;
+    const filename = typeof req.body?.filename === "string" ? req.body.filename : "upload.bin";
+    const base64 = typeof req.body?.dataBase64 === "string" ? req.body.dataBase64 : "";
+    if (!base64) {
+      res.status(400).json({ error: "dataBase64 is required" });
+      return;
+    }
+    const clean = base64.replace(/^data:[^;]+;base64,/, "");
+    const buf = Buffer.from(clean, "base64");
+    const saved = await saveOnPremFile(sess.activeTenantId, filename, buf);
+    res.status(201).json({ key: saved.key, url: signOnPremFileUrl(saved.url) });
+  });
+
+  app.get("/api/files/*filepath", async (req, res) => {
+    const sess = req.onpremSession;
+    const signedOk = verifyOnPremFileToken(req.path, req.query.exp, req.query.sig);
+    if (!sess && !signedOk) {
+      res.status(401).json({ error: "Unauthorized file access" });
+      return;
+    }
+    const key = req.path.replace(/^\/api\/files\//, "");
+    const buf = await readOnPremFile(key);
+    if (!buf) {
+      res.status(404).json({ error: "File not found" });
+      return;
+    }
+    res.send(buf);
+  });
+
+  // Shared Party Book (`/api/parties`)
+  const partiesRouter = Router();
+  partiesRouter.use((req, res, next) => {
+    if (!req.onpremSession) {
+      res.status(401).json({ error: "Not signed in" });
+      return;
+    }
+    if (req.method !== "GET" && req.method !== "HEAD") {
+      requireOnPremWrite(req, res, next);
+      return;
+    }
+    next();
+  });
+
+  partiesRouter.get("/", async (req, res) => {
+    const tenantId = req.onpremSession!.activeTenantId;
+    const kind = typeof req.query.kind === "string" ? req.query.kind : undefined;
+    const q = typeof req.query.q === "string" ? req.query.q : undefined;
+    const parties = await listRegistryParties(db, tenantId, {
+      kind: kind === "customer" || kind === "supplier" || kind === "both" ? kind : null,
+      q,
+      includeInactive: req.query.includeInactive === "1",
+      limit: 5000,
+    });
+    res.json({ parties });
+  });
+
+  partiesRouter.get("/suggest", async (req, res) => {
+    const tenantId = req.onpremSession!.activeTenantId;
+    const q = typeof req.query.q === "string" ? req.query.q : "";
+    const kind = req.query.kind === "supplier" ? "supplier" : "customer";
+    const limit = Math.max(1, Math.min(50, Number(req.query.limit ?? 12)));
+    const parties = await suggestRegistryParties(db, tenantId, q, { kind, limit });
+    res.json({
+      suggestions: parties.map((p) => ({
+        id: p.id,
+        key: p.id,
+        ...partyToCustomerSnapshot(p),
+        kind: p.kind,
+        contactPerson: p.contactPerson,
+      })),
+    });
+  });
+
+  partiesRouter.get("/:id", async (req, res) => {
+    const party = await loadRegistryParty(db, req.onpremSession!.activeTenantId, req.params.id);
+    if (!party) {
+      res.status(404).json({ error: "Party not found" });
+      return;
+    }
+    res.json({ party });
+  });
+
+  partiesRouter.post(["/", "/upsert"], async (req, res) => {
+    const sess = req.onpremSession!;
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const result = await upsertRegistryParty(db, sess.activeTenantId, {
+      name: String(body.name ?? "").trim() || "Unnamed Party",
+      kind: (body.kind as "customer" | "supplier" | "both" | "vendor" | undefined) ?? "customer",
+      company: body.company == null ? null : String(body.company),
+      contactPerson: body.contactPerson == null ? null : String(body.contactPerson),
+      mobile: body.mobile == null ? (body.phone == null ? null : String(body.phone)) : String(body.mobile),
+      email: body.email == null ? null : String(body.email),
+      gstin: body.gstin == null ? null : String(body.gstin),
+      address: body.address == null ? null : String(body.address),
+      city: body.city == null ? null : String(body.city),
+      state: body.state == null ? null : String(body.state),
+      notes: body.notes == null ? null : String(body.notes),
+      createdBy: sess.userId,
+      sourceTool: typeof body.sourceTool === "string" ? body.sourceTool : "parties",
+      sourceRef: typeof body.sourceRef === "string" ? body.sourceRef : null,
+    });
+    res.status(result.created ? 201 : 200).json({
+      party: result.party,
+      created: result.created,
+      customer: partyToCustomerSnapshot(result.party),
+    });
+  });
+
+  app.use("/api/parties", partiesRouter);
+
+  // ── 6. Extra Extension Hook (used by Issue #69 SSO routes) ─────────────────────────────
+  opts.mountExtraRoutes?.(app, { db, product, licenseClient });
+
+  // ── 7. Product-Gated Domain Routers (IMS / BOS / Suite) ────────────────────────────────
+  const imsHost = createOnPremImsHost({ db, licenseClient });
+  const bosHost = createOnPremBosHost({ db, licenseClient });
+
+  if (product === "ims" || product === "suite") {
+    const imsRouter = createImsRouter({
+      db,
+      host: imsHost,
+      catalogs: product === "suite" ? [bosCatalogSource(db)] : [],
+    });
+    app.use("/api/ims", imsRouter);
+    app.use("/api/public/bom-proposal", createPublicBomProposalRouter({ db, host: imsHost }));
+    app.use("/api/public/invoice-portal", createPublicInvoicePortalRouter({ db, host: imsHost }));
+    app.use("/api/public/ims-enquiry", createPublicImsEnquiryRouter({ db, host: imsHost }));
+  } else {
+    app.use("/api/ims", (_req, res) => {
+      res.status(404).json({ code: "PRODUCT_NOT_INSTALLED", error: "IMS is not installed on this BOS-only on-premise server." });
+    });
+  }
+
+  if (product === "bos" || product === "suite") {
+    const bosRouter = createBosRouter({
+      db,
+      host: bosHost,
+      connectors: product === "suite" ? [imsDealerConnector(db)] : [],
+    });
+    app.use("/api/bos", bosRouter);
+  } else {
+    app.use("/api/bos", (_req, res) => {
+      res.status(404).json({ code: "PRODUCT_NOT_INSTALLED", error: "BOS is not installed on this IMS-only on-premise server." });
+    });
+  }
+
+  app.use(
+    (
+      err: Error,
+      _req: express.Request,
+      res: express.Response,
+      _next: express.NextFunction,
+    ) => {
+      const isProd = process.env.NODE_ENV === "production";
+      console.error("[onprem-api] unhandled error:", err);
+      res.status(500).json({ error: isProd ? "Server error" : err.message || "Server error" });
+    },
+  );
+
+  return { app, licenseClient, product };
+}

@@ -1,0 +1,666 @@
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import os from "node:os";
+import type { Pool, RowDataPacket } from "mysql2/promise";
+import { pool } from "../db.js";
+import {
+  decodePemEnv,
+  productAllows,
+  verifyLicenseLease,
+  type OnPremLicenseLease,
+  type OnPremProduct,
+} from "../lib/onprem-license-crypto.js";
+import { decryptOnPremSecret, encryptOnPremSecret } from "./secrets.js";
+
+export type LicenseVerificationMode = "online" | "grace";
+
+export type LicenseCheckOutcome =
+  | {
+      allowed: true;
+      mode: LicenseVerificationMode;
+      lease: OnPremLicenseLease;
+      graceRemainingHours: number | null;
+      lastOnlineVerifiedAt: string | null;
+    }
+  | {
+      allowed: false;
+      code: string;
+      error: string;
+      status: string;
+    };
+
+export type OnPremInstanceInfo = {
+  installationId: string;
+  fingerprintHash: string;
+  product: OnPremProduct;
+  organizationName: string;
+  licenseServerUrl: string;
+  hasLicenseKey: boolean;
+  publicKeyPem: string | null;
+  publicKeyKid: string | null;
+  setupCompletedAt: string | null;
+};
+
+export type LicenseStatusSnapshot = {
+  activated: boolean;
+  status: string;
+  mode: LicenseVerificationMode | "unactivated" | "blocked";
+  product: OnPremProduct;
+  validUntil: string | null;
+  graceUntil: string | null;
+  graceRemainingHours: number | null;
+  lastOnlineVerifiedAt: string | null;
+  lastErrorCode: string | null;
+  lastErrorMessage: string | null;
+  lease: OnPremLicenseLease | null;
+};
+
+const CLOCK_SKEW_TOLERANCE_MS = 5 * 60_000;
+const DEFAULT_VERIFY_TIMEOUT_MS = 8_000;
+
+export function computeMachineFingerprint(installationId: string): string {
+  const host = process.env.ONPREM_HOST_ID?.trim() || os.hostname();
+  const dbSig = `${process.env.DB_HOST ?? "127.0.0.1"}:${process.env.DB_NAME ?? "justx_onprem"}`;
+  const raw = `${installationId}|${host}|${process.platform}|${process.arch}|${dbSig}`;
+  return createHash("sha256").update(raw, "utf8").digest("hex");
+}
+
+function defaultProduct(): OnPremProduct {
+  const p = (process.env.APP_PRODUCT ?? "ims").trim().toLowerCase();
+  if (p === "bos" || p === "suite") return p;
+  return "ims";
+}
+
+function defaultLicenseServerUrl(): string {
+  return (process.env.JBT_LICENSE_SERVER_URL ?? "https://justxsystems.com").replace(/\/+$/, "");
+}
+
+function iso(v: unknown): string | null {
+  if (!v) return null;
+  if (v instanceof Date) return v.toISOString();
+  const d = new Date(String(v));
+  return Number.isNaN(d.getTime()) ? String(v) : d.toISOString();
+}
+
+export type LicenseClientOptions = {
+  db?: Pool;
+  product?: OnPremProduct;
+  licenseServerUrl?: string;
+  pinnedPublicKeyPem?: string | null;
+  appVersion?: string;
+  timeoutMs?: number;
+  fetchImpl?: typeof fetch;
+  now?: () => number;
+  encryptionKey?: string;
+};
+
+export class OnPremLicenseClient {
+  private readonly db: Pool;
+  private readonly product: OnPremProduct;
+  private readonly defaultServerUrl: string;
+  private readonly pinnedPublicKeyPem: string | null;
+  private readonly appVersion: string;
+  private readonly timeoutMs: number;
+  private readonly fetchImpl: typeof fetch;
+  private readonly now: () => number;
+  private readonly encryptionKey?: string;
+  private memoryCache: { lease: OnPremLicenseLease; expiresAtMs: number; mode: LicenseVerificationMode; graceUntilMs: number } | null = null;
+
+  constructor(opts: LicenseClientOptions = {}) {
+    this.db = opts.db ?? pool;
+    this.product = opts.product ?? defaultProduct();
+    this.defaultServerUrl = (opts.licenseServerUrl ?? defaultLicenseServerUrl()).replace(/\/+$/, "");
+    this.pinnedPublicKeyPem =
+      opts.pinnedPublicKeyPem !== undefined
+        ? opts.pinnedPublicKeyPem
+        : decodePemEnv(process.env.JBT_LICENSE_PUBLIC_KEY_PEM);
+    this.appVersion = opts.appVersion ?? process.env.APP_VERSION ?? "2026.12.0";
+    this.timeoutMs = opts.timeoutMs ?? Number(process.env.JBT_LICENSE_TIMEOUT_MS ?? DEFAULT_VERIFY_TIMEOUT_MS);
+    this.fetchImpl = opts.fetchImpl ?? fetch;
+    this.now = opts.now ?? (() => Date.now());
+    this.encryptionKey = opts.encryptionKey;
+  }
+
+  get configuredProduct(): OnPremProduct {
+    return this.product;
+  }
+
+  /** Ensure singleton `onprem_instance` and `onprem_license_cache` rows exist. */
+  async ensureInstance(): Promise<OnPremInstanceInfo> {
+    const [rows] = await this.db.query<RowDataPacket[]>(
+      `SELECT * FROM onprem_instance WHERE id = 1 LIMIT 1`,
+    );
+    let row = Array.isArray(rows) ? rows[0] : null;
+    if (!row) {
+      const installationId = process.env.ONPREM_INSTALLATION_ID?.trim() || `inst-${randomUUID().replace(/-/g, "").slice(0, 24)}`;
+      const fingerprintHash = computeMachineFingerprint(installationId);
+      await this.db.query(
+        `INSERT INTO onprem_instance
+           (id, installation_id, fingerprint_hash, product, organization_name, license_server_url, public_key_pem)
+         VALUES
+           (1, :instId, :fp, :product, '', :serverUrl, :pubKey)
+         ON DUPLICATE KEY UPDATE id = id`,
+        {
+          instId: installationId,
+          fp: fingerprintHash,
+          product: this.product,
+          serverUrl: this.defaultServerUrl,
+          pubKey: this.pinnedPublicKeyPem,
+        },
+      );
+      await this.db.query(
+        `INSERT INTO onprem_license_cache (id, status) VALUES (1, 'unactivated')
+         ON DUPLICATE KEY UPDATE id = id`,
+      );
+      const [reloaded] = await this.db.query<RowDataPacket[]>(
+        `SELECT * FROM onprem_instance WHERE id = 1 LIMIT 1`,
+      );
+      row = Array.isArray(reloaded) ? reloaded[0] : null;
+    }
+
+    return {
+      installationId: String(row?.installation_id ?? ""),
+      fingerprintHash: String(row?.fingerprint_hash ?? ""),
+      product: (String(row?.product ?? this.product) as OnPremProduct),
+      organizationName: String(row?.organization_name ?? ""),
+      licenseServerUrl: String(row?.license_server_url ?? this.defaultServerUrl).replace(/\/+$/, ""),
+      hasLicenseKey: Boolean(row?.license_key_enc),
+      publicKeyPem: this.pinnedPublicKeyPem || (row?.public_key_pem ? String(row.public_key_pem) : null),
+      publicKeyKid: row?.public_key_kid ? String(row.public_key_kid) : null,
+      setupCompletedAt: iso(row?.setup_completed_at),
+    };
+  }
+
+  private async countActiveUsersAndBranches(): Promise<{ activeUsers: number; branchCount: number }> {
+    try {
+      const [[uRow], [bRow]] = await Promise.all([
+        this.db.query<RowDataPacket[]>(`SELECT COUNT(*) AS cnt FROM onprem_users WHERE active = 1`),
+        this.db.query<RowDataPacket[]>(`SELECT COUNT(*) AS cnt FROM onprem_tenants WHERE active = 1`),
+      ]);
+      return {
+        activeUsers: Number(Array.isArray(uRow) ? uRow[0]?.cnt ?? 0 : 0),
+        branchCount: Number(Array.isArray(bRow) ? bRow[0]?.cnt ?? 0 : 0),
+      };
+    } catch {
+      return { activeUsers: 0, branchCount: 0 };
+    }
+  }
+
+  /**
+   * First-run activation (or license key update) against JBT Online.
+   * Requires live HTTPS reachability to JBT Online and binds this server's installation ID.
+   */
+  async activate(input: {
+    licenseKey: string;
+    licenseServerUrl?: string;
+    organizationName?: string;
+  }): Promise<LicenseCheckOutcome> {
+    const inst = await this.ensureInstance();
+    const serverUrl = (input.licenseServerUrl?.trim() || inst.licenseServerUrl || this.defaultServerUrl).replace(/\/+$/, "");
+    const licenseKey = input.licenseKey.trim();
+    if (!licenseKey) {
+      return { allowed: false, code: "LICENSE_KEY_REQUIRED", error: "License key is required.", status: "unactivated" };
+    }
+
+    const counts = await this.countActiveUsersAndBranches();
+    const nonce = randomBytes(16).toString("hex");
+    const response = await this.callJbtOnline(serverUrl, "activate", {
+      licenseKey,
+      installationId: inst.installationId,
+      fingerprintHash: inst.fingerprintHash,
+      hostname: os.hostname(),
+      product: this.product,
+      activeUserCount: Math.max(1, counts.activeUsers),
+      branchCount: Math.max(1, counts.branchCount),
+      appVersion: this.appVersion,
+      nonce,
+    });
+
+    if (!response.reachable) {
+      return {
+        allowed: false,
+        code: "LICENSE_SERVER_UNREACHABLE",
+        error: `Cannot reach Justxsystems License Server (${serverUrl}) to activate: ${response.networkError}`,
+        status: "unactivated",
+      };
+    }
+
+    if (!response.body.valid) {
+      const code = String(response.body.code ?? "LICENSE_DENIED");
+      const error = String(response.body.error ?? "License activation rejected by Justxsystems.");
+      await this.recordDenied(code, error);
+      return { allowed: false, code, error, status: "denied" };
+    }
+
+    const leaseToken = String(response.body.leaseToken ?? "");
+    const pubKeyPem = this.pinnedPublicKeyPem || String(response.body.publicKeyPem ?? "");
+    const kid = response.body.kid ? String(response.body.kid) : null;
+
+    const verified = verifyLicenseLease(leaseToken, pubKeyPem, {
+      expectedNonce: nonce,
+      expectedInstallationId: inst.installationId,
+      expectedFingerprintHash: inst.fingerprintHash,
+      expectedProduct: this.product,
+      nowSec: Math.floor(this.now() / 1000),
+    });
+    if (!verified.ok) {
+      return {
+        allowed: false,
+        code: verified.code,
+        error: `License response failed cryptographic verification: ${verified.error}`,
+        status: "invalid_signature",
+      };
+    }
+
+    const orgName = input.organizationName?.trim() || verified.lease.organizationName || verified.lease.businessName;
+    const keyEnc = encryptOnPremSecret(licenseKey, this.encryptionKey);
+    await this.db.query(
+      `UPDATE onprem_instance
+       SET license_server_url = :serverUrl,
+           license_key_enc = :keyEnc,
+           public_key_pem = :pubKey,
+           public_key_kid = :kid,
+           product = :product,
+           organization_name = CASE WHEN :orgName <> '' THEN :orgName ELSE organization_name END
+       WHERE id = 1`,
+      {
+        serverUrl,
+        keyEnc,
+        pubKey: pubKeyPem,
+        kid,
+        product: this.product,
+        orgName,
+      },
+    );
+
+    await this.persistVerifiedLease(leaseToken, verified.lease);
+    return {
+      allowed: true,
+      mode: "online",
+      lease: verified.lease,
+      graceRemainingHours: null,
+      lastOnlineVerifiedAt: verified.lease.serverTime,
+    };
+  }
+
+  /**
+   * Mandatory live license check called on EVERY user login (SSO or local) and periodic heartbeat.
+   * - Online valid → updates signed lease + advances anti-rollback clock.
+   * - Online explicit denial (revoked/suspended/expired/seats/binding) → IMMEDIATE HARD-BLOCK (never grace).
+   * - Network unreachable → checks signed cached lease + anti-clock-rollback + grace window.
+   */
+  async verifyForLogin(mode: "login" | "heartbeat" = "login"): Promise<LicenseCheckOutcome> {
+    const inst = await this.ensureInstance();
+    const [instRows] = await this.db.query<RowDataPacket[]>(
+      `SELECT license_key_enc, public_key_pem, license_server_url FROM onprem_instance WHERE id = 1 LIMIT 1`,
+    );
+    const instRow = Array.isArray(instRows) ? instRows[0] : null;
+    if (!instRow?.license_key_enc) {
+      return {
+        allowed: false,
+        code: "LICENSE_NOT_ACTIVATED",
+        error: "This on-premise server is not activated yet. Complete initial setup with your JBT license key.",
+        status: "unactivated",
+      };
+    }
+
+    const licenseKey = decryptOnPremSecret(String(instRow.license_key_enc), this.encryptionKey);
+    const serverUrl = String(instRow.license_server_url || this.defaultServerUrl).replace(/\/+$/, "");
+    const pubKeyPem = this.pinnedPublicKeyPem || (instRow.public_key_pem ? String(instRow.public_key_pem) : "");
+    const counts = await this.countActiveUsersAndBranches();
+    const nonce = randomBytes(16).toString("hex");
+
+    const response = await this.callJbtOnline(serverUrl, mode === "heartbeat" ? "heartbeat" : "verify", {
+      licenseKey,
+      installationId: inst.installationId,
+      fingerprintHash: inst.fingerprintHash,
+      hostname: os.hostname(),
+      product: this.product,
+      activeUserCount: counts.activeUsers,
+      branchCount: counts.branchCount,
+      appVersion: this.appVersion,
+      nonce,
+    });
+
+    if (response.reachable) {
+      if (!response.body.valid) {
+        const code = String(response.body.code ?? "LICENSE_DENIED");
+        const error = String(response.body.error ?? "License denied by Justxsystems.");
+        await this.recordDenied(code, error);
+        this.memoryCache = null;
+        return { allowed: false, code, error, status: "denied" };
+      }
+
+      const leaseToken = String(response.body.leaseToken ?? "");
+      const effectivePubKey = pubKeyPem || String(response.body.publicKeyPem ?? "");
+      const verified = verifyLicenseLease(leaseToken, effectivePubKey, {
+        expectedNonce: nonce,
+        expectedInstallationId: inst.installationId,
+        expectedFingerprintHash: inst.fingerprintHash,
+        expectedProduct: this.product,
+        nowSec: Math.floor(this.now() / 1000),
+      });
+      if (!verified.ok) {
+        const error = `License verification signature invalid: ${verified.error}`;
+        await this.recordDenied(verified.code, error);
+        this.memoryCache = null;
+        return { allowed: false, code: verified.code, error, status: "invalid_signature" };
+      }
+
+      await this.persistVerifiedLease(leaseToken, verified.lease);
+      return {
+        allowed: true,
+        mode: "online",
+        lease: verified.lease,
+        graceRemainingHours: null,
+        lastOnlineVerifiedAt: verified.lease.serverTime,
+      };
+    }
+
+    // JBT Online unreachable (network outage / timeout / 5xx) → evaluate signed grace lease
+    return this.evaluateOfflineGrace(inst, pubKeyPem, response.networkError);
+  }
+
+  private async evaluateOfflineGrace(
+    inst: OnPremInstanceInfo,
+    pubKeyPem: string,
+    networkError: string,
+  ): Promise<LicenseCheckOutcome> {
+    const [cacheRows] = await this.db.query<RowDataPacket[]>(
+      `SELECT * FROM onprem_license_cache WHERE id = 1 LIMIT 1`,
+    );
+    const cache = Array.isArray(cacheRows) ? cacheRows[0] : null;
+    if (!cache?.lease_token || !pubKeyPem) {
+      return {
+        allowed: false,
+        code: "LICENSE_SERVER_UNREACHABLE",
+        error: `Cannot reach Justxsystems License Server and no valid cached lease exists (${networkError}).`,
+        status: "unreachable",
+      };
+    }
+
+    if (String(cache.status) === "denied") {
+      return {
+        allowed: false,
+        code: String(cache.last_error_code ?? "LICENSE_DENIED"),
+        error: String(cache.last_error_message ?? "License was previously denied by Justxsystems."),
+        status: "denied",
+      };
+    }
+
+    const nowMs = this.now();
+    const maxSeenStr = iso(cache.max_seen_server_time);
+    if (maxSeenStr) {
+      const maxSeenMs = new Date(maxSeenStr).getTime();
+      if (!Number.isNaN(maxSeenMs) && nowMs < maxSeenMs - CLOCK_SKEW_TOLERANCE_MS) {
+        await this.db.query(
+          `UPDATE onprem_license_cache
+           SET last_error_code = 'CLOCK_TAMPER_DETECTED',
+               last_error_message = 'System clock moved backwards past last verified JBT server time.'
+           WHERE id = 1`,
+        );
+        return {
+          allowed: false,
+          code: "CLOCK_TAMPER_DETECTED",
+          error: "Server clock rollback detected. Synchronize NTP time and restore connectivity to Justxsystems.",
+          status: "clock_tamper",
+        };
+      }
+    }
+
+    const verified = verifyLicenseLease(String(cache.lease_token), pubKeyPem, {
+      expectedInstallationId: inst.installationId,
+      expectedFingerprintHash: inst.fingerprintHash,
+      expectedProduct: this.product,
+      allowGrace: true,
+      nowSec: Math.floor(nowMs / 1000),
+    });
+    if (!verified.ok) {
+      return {
+        allowed: false,
+        code: verified.code,
+        error: `Justxsystems License Server is unreachable and cached lease is invalid (${verified.error}).`,
+        status: "grace_expired",
+      };
+    }
+
+    const lease = verified.lease;
+    if (lease.graceHours <= 0) {
+      return {
+        allowed: false,
+        code: "LICENSE_SERVER_UNREACHABLE",
+        error: "License requires live online verification (grace_hours = 0) and Justxsystems License Server is currently unreachable.",
+        status: "unreachable",
+      };
+    }
+
+    const graceUntilMs = lease.graceUntil * 1000;
+    const validUntilMs = new Date(lease.validUntil).getTime();
+    const effectiveEndMs = Math.min(graceUntilMs, validUntilMs);
+    if (nowMs > effectiveEndMs) {
+      return {
+        allowed: false,
+        code: "LICENSE_GRACE_EXPIRED",
+        error: "Offline outage grace period has expired. Restore internet connectivity to Justxsystems License Server.",
+        status: "grace_expired",
+      };
+    }
+
+    const graceRemainingHours = Math.max(0, Math.round(((effectiveEndMs - nowMs) / 3_600_000) * 10) / 10);
+    await this.db.query(
+      `UPDATE onprem_license_cache
+       SET status = 'grace',
+           last_error_code = 'LICENSE_SERVER_UNREACHABLE',
+           last_error_message = :msg
+       WHERE id = 1`,
+      { msg: `Using offline grace lease (${graceRemainingHours}h remaining): ${networkError}`.slice(0, 500) },
+    );
+    this.memoryCache = {
+      lease,
+      expiresAtMs: effectiveEndMs,
+      mode: "grace",
+      graceUntilMs: effectiveEndMs,
+    };
+
+    return {
+      allowed: true,
+      mode: "grace",
+      lease,
+      graceRemainingHours,
+      lastOnlineVerifiedAt: iso(cache.last_online_verified_at),
+    };
+  }
+
+  private async persistVerifiedLease(leaseToken: string, lease: OnPremLicenseLease): Promise<void> {
+    const serverTimeDate = new Date(lease.serverTime);
+    const validUntilDate = new Date(lease.validUntil);
+    const graceUntilDate = new Date(lease.graceUntil * 1000);
+
+    await this.db.query(
+      `INSERT INTO onprem_license_cache
+         (id, license_id, lease_token, lease_json, status, valid_until, grace_until,
+          last_online_verified_at, max_seen_server_time, last_error_code, last_error_message)
+       VALUES
+         (1, :licenseId, :token, CAST(:leaseJson AS JSON), 'active', :validUntil, :graceUntil,
+          :serverTime, :serverTime, NULL, NULL)
+       ON DUPLICATE KEY UPDATE
+         license_id = VALUES(license_id),
+         lease_token = VALUES(lease_token),
+         lease_json = VALUES(lease_json),
+         status = 'active',
+         valid_until = VALUES(valid_until),
+         grace_until = VALUES(grace_until),
+         last_online_verified_at = VALUES(last_online_verified_at),
+         max_seen_server_time = GREATEST(COALESCE(max_seen_server_time, VALUES(max_seen_server_time)), VALUES(max_seen_server_time)),
+         last_error_code = NULL,
+         last_error_message = NULL`,
+      {
+        licenseId: lease.licenseId,
+        token: leaseToken,
+        leaseJson: JSON.stringify(lease),
+        validUntil: validUntilDate,
+        graceUntil: graceUntilDate,
+        serverTime: serverTimeDate,
+      },
+    );
+
+    this.memoryCache = {
+      lease,
+      expiresAtMs: Math.min(validUntilDate.getTime(), graceUntilDate.getTime()),
+      mode: "online",
+      graceUntilMs: graceUntilDate.getTime(),
+    };
+  }
+
+  private async recordDenied(code: string, message: string): Promise<void> {
+    await this.db
+      .query(
+        `INSERT INTO onprem_license_cache (id, status, last_error_code, last_error_message)
+         VALUES (1, 'denied', :code, :msg)
+         ON DUPLICATE KEY UPDATE
+           status = 'denied',
+           last_error_code = VALUES(last_error_code),
+           last_error_message = VALUES(last_error_message)`,
+        { code: code.slice(0, 64), msg: message.slice(0, 500) },
+      )
+      .catch(() => undefined);
+  }
+
+  private async callJbtOnline(
+    serverUrl: string,
+    action: "activate" | "verify" | "heartbeat",
+    payload: Record<string, unknown>,
+  ): Promise<
+    | { reachable: true; status: number; body: Record<string, unknown> }
+    | { reachable: false; networkError: string }
+  > {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+    try {
+      const res = await this.fetchImpl(`${serverUrl}/api/license/v1/${action}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+          "User-Agent": `JBT-OnPrem/${this.appVersion}`,
+        },
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      });
+      if (res.status >= 500) {
+        return { reachable: false, networkError: `HTTP ${res.status} from JBT License Server` };
+      }
+      const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      return { reachable: true, status: res.status, body };
+    } catch (err) {
+      return {
+        reachable: false,
+        networkError: err instanceof Error ? err.message : "Network error",
+      };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /** Fast snapshot of current license status & entitlements for UI banners and Host Adapters. */
+  async getStatus(): Promise<LicenseStatusSnapshot> {
+    const inst = await this.ensureInstance();
+    const [rows] = await this.db.query<RowDataPacket[]>(
+      `SELECT * FROM onprem_license_cache WHERE id = 1 LIMIT 1`,
+    );
+    const cache = Array.isArray(rows) ? rows[0] : null;
+    if (!inst.hasLicenseKey || !cache) {
+      return {
+        activated: false,
+        status: "unactivated",
+        mode: "unactivated",
+        product: this.product,
+        validUntil: null,
+        graceUntil: null,
+        graceRemainingHours: null,
+        lastOnlineVerifiedAt: null,
+        lastErrorCode: null,
+        lastErrorMessage: null,
+        lease: null,
+      };
+    }
+
+    let lease: OnPremLicenseLease | null = null;
+    if (cache.lease_json) {
+      try {
+        lease =
+          typeof cache.lease_json === "string"
+            ? (JSON.parse(cache.lease_json) as OnPremLicenseLease)
+            : (cache.lease_json as OnPremLicenseLease);
+      } catch {
+        lease = null;
+      }
+    }
+
+    const status = String(cache.status || "unactivated");
+    const validUntil = iso(cache.valid_until);
+    const graceUntil = iso(cache.grace_until);
+    const nowMs = this.now();
+    const graceRemainingHours =
+      status === "grace" && graceUntil
+        ? Math.max(0, Math.round(((new Date(graceUntil).getTime() - nowMs) / 3_600_000) * 10) / 10)
+        : null;
+
+    const mode: LicenseStatusSnapshot["mode"] =
+      status === "active"
+        ? "online"
+        : status === "grace"
+          ? "grace"
+          : status === "unactivated"
+            ? "unactivated"
+            : "blocked";
+
+    return {
+      activated: Boolean(inst.hasLicenseKey && lease),
+      status,
+      mode,
+      product: this.product,
+      validUntil,
+      graceUntil,
+      graceRemainingHours,
+      lastOnlineVerifiedAt: iso(cache.last_online_verified_at),
+      lastErrorCode: cache.last_error_code ? String(cache.last_error_code) : null,
+      lastErrorMessage: cache.last_error_message ? String(cache.last_error_message) : null,
+      lease,
+    };
+  }
+
+  /** Fast entitlement check used by `OnPremImsHost` and `OnPremBosHost` on API requests. */
+  async getActiveLeaseForProduct(requiredProduct: "ims" | "bos"): Promise<OnPremLicenseLease | null> {
+    const nowMs = this.now();
+    if (this.memoryCache && nowMs <= this.memoryCache.expiresAtMs) {
+      return productAllows(this.memoryCache.lease.product, requiredProduct) ? this.memoryCache.lease : null;
+    }
+    const snap = await this.getStatus();
+    if (!snap.lease) return null;
+    if (snap.mode === "blocked" || snap.mode === "unactivated") return null;
+    if (!productAllows(snap.lease.product, requiredProduct)) return null;
+    const validUntilMs = new Date(snap.lease.validUntil).getTime();
+    if (nowMs > validUntilMs) return null;
+    const graceUntilMs = snap.lease.graceUntil * 1000;
+    if (snap.mode === "grace" && nowMs > graceUntilMs) return null;
+    this.memoryCache = {
+      lease: snap.lease,
+      expiresAtMs: Math.min(validUntilMs, graceUntilMs),
+      mode: snap.mode === "grace" ? "grace" : "online",
+      graceUntilMs,
+    };
+    return snap.lease;
+  }
+
+  /** Periodic background re-verification against JBT Online (default every 4 hours). */
+  startHeartbeatScheduler(intervalMinutes = Number(process.env.ONPREM_LICENSE_HEARTBEAT_MINUTES ?? 240)): NodeJS.Timeout {
+    const ms = Math.max(5, intervalMinutes) * 60_000;
+    const timer = setInterval(() => {
+      void this.verifyForLogin("heartbeat").catch((err) => {
+        console.warn("[onprem-license] periodic heartbeat failed:", err instanceof Error ? err.message : err);
+      });
+    }, ms);
+    timer.unref?.();
+    return timer;
+  }
+}
