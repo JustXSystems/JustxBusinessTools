@@ -731,3 +731,35 @@ export async function listAllInstallerSessions(
   );
   return (Array.isArray(rows) ? rows : []).map((r) => mapSessionRow(r as Record<string, unknown>));
 }
+
+export async function lookupActiveInstallerToken(
+  token: string,
+  db: Pool = pool,
+): Promise<
+  | { ok: true; product: OnPremProduct; organizationName: string }
+  | { ok: false; status: number; error: string }
+> {
+  await ensureInstallerKitSchema(db);
+  const hash = hashInstallerToken(token);
+  const [rows] = await db.query<RowDataPacket[]>(
+    `SELECT t.product, t.status, t.expires_at, bp.business_name, o.name AS organization_name
+     FROM onprem_installer_tokens t
+     LEFT JOIN business_profiles bp ON bp.id = t.business_profile_id
+     LEFT JOIN organizations o ON o.id = t.organization_id
+     WHERE t.token_hash = :hash
+     LIMIT 1`,
+    { hash },
+  );
+  const row = Array.isArray(rows) ? rows[0] : null;
+  if (!row) return { ok: false, status: 404, error: "Invalid installation kit token." };
+  if (String(row.status) === "revoked") return { ok: false, status: 403, error: "Installation kit token revoked." };
+  const expMs = new Date(String(row.expires_at)).getTime();
+  if (Number.isNaN(expMs) || expMs <= Date.now()) {
+    return { ok: false, status: 410, error: "Installation kit token expired." };
+  }
+  return {
+    ok: true,
+    product: String(row.product || "ims") as OnPremProduct,
+    organizationName: String(row.organization_name || row.business_name || ""),
+  };
+}

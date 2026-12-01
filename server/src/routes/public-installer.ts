@@ -4,9 +4,16 @@ import { z } from "zod";
 import {
   buildDeployBundlePayload,
   exchangeBootstrapTokenForManifest,
+  lookupActiveInstallerToken,
   readInstallerEngineAsset,
   recordInstallerTelemetry,
 } from "../lib/onprem-installer.js";
+import {
+  buildSlimInstallerKitZip,
+  buildUnixBootstrapSh,
+  buildWindowsBootstrapPs1,
+  type InstallerPlatform,
+} from "../lib/installer-launchers.js";
 import type { LicenseKeyPair } from "../lib/onprem-license-crypto.js";
 
 const ManifestReqSchema = z.object({
@@ -111,6 +118,78 @@ export function createPublicInstallerRouter(deps?: PublicInstallerRouterDeps): R
       return;
     }
     res.json({ ok: true });
+  });
+
+  router.get("/download", async (req, res) => {
+    const token = String(req.query.token || "").trim();
+    const rawPlat = String(req.query.platform || "windows").toLowerCase();
+    const platform: InstallerPlatform =
+      rawPlat === "linux" || rawPlat === "macos" || rawPlat === "windows" ? rawPlat : "windows";
+    if (!token) {
+      res.status(400).json({ error: "Missing installation token" });
+      return;
+    }
+    const found = await lookupActiveInstallerToken(token, deps?.db);
+    if (!found.ok) {
+      res.status(found.status).json({ error: found.error });
+      return;
+    }
+    const { fileName, buffer } = buildSlimInstallerKitZip(platform, {
+      jbtUrl: resolvePublicApiOrigin(req),
+      token,
+      product: found.product,
+      organizationName: found.organizationName,
+    });
+    res.setHeader("Content-Type", "application/zip");
+    res.setHeader("Content-Disposition", `attachment; filename="${fileName}"`);
+    res.setHeader("Cache-Control", "no-store");
+    res.send(buffer);
+  });
+
+  router.get("/bootstrap.ps1", async (req, res) => {
+    const token = String(req.query.token || "").trim();
+    if (!token) {
+      res.status(400).send("# Missing token\n");
+      return;
+    }
+    const found = await lookupActiveInstallerToken(token, deps?.db);
+    if (!found.ok) {
+      res.status(found.status).send(`# Error: ${found.error}\n`);
+      return;
+    }
+    res.setHeader("Content-Type", "text/plain; charset=utf-8");
+    res.setHeader("Cache-Control", "no-store");
+    res.send(
+      buildWindowsBootstrapPs1({
+        jbtUrl: resolvePublicApiOrigin(req),
+        token,
+        product: found.product,
+        organizationName: found.organizationName,
+      }),
+    );
+  });
+
+  router.get("/bootstrap.sh", async (req, res) => {
+    const token = String(req.query.token || "").trim();
+    if (!token) {
+      res.status(400).send("# Missing token\n");
+      return;
+    }
+    const found = await lookupActiveInstallerToken(token, deps?.db);
+    if (!found.ok) {
+      res.status(found.status).send(`# Error: ${found.error}\n`);
+      return;
+    }
+    res.setHeader("Content-Type", "text/x-shellscript; charset=utf-8");
+    res.setHeader("Cache-Control", "no-store");
+    res.send(
+      buildUnixBootstrapSh({
+        jbtUrl: resolvePublicApiOrigin(req),
+        token,
+        product: found.product,
+        organizationName: found.organizationName,
+      }),
+    );
   });
 
   return router;
