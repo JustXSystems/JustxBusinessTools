@@ -1,0 +1,77 @@
+export type DeploymentMode = "saas" | "onprem";
+export type AppProduct = "jbt" | "ims" | "bos" | "suite";
+
+export function getDeploymentMode(env: Record<string, string | undefined> = process.env): DeploymentMode {
+  const raw = (env.NEXT_PUBLIC_DEPLOYMENT_MODE ?? "saas").trim().toLowerCase();
+  return raw === "onprem" ? "onprem" : "saas";
+}
+
+export function isOnPremDeployment(env: Record<string, string | undefined> = process.env): boolean {
+  return getDeploymentMode(env) === "onprem";
+}
+
+export function getAppProduct(env: Record<string, string | undefined> = process.env): AppProduct {
+  const mode = getDeploymentMode(env);
+  const raw = (env.NEXT_PUBLIC_APP_PRODUCT ?? (mode === "onprem" ? "ims" : "jbt")).trim().toLowerCase();
+  if (raw === "ims" || raw === "bos" || raw === "suite" || raw === "jbt") return raw;
+  return mode === "onprem" ? "ims" : "jbt";
+}
+
+export function isProductEnabled(
+  product: "ims" | "bos",
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  if (!isOnPremDeployment(env)) return true;
+  const app = getAppProduct(env);
+  if (app === "suite" || app === "jbt") return true;
+  return app === product;
+}
+
+export function defaultOnPremLandingPath(product: AppProduct = getAppProduct()): string {
+  if (product === "ims") return "/ims";
+  if (product === "bos") return "/bos";
+  return "/";
+}
+
+const SAAS_ONLY_PREFIXES = ["/admin", "/subscription", "/register", "/enter", "/googlemaps2mappls", "/pinway"];
+
+/** Returns true if `pathname` should be blocked in On-Premise mode for the configured product. */
+export function isBlockedOnPremPath(
+  pathname: string,
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  if (!isOnPremDeployment(env)) return false;
+  const p = pathname || "/";
+  if (SAAS_ONLY_PREFIXES.some((prefix) => p === prefix || p.startsWith(`${prefix}/`))) {
+    return true;
+  }
+  const app = getAppProduct(env);
+  if (app === "ims" && (p === "/bos" || p.startsWith("/bos/"))) return true;
+  if (app === "bos" && (p === "/ims" || p.startsWith("/ims/"))) return true;
+  return false;
+}
+
+export function formatLicenseErrorMessage(code: string | null | undefined, fallback?: string): string {
+  switch (code) {
+    case "LICENSE_EXPIRED":
+      return fallback || "Your Justxsystems license has expired. Renew your license in JBT to restore login access.";
+    case "LICENSE_REVOKED":
+      return fallback || "This server license has been revoked by Justxsystems. Contact your administrator or Justxsystems support.";
+    case "LICENSE_SUSPENDED":
+      return fallback || "This server license is suspended. Contact Justxsystems billing or support to reactivate.";
+    case "SEAT_LIMIT_EXCEEDED":
+      return fallback || "Active user seats have reached the license limit. Ask your IT admin to deactivate unused accounts or upgrade seats.";
+    case "LICENSE_SERVER_UNREACHABLE":
+      return fallback || "Cannot reach Justxsystems License Server to validate your license. Check outbound HTTPS connectivity.";
+    case "LICENSE_GRACE_EXPIRED":
+      return fallback || "Offline outage grace window has expired. Restore internet access to Justxsystems License Server.";
+    case "CLOCK_TAMPER_DETECTED":
+      return fallback || "Server clock rollback detected. Synchronize NTP time on the host server and reconnect to Justxsystems.";
+    case "SSO_REQUIRED":
+      return fallback || "Local password login is disabled by your organization. Sign in using your Corporate SSO button.";
+    case "SSO_GROUP_NOT_AUTHORIZED":
+      return fallback || "Your SSO account is not assigned to an authorized ERP group. Contact your IT administrator.";
+    default:
+      return fallback || "Sign-in was blocked. Contact your IT administrator.";
+  }
+}

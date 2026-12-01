@@ -9,6 +9,8 @@ import { useToolIconConfig, useToolName } from "@/components/config/ConfigProvid
 import { useActiveColorMode, useDynamicToolFavicon } from "@/components/common/ToolIconMark";
 import { isImageIcon, resolveIconAssetUrl, resolveToolIconSource } from "@/lib/tool-icons";
 import { ImpersonationBanner } from "@/components/layout/ImpersonationBanner";
+import { OnPremLicenseBanner } from "@/components/onprem/OnPremLicenseBanner";
+import { OnPremSsoButtons } from "@/components/onprem/OnPremSsoButtons";
 import { api } from "@/lib/api";
 import { publicAssetUrl, withBasePath } from "@/lib/base-path";
 import { clearSubscriptionSnapshot } from "@/lib/subscription-cache";
@@ -63,13 +65,14 @@ export function ImsStandalone() {
   if (!user) {
     return (
       <Gate productName={productName} logoSrc={logoSrc}>
-        <div className="ims-gate-card">
-          <h2 style={{ margin: "0 0 6px", fontSize: 22, fontWeight: 600 }}>
+        <div className="ims-gate-card" style={{ display: "grid", gap: 12 }}>
+          <h2 style={{ margin: "0 0 2px", fontSize: 22, fontWeight: 600 }}>
             Welcome to {productName}
           </h2>
-          <p className="bos-text-muted" style={{ margin: "0 0 18px" }}>
-            Inventory, purchasing, GST sales and collections for dealers. Sign in with your Justxsystems Business Tools account.
+          <p className="bos-text-muted" style={{ margin: "0 0 6px" }}>
+            Inventory, purchasing, GST sales and collections for dealers. Sign in to continue.
           </p>
+          <OnPremSsoButtons redirectTo="/ims" />
           <a className="bos-btn bos-btn-primary bos-btn-block" href={withBasePath("/login?next=/ims")}>
             Sign in
           </a>
@@ -81,6 +84,7 @@ export function ImsStandalone() {
   return (
     <>
       <ImpersonationBanner />
+      <OnPremLicenseBanner />
       <ImsApp mode="standalone" onSignOut={() => void signOut()} />
     </>
   );

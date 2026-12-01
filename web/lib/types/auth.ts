@@ -8,6 +8,19 @@ export type SessionUser = {
   organizationName: string;
   businessProfileId: number;
   isPlatformAdmin?: boolean;
+  /** On-Premise IT admin (owner/admin/local break-glass admin). */
+  isOnPremAdmin?: boolean;
+  authSource?: "local" | "oidc" | "saml";
+  deploymentMode?: "saas" | "onprem";
+  product?: string;
+  license?: {
+    status: string;
+    mode: string;
+    validUntil: string | null;
+    graceRemainingHours: number | null;
+    maxUsers: number | null;
+    maxBranches: number | null;
+  };
   /** Platform super only — operator act-as role for troubleshooting. */
   actAsRole?: "owner" | "admin" | "staff" | "viewer" | null;
   branches: Array<{

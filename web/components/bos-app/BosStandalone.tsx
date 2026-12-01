@@ -9,9 +9,12 @@ import { usePlatformConfig, useToolIconConfig } from "@/components/config/Config
 import { useActiveColorMode, useDynamicToolFavicon } from "@/components/common/ToolIconMark";
 import { resolveIconAssetUrl, resolveToolIconSource } from "@/lib/tool-icons";
 import { ImpersonationBanner } from "@/components/layout/ImpersonationBanner";
+import { OnPremLicenseBanner } from "@/components/onprem/OnPremLicenseBanner";
+import { OnPremSsoButtons } from "@/components/onprem/OnPremSsoButtons";
 import { api, requestPhoneOtp } from "@/lib/api";
 import { publicAssetUrl, withBasePath } from "@/lib/base-path";
 import { isBosLive } from "@/lib/bos-app/handoff";
+import { isProductEnabled } from "@/lib/deployment-mode";
 import { clearSubscriptionSnapshot } from "@/lib/subscription-cache";
 import { clearToolCart } from "@/lib/tool-cart";
 import { BOS_LOGO, BosApp } from "./BosApp";
@@ -123,7 +126,8 @@ function LoginCard({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
   return (
     <form className="bos-login-card" onSubmit={method === "password" ? submitPassword : submitOtp}>
       <h2 className="bos-login-title">Welcome to Justxsystems BOS</h2>
-      <p className="bos-login-sub">Sign in with your Justxsystems Business Tools account.</p>
+      <p className="bos-login-sub">Sign in to your Business Operating System.</p>
+      <OnPremSsoButtons redirectTo="/bos" />
       {methods.phoneOtp ? (
         <Segmented
           block
@@ -269,7 +273,10 @@ export function BosStandalone() {
     return <Gate>{stage === "splash" ? <Splash logoSrc={logoSrc} sub="Your Business Operating System" onLogin={() => setStage("login")} /> : <LoginCard onSignedIn={refresh} />}</Gate>;
   }
 
-  const enabled = Boolean(user.isPlatformAdmin) || isBosLive(config?.catalog);
+  const enabled =
+    Boolean(user.isPlatformAdmin) ||
+    (user.deploymentMode === "onprem" && isProductEnabled("bos")) ||
+    isBosLive(config?.catalog);
   if (!enabled) {
     return (
       <Gate>
@@ -292,6 +299,7 @@ export function BosStandalone() {
   return (
     <>
       <ImpersonationBanner />
+      <OnPremLicenseBanner />
       <BosApp mode="standalone" onSignOut={() => void signOut()} />
     </>
   );

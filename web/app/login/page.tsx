@@ -19,6 +19,12 @@ import { usePlatformBranding } from "@/components/branding/BrandingProvider";
 import { apiUrl, withBasePath } from "@/lib/api-base";
 import { requestPhoneOtp } from "@/lib/api";
 import { flashAppError } from "@/lib/app-flash";
+import { OnPremSsoButtons } from "@/components/onprem/OnPremSsoButtons";
+import {
+  defaultOnPremLandingPath,
+  formatLicenseErrorMessage,
+  isOnPremDeployment,
+} from "@/lib/deployment-mode";
 import "@/components/admin/admin-console.css";
 
 type AuthMethods = { password: boolean; phoneOtp: boolean; google: boolean; mfa: boolean };
@@ -39,6 +45,10 @@ export default function LoginPage() {
   const [otpSent, setOtpSent] = useState(false);
   const [mfaToken, setMfaToken] = useState("");
   const [mfaCode, setMfaCode] = useState("");
+  const [onPremMfaNeeded, setOnPremMfaNeeded] = useState(false);
+  const [ssoOnly, setSsoOnly] = useState(false);
+  const [showBreakGlass, setShowBreakGlass] = useState(false);
+  const onPrem = isOnPremDeployment();
   const [error, setErrorState] = useState("");
   const [loading, setLoading] = useState(false);
   const [mounted, setMounted] = useState(false);
@@ -51,16 +61,22 @@ export default function LoginPage() {
 
   useEffect(() => {
     setMounted(true);
+    if (typeof window !== "undefined") {
+      const qs = new URLSearchParams(window.location.search);
+      if (qs.get("local") === "1") setShowBreakGlass(true);
+    }
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.getRegistrations().then((regs) => {
         for (const reg of regs) void reg.unregister();
       });
     }
-    fetch(apiUrl("/api/auth/methods"), { credentials: "include" })
-      .then((r) => r.json())
-      .then((data: AuthMethods) => setMethods(data))
-      .catch(() => undefined);
-  }, []);
+    if (!onPrem) {
+      fetch(apiUrl("/api/auth/methods"), { credentials: "include" })
+        .then((r) => r.json())
+        .then((data: AuthMethods) => setMethods(data))
+        .catch(() => undefined);
+    }
+  }, [onPrem]);
 
   function unlockFields() {
     if (!fieldsUnlocked) setFieldsUnlocked(true);
@@ -69,6 +85,14 @@ export default function LoginPage() {
   function redirectAfterLogin(user?: { isPlatformAdmin?: boolean; role?: string }) {
     const params = new URLSearchParams(window.location.search);
     const next = params.get("next");
+    if (onPrem) {
+      const dest =
+        next && next.startsWith("/") && !next.startsWith("/login") && !next.startsWith("/setup")
+          ? next
+          : defaultOnPremLandingPath();
+      window.location.assign(withBasePath(dest));
+      return;
+    }
     const canAdmin = user?.isPlatformAdmin || user?.role === "admin";
     const dest =
       next &&
@@ -93,16 +117,34 @@ export default function LoginPage() {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: username.trim(), password: password.trim() }),
+        body: JSON.stringify({
+          email: username.trim(),
+          password: password.trim(),
+          ...(onPrem && onPremMfaNeeded && mfaCode.trim() ? { mfaCode: mfaCode.trim() } : {}),
+          ...(onPrem && showBreakGlass ? { localBreakGlass: true } : {}),
+        }),
       });
       const data = (await res.json().catch(() => ({}))) as {
+        code?: string;
         error?: string;
         mfaRequired?: boolean;
         mfaToken?: string;
+        licenseBlocked?: boolean;
         user?: { isPlatformAdmin?: boolean; role?: string };
       };
       if (!res.ok) {
-        setError(typeof data.error === "string" ? data.error : "Invalid username or password");
+        if (onPrem && data.mfaRequired) {
+          setOnPremMfaNeeded(true);
+          setError(data.error || "Enter your 6-digit authenticator code.");
+          return;
+        }
+        setError(
+          onPrem && data.code
+            ? formatLicenseErrorMessage(data.code, data.error)
+            : typeof data.error === "string"
+              ? data.error
+              : "Invalid username or password",
+        );
         return;
       }
       if (data.mfaRequired && data.mfaToken) {
@@ -243,7 +285,27 @@ export default function LoginPage() {
                 </form>
               ) : (
                 <>
-                  {methods.phoneOtp ? (
+                  {onPrem ? (
+                    <OnPremSsoButtons
+                      redirectTo={defaultOnPremLandingPath()}
+                      onMetaLoaded={(meta) => setSsoOnly(meta.ssoOnly)}
+                    />
+                  ) : null}
+
+                  {onPrem && ssoOnly && !showBreakGlass ? (
+                    <div style={{ textAlign: "center", marginTop: 8 }}>
+                      <button
+                        type="button"
+                        className="bos-link"
+                        style={{ fontSize: 12 }}
+                        onClick={() => setShowBreakGlass(true)}
+                      >
+                        Emergency Break-Glass Local Admin Sign-In
+                      </button>
+                    </div>
+                  ) : null}
+
+                  {methods.phoneOtp && !onPrem ? (
                     <Segmented
                       block
                       role="tabs"
@@ -257,14 +319,14 @@ export default function LoginPage() {
                     />
                   ) : null}
 
-                  {mode === "password" ? (
+                  {(!onPrem || !ssoOnly || showBreakGlass) && mode === "password" ? (
                     <form
                       onSubmit={handlePasswordSubmit}
                       className="admin-cc-login-form"
                       autoComplete="off"
                       method="post"
                     >
-                      <Field label="Username">
+                      <Field label={onPrem ? "Email" : "Username"}>
                         {({ id, describedBy, invalid }) => (
                           <Input
                             id={id}
@@ -302,12 +364,26 @@ export default function LoginPage() {
                           />
                         )}
                       </Field>
+                      {onPrem && onPremMfaNeeded ? (
+                        <Field label="6-Digit Authenticator Code">
+                          {({ id }) => (
+                            <Input
+                              id={id}
+                              inputMode="numeric"
+                              value={mfaCode}
+                              onChange={(e) => setMfaCode(e.target.value)}
+                              required
+                              autoComplete="one-time-code"
+                            />
+                          )}
+                        </Field>
+                      ) : null}
                       {error ? <Alert tone="coral" title="Sign-in failed">{error}</Alert> : null}
                       <Button type="submit" variant="primary" block disabled={loading}>
                         {loading ? "Signing in…" : "Sign in"}
                       </Button>
                     </form>
-                  ) : (
+                  ) : !onPrem ? (
                     <form
                       onSubmit={otpSent ? handleVerifyOtp : handleSendOtp}
                       className="admin-cc-login-form"
@@ -350,9 +426,9 @@ export default function LoginPage() {
                         {loading ? "Please wait…" : otpSent ? "Verify OTP" : "Send OTP"}
                       </Button>
                     </form>
-                  )}
+                  ) : null}
 
-                  {methods.google ? (
+                  {methods.google && !onPrem ? (
                     <>
                       <div
                         role="separator"
@@ -384,14 +460,16 @@ export default function LoginPage() {
                 </>
               )}
 
-              <div className="admin-cc-login-foot">
-                <p className="bos-text-muted" style={{ margin: 0, fontSize: 13 }}>
-                  No account yet?
-                </p>
-                <Link href="/register" className="bos-btn bos-btn-secondary bos-btn-block">
-                  Create account
-                </Link>
-              </div>
+              {!onPrem ? (
+                <div className="admin-cc-login-foot">
+                  <p className="bos-text-muted" style={{ margin: 0, fontSize: 13 }}>
+                    No account yet?
+                  </p>
+                  <Link href="/register" className="bos-btn bos-btn-secondary bos-btn-block">
+                    Create account
+                  </Link>
+                </div>
+              ) : null}
             </Card>
             <PoweredByFooter />
           </div>

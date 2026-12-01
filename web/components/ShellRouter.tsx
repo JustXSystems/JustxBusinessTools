@@ -1,25 +1,71 @@
 "use client";
 
-import { usePathname, useSearchParams } from "next/navigation";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { ConfigProvider } from "@/components/config/ConfigProvider";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { isPublicHomePreview } from "@/lib/auth-access";
+import { apiUrl } from "@/lib/api-base";
+import {
+  defaultOnPremLandingPath,
+  isBlockedOnPremPath,
+  isOnPremDeployment,
+} from "@/lib/deployment-mode";
 
 export function ShellRouter({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const router = useRouter();
   const { user, loading } = useAuth();
+  const onPrem = isOnPremDeployment();
+  const [setupChecked, setSetupChecked] = useState(!onPrem);
+
+  useEffect(() => {
+    if (!onPrem) return;
+    if (isBlockedOnPremPath(pathname)) {
+      router.replace(defaultOnPremLandingPath());
+      return;
+    }
+    if (pathname.startsWith("/setup")) {
+      setSetupChecked(true);
+      return;
+    }
+    let alive = true;
+    fetch(apiUrl("/api/onprem/status"), { credentials: "include" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { setupCompleted?: boolean } | null) => {
+        if (!alive) return;
+        if (data && data.setupCompleted === false) {
+          router.replace("/setup");
+          return;
+        }
+        setSetupChecked(true);
+      })
+      .catch(() => {
+        if (alive) setSetupChecked(true);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [onPrem, pathname, router]);
+
+  if (onPrem && !setupChecked) {
+    return null;
+  }
+
+  if (pathname.startsWith("/setup") || pathname.startsWith("/onprem-admin")) {
+    return <ConfigProvider>{children}</ConfigProvider>;
+  }
 
   if (pathname.startsWith("/admin")) {
     return <AdminShell>{children}</AdminShell>;
   }
 
-  // Public marketing home at `/` — guests, or platform `?preview=public`.
+  // Public marketing home at `/` — guests, platform `?preview=public`, or On-Premise Suite Launcher.
   if (pathname === "/" || pathname === "") {
-    if (loading || !user || isPublicHomePreview(pathname, searchParams)) {
+    if (onPrem || loading || !user || isPublicHomePreview(pathname, searchParams)) {
       return <ConfigProvider>{children}</ConfigProvider>;
     }
     return <AppShell>{children}</AppShell>;
@@ -43,11 +89,7 @@ export function ShellRouter({ children }: { children: ReactNode }) {
     pathname === "/pinway" ||
     pathname.startsWith("/pinway/")
   ) {
-    return (
-      <ConfigProvider>
-        {children}
-      </ConfigProvider>
-    );
+    return <ConfigProvider>{children}</ConfigProvider>;
   }
 
   return <AppShell>{children}</AppShell>;

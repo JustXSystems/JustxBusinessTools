@@ -1,0 +1,60 @@
+import { describe, expect, it } from "vitest";
+import {
+  defaultOnPremLandingPath,
+  formatLicenseErrorMessage,
+  getAppProduct,
+  getDeploymentMode,
+  isBlockedOnPremPath,
+  isOnPremDeployment,
+  isProductEnabled,
+} from "./deployment-mode";
+
+describe("deployment-mode helpers (SaaS vs On-Premise)", () => {
+  it("defaults to SaaS mode with zero blocked paths", () => {
+    const env = {};
+    expect(getDeploymentMode(env)).toBe("saas");
+    expect(isOnPremDeployment(env)).toBe(false);
+    expect(getAppProduct(env)).toBe("jbt");
+    expect(isProductEnabled("ims", env)).toBe(true);
+    expect(isProductEnabled("bos", env)).toBe(true);
+    expect(isBlockedOnPremPath("/admin", env)).toBe(false);
+    expect(isBlockedOnPremPath("/subscription", env)).toBe(false);
+  });
+
+  it("gates SaaS-only and non-installed product routes in On-Premise mode", () => {
+    const imsEnv = { NEXT_PUBLIC_DEPLOYMENT_MODE: "onprem", NEXT_PUBLIC_APP_PRODUCT: "ims" };
+    expect(isOnPremDeployment(imsEnv)).toBe(true);
+    expect(isProductEnabled("ims", imsEnv)).toBe(true);
+    expect(isProductEnabled("bos", imsEnv)).toBe(false);
+    expect(defaultOnPremLandingPath(getAppProduct(imsEnv))).toBe("/ims");
+    expect(isBlockedOnPremPath("/admin", imsEnv)).toBe(true);
+    expect(isBlockedOnPremPath("/subscription", imsEnv)).toBe(true);
+    expect(isBlockedOnPremPath("/register", imsEnv)).toBe(true);
+    expect(isBlockedOnPremPath("/bos", imsEnv)).toBe(true);
+    expect(isBlockedOnPremPath("/ims", imsEnv)).toBe(false);
+    expect(isBlockedOnPremPath("/setup", imsEnv)).toBe(false);
+    expect(isBlockedOnPremPath("/onprem-admin", imsEnv)).toBe(false);
+
+    const bosEnv = { NEXT_PUBLIC_DEPLOYMENT_MODE: "onprem", NEXT_PUBLIC_APP_PRODUCT: "bos" };
+    expect(isProductEnabled("bos", bosEnv)).toBe(true);
+    expect(isProductEnabled("ims", bosEnv)).toBe(false);
+    expect(defaultOnPremLandingPath(getAppProduct(bosEnv))).toBe("/bos");
+    expect(isBlockedOnPremPath("/ims", bosEnv)).toBe(true);
+    expect(isBlockedOnPremPath("/bos", bosEnv)).toBe(false);
+
+    const suiteEnv = { NEXT_PUBLIC_DEPLOYMENT_MODE: "onprem", NEXT_PUBLIC_APP_PRODUCT: "suite" };
+    expect(isProductEnabled("ims", suiteEnv)).toBe(true);
+    expect(isProductEnabled("bos", suiteEnv)).toBe(true);
+    expect(defaultOnPremLandingPath(getAppProduct(suiteEnv))).toBe("/");
+    expect(isBlockedOnPremPath("/ims", suiteEnv)).toBe(false);
+    expect(isBlockedOnPremPath("/bos", suiteEnv)).toBe(false);
+    expect(isBlockedOnPremPath("/admin", suiteEnv)).toBe(true);
+  });
+
+  it("formats actionable license and SSO error codes", () => {
+    expect(formatLicenseErrorMessage("LICENSE_EXPIRED")).toContain("expired");
+    expect(formatLicenseErrorMessage("LICENSE_REVOKED")).toContain("revoked");
+    expect(formatLicenseErrorMessage("CLOCK_TAMPER_DETECTED")).toContain("NTP");
+    expect(formatLicenseErrorMessage("SSO_REQUIRED")).toContain("Corporate SSO");
+  });
+});

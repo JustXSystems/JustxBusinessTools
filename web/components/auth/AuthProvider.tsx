@@ -77,7 +77,7 @@ type AuthContextValue = {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-const PUBLIC_PREFIXES = ["/login", "/register", "/status", "/q", "/bom/proposal"];
+const PUBLIC_PREFIXES = ["/login", "/register", "/setup", "/status", "/q", "/bom/proposal"];
 /** Apps with their own sign-in screen (standalone BOS / IMS). Pinway requires JBT login + license. */
 const SELF_GATED_ROOTS = ["/bos", "/ims"];
 

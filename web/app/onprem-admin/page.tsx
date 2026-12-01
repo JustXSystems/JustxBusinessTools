@@ -1,0 +1,843 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import {
+  Alert,
+  Badge,
+  BosRoot,
+  Button,
+  Card,
+  Dialog,
+  Field,
+  Footnote,
+  FormGrid,
+  Grid,
+  Input,
+  KpiCard,
+  Segmented,
+  Select,
+  Switch,
+  Textarea,
+  type BosBadgeTone,
+} from "@/components/bos";
+import { useAuth } from "@/components/auth/AuthProvider";
+import { api } from "@/lib/api";
+
+type Tab = "license" | "sso" | "users" | "smtp";
+
+type LicenseInfo = {
+  installationId: string;
+  fingerprintPrefix: string;
+  licenseServerUrl: string;
+  product: string;
+  organizationName: string;
+  activeUsers: number;
+  activeBranches: number;
+  license: {
+    activated: boolean;
+    status: string;
+    mode: string;
+    validUntil: string | null;
+    graceUntil: string | null;
+    graceRemainingHours: number | null;
+    lastOnlineVerifiedAt: string | null;
+    lastErrorCode: string | null;
+    lastErrorMessage: string | null;
+    lease: {
+      maxUsers: number;
+      maxBranches: number;
+      graceHours: number;
+      product: string;
+      imsModules: string[] | null;
+    } | null;
+  };
+};
+
+type SsoProviderItem = {
+  id: number;
+  slug: string;
+  name: string;
+  protocol: "oidc" | "saml";
+  enabled: boolean;
+  isDefault: boolean;
+  authzMode: "sso_synced" | "hybrid";
+  allowJitProvisioning: boolean;
+  defaultRole: string;
+  hasClientSecret: boolean;
+  roleMapping: Array<{ claimValue: string; role: string; imsRole?: string | null }>;
+  branchMapping: Array<{ claimValue: string; tenantIds: number[] }>;
+  endpoints: Record<string, string>;
+};
+
+type BranchItem = { id: number; businessName: string; gstin: string | null; isDefault: boolean; active: boolean };
+type UserItem = {
+  id: number;
+  email: string;
+  name: string | null;
+  role: string;
+  isLocalAdmin: boolean;
+  authSource: string;
+  active: boolean;
+  lastLoginAt: string | null;
+};
+type AuditEntry = {
+  id: number;
+  actor_email: string | null;
+  action: string;
+  entity_type: string;
+  entity_id: string;
+  ip: string | null;
+  created_at: string;
+};
+
+function licenseTone(mode: string): BosBadgeTone {
+  if (mode === "online") return "emerald";
+  if (mode === "grace") return "amber";
+  return "coral";
+}
+
+export default function OnPremAdminPage() {
+  const { user, loading: authLoading, logout } = useAuth();
+  const [tab, setTab] = useState<Tab>("license");
+  const [notice, setNotice] = useState<{ tone: "emerald" | "coral"; title: string; text?: string } | null>(null);
+
+  const [licInfo, setLicInfo] = useState<LicenseInfo | null>(null);
+  const [newLicenseKey, setNewLicenseKey] = useState("");
+  const [providers, setProviders] = useState<SsoProviderItem[]>([]);
+  const [ssoOnly, setSsoOnly] = useState(false);
+  const [branches, setBranches] = useState<BranchItem[]>([]);
+  const [users, setUsers] = useState<UserItem[]>([]);
+  const [audit, setAudit] = useState<AuditEntry[]>([]);
+
+  // SMTP state
+  const [smtpWebhookUrl, setSmtpWebhookUrl] = useState("");
+  const [smtpFromEmail, setSmtpFromEmail] = useState("");
+  const [smtpFromName, setSmtpFromName] = useState("");
+
+  // Add SSO Provider dialog
+  const [ssoDialogOpen, setSsoDialogOpen] = useState(false);
+  const [ssoProtocol, setSsoProtocol] = useState<"oidc" | "saml">("oidc");
+  const [ssoSlug, setSsoSlug] = useState("");
+  const [ssoName, setSsoName] = useState("");
+  const [ssoAuthzMode, setSsoAuthzMode] = useState<"sso_synced" | "hybrid">("sso_synced");
+  const [ssoDefaultRole, setSsoDefaultRole] = useState<"viewer" | "staff" | "admin" | "owner">("viewer");
+  const [oidcIssuer, setOidcIssuer] = useState("");
+  const [oidcClientId, setOidcClientId] = useState("");
+  const [oidcClientSecret, setOidcClientSecret] = useState("");
+  const [oidcGroupsClaim, setOidcGroupsClaim] = useState("groups");
+  const [samlIdpSsoUrl, setSamlIdpSsoUrl] = useState("");
+  const [samlIdpEntityId, setSamlIdpEntityId] = useState("");
+  const [samlCertPem, setSamlCertPem] = useState("");
+  const [roleMappingText, setRoleMappingText] = useState("ERP-Admins=admin\nERP-Staff=staff");
+
+  // Add User dialog
+  const [userDialogOpen, setUserDialogOpen] = useState(false);
+  const [uName, setUName] = useState("");
+  const [uEmail, setUEmail] = useState("");
+  const [uRole, setURole] = useState<"viewer" | "staff" | "admin" | "owner">("staff");
+  const [uPassword, setUPassword] = useState("");
+
+  // Add Branch dialog
+  const [branchDialogOpen, setBranchDialogOpen] = useState(false);
+  const [bName, setBName] = useState("");
+  const [bGstin, setBGstin] = useState("");
+
+  const loadAll = useCallback(async () => {
+    try {
+      const [licRes, ssoProvRes, ssoSetRes, brRes, usRes, smtpRes, audRes] = await Promise.all([
+        api<LicenseInfo>("/onprem/admin/license"),
+        api<{ providers: SsoProviderItem[] }>("/onprem/admin/sso/providers"),
+        api<{ ssoOnly: boolean }>("/onprem/admin/sso/settings"),
+        api<{ branches: BranchItem[] }>("/onprem/admin/branches"),
+        api<{ users: UserItem[] }>("/onprem/admin/users"),
+        api<{ smtp: { webhookUrl: string; fromEmail: string; fromName: string } }>("/onprem/admin/smtp"),
+        api<{ entries: AuditEntry[] }>("/onprem/admin/audit?limit=40"),
+      ]);
+      setLicInfo(licRes);
+      setProviders(ssoProvRes.providers ?? []);
+      setSsoOnly(Boolean(ssoSetRes.ssoOnly));
+      setBranches(brRes.branches ?? []);
+      setUsers(usRes.users ?? []);
+      setSmtpWebhookUrl(smtpRes.smtp?.webhookUrl ?? "");
+      setSmtpFromEmail(smtpRes.smtp?.fromEmail ?? "");
+      setSmtpFromName(smtpRes.smtp?.fromName ?? "");
+      setAudit(audRes.entries ?? []);
+    } catch (err) {
+      setNotice({
+        tone: "coral",
+        title: "Failed to load On-Premise Admin data",
+        text: err instanceof Error ? err.message : undefined,
+      });
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!authLoading && user?.isOnPremAdmin) {
+      void loadAll();
+    }
+  }, [authLoading, user, loadAll]);
+
+  const refreshLicense = async () => {
+    setNotice(null);
+    try {
+      await api("/onprem/admin/license/refresh", { method: "POST" });
+      setNotice({ tone: "emerald", title: "Live license verification succeeded against Justxsystems." });
+      await loadAll();
+    } catch (err) {
+      setNotice({ tone: "coral", title: "License verification failed", text: err instanceof Error ? err.message : undefined });
+    }
+  };
+
+  const replaceLicenseKey = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!newLicenseKey.trim()) return;
+    setNotice(null);
+    try {
+      await api("/onprem/admin/license/activate", {
+        method: "POST",
+        body: JSON.stringify({ licenseKey: newLicenseKey.trim() }),
+      });
+      setNewLicenseKey("");
+      setNotice({ tone: "emerald", title: "License key updated & verified online." });
+      await loadAll();
+    } catch (err) {
+      setNotice({ tone: "coral", title: "Activation rejected", text: err instanceof Error ? err.message : undefined });
+    }
+  };
+
+  const toggleSsoOnly = async (next: boolean) => {
+    try {
+      await api("/onprem/admin/sso/settings", { method: "PUT", body: JSON.stringify({ ssoOnly: next }) });
+      setSsoOnly(next);
+      setNotice({
+        tone: "emerald",
+        title: next
+          ? "SSO-Only mode enabled (break-glass local admin still accessible via /login?local=1)."
+          : "Local email/password login re-enabled.",
+      });
+    } catch (err) {
+      setNotice({ tone: "coral", title: "Could not update SSO policy", text: err instanceof Error ? err.message : undefined });
+    }
+  };
+
+  const createSsoProvider = async (e: FormEvent) => {
+    e.preventDefault();
+    setNotice(null);
+    const roleMapping = roleMappingText
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .map((line) => {
+        const [claimValue, rest] = line.split("=").map((s) => s.trim());
+        const [role, imsRole] = (rest || "viewer").split(":").map((s) => s.trim());
+        return { claimValue, role, ...(imsRole ? { imsRole } : {}) };
+      })
+      .filter((r) => r.claimValue);
+
+    const config =
+      ssoProtocol === "oidc"
+        ? { issuerUrl: oidcIssuer.trim(), clientId: oidcClientId.trim(), groupsClaim: oidcGroupsClaim.trim() || "groups" }
+        : {
+            idpSsoUrl: samlIdpSsoUrl.trim(),
+            idpEntityId: samlIdpEntityId.trim() || undefined,
+            idpCertPem: samlCertPem.trim(),
+          };
+
+    try {
+      await api("/onprem/admin/sso/providers", {
+        method: "POST",
+        body: JSON.stringify({
+          slug: ssoSlug.trim().toLowerCase(),
+          name: ssoName.trim(),
+          protocol: ssoProtocol,
+          enabled: true,
+          isDefault: providers.length === 0,
+          authzMode: ssoAuthzMode,
+          allowJitProvisioning: true,
+          defaultRole: ssoDefaultRole,
+          config,
+          ...(ssoProtocol === "oidc" && oidcClientSecret ? { clientSecret: oidcClientSecret } : {}),
+          roleMapping,
+        }),
+      });
+      setSsoDialogOpen(false);
+      setNotice({ tone: "emerald", title: `SSO provider '${ssoName}' created.` });
+      await loadAll();
+    } catch (err) {
+      setNotice({ tone: "coral", title: "Could not create SSO provider", text: err instanceof Error ? err.message : undefined });
+    }
+  };
+
+  const testSsoProvider = async (id: number) => {
+    setNotice(null);
+    try {
+      const res = await api<{ ok: boolean; issuer?: string; subject?: string; error?: string }>(
+        `/onprem/admin/sso/providers/${id}/test`,
+        { method: "POST" },
+      );
+      setNotice({
+        tone: "emerald",
+        title: "SSO Connection Test Passed",
+        text: res.issuer ? `Verified OIDC Discovery & JWKS for ${res.issuer}` : `Verified X.509 IdP certificate (${res.subject ?? ""})`,
+      });
+    } catch (err) {
+      setNotice({ tone: "coral", title: "SSO Connection Test Failed", text: err instanceof Error ? err.message : undefined });
+    }
+  };
+
+  const deleteSsoProvider = async (id: number) => {
+    await api(`/onprem/admin/sso/providers/${id}`, { method: "DELETE" });
+    setNotice({ tone: "emerald", title: "SSO provider removed." });
+    await loadAll();
+  };
+
+  const createUser = async (e: FormEvent) => {
+    e.preventDefault();
+    try {
+      await api("/onprem/admin/users", {
+        method: "POST",
+        body: JSON.stringify({
+          name: uName.trim(),
+          email: uEmail.trim(),
+          role: uRole,
+          ...(uPassword ? { password: uPassword } : {}),
+        }),
+      });
+      setUserDialogOpen(false);
+      setUName("");
+      setUEmail("");
+      setUPassword("");
+      setNotice({ tone: "emerald", title: "User created." });
+      await loadAll();
+    } catch (err) {
+      setNotice({ tone: "coral", title: "Could not create user", text: err instanceof Error ? err.message : undefined });
+    }
+  };
+
+  const toggleUserActive = async (u: UserItem) => {
+    await api(`/onprem/admin/users/${u.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ active: !u.active }),
+    });
+    await loadAll();
+  };
+
+  const createBranch = async (e: FormEvent) => {
+    e.preventDefault();
+    try {
+      await api("/onprem/admin/branches", {
+        method: "POST",
+        body: JSON.stringify({ businessName: bName.trim(), gstin: bGstin.trim() || null }),
+      });
+      setBranchDialogOpen(false);
+      setBName("");
+      setBGstin("");
+      setNotice({ tone: "emerald", title: "Branch added." });
+      await loadAll();
+    } catch (err) {
+      setNotice({ tone: "coral", title: "Could not add branch", text: err instanceof Error ? err.message : undefined });
+    }
+  };
+
+  const saveSmtp = async (e: FormEvent) => {
+    e.preventDefault();
+    await api("/onprem/admin/smtp", {
+      method: "PUT",
+      body: JSON.stringify({
+        webhookUrl: smtpWebhookUrl.trim(),
+        fromEmail: smtpFromEmail.trim(),
+        fromName: smtpFromName.trim(),
+      }),
+    });
+    setNotice({ tone: "emerald", title: "Email delivery settings saved." });
+  };
+
+  if (authLoading) {
+    return (
+      <BosRoot canvas>
+        <main style={{ padding: 32 }}>Loading…</main>
+      </BosRoot>
+    );
+  }
+
+  if (!user || !user.isOnPremAdmin) {
+    return (
+      <BosRoot canvas>
+        <main style={{ maxWidth: 560, margin: "64px auto", padding: 20 }}>
+          <Alert tone="coral" title="IT Admin Access Required">
+            Only On-Premise Owners and Admins can access this console.{" "}
+            <Link href="/login?local=1" style={{ textDecoration: "underline" }}>
+              Sign in as Admin
+            </Link>
+          </Alert>
+        </main>
+      </BosRoot>
+    );
+  }
+
+  return (
+    <BosRoot canvas>
+      <main style={{ maxWidth: 1120, margin: "0 auto", padding: "28px 20px", display: "grid", gap: 18 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
+          <div>
+            <h1 style={{ margin: 0, fontSize: 23, fontWeight: 700 }}>On-Premise IT Admin Console</h1>
+            <p className="bos-text-muted" style={{ margin: "4px 0 0", fontSize: 13 }}>
+              {licInfo?.organizationName || user.organizationName} · Product: <strong>{(licInfo?.product || user.product || "ims").toUpperCase()}</strong>
+            </p>
+          </div>
+          <div style={{ display: "flex", gap: 8 }}>
+            <Link href="/" className="bos-btn bos-btn-secondary" style={{ textDecoration: "none" }}>
+              Back to ERP
+            </Link>
+            <Button onClick={() => void logout()}>Sign out</Button>
+          </div>
+        </div>
+
+        {notice ? (
+          <Alert tone={notice.tone} title={notice.title}>
+            {notice.text}
+          </Alert>
+        ) : null}
+
+        <Segmented<Tab>
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: "license", label: "License & Seats" },
+            { value: "sso", label: "Organization SSO (OIDC / SAML)" },
+            { value: "users", label: "Users & Branches" },
+            { value: "smtp", label: "Email & Audit Log" },
+          ]}
+        />
+
+        {tab === "license" && licInfo ? (
+          <div style={{ display: "grid", gap: 16 }}>
+            <Grid cols={4}>
+              <KpiCard
+                label="License Status"
+                value={
+                  <Badge tone={licenseTone(licInfo.license.mode)} auto>
+                    {licInfo.license.status} ({licInfo.license.mode})
+                  </Badge>
+                }
+              />
+              <KpiCard label="Valid Until" value={licInfo.license.validUntil?.slice(0, 10) ?? "—"} />
+              <KpiCard
+                label="Active Seats"
+                value={`${licInfo.activeUsers} / ${licInfo.license.lease?.maxUsers ?? "—"}`}
+              />
+              <KpiCard
+                label="Active Branches"
+                value={`${licInfo.activeBranches} / ${licInfo.license.lease?.maxBranches ?? "—"}`}
+              />
+            </Grid>
+
+            <Card style={{ display: "grid", gap: 12 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
+                <h2 style={{ margin: 0, fontSize: 16 }}>Live JBT Online License Binding</h2>
+                <Button variant="primary" onClick={() => void refreshLicense()}>
+                  Re-verify with Justxsystems Now
+                </Button>
+              </div>
+              <div style={{ fontSize: 13, display: "grid", gap: 4 }}>
+                <div>
+                  Installation ID: <code>{licInfo.installationId}</code> · Hardware Fingerprint:{" "}
+                  <code>{licInfo.fingerprintPrefix}…</code>
+                </div>
+                <div>
+                  License Server: <code>{licInfo.licenseServerUrl}</code> · Outage Grace Window:{" "}
+                  <strong>{licInfo.license.lease?.graceHours ?? 0} hours</strong>
+                </div>
+                <div>
+                  Last Online Verification:{" "}
+                  <strong>
+                    {licInfo.license.lastOnlineVerifiedAt
+                      ? new Date(licInfo.license.lastOnlineVerifiedAt).toLocaleString()
+                      : "Never"}
+                  </strong>
+                </div>
+              </div>
+              <form onSubmit={replaceLicenseKey} style={{ display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap" }}>
+                <div style={{ flex: "1 1 300px" }}>
+                  <Field label="Update / Renew Activation Key">
+                    {({ id }) => (
+                      <Input
+                        id={id}
+                        value={newLicenseKey}
+                        onChange={(e) => setNewLicenseKey(e.target.value)}
+                        placeholder="JBT-IMS-XXXX-XXXX-XXXX-XXXX"
+                      />
+                    )}
+                  </Field>
+                </div>
+                <Button type="submit">Activate New Key</Button>
+              </form>
+            </Card>
+          </div>
+        ) : null}
+
+        {tab === "sso" ? (
+          <div style={{ display: "grid", gap: 16 }}>
+            <Card style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+              <div>
+                <h2 style={{ margin: 0, fontSize: 15 }}>Require Corporate SSO for Employees (SSO-Only Mode)</h2>
+                <p className="bos-text-muted" style={{ margin: "4px 0 0", fontSize: 12 }}>
+                  When enabled, standard users must sign in via OIDC or SAML 2.0. Break-glass local admins can always sign in via <code>/login?local=1</code>.
+                </p>
+              </div>
+              <Switch checked={ssoOnly} onChange={(v) => void toggleSsoOnly(v)} aria-label="Enable SSO-Only mode" />
+            </Card>
+
+            <Card style={{ display: "grid", gap: 12 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <h2 style={{ margin: 0, fontSize: 16 }}>Configured Identity Providers</h2>
+                <Button variant="primary" onClick={() => setSsoDialogOpen(true)}>
+                  + Add OIDC / SAML Provider
+                </Button>
+              </div>
+              {providers.length === 0 ? (
+                <p className="bos-text-muted" style={{ fontSize: 13 }}>
+                  No SSO providers configured yet. Add Microsoft Entra ID, Google Workspace, Okta, Keycloak, or any SAML 2.0 IdP.
+                </p>
+              ) : (
+                <div style={{ display: "grid", gap: 12 }}>
+                  {providers.map((p) => (
+                    <div
+                      key={p.id}
+                      style={{
+                        padding: 14,
+                        borderRadius: 10,
+                        border: "1px solid var(--bos-border, #e2e8f0)",
+                        display: "grid",
+                        gap: 8,
+                      }}
+                    >
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+                        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                          <strong>{p.name}</strong>
+                          <Badge tone="blue" auto>
+                            {p.protocol.toUpperCase()}
+                          </Badge>
+                          <Badge tone="neutral" auto>
+                            AuthZ: {p.authzMode === "sso_synced" ? "Full SSO Group Sync" : "Hybrid (Local RBAC)"}
+                          </Badge>
+                        </div>
+                        <div style={{ display: "flex", gap: 6 }}>
+                          <Button size="sm" onClick={() => void testSsoProvider(p.id)}>
+                            Test Connection
+                          </Button>
+                          <Button size="sm" variant="destructive" onClick={() => void deleteSsoProvider(p.id)}>
+                            Remove
+                          </Button>
+                        </div>
+                      </div>
+                      <div style={{ fontSize: 12, display: "grid", gap: 2 }}>
+                        {Object.entries(p.endpoints).map(([k, v]) => (
+                          <div key={k}>
+                            {k}: <code>{v}</code>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </Card>
+          </div>
+        ) : null}
+
+        {tab === "users" ? (
+          <div style={{ display: "grid", gap: 16 }}>
+            <Card style={{ display: "grid", gap: 12 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <h2 style={{ margin: 0, fontSize: 16 }}>Company Branches / Tenants</h2>
+                <Button size="sm" variant="primary" onClick={() => setBranchDialogOpen(true)}>
+                  + Add Branch
+                </Button>
+              </div>
+              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+                <thead>
+                  <tr style={{ textAlign: "left", borderBottom: "1px solid var(--bos-border, #e5e7eb)" }}>
+                    <th style={{ padding: 8 }}>ID</th>
+                    <th style={{ padding: 8 }}>Branch Name</th>
+                    <th style={{ padding: 8 }}>GSTIN</th>
+                    <th style={{ padding: 8 }}>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {branches.map((b) => (
+                    <tr key={b.id} style={{ borderBottom: "1px solid var(--bos-border-subtle, #f1f5f9)" }}>
+                      <td style={{ padding: 8 }}>{b.id}</td>
+                      <td style={{ padding: 8 }}>
+                        <strong>{b.businessName}</strong> {b.isDefault ? "(Default)" : ""}
+                      </td>
+                      <td style={{ padding: 8 }}>{b.gstin || "—"}</td>
+                      <td style={{ padding: 8 }}>
+                        <Badge tone={b.active ? "emerald" : "neutral"}>{b.active ? "active" : "inactive"}</Badge>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </Card>
+
+            <Card style={{ display: "grid", gap: 12 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <h2 style={{ margin: 0, fontSize: 16 }}>Users (Local & SSO Provisioned)</h2>
+                <Button size="sm" variant="primary" onClick={() => setUserDialogOpen(true)}>
+                  + Add Local User
+                </Button>
+              </div>
+              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+                <thead>
+                  <tr style={{ textAlign: "left", borderBottom: "1px solid var(--bos-border, #e5e7eb)" }}>
+                    <th style={{ padding: 8 }}>Name</th>
+                    <th style={{ padding: 8 }}>Email</th>
+                    <th style={{ padding: 8 }}>Role</th>
+                    <th style={{ padding: 8 }}>Auth Source</th>
+                    <th style={{ padding: 8 }}>Status</th>
+                    <th style={{ padding: 8 }}>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {users.map((u) => (
+                    <tr key={u.id} style={{ borderBottom: "1px solid var(--bos-border-subtle, #f1f5f9)" }}>
+                      <td style={{ padding: 8 }}>
+                        {u.name || "—"} {u.isLocalAdmin ? <Badge tone="amber" auto>Break-Glass</Badge> : null}
+                      </td>
+                      <td style={{ padding: 8 }}>{u.email}</td>
+                      <td style={{ padding: 8 }}>{u.role}</td>
+                      <td style={{ padding: 8 }}>{u.authSource.toUpperCase()}</td>
+                      <td style={{ padding: 8 }}>
+                        <Badge tone={u.active ? "emerald" : "coral"}>{u.active ? "active" : "disabled"}</Badge>
+                      </td>
+                      <td style={{ padding: 8 }}>
+                        {!u.isLocalAdmin ? (
+                          <Button size="sm" onClick={() => void toggleUserActive(u)}>
+                            {u.active ? "Disable" : "Enable"}
+                          </Button>
+                        ) : null}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </Card>
+          </div>
+        ) : null}
+
+        {tab === "smtp" ? (
+          <div style={{ display: "grid", gap: 16 }}>
+            <Card style={{ display: "grid", gap: 12 }}>
+              <h2 style={{ margin: 0, fontSize: 16 }}>Local Outbound Email Relay</h2>
+              <form onSubmit={saveSmtp} style={{ display: "grid", gap: 12 }}>
+                <FormGrid>
+                  <Field label="Email Relay Webhook URL" full>
+                    {({ id }) => (
+                      <Input
+                        id={id}
+                        value={smtpWebhookUrl}
+                        onChange={(e) => setSmtpWebhookUrl(e.target.value)}
+                        placeholder="https://mail-relay.internal/send"
+                      />
+                    )}
+                  </Field>
+                  <Field label="From Email">
+                    {({ id }) => <Input id={id} type="email" value={smtpFromEmail} onChange={(e) => setSmtpFromEmail(e.target.value)} />}
+                  </Field>
+                  <Field label="From Name">
+                    {({ id }) => <Input id={id} value={smtpFromName} onChange={(e) => setSmtpFromName(e.target.value)} />}
+                  </Field>
+                </FormGrid>
+                <div>
+                  <Button type="submit" variant="primary">
+                    Save Email Settings
+                  </Button>
+                </div>
+              </form>
+            </Card>
+
+            <Card style={{ display: "grid", gap: 10 }}>
+              <h2 style={{ margin: 0, fontSize: 16 }}>Recent On-Premise Audit Log</h2>
+              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+                <thead>
+                  <tr style={{ textAlign: "left", borderBottom: "1px solid var(--bos-border, #e5e7eb)" }}>
+                    <th style={{ padding: 6 }}>Time</th>
+                    <th style={{ padding: 6 }}>Actor</th>
+                    <th style={{ padding: 6 }}>Action</th>
+                    <th style={{ padding: 6 }}>Entity</th>
+                    <th style={{ padding: 6 }}>IP</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {audit.map((a) => (
+                    <tr key={a.id} style={{ borderBottom: "1px solid var(--bos-border-subtle, #f1f5f9)" }}>
+                      <td style={{ padding: 6 }}>{new Date(a.created_at).toLocaleString()}</td>
+                      <td style={{ padding: 6 }}>{a.actor_email || "system"}</td>
+                      <td style={{ padding: 6 }}>{a.action}</td>
+                      <td style={{ padding: 6 }}>
+                        {a.entity_type} #{a.entity_id}
+                      </td>
+                      <td style={{ padding: 6 }}>{a.ip || "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </Card>
+          </div>
+        ) : null}
+
+        {/* Add SSO Provider Dialog */}
+        <Dialog open={ssoDialogOpen} onClose={() => setSsoDialogOpen(false)} title="Add Organization SSO Provider" wide>
+          <form onSubmit={createSsoProvider} style={{ display: "grid", gap: 12 }}>
+            <FormGrid>
+              <Field label="Protocol">
+                {({ id }) => (
+                  <Select id={id} value={ssoProtocol} onChange={(e) => setSsoProtocol(e.target.value as "oidc" | "saml")}>
+                    <option value="oidc">OIDC (Entra ID / Google Workspace / Okta / Keycloak)</option>
+                    <option value="saml">SAML 2.0 (ADFS / Okta / Entra Enterprise App)</option>
+                  </Select>
+                )}
+              </Field>
+              <Field label="Slug (URL key)">
+                {({ id }) => <Input id={id} value={ssoSlug} onChange={(e) => setSsoSlug(e.target.value)} placeholder="entra" required />}
+              </Field>
+              <Field label="Display Name">
+                {({ id }) => <Input id={id} value={ssoName} onChange={(e) => setSsoName(e.target.value)} placeholder="Microsoft Entra ID" required />}
+              </Field>
+              <Field label="Authorization Mode">
+                {({ id }) => (
+                  <Select id={id} value={ssoAuthzMode} onChange={(e) => setSsoAuthzMode(e.target.value as "sso_synced" | "hybrid")}>
+                    <option value="sso_synced">Full SSO Sync (Map IdP Groups → Roles & Branches)</option>
+                    <option value="hybrid">Hybrid (SSO Login + Local ERP RBAC)</option>
+                  </Select>
+                )}
+              </Field>
+              <Field label="Default Fallback Role">
+                {({ id }) => (
+                  <Select id={id} value={ssoDefaultRole} onChange={(e) => setSsoDefaultRole(e.target.value as "viewer" | "staff" | "admin" | "owner")}>
+                    <option value="viewer">Viewer</option>
+                    <option value="staff">Staff</option>
+                    <option value="admin">Admin</option>
+                    <option value="owner">Owner</option>
+                  </Select>
+                )}
+              </Field>
+
+              {ssoProtocol === "oidc" ? (
+                <>
+                  <Field label="OIDC Issuer URL" full>
+                    {({ id }) => (
+                      <Input
+                        id={id}
+                        type="url"
+                        value={oidcIssuer}
+                        onChange={(e) => setOidcIssuer(e.target.value)}
+                        placeholder="https://login.microsoftonline.com/<tenant-id>/v2.0"
+                        required
+                      />
+                    )}
+                  </Field>
+                  <Field label="Client ID">
+                    {({ id }) => <Input id={id} value={oidcClientId} onChange={(e) => setOidcClientId(e.target.value)} required />}
+                  </Field>
+                  <Field label="Client Secret">
+                    {({ id }) => <Input id={id} type="password" value={oidcClientSecret} onChange={(e) => setOidcClientSecret(e.target.value)} />}
+                  </Field>
+                  <Field label="Groups Claim Name">
+                    {({ id }) => <Input id={id} value={oidcGroupsClaim} onChange={(e) => setOidcGroupsClaim(e.target.value)} />}
+                  </Field>
+                </>
+              ) : (
+                <>
+                  <Field label="IdP SSO URL (HTTP-Redirect)" full>
+                    {({ id }) => <Input id={id} type="url" value={samlIdpSsoUrl} onChange={(e) => setSamlIdpSsoUrl(e.target.value)} required />}
+                  </Field>
+                  <Field label="IdP Entity ID (optional)" full>
+                    {({ id }) => <Input id={id} value={samlIdpEntityId} onChange={(e) => setSamlIdpEntityId(e.target.value)} />}
+                  </Field>
+                  <Field label="IdP X.509 Signing Certificate (PEM)" full>
+                    {({ id }) => <Textarea id={id} rows={4} value={samlCertPem} onChange={(e) => setSamlCertPem(e.target.value)} required />}
+                  </Field>
+                </>
+              )}
+
+              <Field label="Group → Role Mappings (one per line: GroupName=role or GroupName=role:ims_role)" full>
+                {({ id }) => <Textarea id={id} rows={3} value={roleMappingText} onChange={(e) => setRoleMappingText(e.target.value)} />}
+              </Field>
+            </FormGrid>
+
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+              <Button type="button" onClick={() => setSsoDialogOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" variant="primary">
+                Save SSO Provider
+              </Button>
+            </div>
+          </form>
+        </Dialog>
+
+        {/* Add Local User Dialog */}
+        <Dialog open={userDialogOpen} onClose={() => setUserDialogOpen(false)} title="Add Local User">
+          <form onSubmit={createUser} style={{ display: "grid", gap: 12 }}>
+            <FormGrid>
+              <Field label="Full Name">
+                {({ id }) => <Input id={id} value={uName} onChange={(e) => setUName(e.target.value)} required />}
+              </Field>
+              <Field label="Email">
+                {({ id }) => <Input id={id} type="email" value={uEmail} onChange={(e) => setUEmail(e.target.value)} required />}
+              </Field>
+              <Field label="Role">
+                {({ id }) => (
+                  <Select id={id} value={uRole} onChange={(e) => setURole(e.target.value as "viewer" | "staff" | "admin" | "owner")}>
+                    <option value="viewer">Viewer</option>
+                    <option value="staff">Staff</option>
+                    <option value="admin">Admin</option>
+                    <option value="owner">Owner</option>
+                  </Select>
+                )}
+              </Field>
+              <Field label="Password (min 8 chars)">
+                {({ id }) => <Input id={id} type="password" minLength={8} value={uPassword} onChange={(e) => setUPassword(e.target.value)} required />}
+              </Field>
+            </FormGrid>
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+              <Button type="button" onClick={() => setUserDialogOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" variant="primary">
+                Create User
+              </Button>
+            </div>
+          </form>
+        </Dialog>
+
+        {/* Add Branch Dialog */}
+        <Dialog open={branchDialogOpen} onClose={() => setBranchDialogOpen(false)} title="Add Company Branch">
+          <form onSubmit={createBranch} style={{ display: "grid", gap: 12 }}>
+            <FormGrid>
+              <Field label="Branch / Entity Name" full>
+                {({ id }) => <Input id={id} value={bName} onChange={(e) => setBName(e.target.value)} required />}
+              </Field>
+              <Field label="GSTIN (optional)" full>
+                {({ id }) => <Input id={id} value={bGstin} onChange={(e) => setBGstin(e.target.value)} />}
+              </Field>
+            </FormGrid>
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+              <Button type="button" onClick={() => setBranchDialogOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" variant="primary">
+                Add Branch
+              </Button>
+            </div>
+          </form>
+        </Dialog>
+
+        <Footnote>Justxsystems On-Premise IT Administration Console</Footnote>
+      </main>
+    </BosRoot>
+  );
+}

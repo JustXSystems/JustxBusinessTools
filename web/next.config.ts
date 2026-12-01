@@ -2,6 +2,7 @@ import type { NextConfig } from "next";
 import path from "path";
 
 const apiPort = process.env.API_PROXY_PORT || "4000";
+const apiProxyOrigin = (process.env.API_PROXY_ORIGIN || `http://localhost:${apiPort}`).replace(/\/+$/, "");
 
 /** e.g. "/jbt" for https://www.justxsystems.com/jbt — leave empty for root hosting */
 function normalizeBasePath(raw: string | undefined): string | undefined {
@@ -15,6 +16,7 @@ const basePath = normalizeBasePath(process.env.NEXT_PUBLIC_BASE_PATH);
 
 const nextConfig: NextConfig = {
   ...(basePath ? { basePath } : {}),
+  ...(process.env.NEXT_STANDALONE === "1" ? { output: "standalone" as const } : {}),
   // Surface real file/component names in production console stacks (React 19
   // "i is not a function" effect-cleanup bugs are otherwise unreadable).
   productionBrowserSourceMaps: true,
@@ -40,7 +42,7 @@ const nextConfig: NextConfig = {
     return [
       {
         source: "/api/:path*",
-        destination: `http://localhost:${apiPort}/api/:path*`,
+        destination: `${apiProxyOrigin}/api/:path*`,
       },
     ];
   },
