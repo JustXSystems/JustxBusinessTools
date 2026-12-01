@@ -112,9 +112,25 @@ export default function OnPremAdminPage() {
   const [audit, setAudit] = useState<AuditEntry[]>([]);
 
   // SMTP state
+  const [smtpHost, setSmtpHost] = useState("");
+  const [smtpPort, setSmtpPort] = useState("587");
+  const [smtpSecure, setSmtpSecure] = useState(false);
+  const [smtpUsername, setSmtpUsername] = useState("");
+  const [smtpPassword, setSmtpPassword] = useState("");
+  const [smtpHasPassword, setSmtpHasPassword] = useState(false);
   const [smtpWebhookUrl, setSmtpWebhookUrl] = useState("");
   const [smtpFromEmail, setSmtpFromEmail] = useState("");
   const [smtpFromName, setSmtpFromName] = useState("");
+  const [smtpTestTo, setSmtpTestTo] = useState("");
+
+  // WhatsApp Cloud API state
+  const [waPhoneNumberId, setWaPhoneNumberId] = useState("");
+  const [waAccessToken, setWaAccessToken] = useState("");
+  const [waHasAccessToken, setWaHasAccessToken] = useState(false);
+  const [waApiVersion, setWaApiVersion] = useState("v21.0");
+  const [waCountryCode, setWaCountryCode] = useState("91");
+  const [waWebhookUrl, setWaWebhookUrl] = useState("");
+  const [waTestPhone, setWaTestPhone] = useState("");
 
   // Add SSO Provider dialog
   const [ssoDialogOpen, setSsoDialogOpen] = useState(false);
@@ -147,13 +163,35 @@ export default function OnPremAdminPage() {
 
   const loadAll = useCallback(async () => {
     try {
-      const [licRes, ssoProvRes, ssoSetRes, brRes, usRes, smtpRes, audRes] = await Promise.all([
+      const [licRes, ssoProvRes, ssoSetRes, brRes, usRes, smtpRes, waRes, audRes] = await Promise.all([
         api<LicenseInfo>("/onprem/admin/license"),
         api<{ providers: SsoProviderItem[] }>("/onprem/admin/sso/providers"),
         api<{ ssoOnly: boolean }>("/onprem/admin/sso/settings"),
         api<{ branches: BranchItem[] }>("/onprem/admin/branches"),
         api<{ users: UserItem[] }>("/onprem/admin/users"),
-        api<{ smtp: { webhookUrl: string; fromEmail: string; fromName: string } }>("/onprem/admin/smtp"),
+        api<{
+          smtp: {
+            host: string;
+            port: number;
+            secure: boolean;
+            username: string;
+            hasPassword: boolean;
+            webhookUrl: string;
+            fromEmail: string;
+            fromName: string;
+          };
+        }>("/onprem/admin/smtp"),
+        api<{
+          whatsapp: {
+            phoneNumberId: string;
+            hasAccessToken: boolean;
+            apiVersion: string;
+            defaultCountryCode: string;
+            webhookUrl: string;
+          };
+        }>("/onprem/admin/whatsapp").catch(() => ({
+          whatsapp: { phoneNumberId: "", hasAccessToken: false, apiVersion: "v21.0", defaultCountryCode: "91", webhookUrl: "" },
+        })),
         api<{ entries: AuditEntry[] }>("/onprem/admin/audit?limit=40"),
       ]);
       setLicInfo(licRes);
@@ -161,9 +199,19 @@ export default function OnPremAdminPage() {
       setSsoOnly(Boolean(ssoSetRes.ssoOnly));
       setBranches(brRes.branches ?? []);
       setUsers(usRes.users ?? []);
+      setSmtpHost(smtpRes.smtp?.host ?? "");
+      setSmtpPort(String(smtpRes.smtp?.port ?? 587));
+      setSmtpSecure(Boolean(smtpRes.smtp?.secure));
+      setSmtpUsername(smtpRes.smtp?.username ?? "");
+      setSmtpHasPassword(Boolean(smtpRes.smtp?.hasPassword));
       setSmtpWebhookUrl(smtpRes.smtp?.webhookUrl ?? "");
       setSmtpFromEmail(smtpRes.smtp?.fromEmail ?? "");
       setSmtpFromName(smtpRes.smtp?.fromName ?? "");
+      setWaPhoneNumberId(waRes.whatsapp?.phoneNumberId ?? "");
+      setWaHasAccessToken(Boolean(waRes.whatsapp?.hasAccessToken));
+      setWaApiVersion(waRes.whatsapp?.apiVersion ?? "v21.0");
+      setWaCountryCode(waRes.whatsapp?.defaultCountryCode ?? "91");
+      setWaWebhookUrl(waRes.whatsapp?.webhookUrl ?? "");
       setAudit(audRes.entries ?? []);
     } catch (err) {
       setNotice({
@@ -359,15 +407,74 @@ export default function OnPremAdminPage() {
 
   const saveSmtp = async (e: FormEvent) => {
     e.preventDefault();
-    await api("/onprem/admin/smtp", {
-      method: "PUT",
-      body: JSON.stringify({
-        webhookUrl: smtpWebhookUrl.trim(),
-        fromEmail: smtpFromEmail.trim(),
-        fromName: smtpFromName.trim(),
-      }),
-    });
-    setNotice({ tone: "emerald", title: "Email delivery settings saved." });
+    try {
+      await api("/onprem/admin/smtp", {
+        method: "PUT",
+        body: JSON.stringify({
+          host: smtpHost.trim(),
+          port: Number(smtpPort) || 587,
+          secure: smtpSecure,
+          username: smtpUsername.trim(),
+          ...(smtpPassword ? { password: smtpPassword } : {}),
+          webhookUrl: smtpWebhookUrl.trim(),
+          fromEmail: smtpFromEmail.trim(),
+          fromName: smtpFromName.trim(),
+        }),
+      });
+      setSmtpPassword("");
+      setNotice({ tone: "emerald", title: "SMTP / Email delivery settings saved." });
+      await loadAll();
+    } catch (err) {
+      setNotice({ tone: "coral", title: "Could not save SMTP settings", text: err instanceof Error ? err.message : undefined });
+    }
+  };
+
+  const sendTestSmtp = async () => {
+    setNotice(null);
+    try {
+      const res = await api<{ ok: boolean; via: string; to: string }>("/onprem/admin/smtp/test", {
+        method: "POST",
+        body: JSON.stringify({ to: smtpTestTo.trim() || user?.email }),
+      });
+      setNotice({ tone: "emerald", title: `Test email sent to ${res.to} via ${res.via.toUpperCase()}.` });
+    } catch (err) {
+      setNotice({ tone: "coral", title: "Test email failed", text: err instanceof Error ? err.message : undefined });
+    }
+  };
+
+  const saveWhatsApp = async (e: FormEvent) => {
+    e.preventDefault();
+    try {
+      await api("/onprem/admin/whatsapp", {
+        method: "PUT",
+        body: JSON.stringify({
+          phoneNumberId: waPhoneNumberId.trim(),
+          ...(waAccessToken ? { accessToken: waAccessToken.trim() } : {}),
+          apiVersion: waApiVersion.trim() || "v21.0",
+          defaultCountryCode: waCountryCode.trim() || "91",
+          webhookUrl: waWebhookUrl.trim(),
+        }),
+      });
+      setWaAccessToken("");
+      setNotice({ tone: "emerald", title: "WhatsApp Cloud API settings saved (encrypted at rest)." });
+      await loadAll();
+    } catch (err) {
+      setNotice({ tone: "coral", title: "Could not save WhatsApp settings", text: err instanceof Error ? err.message : undefined });
+    }
+  };
+
+  const sendTestWhatsApp = async () => {
+    if (!waTestPhone.trim()) return;
+    setNotice(null);
+    try {
+      const res = await api<{ ok: boolean; via: string; sent: string[] }>("/onprem/admin/whatsapp/test", {
+        method: "POST",
+        body: JSON.stringify({ phone: waTestPhone.trim() }),
+      });
+      setNotice({ tone: "emerald", title: `Test WhatsApp delivered to ${res.sent.join(", ")} via ${res.via}.` });
+    } catch (err) {
+      setNotice({ tone: "coral", title: "Test WhatsApp failed", text: err instanceof Error ? err.message : undefined });
+    }
   };
 
   if (authLoading) {
@@ -667,10 +774,31 @@ export default function OnPremAdminPage() {
         {tab === "smtp" ? (
           <div style={{ display: "grid", gap: 16 }}>
             <Card style={{ display: "grid", gap: 12 }}>
-              <h2 style={{ margin: 0, fontSize: 16 }}>Local Outbound Email Relay</h2>
+              <h2 style={{ margin: 0, fontSize: 16 }}>Direct SMTP (TLS / STARTTLS) & Email Relay</h2>
+              <p className="bos-text-muted" style={{ margin: 0, fontSize: 12 }}>
+                Connect directly to your corporate SMTP server (Microsoft 365, Google Workspace, Amazon SES, Postfix) with zero JBT cloud dependency, or specify an internal email relay webhook.
+              </p>
               <form onSubmit={saveSmtp} style={{ display: "grid", gap: 12 }}>
                 <FormGrid>
-                  <Field label="Email Relay Webhook URL" full>
+                  <Field label="SMTP Host">
+                    {({ id }) => <Input id={id} value={smtpHost} onChange={(e) => setSmtpHost(e.target.value)} placeholder="smtp.office365.com" />}
+                  </Field>
+                  <Field label="SMTP Port">
+                    {({ id }) => <Input id={id} type="number" value={smtpPort} onChange={(e) => setSmtpPort(e.target.value)} placeholder="587" />}
+                  </Field>
+                  <Field label="SMTP Username">
+                    {({ id }) => <Input id={id} value={smtpUsername} onChange={(e) => setSmtpUsername(e.target.value)} placeholder="erp@company.com" />}
+                  </Field>
+                  <Field label={smtpHasPassword ? "SMTP Password (saved — leave blank to keep)" : "SMTP Password"}>
+                    {({ id }) => <Input id={id} type="password" value={smtpPassword} onChange={(e) => setSmtpPassword(e.target.value)} />}
+                  </Field>
+                  <Field label="From Email">
+                    {({ id }) => <Input id={id} type="email" value={smtpFromEmail} onChange={(e) => setSmtpFromEmail(e.target.value)} />}
+                  </Field>
+                  <Field label="From Name">
+                    {({ id }) => <Input id={id} value={smtpFromName} onChange={(e) => setSmtpFromName(e.target.value)} />}
+                  </Field>
+                  <Field label="Fallback Email Relay Webhook URL (optional)" full>
                     {({ id }) => (
                       <Input
                         id={id}
@@ -680,16 +808,65 @@ export default function OnPremAdminPage() {
                       />
                     )}
                   </Field>
-                  <Field label="From Email">
-                    {({ id }) => <Input id={id} type="email" value={smtpFromEmail} onChange={(e) => setSmtpFromEmail(e.target.value)} />}
-                  </Field>
-                  <Field label="From Name">
-                    {({ id }) => <Input id={id} value={smtpFromName} onChange={(e) => setSmtpFromName(e.target.value)} />}
-                  </Field>
                 </FormGrid>
-                <div>
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  <Switch checked={smtpSecure} onChange={setSmtpSecure} aria-label="Use implicit TLS (port 465)" />
+                  <span style={{ fontSize: 13 }}>Use implicit TLS/SSL (Port 465; leave off for STARTTLS on Port 587)</span>
+                </div>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
                   <Button type="submit" variant="primary">
                     Save Email Settings
+                  </Button>
+                  <Input
+                    value={smtpTestTo}
+                    onChange={(e) => setSmtpTestTo(e.target.value)}
+                    placeholder={user.email}
+                    style={{ maxWidth: 240 }}
+                    aria-label="Test email recipient"
+                  />
+                  <Button type="button" onClick={() => void sendTestSmtp()}>
+                    Send Test Email
+                  </Button>
+                </div>
+              </form>
+            </Card>
+
+            <Card style={{ display: "grid", gap: 12 }}>
+              <h2 style={{ margin: 0, fontSize: 16 }}>Customer-Owned WhatsApp Business Cloud API</h2>
+              <p className="bos-text-muted" style={{ margin: 0, fontSize: 12 }}>
+                Connect your own Meta WhatsApp Business Cloud API credentials to send IMS quotations, invoices, and PDFs directly from this server.
+              </p>
+              <form onSubmit={saveWhatsApp} style={{ display: "grid", gap: 12 }}>
+                <FormGrid>
+                  <Field label="Meta Phone Number ID">
+                    {({ id }) => <Input id={id} value={waPhoneNumberId} onChange={(e) => setWaPhoneNumberId(e.target.value)} placeholder="102938475610293" />}
+                  </Field>
+                  <Field label={waHasAccessToken ? "Permanent Access Token (saved — blank to keep)" : "Permanent Access Token"}>
+                    {({ id }) => <Input id={id} type="password" value={waAccessToken} onChange={(e) => setWaAccessToken(e.target.value)} placeholder="EAAG..." />}
+                  </Field>
+                  <Field label="Graph API Version">
+                    {({ id }) => <Input id={id} value={waApiVersion} onChange={(e) => setWaApiVersion(e.target.value)} placeholder="v21.0" />}
+                  </Field>
+                  <Field label="Default Country Code">
+                    {({ id }) => <Input id={id} value={waCountryCode} onChange={(e) => setWaCountryCode(e.target.value)} placeholder="91" />}
+                  </Field>
+                  <Field label="Alternative Internal WhatsApp Gateway Webhook (optional)" full>
+                    {({ id }) => <Input id={id} value={waWebhookUrl} onChange={(e) => setWaWebhookUrl(e.target.value)} placeholder="https://wa-gateway.internal/send" />}
+                  </Field>
+                </FormGrid>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                  <Button type="submit" variant="primary">
+                    Save WhatsApp Settings
+                  </Button>
+                  <Input
+                    value={waTestPhone}
+                    onChange={(e) => setWaTestPhone(e.target.value)}
+                    placeholder="9876543210"
+                    style={{ maxWidth: 200 }}
+                    aria-label="Test WhatsApp phone number"
+                  />
+                  <Button type="button" onClick={() => void sendTestWhatsApp()}>
+                    Send Test WhatsApp
                   </Button>
                 </div>
               </form>

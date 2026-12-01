@@ -10,6 +10,11 @@ import {
   writeOnPremAudit,
   writeOnPremNotification,
 } from "../../onprem/services.js";
+import {
+  getOnPremWhatsAppConfig,
+  sendOnPremWhatsApp,
+  toWhatsAppHostStatus,
+} from "../../onprem/whatsapp-client.js";
 import type {
   ImsActor,
   ImsBrand,
@@ -179,7 +184,7 @@ export function createOnPremImsHost(opts: {
 
     async emailStatus() {
       const cfg = await getOnPremSmtpConfig(db);
-      return { webhookConfigured: Boolean(cfg.webhookUrl) };
+      return { webhookConfigured: Boolean(cfg.host || cfg.webhookUrl) };
     },
 
     async sendEmail(_actor, tenantId, req) {
@@ -187,17 +192,12 @@ export function createOnPremImsHost(opts: {
     },
 
     async whatsappStatus() {
-      return { cloudConfigured: false, webhookConfigured: false, canAutoAttach: false };
+      const cfg = await getOnPremWhatsAppConfig(db);
+      return toWhatsAppHostStatus(cfg);
     },
 
-    async sendWhatsApp() {
-      return {
-        delivered: false,
-        via: "manual",
-        sent: [],
-        errors: [],
-        hint: "WhatsApp Cloud API is not configured on this on-premise server. Open WhatsApp Web to send manually.",
-      };
+    async sendWhatsApp(_actor, _tenantId, req) {
+      return sendOnPremWhatsApp(db, req);
     },
 
     async quotationProfile(tenantId: number): Promise<ImsQuotationHostProfile | null> {

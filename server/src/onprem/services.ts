@@ -5,6 +5,7 @@ import type { Pool, RowDataPacket } from "mysql2/promise";
 import { pool } from "../db.js";
 import type { ImsEmailSendRequest, ImsEmailSendResult } from "../ims/host.js";
 import { decryptJsonSecret, encryptJsonSecret } from "./secrets.js";
+import { sendSmtpMail } from "./smtp-client.js";
 
 export type OnPremSmtpConfig = {
   host?: string;
@@ -207,7 +208,44 @@ export async function sendOnPremEmail(
   let errorText: string | null = null;
   let delivered = false;
 
-  if (!req.queueOnly && cfg.webhookUrl) {
+  if (!req.queueOnly && cfg.host) {
+    try {
+      const fromEmail = req.fromEmail || cfg.fromEmail || cfg.username || "noreply@justx-onprem.local";
+      await sendSmtpMail(
+        {
+          host: cfg.host,
+          port: cfg.port,
+          secure: cfg.secure,
+          username: cfg.username,
+          password: cfg.password,
+        },
+        {
+          fromEmail,
+          fromName: req.fromName || cfg.fromName,
+          to: req.to,
+          cc: req.cc,
+          replyTo: req.replyTo,
+          subject: req.subject,
+          text: req.body,
+          html: req.html,
+          attachment: req.pdfBase64
+            ? {
+                filename: req.filename || "document.pdf",
+                contentType: "application/pdf",
+                base64: req.pdfBase64,
+              }
+            : undefined,
+        },
+      );
+      status = "sent";
+      via = "smtp";
+      delivered = true;
+    } catch (err) {
+      status = "failed";
+      via = "smtp";
+      errorText = err instanceof Error ? err.message : "SMTP dispatch error";
+    }
+  } else if (!req.queueOnly && cfg.webhookUrl) {
     try {
       const resp = await fetch(cfg.webhookUrl, {
         method: "POST",
@@ -278,10 +316,10 @@ export async function sendOnPremEmail(
     delivered,
     via,
     outboxId,
-    webhookConfigured: Boolean(cfg.webhookUrl),
+    webhookConfigured: Boolean(cfg.host || cfg.webhookUrl),
     ...(errorText ? { error: errorText } : {}),
     ...(!delivered && !errorText
-      ? { hint: "Email recorded in local On-Premise Outbox. Configure an SMTP/Email Relay webhook in On-Prem Admin for automatic dispatch." }
+      ? { hint: "Email recorded in local On-Premise Outbox. Configure Direct SMTP or an Email Relay webhook in On-Prem Admin for automatic dispatch." }
       : {}),
   };
 }

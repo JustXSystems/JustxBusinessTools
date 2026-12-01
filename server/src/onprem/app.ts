@@ -51,10 +51,16 @@ import {
   readOnPremFile,
   saveOnPremFile,
   saveOnPremSmtpConfig,
+  sendOnPremEmail,
   signOnPremFileUrl,
   verifyOnPremFileToken,
   writeOnPremAudit,
 } from "./services.js";
+import {
+  getOnPremWhatsAppConfig,
+  saveOnPremWhatsAppConfig,
+  sendOnPremWhatsApp,
+} from "./whatsapp-client.js";
 import { createOnPremSsoRouters, getSsoOnlyFlag } from "./sso/router.js";
 import { generateTotpSecret, totpOtpauthUrl, verifyTotp } from "../lib/auth/totp.js";
 
@@ -932,6 +938,85 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
         typeof body.webhookSecret === "string" && body.webhookSecret ? body.webhookSecret : existing.webhookSecret,
     });
     res.json({ ok: true });
+  });
+
+  onPremAdminRouter.post("/smtp/test", async (req, res) => {
+    const sess = req.onpremSession!;
+    const to = typeof req.body?.to === "string" && req.body.to.trim() ? req.body.to.trim() : sess.email;
+    const result = await sendOnPremEmail(db, sess.activeTenantId, {
+      to,
+      subject: `[${sess.organizationName || "Justxsystems On-Premise"}] SMTP Test Email`,
+      body: `This is a test email sent from your Justxsystems On-Premise ERP server at ${new Date().toISOString()}.`,
+      kind: "smtp_test",
+    });
+    if (!result.delivered) {
+      res.status(400).json({ ok: false, via: result.via, error: result.error || result.hint || "Email was not delivered" });
+      return;
+    }
+    res.json({ ok: true, via: result.via, to });
+  });
+
+  onPremAdminRouter.get("/whatsapp", async (_req, res) => {
+    const cfg = await getOnPremWhatsAppConfig(db, opts.encryptionKey);
+    res.json({
+      whatsapp: {
+        phoneNumberId: cfg.phoneNumberId ?? "",
+        hasAccessToken: Boolean(cfg.accessToken),
+        apiVersion: cfg.apiVersion ?? "v21.0",
+        defaultCountryCode: cfg.defaultCountryCode ?? "91",
+        webhookUrl: cfg.webhookUrl ?? "",
+        hasWebhookSecret: Boolean(cfg.webhookSecret),
+      },
+    });
+  });
+
+  onPremAdminRouter.put("/whatsapp", async (req, res) => {
+    const existing = await getOnPremWhatsAppConfig(db, opts.encryptionKey);
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    await saveOnPremWhatsAppConfig(
+      db,
+      {
+        phoneNumberId: typeof body.phoneNumberId === "string" ? body.phoneNumberId.trim() : existing.phoneNumberId,
+        accessToken: typeof body.accessToken === "string" && body.accessToken ? body.accessToken.trim() : existing.accessToken,
+        apiVersion: typeof body.apiVersion === "string" && body.apiVersion.trim() ? body.apiVersion.trim() : existing.apiVersion,
+        defaultCountryCode:
+          typeof body.defaultCountryCode === "string" && body.defaultCountryCode.trim()
+            ? body.defaultCountryCode.trim()
+            : existing.defaultCountryCode,
+        webhookUrl: typeof body.webhookUrl === "string" ? body.webhookUrl.trim() : existing.webhookUrl,
+        webhookSecret:
+          typeof body.webhookSecret === "string" && body.webhookSecret ? body.webhookSecret : existing.webhookSecret,
+      },
+      opts.encryptionKey,
+    );
+    res.json({ ok: true });
+  });
+
+  onPremAdminRouter.post("/whatsapp/test", async (req, res) => {
+    const sess = req.onpremSession!;
+    const phone = typeof req.body?.phone === "string" ? req.body.phone.trim() : "";
+    if (!phone) {
+      res.status(400).json({ error: "phone is required" });
+      return;
+    }
+    const result = await sendOnPremWhatsApp(
+      db,
+      {
+        phones: [phone],
+        message: `Test message from ${sess.organizationName || "Justxsystems On-Premise ERP"} (${new Date().toISOString()}).`,
+        kind: "whatsapp_test",
+      },
+      { fetchImpl: opts.fetchImpl, encryptionKey: opts.encryptionKey },
+    );
+    if (!result.delivered) {
+      res.status(400).json({
+        ok: false,
+        via: result.via,
+        error: result.errors[0]?.error || result.hint || "WhatsApp test failed",
+      });
+      return;
+    }
+    res.json({ ok: true, via: result.via, sent: result.sent });
   });
 
   onPremAdminRouter.get("/audit", async (req, res) => {
