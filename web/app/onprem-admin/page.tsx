@@ -44,6 +44,10 @@ type LicenseInfo = {
     lastOnlineVerifiedAt: string | null;
     lastErrorCode: string | null;
     lastErrorMessage: string | null;
+    currentAppVersion?: string;
+    latestAppVersion?: string | null;
+    releaseNotesUrl?: string | null;
+    updateAvailable?: boolean;
     lease: {
       maxUsers: number;
       maxBranches: number;
@@ -91,6 +95,20 @@ type AuditEntry = {
   ip: string | null;
   created_at: string;
 };
+type SessionItem = {
+  id: number;
+  userId: number;
+  email: string;
+  name: string | null;
+  role: string;
+  activeTenantId: number;
+  authMethod: string;
+  ip: string | null;
+  userAgent: string | null;
+  createdAt: string | null;
+  expiresAt: string | null;
+  isCurrent: boolean;
+};
 
 function licenseTone(mode: string): BosBadgeTone {
   if (mode === "online") return "emerald";
@@ -109,7 +127,14 @@ export default function OnPremAdminPage() {
   const [ssoOnly, setSsoOnly] = useState(false);
   const [branches, setBranches] = useState<BranchItem[]>([]);
   const [users, setUsers] = useState<UserItem[]>([]);
+  const [sessions, setSessions] = useState<SessionItem[]>([]);
   const [audit, setAudit] = useState<AuditEntry[]>([]);
+
+  // Break-Glass TOTP MFA state
+  const [mfaEnabled, setMfaEnabled] = useState(false);
+  const [mfaSecret, setMfaSecret] = useState("");
+  const [mfaOtpauthUrl, setMfaOtpauthUrl] = useState("");
+  const [mfaCode, setMfaCode] = useState("");
 
   // SMTP state
   const [smtpHost, setSmtpHost] = useState("");
@@ -163,12 +188,14 @@ export default function OnPremAdminPage() {
 
   const loadAll = useCallback(async () => {
     try {
-      const [licRes, ssoProvRes, ssoSetRes, brRes, usRes, smtpRes, waRes, audRes] = await Promise.all([
+      const [licRes, ssoProvRes, ssoSetRes, brRes, usRes, sessRes, mfaRes, smtpRes, waRes, audRes] = await Promise.all([
         api<LicenseInfo>("/onprem/admin/license"),
         api<{ providers: SsoProviderItem[] }>("/onprem/admin/sso/providers"),
         api<{ ssoOnly: boolean }>("/onprem/admin/sso/settings"),
         api<{ branches: BranchItem[] }>("/onprem/admin/branches"),
         api<{ users: UserItem[] }>("/onprem/admin/users"),
+        api<{ sessions: SessionItem[] }>("/onprem/admin/sessions").catch(() => ({ sessions: [] })),
+        api<{ mfaEnabled: boolean }>("/auth/mfa/status").catch(() => ({ mfaEnabled: false })),
         api<{
           smtp: {
             host: string;
@@ -199,6 +226,8 @@ export default function OnPremAdminPage() {
       setSsoOnly(Boolean(ssoSetRes.ssoOnly));
       setBranches(brRes.branches ?? []);
       setUsers(usRes.users ?? []);
+      setSessions(sessRes.sessions ?? []);
+      setMfaEnabled(Boolean(mfaRes.mfaEnabled));
       setSmtpHost(smtpRes.smtp?.host ?? "");
       setSmtpPort(String(smtpRes.smtp?.port ?? 587));
       setSmtpSecure(Boolean(smtpRes.smtp?.secure));
@@ -463,6 +492,76 @@ export default function OnPremAdminPage() {
     }
   };
 
+  const downloadDiagnostics = async () => {
+    setNotice(null);
+    try {
+      const diag = await api<Record<string, unknown>>("/onprem/admin/diagnostics");
+      const blob = new Blob([JSON.stringify(diag, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `justx-onprem-diagnostics-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setNotice({ tone: "emerald", title: "Redacted diagnostics bundle downloaded (zero business data or secrets)." });
+    } catch (err) {
+      setNotice({ tone: "coral", title: "Could not export diagnostics", text: err instanceof Error ? err.message : undefined });
+    }
+  };
+
+  const revokeSession = async (sessionId: number) => {
+    await api(`/onprem/admin/sessions/${sessionId}`, { method: "DELETE" });
+    setNotice({ tone: "emerald", title: `Session #${sessionId} revoked.` });
+    await loadAll();
+  };
+
+  const revokeAllOtherSessions = async () => {
+    await api("/onprem/admin/sessions/revoke-all", {
+      method: "POST",
+      body: JSON.stringify({ keepCurrent: true }),
+    });
+    setNotice({ tone: "emerald", title: "All other active sessions have been revoked." });
+    await loadAll();
+  };
+
+  const startMfaSetup = async () => {
+    setNotice(null);
+    try {
+      const res = await api<{ secret: string; otpauthUrl: string }>("/auth/mfa/setup", { method: "POST" });
+      setMfaSecret(res.secret);
+      setMfaOtpauthUrl(res.otpauthUrl);
+      setMfaCode("");
+    } catch (err) {
+      setNotice({ tone: "coral", title: "MFA setup failed", text: err instanceof Error ? err.message : undefined });
+    }
+  };
+
+  const confirmMfaEnable = async (e: FormEvent) => {
+    e.preventDefault();
+    setNotice(null);
+    try {
+      await api("/auth/mfa/enable", {
+        method: "POST",
+        body: JSON.stringify({ code: mfaCode.trim() }),
+      });
+      setMfaEnabled(true);
+      setMfaSecret("");
+      setMfaOtpauthUrl("");
+      setMfaCode("");
+      setNotice({ tone: "emerald", title: "TOTP MFA enabled on your Break-Glass Admin account." });
+    } catch (err) {
+      setNotice({ tone: "coral", title: "Could not enable MFA", text: err instanceof Error ? err.message : undefined });
+    }
+  };
+
+  const disableMfa = async () => {
+    await api("/auth/mfa/disable", { method: "POST" });
+    setMfaEnabled(false);
+    setMfaSecret("");
+    setMfaOtpauthUrl("");
+    setNotice({ tone: "emerald", title: "TOTP MFA disabled on your account." });
+  };
+
   const sendTestWhatsApp = async () => {
     if (!waTestPhone.trim()) return;
     setNotice(null);
@@ -537,6 +636,20 @@ export default function OnPremAdminPage() {
 
         {tab === "license" && licInfo ? (
           <div style={{ display: "grid", gap: 16 }}>
+            {licInfo.license.updateAvailable ? (
+              <Alert tone="blue" title={`Server Update Available: v${licInfo.license.latestAppVersion}`}>
+                You are running v{licInfo.license.currentAppVersion || "—"}. Pull the latest container images and run{" "}
+                <code>./upgrade.sh</code> to upgrade.
+                {licInfo.license.releaseNotesUrl ? (
+                  <>
+                    {" "}
+                    <a href={licInfo.license.releaseNotesUrl} target="_blank" rel="noreferrer" style={{ textDecoration: "underline" }}>
+                      View release notes
+                    </a>
+                  </>
+                ) : null}
+              </Alert>
+            ) : null}
             <Grid cols={4}>
               <KpiCard
                 label="License Status"
@@ -559,10 +672,15 @@ export default function OnPremAdminPage() {
 
             <Card style={{ display: "grid", gap: 12 }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
-                <h2 style={{ margin: 0, fontSize: 16 }}>Live JBT Online License Binding</h2>
-                <Button variant="primary" onClick={() => void refreshLicense()}>
-                  Re-verify with Justxsystems Now
-                </Button>
+                <h2 style={{ margin: 0, fontSize: 16 }}>Live JBT Online License Binding &amp; Diagnostics</h2>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  <Button onClick={() => void downloadDiagnostics()}>
+                    Download Redacted Diagnostics
+                  </Button>
+                  <Button variant="primary" onClick={() => void refreshLicense()}>
+                    Re-verify with Justxsystems Now
+                  </Button>
+                </div>
               </div>
               <div style={{ fontSize: 13, display: "grid", gap: 4 }}>
                 <div>
@@ -611,6 +729,55 @@ export default function OnPremAdminPage() {
                 </p>
               </div>
               <Switch checked={ssoOnly} onChange={(v) => void toggleSsoOnly(v)} aria-label="Enable SSO-Only mode" />
+            </Card>
+
+            <Card style={{ display: "grid", gap: 10 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
+                <div>
+                  <h2 style={{ margin: 0, fontSize: 15 }}>
+                    Break-Glass Admin Two-Factor Authentication (TOTP MFA){" "}
+                    <Badge tone={mfaEnabled ? "emerald" : "amber"} auto>
+                      {mfaEnabled ? "Enabled" : "Not Enabled"}
+                    </Badge>
+                  </h2>
+                  <p className="bos-text-muted" style={{ margin: "4px 0 0", fontSize: 12 }}>
+                    Protect your local emergency break-glass account with Google Authenticator, Microsoft Authenticator, or 1Password.
+                  </p>
+                </div>
+                {mfaEnabled ? (
+                  <Button size="sm" variant="destructive" onClick={() => void disableMfa()}>
+                    Disable MFA
+                  </Button>
+                ) : (
+                  <Button size="sm" variant="primary" onClick={() => void startMfaSetup()}>
+                    Enroll Authenticator App
+                  </Button>
+                )}
+              </div>
+              {mfaSecret ? (
+                <form onSubmit={confirmMfaEnable} style={{ display: "grid", gap: 10, paddingTop: 8, borderTop: "1px solid var(--bos-border, #e2e8f0)" }}>
+                  <div style={{ fontSize: 13 }}>
+                    1. Add this setup key to your Authenticator app: <code>{mfaSecret}</code>
+                  </div>
+                  <div style={{ fontSize: 12, wordBreak: "break-all" }} className="bos-text-muted">
+                    otpauth URI: <code>{mfaOtpauthUrl}</code>
+                  </div>
+                  <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                    <Input
+                      value={mfaCode}
+                      onChange={(e) => setMfaCode(e.target.value)}
+                      placeholder="Enter 6-digit code"
+                      maxLength={8}
+                      required
+                      style={{ maxWidth: 180 }}
+                      aria-label="6-digit TOTP verification code"
+                    />
+                    <Button type="submit" variant="primary" size="sm">
+                      Verify &amp; Activate MFA
+                    </Button>
+                  </div>
+                </form>
+              ) : null}
             </Card>
 
             <Card style={{ display: "grid", gap: 12 }}>
@@ -765,6 +932,53 @@ export default function OnPremAdminPage() {
                     </tr>
                     );
                   })}
+                </tbody>
+              </table>
+            </Card>
+
+            <Card style={{ display: "grid", gap: 12 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+                <div>
+                  <h2 style={{ margin: 0, fontSize: 16 }}>Active User Sessions ({sessions.length})</h2>
+                  <p className="bos-text-muted" style={{ margin: "2px 0 0", fontSize: 12 }}>
+                    Instantly terminate stolen or stale sessions. Disabling a user also revokes all their sessions automatically.
+                  </p>
+                </div>
+                {sessions.length > 1 ? (
+                  <Button size="sm" variant="destructive" onClick={() => void revokeAllOtherSessions()}>
+                    Revoke All Other Sessions
+                  </Button>
+                ) : null}
+              </div>
+              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+                <thead>
+                  <tr style={{ textAlign: "left", borderBottom: "1px solid var(--bos-border, #e5e7eb)" }}>
+                    <th style={{ padding: 6 }}>User</th>
+                    <th style={{ padding: 6 }}>Method</th>
+                    <th style={{ padding: 6 }}>IP</th>
+                    <th style={{ padding: 6 }}>Expires</th>
+                    <th style={{ padding: 6 }}>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {sessions.map((s) => (
+                    <tr key={s.id} style={{ borderBottom: "1px solid var(--bos-border-subtle, #f1f5f9)" }}>
+                      <td style={{ padding: 6 }}>
+                        <strong>{s.email}</strong> ({s.role}){" "}
+                        {s.isCurrent ? <Badge tone="emerald" auto>Current</Badge> : null}
+                      </td>
+                      <td style={{ padding: 6 }}>{s.authMethod.toUpperCase()}</td>
+                      <td style={{ padding: 6 }}>{s.ip || "—"}</td>
+                      <td style={{ padding: 6 }}>{s.expiresAt ? new Date(s.expiresAt).toLocaleString() : "—"}</td>
+                      <td style={{ padding: 6 }}>
+                        {!s.isCurrent ? (
+                          <Button size="sm" variant="destructive" onClick={() => void revokeSession(s.id)}>
+                            Revoke
+                          </Button>
+                        ) : null}
+                      </td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </Card>

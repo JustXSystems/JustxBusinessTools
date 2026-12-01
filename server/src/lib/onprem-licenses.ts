@@ -85,6 +85,8 @@ export type VerifyLicenseResponse =
       publicKeyPem: string;
       kid: string;
       serverTime: string;
+      latestAppVersion?: string | null;
+      releaseNotesUrl?: string | null;
     }
   | {
       valid: false;
@@ -815,5 +817,7 @@ export async function verifyOnPremLicenseRequest(
     publicKeyPem: keyPair.publicKeyPem,
     kid: keyPair.kid,
     serverTime: lease.serverTime,
+    latestAppVersion: process.env.ONPREM_LATEST_VERSION?.trim() || null,
+    releaseNotesUrl: process.env.ONPREM_RELEASE_NOTES_URL?.trim() || null,
   };
 }

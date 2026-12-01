@@ -152,7 +152,40 @@ Schedule a daily cron job backing up:
 
 ---
 
-## 7. Troubleshooting Reference
+## 7. Zero-Rebuild SKU Upgrades, Per-Product RBAC, Native Comms & Data Migration
+
+### Universal Container Image (`APP_PRODUCT=auto`)
+By default, `deploy/onprem/docker-compose.yml` uses `APP_PRODUCT=auto`. A single container image dynamically unlocks **IMS**, **BOS**, or **IMS + BOS Suite** from your signed JBT Online license lease:
+- Upgrading from **IMS-only** or **BOS-only** to **IMS + BOS Suite** requires **zero container rebuilds** — upgrade the license in JBT (or request via `/subscription` -> **On-Premise Licenses**), click **Re-verify with Justxsystems Now** in `/onprem-admin`, and the server automatically runs pending domain DB migrations and unlocks the new module!
+- In **Suite Mode**, use the built-in **IMS ↔ BOS & Multi-Branch Switcher Bar** at the top of IMS and BOS, and optionally restrict individual users or SSO groups (`Group=staff@ims` or `Group=staff@bos`) to specific apps.
+
+### Native SMTP (TLS/STARTTLS) & Customer-Owned WhatsApp Cloud API
+Configure in `/onprem-admin` -> **Email & Audit Log**:
+- **Direct SMTP:** Enter your corporate SMTP host, port (`587` STARTTLS or `465` implicit TLS), username, and password (encrypted at rest via AES-256-GCM) and click **Send Test Email**.
+- **WhatsApp Business Cloud API:** Enter your Meta **Phone Number ID** and **Permanent Access Token** (or an internal gateway webhook) to send IMS quotations, invoices, and PDFs directly from your server with zero JBT cloud dependency.
+
+### SaaS ↔ On-Premise Portable Tenant Data Migration
+Move a single company/branch's IMS, BOS, or Suite data between JBT Cloud SaaS and On-Premise with AES-256-GCM encryption + SHA-256 integrity verification:
+```bash
+# 1. Export tenant 14 (Suite) from source DB
+npm run tenant:export -w server -- --tenant 14 --scope suite --out ./acme.jbt-tenant.enc --passphrase "STRONG_PASSPHRASE"
+
+# 2. Inspect archive counts & verify checksum
+npm run tenant:inspect -w server -- --in ./acme.jbt-tenant.enc --passphrase "STRONG_PASSPHRASE"
+
+# 3. Dry-run and live import into target On-Premise tenant 1
+npm run tenant:import -w server -- --in ./acme.jbt-tenant.enc --target-tenant 1 --passphrase "STRONG_PASSPHRASE" --dry-run
+npm run tenant:import -w server -- --in ./acme.jbt-tenant.enc --target-tenant 1 --passphrase "STRONG_PASSPHRASE"
+```
+
+### Active Sessions, Break-Glass MFA & Diagnostics
+- **Active Sessions Manager (`/onprem-admin` -> Users & Branches):** View all active sessions, revoke any session individually or revoke all other sessions, and disabling a user automatically revokes all their active sessions.
+- **Break-Glass TOTP MFA (`/onprem-admin` -> SSO):** Enroll Google/Microsoft Authenticator on your local break-glass admin account.
+- **Redacted Diagnostics (`/onprem-admin` -> License):** Download a zero-business-data, zero-secret JSON health & license diagnostics report for support.
+
+---
+
+## 8. Troubleshooting Reference
 
 | Error Code | Meaning | Resolution |
 |---|---|---|

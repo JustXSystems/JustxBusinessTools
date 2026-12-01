@@ -555,6 +555,20 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
     });
   });
 
+  authRouter.get("/mfa/status", async (req, res) => {
+    const sess = req.onpremSession;
+    if (!sess) {
+      res.status(401).json({ error: "Sign in required" });
+      return;
+    }
+    const [rows] = await db.query<RowDataPacket[]>(
+      `SELECT mfa_enabled FROM onprem_users WHERE id = :id LIMIT 1`,
+      { id: sess.userId },
+    );
+    const enabled = Array.isArray(rows) ? Number(rows[0]?.mfa_enabled ?? 0) === 1 : false;
+    res.json({ mfaEnabled: enabled });
+  });
+
   // TOTP MFA enrollment for local / break-glass admin accounts
   authRouter.post("/mfa/setup", async (req, res) => {
     const sess = req.onpremSession;
@@ -598,6 +612,25 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
     }
     await db.query(`UPDATE onprem_users SET mfa_enabled = 1 WHERE id = :id`, { id: sess.userId });
     res.json({ ok: true, mfaEnabled: true });
+  });
+
+  authRouter.post("/mfa/disable", async (req, res) => {
+    const sess = req.onpremSession;
+    if (!sess) {
+      res.status(401).json({ error: "Sign in required" });
+      return;
+    }
+    await db.query(`UPDATE onprem_users SET mfa_enabled = 0, mfa_secret_enc = NULL WHERE id = :id`, { id: sess.userId });
+    await writeOnPremAudit(db, {
+      tenantId: sess.activeTenantId,
+      userId: sess.userId,
+      actorEmail: sess.email,
+      action: "onprem.mfa.disabled",
+      entityType: "onprem_users",
+      entityId: String(sess.userId),
+      ip: req.ip ?? null,
+    });
+    res.json({ ok: true, mfaEnabled: false });
   });
 
   const { authSsoRouter, adminSsoRouter } = createOnPremSsoRouters({
@@ -896,6 +929,23 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
     if (sets.length > 0) {
       await db.query(`UPDATE onprem_users SET ${sets.join(", ")} WHERE id = :id`, params);
     }
+    // Security: disabling a user immediately revokes all their active sessions
+    if (d.active === false) {
+      await db
+        .query(`UPDATE onprem_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE user_id = :id AND revoked_at IS NULL`, {
+          id,
+        })
+        .catch(() => undefined);
+      await writeOnPremAudit(db, {
+        tenantId: req.onpremSession!.activeTenantId,
+        userId: req.onpremSession!.userId,
+        actorEmail: req.onpremSession!.email,
+        action: "onprem.user.disabled_sessions_revoked",
+        entityType: "onprem_users",
+        entityId: String(id),
+        ip: req.ip ?? null,
+      });
+    }
     if (d.tenantIds) {
       await db.query(`DELETE FROM onprem_user_tenants WHERE user_id = :id`, { id });
       for (const tid of d.tenantIds) {
@@ -903,6 +953,167 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
       }
     }
     res.json({ ok: true });
+  });
+
+  // ── Active Sessions Manager ────────────────────────────────────────────────────────────
+  onPremAdminRouter.get("/sessions", async (req, res) => {
+    const currentId = req.onpremSession?.sessionId ?? 0;
+    const [rows] = await db.query<RowDataPacket[]>(
+      `SELECT s.id, s.user_id, s.active_tenant_id, s.auth_method, s.license_verified_at,
+              s.expires_at, s.ip, s.user_agent, s.created_at,
+              u.email, u.name, u.role
+       FROM onprem_sessions s
+       INNER JOIN onprem_users u ON u.id = s.user_id
+       WHERE s.revoked_at IS NULL AND s.expires_at > CURRENT_TIMESTAMP
+       ORDER BY s.id DESC
+       LIMIT 200`,
+    );
+    res.json({
+      sessions: (Array.isArray(rows) ? rows : []).map((r) => ({
+        id: Number(r.id ?? r.session_id),
+        userId: Number(r.user_id),
+        email: String(r.email ?? ""),
+        name: r.name == null ? null : String(r.name),
+        role: normalizeOnPremRole(r.role),
+        activeTenantId: Number(r.active_tenant_id),
+        authMethod: String(r.auth_method ?? "local"),
+        ip: r.ip == null ? null : String(r.ip),
+        userAgent: r.user_agent == null ? null : String(r.user_agent),
+        createdAt: r.created_at ? String(r.created_at) : null,
+        expiresAt: r.expires_at ? String(r.expires_at) : null,
+        isCurrent: Number(r.id ?? r.session_id) === currentId,
+      })),
+    });
+  });
+
+  onPremAdminRouter.delete("/sessions/:id", async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      res.status(400).json({ error: "Invalid session id" });
+      return;
+    }
+    await db.query(`UPDATE onprem_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE id = :id AND revoked_at IS NULL`, {
+      id,
+    });
+    await writeOnPremAudit(db, {
+      tenantId: req.onpremSession!.activeTenantId,
+      userId: req.onpremSession!.userId,
+      actorEmail: req.onpremSession!.email,
+      action: "onprem.session.revoked",
+      entityType: "onprem_sessions",
+      entityId: String(id),
+      ip: req.ip ?? null,
+    });
+    res.json({ ok: true });
+  });
+
+  onPremAdminRouter.post("/sessions/revoke-all", async (req, res) => {
+    const keepCurrent = req.body?.keepCurrent !== false;
+    const currentId = req.onpremSession!.sessionId;
+    if (keepCurrent) {
+      await db.query(
+        `UPDATE onprem_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE revoked_at IS NULL AND id <> :currentId`,
+        { currentId },
+      );
+    } else {
+      await db.query(`UPDATE onprem_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE revoked_at IS NULL`);
+    }
+    await writeOnPremAudit(db, {
+      tenantId: req.onpremSession!.activeTenantId,
+      userId: req.onpremSession!.userId,
+      actorEmail: req.onpremSession!.email,
+      action: "onprem.sessions.revoked_all",
+      entityType: "onprem_sessions",
+      entityId: keepCurrent ? `except:${currentId}` : "all",
+      ip: req.ip ?? null,
+    });
+    res.json({ ok: true, keepCurrent });
+  });
+
+  // ── Redacted Support Diagnostics Bundle (zero business data or secrets) ────────────────
+  onPremAdminRouter.get("/diagnostics", async (_req, res) => {
+    const t0 = Date.now();
+    let dbOk = true;
+    try {
+      await db.query("SELECT 1");
+    } catch {
+      dbOk = false;
+    }
+    const dbLatencyMs = Date.now() - t0;
+
+    const [inst, lic, smtpCfg, waCfg] = await Promise.all([
+      licenseClient.ensureInstance(),
+      licenseClient.getStatus(),
+      getOnPremSmtpConfig(db),
+      getOnPremWhatsAppConfig(db, opts.encryptionKey),
+    ]);
+
+    const safeCount = async (sql: string): Promise<number> => {
+      try {
+        const [r] = await db.query<RowDataPacket[]>(sql);
+        return Number(Array.isArray(r) ? r[0]?.cnt ?? 0 : 0);
+      } catch {
+        return 0;
+      }
+    };
+
+    const [migrationsApplied, activeUsers, activeBranches, activeSessions, enabledSsoProviders] = await Promise.all([
+      safeCount(`SELECT COUNT(*) AS cnt FROM schema_migrations`),
+      safeCount(`SELECT COUNT(*) AS cnt FROM onprem_users WHERE active = 1`),
+      safeCount(`SELECT COUNT(*) AS cnt FROM onprem_tenants WHERE active = 1`),
+      safeCount(`SELECT COUNT(*) AS cnt FROM onprem_sessions WHERE revoked_at IS NULL AND expires_at > CURRENT_TIMESTAMP`),
+      safeCount(`SELECT COUNT(*) AS cnt FROM onprem_sso_providers WHERE enabled = 1`),
+    ]);
+
+    const activeProduct = resolveActiveProduct(lic.effectiveProduct ?? lic.lease?.product ?? null);
+    res.json({
+      generatedAt: new Date().toISOString(),
+      service: "justx-onprem-api",
+      appVersion: lic.currentAppVersion,
+      latestAppVersion: lic.latestAppVersion,
+      updateAvailable: lic.updateAvailable,
+      releaseNotesUrl: lic.releaseNotesUrl,
+      runtime: {
+        nodeVersion: process.version,
+        platform: process.platform,
+        arch: process.arch,
+        uptimeSec: Math.floor(process.uptime()),
+      },
+      product: activeProduct,
+      configuredProduct: product,
+      enabledProducts: resolveEnabledProducts(lic.effectiveProduct ?? lic.lease?.product ?? null),
+      database: {
+        status: dbOk ? "ok" : "error",
+        latencyMs: dbLatencyMs,
+        migrationsApplied,
+      },
+      license: {
+        installationId: inst.installationId,
+        fingerprintPrefix: inst.fingerprintHash.slice(0, 12),
+        activated: lic.activated,
+        status: lic.status,
+        mode: lic.mode,
+        licensedProduct: lic.lease?.product ?? null,
+        validUntil: lic.validUntil,
+        graceRemainingHours: lic.graceRemainingHours,
+        lastOnlineVerifiedAt: lic.lastOnlineVerifiedAt,
+        lastErrorCode: lic.lastErrorCode,
+        maxUsers: lic.lease?.maxUsers ?? null,
+        maxBranches: lic.lease?.maxBranches ?? null,
+      },
+      counts: {
+        activeUsers,
+        activeBranches,
+        activeSessions,
+        enabledSsoProviders,
+      },
+      comms: {
+        smtpDirectConfigured: Boolean(smtpCfg.host),
+        smtpWebhookConfigured: Boolean(smtpCfg.webhookUrl),
+        whatsappCloudConfigured: Boolean(waCfg.phoneNumberId && waCfg.accessToken),
+        whatsappWebhookConfigured: Boolean(waCfg.webhookUrl),
+      },
+    });
   });
 
   onPremAdminRouter.get("/smtp", async (_req, res) => {

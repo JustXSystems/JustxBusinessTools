@@ -53,6 +53,10 @@ export type LicenseStatusSnapshot = {
   lastOnlineVerifiedAt: string | null;
   lastErrorCode: string | null;
   lastErrorMessage: string | null;
+  currentAppVersion: string;
+  latestAppVersion: string | null;
+  releaseNotesUrl: string | null;
+  updateAvailable: boolean;
   lease: OnPremLicenseLease | null;
 };
 
@@ -108,6 +112,8 @@ export class OnPremLicenseClient {
   private readonly now: () => number;
   private readonly encryptionKey?: string;
   private onLeaseUpdated?: (lease: OnPremLicenseLease) => Promise<void> | void;
+  private latestAppVersion: string | null = null;
+  private releaseNotesUrl: string | null = null;
   private memoryCache: { lease: OnPremLicenseLease; expiresAtMs: number; mode: LicenseVerificationMode; graceUntilMs: number } | null = null;
 
   constructor(opts: LicenseClientOptions = {}) {
@@ -128,6 +134,10 @@ export class OnPremLicenseClient {
 
   get configuredProduct(): OnPremProductMode {
     return this.product;
+  }
+
+  get currentAppVersion(): string {
+    return this.appVersion;
   }
 
   setOnLeaseUpdated(cb: ((lease: OnPremLicenseLease) => Promise<void> | void) | undefined): void {
@@ -300,7 +310,10 @@ export class OnPremLicenseClient {
       },
     );
 
-    await this.persistVerifiedLease(leaseToken, verified.lease);
+    await this.persistVerifiedLease(leaseToken, verified.lease, {
+      latestAppVersion: typeof response.body.latestAppVersion === "string" ? response.body.latestAppVersion : null,
+      releaseNotesUrl: typeof response.body.releaseNotesUrl === "string" ? response.body.releaseNotesUrl : null,
+    });
     return {
       allowed: true,
       mode: "online",
@@ -374,7 +387,10 @@ export class OnPremLicenseClient {
         return { allowed: false, code: verified.code, error, status: "invalid_signature" };
       }
 
-      await this.persistVerifiedLease(leaseToken, verified.lease);
+      await this.persistVerifiedLease(leaseToken, verified.lease, {
+        latestAppVersion: typeof response.body.latestAppVersion === "string" ? response.body.latestAppVersion : null,
+        releaseNotesUrl: typeof response.body.releaseNotesUrl === "string" ? response.body.releaseNotesUrl : null,
+      });
       return {
         allowed: true,
         mode: "online",
@@ -498,10 +514,17 @@ export class OnPremLicenseClient {
     };
   }
 
-  private async persistVerifiedLease(leaseToken: string, lease: OnPremLicenseLease): Promise<void> {
+  private async persistVerifiedLease(
+    leaseToken: string,
+    lease: OnPremLicenseLease,
+    meta?: { latestAppVersion?: string | null; releaseNotesUrl?: string | null },
+  ): Promise<void> {
     const serverTimeDate = new Date(lease.serverTime);
     const validUntilDate = new Date(lease.validUntil);
     const graceUntilDate = new Date(lease.graceUntil * 1000);
+
+    if (meta?.latestAppVersion !== undefined) this.latestAppVersion = meta.latestAppVersion;
+    if (meta?.releaseNotesUrl !== undefined) this.releaseNotesUrl = meta.releaseNotesUrl;
 
     await this.db.query(
       `INSERT INTO onprem_license_cache
@@ -534,6 +557,15 @@ export class OnPremLicenseClient {
     if (this.product === "auto") {
       await this.db
         .query(`UPDATE onprem_instance SET product = :product WHERE id = 1`, { product: lease.product })
+        .catch(() => undefined);
+    }
+
+    if (meta?.latestAppVersion || meta?.releaseNotesUrl) {
+      await this.db
+        .query(
+          `UPDATE onprem_license_cache SET latest_app_version = :ver, release_notes_url = :url WHERE id = 1`,
+          { ver: meta.latestAppVersion ?? null, url: meta.releaseNotesUrl ?? null },
+        )
         .catch(() => undefined);
     }
 
@@ -622,6 +654,10 @@ export class OnPremLicenseClient {
         lastOnlineVerifiedAt: null,
         lastErrorCode: null,
         lastErrorMessage: null,
+        currentAppVersion: this.appVersion,
+        latestAppVersion: this.latestAppVersion,
+        releaseNotesUrl: this.releaseNotesUrl,
+        updateAvailable: Boolean(this.latestAppVersion && this.latestAppVersion !== this.appVersion),
         lease: null,
       };
     }
@@ -660,6 +696,10 @@ export class OnPremLicenseClient {
       this.product !== "auto"
         ? this.product
         : lease?.product ?? (inst.product === "ims" || inst.product === "bos" || inst.product === "suite" ? inst.product : null);
+    const latestVer =
+      this.latestAppVersion || (cache.latest_app_version ? String(cache.latest_app_version) : null);
+    const notesUrl =
+      this.releaseNotesUrl || (cache.release_notes_url ? String(cache.release_notes_url) : null);
 
     return {
       activated: Boolean(inst.hasLicenseKey && lease),
@@ -673,6 +713,10 @@ export class OnPremLicenseClient {
       lastOnlineVerifiedAt: iso(cache.last_online_verified_at),
       lastErrorCode: cache.last_error_code ? String(cache.last_error_code) : null,
       lastErrorMessage: cache.last_error_message ? String(cache.last_error_message) : null,
+      currentAppVersion: this.appVersion,
+      latestAppVersion: latestVer,
+      releaseNotesUrl: notesUrl,
+      updateAvailable: Boolean(latestVer && latestVer !== this.appVersion),
       lease,
     };
   }

@@ -144,6 +144,48 @@ function createInMemoryOnPremDb() {
       if (s) s.active_tenant_id = params?.tenantId;
       return [{ affectedRows: 1 }, []];
     }
+    if (sql.includes("UPDATE onprem_sessions SET revoked_at") && sql.includes("WHERE user_id = :id")) {
+      for (const s of sessions) {
+        if (s.user_id === params?.id && !s.revoked_at) s.revoked_at = new Date().toISOString();
+      }
+      return [{ affectedRows: 1 }, []];
+    }
+    if (sql.includes("UPDATE onprem_sessions SET revoked_at") && sql.includes("WHERE id = :id")) {
+      const s = sessions.find((x) => x.session_id === params?.id);
+      if (s) s.revoked_at = new Date().toISOString();
+      return [{ affectedRows: 1 }, []];
+    }
+    if (sql.includes("UPDATE onprem_sessions SET revoked_at") && sql.includes("id <> :currentId")) {
+      for (const s of sessions) {
+        if (s.session_id !== params?.currentId && !s.revoked_at) s.revoked_at = new Date().toISOString();
+      }
+      return [{ affectedRows: 1 }, []];
+    }
+    if (sql.includes("UPDATE onprem_users SET mfa_enabled = 0")) {
+      const u = users.find((x) => x.id === params?.id);
+      if (u) {
+        u.mfa_enabled = 0;
+        u.mfa_secret_enc = null;
+      }
+      return [{ affectedRows: 1 }, []];
+    }
+    if (sql.includes("UPDATE onprem_users SET active = :active")) {
+      const u = users.find((x) => x.id === params?.id);
+      if (u) u.active = params?.active;
+      return [{ affectedRows: 1 }, []];
+    }
+    if (sql.includes("SELECT COUNT(*) AS cnt FROM onprem_sessions")) {
+      return [[{ cnt: sessions.filter((s) => !s.revoked_at).length }], []];
+    }
+    if (sql.includes("FROM onprem_sessions s") && sql.includes("ORDER BY s.id DESC")) {
+      const active = sessions
+        .filter((s) => !s.revoked_at)
+        .map((s) => {
+          const u = users.find((x) => x.id === s.user_id) ?? {};
+          return { ...u, ...s, id: s.session_id };
+        });
+      return [active, []];
+    }
     if (sql.includes("UPDATE onprem_instance SET product = :product")) {
       if (instance) instance.product = params?.product;
       return [{ affectedRows: 1 }, []];
@@ -451,6 +493,55 @@ describe("Standalone On-Premise Server (createOnPremApp)", () => {
       // /api/auth/me persists the switched branch
       const meAfter = await reqJson(baseUrl, "GET", "/api/auth/me", undefined, cookie);
       expect((meAfter.json.user as Record<string, unknown>).businessProfileId).toBe(branch2Id);
+
+      // 4. Create a staff user, sign them in, inspect Active Sessions, disable user -> session instantly revoked!
+      const u2 = await reqJson(
+        baseUrl,
+        "POST",
+        "/api/onprem/admin/users",
+        { name: "Ravi Staff", email: "ravi@universal.local", role: "staff", password: "StaffPassword!123" },
+        cookie,
+      );
+      expect(u2.status).toBe(201);
+      const staffId = Number(u2.json.id);
+
+      const staffLogin = await reqJson(baseUrl, "POST", "/api/auth/login", {
+        email: "ravi@universal.local",
+        password: "StaffPassword!123",
+      });
+      expect(staffLogin.status).toBe(200);
+      const staffCookie = staffLogin.setCookie.split(";")[0];
+
+      const sessList = await reqJson(baseUrl, "GET", "/api/onprem/admin/sessions", undefined, cookie);
+      expect(sessList.status).toBe(200);
+      expect((sessList.json.sessions as unknown[]).length).toBe(2);
+
+      // Disable staff user -> immediately revokes their session!
+      const disableRes = await reqJson(
+        baseUrl,
+        "PATCH",
+        `/api/onprem/admin/users/${staffId}`,
+        { active: false },
+        cookie,
+      );
+      expect(disableRes.status).toBe(200);
+
+      const staffMeBlocked = await reqJson(baseUrl, "GET", "/api/auth/me", undefined, staffCookie);
+      expect(staffMeBlocked.status).toBe(401);
+
+      // 5. Redacted diagnostics bundle returns health/counts with zero secrets or business data
+      const diag = await reqJson(baseUrl, "GET", "/api/onprem/admin/diagnostics", undefined, cookie);
+      expect(diag.status).toBe(200);
+      expect((diag.json.database as Record<string, unknown>).status).toBe("ok");
+      expect((diag.json.counts as Record<string, unknown>).activeBranches).toBe(2);
+      expect(JSON.stringify(diag.json)).not.toContain(gen.plaintext);
+
+      // 6. MFA status + disable endpoint works cleanly
+      const mfaStatus = await reqJson(baseUrl, "GET", "/api/auth/mfa/status", undefined, cookie);
+      expect(mfaStatus.status).toBe(200);
+      expect(mfaStatus.json.mfaEnabled).toBe(false);
+      const mfaDisable = await reqJson(baseUrl, "POST", "/api/auth/mfa/disable", {}, cookie);
+      expect(mfaDisable.status).toBe(200);
     } finally {
       onpremServer.closeAllConnections?.();
       authorityServer.closeAllConnections?.();
