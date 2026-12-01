@@ -611,7 +611,7 @@ export const SettingsInput = z.object({
       defaultShowGstColumns: z.boolean().optional(),
       defaultGstNote: z.string().trim().max(300).optional(),
       defaultBuybackLabel: z.string().trim().max(120).optional(),
-      termsByEngagement: z.record(z.enum(QUOTE_ENGAGEMENTS), z.string().max(6000)).optional(),
+      termsByEngagement: z.partialRecord(z.enum(QUOTE_ENGAGEMENTS), z.string().max(6000)).optional(),
       defaultEmailTemplateId: z.string().trim().max(40).optional(),
       autoFollowUpDays: z.coerce.number().int().min(0).max(365).optional(),
     })

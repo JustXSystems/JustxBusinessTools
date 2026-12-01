@@ -49,6 +49,7 @@ describe("SettingsInput schema", () => {
         numberingMode: "ims_fy",
         defaultValidityDays: 30,
         autoFollowUpDays: 5,
+        termsByEngagement: {},
       },
       docRequiredFields: {
         bill: ["supplierBillNo", "dueDate"],
@@ -78,5 +79,18 @@ describe("SettingsInput schema", () => {
 
     const normalized = normalizeEnquirySettings(parsed.enquirySettings);
     expect(normalized).toEqual(fullEnquiry);
+  });
+
+  it("accepts empty and partial quoteSettings.termsByEngagement", () => {
+    const empty = SettingsInput.parse({ quoteSettings: { quotePrefix: "QT", termsByEngagement: {} } });
+    expect(empty.quoteSettings?.termsByEngagement).toEqual({});
+
+    const partial = SettingsInput.parse({
+      quoteSettings: { termsByEngagement: { epc: "50% advance", amc: "Quarterly billing" } },
+    });
+    expect(partial.quoteSettings?.termsByEngagement).toEqual({
+      epc: "50% advance",
+      amc: "Quarterly billing",
+    });
   });
 });
