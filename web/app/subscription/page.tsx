@@ -8,6 +8,7 @@ import { usePlatformConfig } from "@/components/config/ConfigProvider";
 import { BillingStepper } from "@/components/subscription/BillingStepper";
 import { BillingHistoryPanel } from "@/components/subscription/BillingHistoryPanel";
 import { OnPremLicensesPanel } from "@/components/subscription/OnPremLicensesPanel";
+import { ErpInstallKitCard } from "@/components/subscription/ErpInstallKitCard";
 import { CategoryTierComparison } from "@/components/subscription/CategoryTierComparison";
 import { StoreCartDock } from "@/components/subscription/StoreCartDock";
 import { useSubscription } from "@/hooks/useSubscription";
@@ -989,6 +990,8 @@ export default function SubscriptionPage() {
               onSelectCycle={handleCycleChange}
             />
           ) : null}
+
+          <ErpInstallKitCard />
 
           <OnPremLicensesPanel />
 

@@ -1,0 +1,358 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useAuth } from "@/components/auth/AuthProvider";
+import { useToast } from "@/components/common/ToastProvider";
+import { api } from "@/lib/api";
+import {
+  detectClientPlatform,
+  formatProductLabel,
+  formatStageLabel,
+  getPlatformDownloadUrl,
+  getPlatformOneLiner,
+  isActiveInstallSession,
+  type GeneratedKitPayload,
+  type InstallerEligibility,
+  type InstallerPlatform,
+  type InstallerSession,
+  type OnPremProduct,
+} from "@/lib/installer-kit-helpers";
+
+type EligibilityResponse = {
+  eligibility: InstallerEligibility;
+  sessions: InstallerSession[];
+};
+
+const PLATFORMS: Array<{ id: InstallerPlatform; label: string; badge: string; hint: string }> = [
+  { id: "windows", label: "Windows", badge: "Win 10/11 & Server", hint: "Double-click .cmd or 1-line PowerShell" },
+  { id: "linux", label: "Linux", badge: "Ubuntu / Debian / RHEL", hint: "Desktop Wizard or Auto-Headless SSH" },
+  { id: "macos", label: "macOS", badge: "Apple Silicon & Intel", hint: "Double-click .command in Finder" },
+];
+
+export function ErpInstallKitCard({ fullPage = false }: { fullPage?: boolean }) {
+  const { user } = useAuth();
+  const { showToast } = useToast();
+
+  const [eligibility, setEligibility] = useState<InstallerEligibility | null>(null);
+  const [sessions, setSessions] = useState<InstallerSession[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [platform, setPlatform] = useState<InstallerPlatform>("windows");
+  const [selectedProduct, setSelectedProduct] = useState<OnPremProduct>("ims");
+  const [generating, setGenerating] = useState(false);
+  const [generated, setGenerated] = useState<GeneratedKitPayload | null>(null);
+
+  useEffect(() => {
+    setPlatform(detectClientPlatform());
+  }, []);
+
+  const loadStatus = useCallback(async (silent = false) => {
+    try {
+      const data = await api<EligibilityResponse>("/api/subscription/installer-kit/eligibility");
+      setEligibility(data.eligibility);
+      setSessions(data.sessions ?? []);
+      if (!silent && data.eligibility?.recommendedProduct) {
+        setSelectedProduct((prev) =>
+          data.eligibility.availableProducts.includes(prev) ? prev : data.eligibility.recommendedProduct!,
+        );
+      }
+    } catch {
+      if (!silent) setEligibility(null);
+    } finally {
+      if (!silent) setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (user) void loadStatus(false);
+  }, [user, loadStatus]);
+
+  // Live poll telemetry while an installation is active or right after generating a kit
+  const shouldPoll = useMemo(
+    () => Boolean(generated) || sessions.some(isActiveInstallSession),
+    [generated, sessions],
+  );
+
+  useEffect(() => {
+    if (!shouldPoll) return;
+    const timer = setInterval(() => {
+      void loadStatus(true);
+    }, 4000);
+    return () => clearInterval(timer);
+  }, [shouldPoll, loadStatus]);
+
+  const handleGenerateAndDownload = async (autoDownloadZip: boolean) => {
+    setGenerating(true);
+    try {
+      const res = await api<GeneratedKitPayload>("/api/subscription/installer-kit/generate", {
+        method: "POST",
+        body: JSON.stringify({ product: selectedProduct }),
+      });
+      setGenerated(res);
+      void loadStatus(true);
+      if (autoDownloadZip) {
+        const url = getPlatformDownloadUrl(res.downloads, platform);
+        const a = document.createElement("a");
+        a.href = url;
+        a.rel = "noopener";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        showToast(
+          `Slim ${formatProductLabel(res.product)} Kit downloading! Extract & open to autostart installation.`,
+        );
+      } else {
+        showToast("Personalized 1-line instant installer command generated (valid 24 hours).");
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Could not generate installation kit");
+    } finally {
+      setGenerating(false);
+    }
+  };
+
+  const copyCommand = async () => {
+    if (!generated) return;
+    const cmd = getPlatformOneLiner(generated.downloads, platform);
+    try {
+      await navigator.clipboard.writeText(cmd);
+      showToast("Copied 1-line auto-installer command to clipboard!");
+    } catch {
+      showToast("Copy failed — select the command text manually.");
+    }
+  };
+
+  if (loading) return null;
+  if (!eligibility?.eligible && !fullPage) return null;
+
+  const latestSession = sessions[0] ?? null;
+  const canGenerate = user?.role === "owner" || user?.role === "admin";
+
+  return (
+    <section
+      className="relative overflow-hidden rounded-2xl border border-indigo-500/30 bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950/90 p-5 sm:p-6 text-slate-100 shadow-2xl"
+      aria-label="Justxsystems ERP Automated Installation Kit"
+    >
+      {/* Subtle futuristic ambient accents */}
+      <div className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-cyan-500/15 blur-3xl" />
+      <div className="pointer-events-none absolute -bottom-20 -left-12 h-56 w-56 rounded-full bg-indigo-500/20 blur-3xl" />
+
+      <div className="relative flex flex-col gap-5">
+        {/* Header */}
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                Unlocked by Your Subscription
+              </span>
+              {eligibility?.recommendedProduct ? (
+                <span className="inline-flex items-center rounded-full border border-cyan-400/35 bg-cyan-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-cyan-200">
+                  {formatProductLabel(eligibility.recommendedProduct)}
+                </span>
+              ) : null}
+              <span className="inline-flex items-center rounded-full border border-indigo-400/30 bg-indigo-500/15 px-2.5 py-0.5 text-[11px] font-medium text-indigo-200">
+                Slim Online Kit (~12 KB) · Ed25519 Signed
+              </span>
+            </div>
+            <h2 className="text-lg sm:text-xl font-bold tracking-tight text-white">
+              Justxsystems ERP Automated Installation Kit
+            </h2>
+            <p className="max-w-2xl text-xs sm:text-sm text-slate-300">
+              Chrome-style slim online installer: download a tiny launcher, open it, and the interactive
+              wizard automatically verifies your license, downloads components from JBT, starts the ERP
+              server stack, and opens your live application.
+            </p>
+          </div>
+          {!fullPage ? (
+            <Link
+              href="/install-kit"
+              className="shrink-0 rounded-xl border border-slate-700 bg-slate-800/70 px-3.5 py-2 text-xs font-semibold text-slate-200 transition hover:border-cyan-400/50 hover:text-white"
+            >
+              Open Full Installer Portal &rarr;
+            </Link>
+          ) : null}
+        </div>
+
+        {!eligibility?.eligible ? (
+          <div className="rounded-xl border border-amber-400/30 bg-amber-500/10 p-4 text-sm text-amber-200">
+            Subscribe to <strong>IMS Dealer ERP</strong>, <strong>BOS Enterprise</strong>, or <strong>Both</strong>{" "}
+            on your{" "}
+            <Link href="/subscription" className="underline font-semibold text-white">
+              Subscription page
+            </Link>{" "}
+            to unlock the automated ERP Installation Kit.
+          </div>
+        ) : (
+          <>
+            {/* Platform & Edition selectors */}
+            <div className="grid gap-3 md:grid-cols-3">
+              {PLATFORMS.map((p) => {
+                const active = platform === p.id;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => setPlatform(p.id)}
+                    className={`rounded-xl border p-3.5 text-left transition ${
+                      active
+                        ? "border-cyan-400 bg-cyan-500/15 shadow-[0_0_24px_rgba(34,211,238,0.18)]"
+                        : "border-slate-700/80 bg-slate-900/60 hover:border-slate-500"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-sm text-white">{p.label}</span>
+                      <span className="rounded-md bg-slate-800 px-2 py-0.5 text-[10px] font-medium text-slate-300">
+                        {p.badge}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[11px] text-slate-400">{p.hint}</p>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Edition switcher when customer has Suite (both IMS + BOS) */}
+            {eligibility.availableProducts.length > 1 ? (
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <span className="font-semibold text-slate-400">ERP Edition to Deploy:</span>
+                {eligibility.availableProducts.map((prod) => (
+                  <button
+                    key={prod}
+                    type="button"
+                    onClick={() => setSelectedProduct(prod)}
+                    className={`rounded-lg border px-3 py-1 font-semibold transition ${
+                      selectedProduct === prod
+                        ? "border-indigo-400 bg-indigo-500/25 text-white"
+                        : "border-slate-700 bg-slate-900/60 text-slate-300 hover:border-slate-500"
+                    }`}
+                  >
+                    {formatProductLabel(prod)}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+
+            {/* Primary Download & 1-Line Terminal CTAs */}
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                disabled={generating || !canGenerate}
+                onClick={() => void handleGenerateAndDownload(true)}
+                className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 via-blue-500 to-cyan-500 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-indigo-500/30 transition hover:brightness-110 disabled:opacity-50"
+              >
+                {generating
+                  ? "Packaging Personalized Kit…"
+                  : `Download Slim ${PLATFORMS.find((p) => p.id === platform)?.label} Kit (.zip)`}
+              </button>
+
+              <button
+                type="button"
+                disabled={generating || !canGenerate}
+                onClick={() => void handleGenerateAndDownload(false)}
+                className="inline-flex items-center gap-2 rounded-xl border border-slate-600 bg-slate-800/80 px-4 py-3 text-xs sm:text-sm font-semibold text-slate-100 transition hover:border-cyan-400/60 hover:bg-slate-800 disabled:opacity-50"
+              >
+                Generate 1-Line Terminal Auto-Install
+              </button>
+
+              {!canGenerate ? (
+                <span className="text-xs text-amber-300">
+                  Owner or Admin role is required to generate an installation kit.
+                </span>
+              ) : null}
+            </div>
+
+            {/* Generated 1-Line Terminal Box + Re-Download Link */}
+            {generated ? (
+              <div className="rounded-xl border border-cyan-500/35 bg-slate-950/90 p-4 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs font-semibold text-cyan-300">
+                    Personalized Slim Kit Ready · License {generated.licenseKeyPrefix ?? "Auto-Provisioned"} · Expires{" "}
+                    {new Date(generated.expiresAt).toLocaleString()}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <a
+                      href={getPlatformDownloadUrl(generated.downloads, platform)}
+                      className="rounded-lg border border-indigo-400/50 bg-indigo-500/20 px-2.5 py-1 text-[11px] font-semibold text-indigo-200 hover:bg-indigo-500/30"
+                    >
+                      Download .ZIP Again
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => void copyCommand()}
+                      className="rounded-lg border border-cyan-400/50 bg-cyan-500/20 px-2.5 py-1 text-[11px] font-semibold text-cyan-200 hover:bg-cyan-500/30"
+                    >
+                      Copy 1-Line Command
+                    </button>
+                  </div>
+                </div>
+                <pre className="overflow-x-auto rounded-lg bg-black/70 px-3 py-2.5 font-mono text-[11.5px] text-emerald-300 border border-slate-800">
+                  {getPlatformOneLiner(generated.downloads, platform)}
+                </pre>
+              </div>
+            ) : null}
+
+            {/* Live Installation Telemetry Tracker */}
+            {latestSession ? (
+              <div className="rounded-xl border border-slate-700/80 bg-slate-900/80 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="space-y-0.5">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                        Live Setup Status
+                      </span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                          latestSession.status === "completed"
+                            ? "bg-emerald-500/20 text-emerald-300 border border-emerald-400/40"
+                            : latestSession.status === "failed"
+                              ? "bg-rose-500/20 text-rose-300 border border-rose-400/40"
+                              : "bg-cyan-500/20 text-cyan-300 border border-cyan-400/40"
+                        }`}
+                      >
+                        {latestSession.status} · {latestSession.progressPct}%
+                      </span>
+                    </div>
+                    <p className="text-sm font-medium text-white">
+                      {formatStageLabel(latestSession.currentStage)}
+                      {latestSession.targetHostname ? ` · ${latestSession.targetHostname}` : ""}
+                      {latestSession.targetOs ? ` (${latestSession.targetOs}/${latestSession.targetArch ?? ""})` : ""}
+                    </p>
+                    {latestSession.lastError ? (
+                      <p className="text-xs text-rose-300">{latestSession.lastError}</p>
+                    ) : null}
+                  </div>
+
+                  {latestSession.installedUrl ? (
+                    <a
+                      href={latestSession.installedUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="rounded-xl bg-emerald-500 px-4 py-2 text-xs font-bold text-slate-950 shadow-lg shadow-emerald-500/30 transition hover:bg-emerald-400"
+                    >
+                      Launch Installed ERP &rarr;
+                    </a>
+                  ) : null}
+                </div>
+
+                {/* Animated Progress Bar */}
+                <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-slate-800">
+                  <div
+                    className={`h-full rounded-full transition-all duration-500 ${
+                      latestSession.status === "completed"
+                        ? "bg-gradient-to-r from-emerald-500 to-teal-300"
+                        : latestSession.status === "failed"
+                          ? "bg-rose-500"
+                          : "bg-gradient-to-r from-indigo-500 via-blue-500 to-cyan-400"
+                    }`}
+                    style={{ width: `${Math.max(4, latestSession.progressPct)}%` }}
+                  />
+                </div>
+              </div>
+            ) : null}
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
