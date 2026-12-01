@@ -19,6 +19,7 @@ import teamRouter from "./team.js";
 import themesRouter from "./themes.js";
 import integrationsRouter from "./integrations.js";
 import organizationsRouter from "./organizations.js";
+import onpremLicensesRouter from "./onprem-licenses.js";
 
 const router = Router();
 
@@ -281,6 +282,7 @@ router.use("/team", teamRouter);
 router.use("/catalog", catalogRouter);
 router.use("/skus", skusRouter);
 router.use("/subscriptions", subscriptionsRouter);
+router.use("/onprem-licenses", onpremLicensesRouter);
 router.use("/gateways", gatewaysRouter);
 router.use("/themes", themesRouter);
 router.use("/config", configRouter);

@@ -64,6 +64,7 @@ import { getRequestId, log } from "./lib/logging.js";
 import { pool } from "./db.js";
 import publicStatusRouter from "./routes/public-status.js";
 import publicGmap2MapplsRouter from "./routes/public-gmap2mappls.js";
+import publicLicenseRouter from "./routes/public-license.js";
 
 try {
   validateServerEnv();
@@ -133,6 +134,11 @@ const publicQuoteRateLimit = rateLimit({
   windowMs: 60_000,
   max: Number(process.env.RATE_LIMIT_PUBLIC_QUOTE_MAX ?? 60),
 });
+const licenseRateLimit = rateLimit({
+  name: "license-v1",
+  windowMs: 60_000,
+  max: Number(process.env.RATE_LIMIT_LICENSE_MAX ?? 300),
+});
 
 app.use((req, res, next) => {
   if (isUnauthenticatedApiPath(req.path)) {
@@ -194,6 +200,7 @@ app.use("/api/public/invoice-portal", publicQuoteRateLimit, publicInvoicePortalR
 app.use("/api/public/ims-enquiry", publicQuoteRateLimit, publicImsEnquiryRouter);
 app.use("/api/public/status", publicStatusRouter);
 app.use("/api/public/gmap2mappls", publicQuoteRateLimit, publicGmap2MapplsRouter);
+app.use("/api/license/v1", licenseRateLimit, publicLicenseRouter);
 app.use("/api/quotation-v1", quotationV1Router);
 app.use("/api/site-survey-v1", siteSurveyV1Router);
 app.use("/api/artifacts", artifactsRouter);

@@ -17,6 +17,7 @@ export function isUnauthenticatedApiPath(pathname: string): boolean {
     path.startsWith("/api/files") ||
     path.startsWith("/api/webhooks") ||
     path.startsWith("/api/public/") ||
+    path.startsWith("/api/license/v1/") ||
     path === "/api/profile/drive/callback"
   );
 }

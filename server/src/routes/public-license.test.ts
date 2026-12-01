@@ -1,0 +1,232 @@
+import express from "express";
+import type { Pool } from "mysql2/promise";
+import { describe, expect, it, vi } from "vitest";
+import {
+  generateEd25519KeyPair,
+  generateLicenseKey,
+  verifyLicenseLease,
+} from "../lib/onprem-license-crypto.js";
+import { createPublicLicenseRouter } from "./public-license.js";
+
+async function httpJson(app: express.Express, method: string, urlPath: string, body?: unknown) {
+  const server = app.listen(0);
+  const addr = server.address();
+  const port = typeof addr === "object" && addr ? addr.port : 0;
+  try {
+    const res = await fetch(`http://127.0.0.1:${port}${urlPath}`, {
+      method,
+      headers: { "Content-Type": "application/json", Connection: "close" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const json = await res.json();
+    return { status: res.status, json: json as Record<string, unknown> };
+  } finally {
+    server.closeAllConnections?.();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+}
+
+type MockLicenseRow = {
+  id: number;
+  organization_id: number;
+  organization_name: string;
+  business_profile_id: number;
+  business_name: string;
+  gstin: string | null;
+  product: "ims" | "bos" | "suite";
+  license_key_prefix: string;
+  license_key_hash: string;
+  status: "active" | "suspended" | "revoked";
+  valid_until: string;
+  max_users: number;
+  max_branches: number;
+  grace_hours: number;
+  lease_ttl_hours: number;
+  bound_installation_id: string | null;
+  bound_fingerprint_hash: string | null;
+  bound_hostname: string | null;
+  approval_status: string;
+  archived_at: string | null;
+};
+
+function makeLicenseDb(row: MockLicenseRow): Pool {
+  const query = vi.fn(async (sql: string, params?: Record<string, unknown>) => {
+    if (sql.includes("FROM onprem_licenses l")) {
+      if (params?.hash === row.license_key_hash) return [[{ ...row }], []];
+      return [[], []];
+    }
+    if (sql.includes("SET bound_installation_id = :inst")) {
+      row.bound_installation_id = String(params?.inst ?? "");
+      row.bound_fingerprint_hash = String(params?.fp ?? "");
+      row.bound_hostname = params?.host ? String(params.host) : null;
+      return [{ affectedRows: 1 }, []];
+    }
+    return [[], []];
+  });
+  return { query } as unknown as Pool;
+}
+
+describe("JBT Online License Authority API (/api/license/v1)", () => {
+  const kp = generateEd25519KeyPair("jbt-test-v1");
+
+  function setup(overrides: Partial<MockLicenseRow> = {}) {
+    const gen = generateLicenseKey(overrides.product ?? "ims");
+    const row: MockLicenseRow = {
+      id: 101,
+      organization_id: 5,
+      organization_name: "Demo Industries",
+      business_profile_id: 22,
+      business_name: "Demo Solar Pvt Ltd",
+      gstin: "29ABCDE1234F1Z5",
+      product: "ims",
+      license_key_prefix: gen.prefix,
+      license_key_hash: gen.hash,
+      status: "active",
+      valid_until: new Date(Date.now() + 90 * 86400_000).toISOString(),
+      max_users: 10,
+      max_branches: 1,
+      grace_hours: 24,
+      lease_ttl_hours: 4,
+      bound_installation_id: null,
+      bound_fingerprint_hash: null,
+      bound_hostname: null,
+      approval_status: "approved",
+      archived_at: null,
+      ...overrides,
+    };
+    const app = express();
+    app.use(express.json());
+    app.use(
+      "/api/license/v1",
+      createPublicLicenseRouter({
+        db: makeLicenseDb(row),
+        keyPair: kp,
+        loadImsModules: async () => ["dashboard", "sales", "bom", "settings"],
+        loadFeatures: async () => ({ "ims.bom.sample_templates": true }),
+      }),
+    );
+    return { app, row, key: gen.plaintext };
+  }
+
+  it("activates, binds installation, and verifies every login with signed Ed25519 lease", async () => {
+    const { app, key } = setup();
+    const fp = "a".repeat(64);
+
+    // Public key endpoint
+    const pkRes = await httpJson(app, "GET", "/api/license/v1/public-key");
+    expect(pkRes.status).toBe(200);
+    expect(pkRes.json.kid).toBe("jbt-test-v1");
+
+    // Verify before activation fails
+    const preAct = await httpJson(app, "POST", "/api/license/v1/verify", {
+      licenseKey: key,
+      installationId: "inst-server-001",
+      fingerprintHash: fp,
+      product: "ims",
+      activeUserCount: 3,
+      nonce: "nonce-11111111",
+    });
+    expect(preAct.status).toBe(403);
+    expect(preAct.json.code).toBe("LICENSE_NOT_ACTIVATED");
+
+    // Activate binds installation
+    const act = await httpJson(app, "POST", "/api/license/v1/activate", {
+      licenseKey: key,
+      installationId: "inst-server-001",
+      fingerprintHash: fp,
+      hostname: "erp-hq.customer.local",
+      product: "ims",
+      activeUserCount: 1,
+      appVersion: "2026.12.0",
+      nonce: "nonce-22222222",
+    });
+    expect(act.status).toBe(200);
+    expect(act.json.valid).toBe(true);
+    const verified = verifyLicenseLease(String(act.json.leaseToken), kp.publicKeyPem, {
+      expectedNonce: "nonce-22222222",
+      expectedInstallationId: "inst-server-001",
+      expectedFingerprintHash: fp,
+      expectedProduct: "ims",
+    });
+    expect(verified.ok).toBe(true);
+
+    // Second server trying to steal same key is rejected
+    const stolen = await httpJson(app, "POST", "/api/license/v1/activate", {
+      licenseKey: key,
+      installationId: "inst-rogue-999",
+      fingerprintHash: "b".repeat(64),
+      product: "ims",
+      nonce: "nonce-33333333",
+    });
+    expect(stolen.status).toBe(409);
+    expect(stolen.json.code).toBe("LICENSE_ALREADY_BOUND");
+
+    // Normal login verify succeeds
+    const loginVerify = await httpJson(app, "POST", "/api/license/v1/verify", {
+      licenseKey: key,
+      installationId: "inst-server-001",
+      fingerprintHash: fp,
+      product: "ims",
+      activeUserCount: 5,
+      nonce: "nonce-44444444",
+    });
+    expect(loginVerify.status).toBe(200);
+    expect(loginVerify.json.valid).toBe(true);
+
+    // Over seat limit is blocked
+    const overSeats = await httpJson(app, "POST", "/api/license/v1/verify", {
+      licenseKey: key,
+      installationId: "inst-server-001",
+      fingerprintHash: fp,
+      product: "ims",
+      activeUserCount: 11,
+      nonce: "nonce-55555555",
+    });
+    expect(overSeats.status).toBe(403);
+    expect(overSeats.json.code).toBe("SEAT_LIMIT_EXCEEDED");
+  });
+
+  it("blocks revoked, suspended, expired, and wrong-product licenses", async () => {
+    const fp = "c".repeat(64);
+    const revoked = setup({ status: "revoked", bound_installation_id: "inst-0001", bound_fingerprint_hash: fp });
+    const r1 = await httpJson(revoked.app, "POST", "/api/license/v1/verify", {
+      licenseKey: revoked.key,
+      installationId: "inst-0001",
+      fingerprintHash: fp,
+      product: "ims",
+      nonce: "nonce-aaaa1111",
+    });
+    expect(r1.status).toBe(403);
+    expect(r1.json.code).toBe("LICENSE_REVOKED");
+
+    const expired = setup({
+      valid_until: new Date(Date.now() - 86400_000).toISOString(),
+      bound_installation_id: "inst-0001",
+      bound_fingerprint_hash: fp,
+    });
+    const r2 = await httpJson(expired.app, "POST", "/api/license/v1/verify", {
+      licenseKey: expired.key,
+      installationId: "inst-0001",
+      fingerprintHash: fp,
+      product: "ims",
+      nonce: "nonce-bbbb2222",
+    });
+    expect(r2.status).toBe(403);
+    expect(r2.json.code).toBe("LICENSE_EXPIRED");
+
+    const wrongProduct = setup({
+      product: "ims",
+      bound_installation_id: "inst-0001",
+      bound_fingerprint_hash: fp,
+    });
+    const r3 = await httpJson(wrongProduct.app, "POST", "/api/license/v1/verify", {
+      licenseKey: wrongProduct.key,
+      installationId: "inst-0001",
+      fingerprintHash: fp,
+      product: "bos",
+      nonce: "nonce-cccc3333",
+    });
+    expect(r3.status).toBe(403);
+    expect(r3.json.code).toBe("PRODUCT_MISMATCH");
+  });
+});

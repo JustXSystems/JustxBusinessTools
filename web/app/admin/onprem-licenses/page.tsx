@@ -1,0 +1,564 @@
+"use client";
+
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { api } from "@/lib/api";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  Dialog,
+  EmptyState,
+  Field,
+  FormGrid,
+  Grid,
+  Input,
+  KpiCard,
+  Select,
+  useToast,
+  type BosBadgeTone,
+} from "@/components/bos";
+
+type OnPremProduct = "ims" | "bos" | "suite";
+
+type LicenseRow = {
+  id: number;
+  organizationId: number;
+  organizationName: string | null;
+  businessProfileId: number;
+  businessName: string | null;
+  gstin: string | null;
+  product: OnPremProduct;
+  label: string | null;
+  licenseKeyPrefix: string;
+  status: "active" | "suspended" | "revoked";
+  effectiveStatus: "active" | "suspended" | "revoked" | "expired";
+  validFrom: string;
+  validUntil: string;
+  maxUsers: number;
+  maxBranches: number;
+  graceHours: number;
+  leaseTtlHours: number;
+  boundInstallationId: string | null;
+  boundHostname: string | null;
+  boundAt: string | null;
+  lastVerifiedAt: string | null;
+  lastAppVersion: string | null;
+  lastActiveUsers: number | null;
+  lastIp: string | null;
+  createdAt: string;
+};
+
+type AuditRow = {
+  id: number;
+  eventType: string;
+  outcome: string;
+  reasonCode: string | null;
+  installationId: string | null;
+  activeUsers: number | null;
+  appVersion: string | null;
+  ip: string | null;
+  createdAt: string;
+};
+
+type ProfileOption = {
+  id: number;
+  businessName: string;
+  organizationName?: string | null;
+  gstin?: string | null;
+  approvalStatus?: string;
+  archivedAt?: string | null;
+};
+
+const PRODUCT_LABEL: Record<OnPremProduct, string> = {
+  ims: "IMS Only",
+  bos: "BOS Only",
+  suite: "IMS + BOS Suite",
+};
+
+function statusTone(s: LicenseRow["effectiveStatus"]): BosBadgeTone {
+  if (s === "active") return "emerald";
+  if (s === "suspended") return "amber";
+  if (s === "revoked" || s === "expired") return "coral";
+  return "neutral";
+}
+
+function defaultExpiryDate(): string {
+  const d = new Date();
+  d.setFullYear(d.getFullYear() + 1);
+  return d.toISOString().slice(0, 10);
+}
+
+function fmtDate(iso: string | null): string {
+  if (!iso) return "—";
+  try {
+    return new Date(iso).toLocaleString();
+  } catch {
+    return iso;
+  }
+}
+
+export default function AdminOnPremLicensesPage() {
+  const toast = useToast();
+  const notify = useCallback(
+    (title: string, kind: "success" | "error" = "success") => {
+      toast.show({ tone: kind === "error" ? "coral" : "emerald", title });
+    },
+    [toast],
+  );
+  const [licenses, setLicenses] = useState<LicenseRow[]>([]);
+  const [profiles, setProfiles] = useState<ProfileOption[]>([]);
+  const [publicKey, setPublicKey] = useState<{ kid: string; publicKeyPem: string } | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  // Issue dialog state
+  const [issueOpen, setIssueOpen] = useState(false);
+  const [profileId, setProfileId] = useState("");
+  const [product, setProduct] = useState<OnPremProduct>("ims");
+  const [validUntil, setValidUntil] = useState(defaultExpiryDate());
+  const [maxUsers, setMaxUsers] = useState("25");
+  const [maxBranches, setMaxBranches] = useState("1");
+  const [graceHours, setGraceHours] = useState("24");
+  const [leaseTtlHours, setLeaseTtlHours] = useState("4");
+  const [label, setLabel] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [issuedKey, setIssuedKey] = useState<{ key: string; license: LicenseRow } | null>(null);
+
+  // Detail / Edit / Audit dialog
+  const [selected, setSelected] = useState<{ license: LicenseRow; audit: AuditRow[] } | null>(null);
+  const [editValidUntil, setEditValidUntil] = useState("");
+  const [editMaxUsers, setEditMaxUsers] = useState("");
+  const [editMaxBranches, setEditMaxBranches] = useState("");
+  const [editGraceHours, setEditGraceHours] = useState("");
+  const [editLabel, setEditLabel] = useState("");
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const [licRes, profRes, keyRes] = await Promise.all([
+        api<{ licenses: LicenseRow[] }>("/admin/onprem-licenses"),
+        api<{ profiles: ProfileOption[] }>("/admin/profiles").catch(() => ({ profiles: [] })),
+        api<{ kid: string; publicKeyPem: string }>("/admin/onprem-licenses/public-key").catch(() => null),
+      ]);
+      setLicenses(licRes.licenses ?? []);
+      setProfiles(
+        (profRes.profiles ?? []).filter((p) => !p.archivedAt && (p.approvalStatus ?? "approved") === "approved"),
+      );
+      if (keyRes) setPublicKey(keyRes);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load on-premise licenses");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const openDetail = async (id: number) => {
+    try {
+      const res = await api<{ license: LicenseRow; audit: AuditRow[] }>(`/admin/onprem-licenses/${id}`);
+      setSelected(res);
+      setEditValidUntil(res.license.validUntil.slice(0, 10));
+      setEditMaxUsers(String(res.license.maxUsers));
+      setEditMaxBranches(String(res.license.maxBranches));
+      setEditGraceHours(String(res.license.graceHours));
+      setEditLabel(res.license.label ?? "");
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Could not load license details", "error");
+    }
+  };
+
+  const handleIssue = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!profileId) {
+      notify("Select a Business Profile first", "error");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const res = await api<{ license: LicenseRow; licenseKey: string }>("/admin/onprem-licenses", {
+        method: "POST",
+        body: JSON.stringify({
+          businessProfileId: Number(profileId),
+          product,
+          validUntil: `${validUntil}T23:59:59Z`,
+          maxUsers: Number(maxUsers) || 15,
+          maxBranches: Number(maxBranches) || 1,
+          graceHours: Number(graceHours) || 0,
+          leaseTtlHours: Number(leaseTtlHours) || 4,
+          label: label.trim() || null,
+        }),
+      });
+      setIssuedKey({ key: res.licenseKey, license: res.license });
+      setIssueOpen(false);
+      setLabel("");
+      notify("On-premise license issued", "success");
+      await load();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Failed to issue license", "error");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleSaveEdit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!selected) return;
+    setSubmitting(true);
+    try {
+      await api(`/admin/onprem-licenses/${selected.license.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          validUntil: `${editValidUntil}T23:59:59Z`,
+          maxUsers: Number(editMaxUsers) || 15,
+          maxBranches: Number(editMaxBranches) || 1,
+          graceHours: Number(editGraceHours) || 0,
+          label: editLabel.trim() || null,
+        }),
+      });
+      notify("License updated", "success");
+      await Promise.all([load(), openDetail(selected.license.id)]);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Update failed", "error");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleStatus = async (id: number, status: "active" | "suspended" | "revoked") => {
+    try {
+      await api(`/admin/onprem-licenses/${id}/status`, {
+        method: "POST",
+        body: JSON.stringify({ status }),
+      });
+      notify(`License marked ${status}`, "success");
+      await load();
+      if (selected?.license.id === id) await openDetail(id);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Status update failed", "error");
+    }
+  };
+
+  const handleResetBinding = async (id: number) => {
+    try {
+      await api(`/admin/onprem-licenses/${id}/reset-binding`, {
+        method: "POST",
+        body: JSON.stringify({ reason: "Server migration reset by platform admin" }),
+      });
+      notify("Hardware binding cleared — customer can now re-activate on a new server", "success");
+      await load();
+      if (selected?.license.id === id) await openDetail(id);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Failed to reset binding", "error");
+    }
+  };
+
+  const copyText = (text: string, what: string) => {
+    void navigator.clipboard?.writeText(text).then(
+      () => notify(`${what} copied to clipboard`, "success"),
+      () => notify("Copy failed — select and copy manually", "error"),
+    );
+  };
+
+  const activeCount = licenses.filter((l) => l.effectiveStatus === "active").length;
+  const boundCount = licenses.filter((l) => Boolean(l.boundInstallationId)).length;
+  const issueAlertCount = licenses.filter((l) => l.effectiveStatus === "expired" || l.effectiveStatus === "suspended").length;
+
+  return (
+    <div style={{ display: "grid", gap: 16 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
+        <div>
+          <h1 style={{ margin: 0, fontSize: 22, fontWeight: 700 }}>On-Premise ERP Licenses</h1>
+          <p style={{ margin: "4px 0 0", opacity: 0.72, fontSize: 13 }}>
+            Issue and manage Ed25519-signed licenses for customer-hosted IMS, BOS, and IMS+BOS Suite servers. Every login on a customer server validates live against JBT Online.
+          </p>
+        </div>
+        <div style={{ display: "flex", gap: 8 }}>
+          <Button onClick={() => void load()} disabled={loading}>
+            Refresh
+          </Button>
+          <Button variant="primary" onClick={() => setIssueOpen(true)}>
+            + Issue On-Prem License
+          </Button>
+        </div>
+      </div>
+
+      {error ? <Alert tone="coral" title="Error loading licenses">{error}</Alert> : null}
+
+      {issuedKey ? (
+        <Alert tone="emerald" title="Save this Activation Key now — it will not be shown again">
+          <div style={{ display: "grid", gap: 8, marginTop: 6 }}>
+            <div style={{ fontFamily: "monospace", fontSize: 15, fontWeight: 700, padding: "8px 12px", background: "rgba(0,0,0,0.06)", borderRadius: 6 }}>
+              {issuedKey.key}
+            </div>
+            <div style={{ fontSize: 12 }}>
+              Business Profile: <strong>{issuedKey.license.businessName}</strong> · Product:{" "}
+              <strong>{PRODUCT_LABEL[issuedKey.license.product]}</strong> · Valid until:{" "}
+              <strong>{issuedKey.license.validUntil.slice(0, 10)}</strong>
+            </div>
+            <div style={{ display: "flex", gap: 8 }}>
+              <Button size="sm" variant="primary" onClick={() => copyText(issuedKey.key, "License key")}>
+                Copy License Key
+              </Button>
+              <Button size="sm" onClick={() => setIssuedKey(null)}>
+                Dismiss
+              </Button>
+            </div>
+          </div>
+        </Alert>
+      ) : null}
+
+      <Grid cols={4}>
+        <KpiCard label="Total Issued" value={String(licenses.length)} />
+        <KpiCard label="Active" value={String(activeCount)} />
+        <KpiCard label="Activated Servers" value={String(boundCount)} />
+        <KpiCard label="Expired / Suspended" value={String(issueAlertCount)} />
+      </Grid>
+
+      <Card>
+        <h2 style={{ margin: "0 0 12px", fontSize: 15, fontWeight: 600 }}>Issued On-Premise Licenses</h2>
+        {loading ? (
+          <p style={{ opacity: 0.7, padding: 12 }}>Loading licenses…</p>
+        ) : licenses.length === 0 ? (
+          <EmptyState
+            title="No on-premise licenses issued yet"
+            actions={
+              <Button variant="primary" onClick={() => setIssueOpen(true)}>
+                Issue first license
+              </Button>
+            }
+          >
+            Issue a license key bound to a customer Business Profile to enable an on-premise IMS or BOS installation.
+          </EmptyState>
+        ) : (
+          <div style={{ overflowX: "auto" }}>
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+              <thead>
+                <tr style={{ textAlign: "left", borderBottom: "1px solid var(--bos-border, #e5e7eb)" }}>
+                  <th style={{ padding: "8px 10px" }}>Key Prefix</th>
+                  <th style={{ padding: "8px 10px" }}>Business Profile</th>
+                  <th style={{ padding: "8px 10px" }}>Product</th>
+                  <th style={{ padding: "8px 10px" }}>Status</th>
+                  <th style={{ padding: "8px 10px" }}>Valid Until</th>
+                  <th style={{ padding: "8px 10px" }}>Seats</th>
+                  <th style={{ padding: "8px 10px" }}>Bound Server</th>
+                  <th style={{ padding: "8px 10px" }}>Last Login Verify</th>
+                  <th style={{ padding: "8px 10px" }}>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {licenses.map((lic) => (
+                  <tr key={lic.id} style={{ borderBottom: "1px solid var(--bos-border-subtle, #f1f5f9)" }}>
+                    <td style={{ padding: "10px", fontFamily: "monospace", fontWeight: 600 }}>
+                      {lic.licenseKeyPrefix}…
+                      {lic.label ? <div style={{ fontFamily: "inherit", fontSize: 11, opacity: 0.7 }}>{lic.label}</div> : null}
+                    </td>
+                    <td style={{ padding: "10px" }}>
+                      <strong>{lic.businessName || `#${lic.businessProfileId}`}</strong>
+                      {lic.organizationName ? <div style={{ fontSize: 11, opacity: 0.7 }}>{lic.organizationName}</div> : null}
+                    </td>
+                    <td style={{ padding: "10px" }}>{PRODUCT_LABEL[lic.product]}</td>
+                    <td style={{ padding: "10px" }}>
+                      <Badge tone={statusTone(lic.effectiveStatus)}>{lic.effectiveStatus}</Badge>
+                    </td>
+                    <td style={{ padding: "10px" }}>{lic.validUntil.slice(0, 10)}</td>
+                    <td style={{ padding: "10px" }}>
+                      {lic.lastActiveUsers ?? 0} / {lic.maxUsers}
+                    </td>
+                    <td style={{ padding: "10px", fontSize: 12 }}>
+                      {lic.boundInstallationId ? (
+                        <>
+                          <div>{lic.boundHostname || lic.boundInstallationId.slice(0, 12)}</div>
+                          <div style={{ opacity: 0.65 }}>{lic.lastAppVersion || ""}</div>
+                        </>
+                      ) : (
+                        <span style={{ opacity: 0.6 }}>Unbound</span>
+                      )}
+                    </td>
+                    <td style={{ padding: "10px", fontSize: 12 }}>{fmtDate(lic.lastVerifiedAt)}</td>
+                    <td style={{ padding: "10px" }}>
+                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                        <Button size="sm" onClick={() => void openDetail(lic.id)}>
+                          Manage
+                        </Button>
+                        {lic.status === "active" ? (
+                          <Button size="sm" onClick={() => void handleStatus(lic.id, "suspended")}>
+                            Suspend
+                          </Button>
+                        ) : lic.status === "suspended" ? (
+                          <Button size="sm" onClick={() => void handleStatus(lic.id, "active")}>
+                            Reactivate
+                          </Button>
+                        ) : null}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+
+      {publicKey ? (
+        <Card>
+          <h2 style={{ margin: "0 0 8px", fontSize: 15, fontWeight: 600 }}>JBT License Authority Public Key (Ed25519)</h2>
+          <p style={{ margin: "0 0 8px", fontSize: 12, opacity: 0.75 }}>
+            Key ID: <code>{publicKey.kid}</code> — Customers can pin this public key in <code>JBT_LICENSE_PUBLIC_KEY_PEM</code> on their on-premise server to verify signed license leases offline during configured grace windows.
+          </p>
+          <pre style={{ margin: 0, padding: 10, borderRadius: 6, background: "rgba(0,0,0,0.04)", fontSize: 11, overflowX: "auto" }}>
+            {publicKey.publicKeyPem}
+          </pre>
+          <div style={{ marginTop: 8 }}>
+            <Button size="sm" onClick={() => copyText(publicKey.publicKeyPem, "Public key PEM")}>
+              Copy Public Key
+            </Button>
+          </div>
+        </Card>
+      ) : null}
+
+      <Dialog open={issueOpen} onClose={() => setIssueOpen(false)} title="Issue On-Premise License">
+        <form onSubmit={handleIssue} style={{ display: "grid", gap: 12 }}>
+          <FormGrid>
+            <Field label="Business Profile">
+              {({ id }) => (
+                <Select id={id} value={profileId} onChange={(e) => setProfileId(e.target.value)} required>
+                  <option value="">Select approved business profile…</option>
+                  {profiles.map((p) => (
+                    <option key={p.id} value={String(p.id)}>
+                      {p.businessName} {p.organizationName ? `(${p.organizationName})` : ""} {p.gstin ? `· ${p.gstin}` : ""}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+            <Field label="Product">
+              {({ id }) => (
+                <Select id={id} value={product} onChange={(e) => setProduct(e.target.value as OnPremProduct)}>
+                  <option value="ims">IMS Only</option>
+                  <option value="bos">BOS Only</option>
+                  <option value="suite">IMS + BOS Suite</option>
+                </Select>
+              )}
+            </Field>
+            <Field label="Valid Until">
+              {({ id }) => <Input id={id} type="date" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} required />}
+            </Field>
+            <Field label="Max Active Users (Seats)">
+              {({ id }) => <Input id={id} type="number" min={1} value={maxUsers} onChange={(e) => setMaxUsers(e.target.value)} required />}
+            </Field>
+            <Field label="Max Branches / GSTINs">
+              {({ id }) => <Input id={id} type="number" min={1} value={maxBranches} onChange={(e) => setMaxBranches(e.target.value)} required />}
+            </Field>
+            <Field label="Network Outage Grace (Hours; 0 = strict)">
+              {({ id }) => <Input id={id} type="number" min={0} max={720} value={graceHours} onChange={(e) => setGraceHours(e.target.value)} required />}
+            </Field>
+            <Field label="Lease Re-Check Window (Hours)">
+              {({ id }) => <Input id={id} type="number" min={1} max={72} value={leaseTtlHours} onChange={(e) => setLeaseTtlHours(e.target.value)} required />}
+            </Field>
+            <Field label="Server / Site Label (optional)">
+              {({ id }) => <Input id={id} value={label} onChange={(e) => setLabel(e.target.value)} placeholder="e.g. Mumbai HQ ERP Server" />}
+            </Field>
+          </FormGrid>
+          <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+            <Button type="button" onClick={() => setIssueOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" disabled={submitting}>
+              {submitting ? "Issuing…" : "Issue License Key"}
+            </Button>
+          </div>
+        </form>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(selected)}
+        onClose={() => setSelected(null)}
+        title={selected ? `License ${selected.license.licenseKeyPrefix}… — ${selected.license.businessName ?? ""}` : ""}
+      >
+        {selected ? (
+          <div style={{ display: "grid", gap: 14 }}>
+            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+              <Badge tone={statusTone(selected.license.effectiveStatus)}>{selected.license.effectiveStatus}</Badge>
+              <span style={{ fontSize: 12 }}>
+                Bound server: <strong>{selected.license.boundHostname || selected.license.boundInstallationId || "Not activated yet"}</strong>
+              </span>
+              {selected.license.boundInstallationId ? (
+                <Button size="sm" onClick={() => void handleResetBinding(selected.license.id)}>
+                  Reset Hardware Binding
+                </Button>
+              ) : null}
+              {selected.license.status !== "revoked" ? (
+                <Button size="sm" onClick={() => void handleStatus(selected.license.id, "revoked")}>
+                  Revoke Permanently
+                </Button>
+              ) : null}
+            </div>
+
+            <form onSubmit={handleSaveEdit} style={{ display: "grid", gap: 10 }}>
+              <FormGrid>
+                <Field label="Valid Until">
+                  {({ id }) => <Input id={id} type="date" value={editValidUntil} onChange={(e) => setEditValidUntil(e.target.value)} required />}
+                </Field>
+                <Field label="Max Users">
+                  {({ id }) => <Input id={id} type="number" min={1} value={editMaxUsers} onChange={(e) => setEditMaxUsers(e.target.value)} required />}
+                </Field>
+                <Field label="Max Branches">
+                  {({ id }) => <Input id={id} type="number" min={1} value={editMaxBranches} onChange={(e) => setEditMaxBranches(e.target.value)} required />}
+                </Field>
+                <Field label="Grace Hours">
+                  {({ id }) => <Input id={id} type="number" min={0} max={720} value={editGraceHours} onChange={(e) => setEditGraceHours(e.target.value)} required />}
+                </Field>
+                <Field label="Label">
+                  {({ id }) => <Input id={id} value={editLabel} onChange={(e) => setEditLabel(e.target.value)} />}
+                </Field>
+              </FormGrid>
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+                <Button type="submit" variant="primary" disabled={submitting}>
+                  Save Changes
+                </Button>
+              </div>
+            </form>
+
+            <div>
+              <h4 style={{ margin: "0 0 8px", fontSize: 13 }}>Recent Verification & Lifecycle Audit</h4>
+              <div style={{ maxHeight: 220, overflowY: "auto", border: "1px solid var(--bos-border, #e5e7eb)", borderRadius: 6 }}>
+                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+                  <thead>
+                    <tr style={{ textAlign: "left", borderBottom: "1px solid var(--bos-border, #e5e7eb)" }}>
+                      <th style={{ padding: "6px 8px" }}>Time</th>
+                      <th style={{ padding: "6px 8px" }}>Event</th>
+                      <th style={{ padding: "6px 8px" }}>Outcome</th>
+                      <th style={{ padding: "6px 8px" }}>Users</th>
+                      <th style={{ padding: "6px 8px" }}>IP</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {selected.audit.map((a) => (
+                      <tr key={a.id} style={{ borderBottom: "1px solid var(--bos-border-subtle, #f1f5f9)" }}>
+                        <td style={{ padding: "6px 8px" }}>{fmtDate(a.createdAt)}</td>
+                        <td style={{ padding: "6px 8px" }}>
+                          {a.eventType}
+                          {a.reasonCode ? ` (${a.reasonCode})` : ""}
+                        </td>
+                        <td style={{ padding: "6px 8px" }}>
+                          <Badge tone={a.outcome === "ok" ? "emerald" : "coral"}>{a.outcome}</Badge>
+                        </td>
+                        <td style={{ padding: "6px 8px" }}>{a.activeUsers ?? "—"}</td>
+                        <td style={{ padding: "6px 8px" }}>{a.ip ?? "—"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        ) : null}
+      </Dialog>
+    </div>
+  );
+}

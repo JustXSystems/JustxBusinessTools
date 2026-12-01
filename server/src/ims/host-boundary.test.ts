@@ -38,7 +38,7 @@ async function httpJson(app: express.Express, method: string, urlPath: string, b
   try {
     const res = await fetch(`http://127.0.0.1:${port}${urlPath}`, {
       method,
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Connection: "close" },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const text = await res.text();
@@ -50,6 +50,7 @@ async function httpJson(app: express.Express, method: string, urlPath: string, b
     }
     return { status: res.status, json };
   } finally {
+    server.closeAllConnections?.();
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 }

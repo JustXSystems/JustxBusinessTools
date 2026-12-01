@@ -1,0 +1,795 @@
+import type { Pool, RowDataPacket } from "mysql2/promise";
+import { pool } from "../db.js";
+import { getOrgFeatureSwitches } from "./feature-switches.js";
+import { getProfileImsModules } from "./ims-profile-modules.js";
+import { INNODB_UTF8MB4_UNICODE } from "./mysql-charset.js";
+import {
+  decodePemEnv,
+  derivePublicKeyPem,
+  generateEd25519KeyPair,
+  generateLicenseKey,
+  hashLicenseKey,
+  productAllows,
+  signLicenseLease,
+  type LicenseKeyPair,
+  type OnPremLicenseLease,
+  type OnPremProduct,
+} from "./onprem-license-crypto.js";
+
+export type OnPremLicenseStatus = "active" | "suspended" | "revoked";
+
+export type OnPremLicenseRecord = {
+  id: number;
+  organizationId: number;
+  organizationName: string | null;
+  businessProfileId: number;
+  businessName: string | null;
+  gstin: string | null;
+  product: OnPremProduct;
+  label: string | null;
+  licenseKeyPrefix: string;
+  status: OnPremLicenseStatus;
+  effectiveStatus: OnPremLicenseStatus | "expired";
+  validFrom: string;
+  validUntil: string;
+  maxUsers: number;
+  maxBranches: number;
+  graceHours: number;
+  leaseTtlHours: number;
+  boundInstallationId: string | null;
+  boundHostname: string | null;
+  boundAt: string | null;
+  lastVerifiedAt: string | null;
+  lastAppVersion: string | null;
+  lastActiveUsers: number | null;
+  lastIp: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type OnPremLicenseAuditRow = {
+  id: number;
+  licenseId: number;
+  eventType: string;
+  outcome: string;
+  reasonCode: string | null;
+  installationId: string | null;
+  activeUsers: number | null;
+  appVersion: string | null;
+  ip: string | null;
+  actorUserId: number | null;
+  detail: Record<string, unknown> | null;
+  createdAt: string;
+};
+
+export type VerifyLicenseRequest = {
+  licenseKey: string;
+  installationId: string;
+  fingerprintHash: string;
+  hostname?: string | null;
+  product: OnPremProduct;
+  activeUserCount?: number;
+  branchCount?: number;
+  appVersion?: string | null;
+  nonce: string;
+  ip?: string | null;
+  mode: "activate" | "login" | "heartbeat";
+};
+
+export type VerifyLicenseResponse =
+  | {
+      valid: true;
+      leaseToken: string;
+      lease: OnPremLicenseLease;
+      publicKeyPem: string;
+      kid: string;
+      serverTime: string;
+    }
+  | {
+      valid: false;
+      code: string;
+      error: string;
+      serverTime: string;
+    };
+
+const KEYPAIR_CONFIG_KEY = "onprem_license_signing_keypair";
+
+let schemaEnsured = false;
+let cachedKeyPair: LicenseKeyPair | null = null;
+
+function isoStr(v: unknown): string | null {
+  if (!v) return null;
+  if (v instanceof Date) return v.toISOString();
+  const d = new Date(String(v));
+  return Number.isNaN(d.getTime()) ? String(v) : d.toISOString();
+}
+
+export async function ensureOnPremLicenseSchema(db: Pool = pool): Promise<void> {
+  if (schemaEnsured && db === pool) return;
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS onprem_licenses (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      organization_id INT UNSIGNED NOT NULL,
+      business_profile_id INT UNSIGNED NOT NULL,
+      product VARCHAR(16) NOT NULL,
+      label VARCHAR(160) NULL,
+      license_key_prefix VARCHAR(32) NOT NULL,
+      license_key_hash CHAR(64) NOT NULL,
+      status VARCHAR(20) NOT NULL DEFAULT 'active',
+      valid_from TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      valid_until TIMESTAMP NOT NULL,
+      max_users INT UNSIGNED NOT NULL DEFAULT 15,
+      max_branches INT UNSIGNED NOT NULL DEFAULT 1,
+      grace_hours INT UNSIGNED NOT NULL DEFAULT 24,
+      lease_ttl_hours INT UNSIGNED NOT NULL DEFAULT 4,
+      bound_installation_id VARCHAR(64) NULL,
+      bound_fingerprint_hash CHAR(64) NULL,
+      bound_hostname VARCHAR(255) NULL,
+      bound_at TIMESTAMP NULL,
+      last_verified_at TIMESTAMP NULL,
+      last_app_version VARCHAR(48) NULL,
+      last_active_users INT UNSIGNED NULL,
+      last_ip VARCHAR(64) NULL,
+      created_by_user_id INT UNSIGNED NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      UNIQUE KEY uq_onprem_licenses_key_hash (license_key_hash),
+      KEY idx_onprem_licenses_profile (business_profile_id, product),
+      KEY idx_onprem_licenses_org (organization_id),
+      KEY idx_onprem_licenses_status (status, valid_until),
+      KEY idx_onprem_licenses_inst (bound_installation_id)
+    ) ${INNODB_UTF8MB4_UNICODE}
+  `);
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS onprem_license_audit (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      license_id BIGINT UNSIGNED NOT NULL,
+      event_type VARCHAR(40) NOT NULL,
+      outcome VARCHAR(20) NOT NULL DEFAULT 'ok',
+      reason_code VARCHAR(64) NULL,
+      installation_id VARCHAR(64) NULL,
+      active_users INT UNSIGNED NULL,
+      app_version VARCHAR(48) NULL,
+      ip VARCHAR(64) NULL,
+      actor_user_id INT UNSIGNED NULL,
+      detail_json JSON NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      KEY idx_onprem_license_audit_lic (license_id, created_at),
+      KEY idx_onprem_license_audit_event (event_type, created_at)
+    ) ${INNODB_UTF8MB4_UNICODE}
+  `);
+  if (db === pool) schemaEnsured = true;
+}
+
+/**
+ * Load the JBT License Authority Ed25519 keypair.
+ * Priority: ONPREM_LICENSE_PRIVATE_KEY_PEM env → persisted platform_config keypair → generate & persist once.
+ */
+export async function getLicenseAuthorityKeyPair(db: Pool = pool): Promise<LicenseKeyPair> {
+  const envPriv = decodePemEnv(process.env.ONPREM_LICENSE_PRIVATE_KEY_PEM);
+  const envKid = process.env.ONPREM_LICENSE_KEY_ID?.trim() || "jbt-lic-v1";
+  if (envPriv) {
+    return {
+      kid: envKid,
+      privateKeyPem: envPriv,
+      publicKeyPem: derivePublicKeyPem(envPriv),
+    };
+  }
+  if (cachedKeyPair && db === pool) return cachedKeyPair;
+
+  try {
+    const [rows] = await db.query<RowDataPacket[]>(
+      `SELECT value FROM platform_config WHERE config_key = :k LIMIT 1`,
+      { k: KEYPAIR_CONFIG_KEY },
+    );
+    const raw = Array.isArray(rows) ? rows[0]?.value : null;
+    if (raw) {
+      const parsed = (typeof raw === "string" ? JSON.parse(raw) : raw) as Partial<LicenseKeyPair>;
+      if (parsed.privateKeyPem && parsed.publicKeyPem) {
+        const kp: LicenseKeyPair = {
+          kid: parsed.kid || "jbt-lic-v1",
+          privateKeyPem: parsed.privateKeyPem,
+          publicKeyPem: parsed.publicKeyPem,
+        };
+        if (db === pool) cachedKeyPair = kp;
+        return kp;
+      }
+    }
+  } catch {
+    /* platform_config may not exist in isolated unit tests */
+  }
+
+  const generated = generateEd25519KeyPair(envKid);
+  try {
+    await db.query(
+      `INSERT INTO platform_config (config_key, value)
+       VALUES (:k, CAST(:v AS JSON))
+       ON DUPLICATE KEY UPDATE value = value`,
+      { k: KEYPAIR_CONFIG_KEY, v: JSON.stringify(generated) },
+    );
+    // Re-read in case two processes raced on boot
+    const [rows] = await db.query<RowDataPacket[]>(
+      `SELECT value FROM platform_config WHERE config_key = :k LIMIT 1`,
+      { k: KEYPAIR_CONFIG_KEY },
+    );
+    const raw = Array.isArray(rows) ? rows[0]?.value : null;
+    if (raw) {
+      const parsed = (typeof raw === "string" ? JSON.parse(raw) : raw) as Partial<LicenseKeyPair>;
+      if (parsed.privateKeyPem && parsed.publicKeyPem) {
+        const kp: LicenseKeyPair = {
+          kid: parsed.kid || envKid,
+          privateKeyPem: parsed.privateKeyPem,
+          publicKeyPem: parsed.publicKeyPem,
+        };
+        if (db === pool) cachedKeyPair = kp;
+        return kp;
+      }
+    }
+  } catch {
+    /* keep in-memory keypair if platform_config unavailable */
+  }
+
+  if (db === pool) cachedKeyPair = generated;
+  return generated;
+}
+
+export function resetLicenseKeyPairCacheForTests(): void {
+  cachedKeyPair = null;
+}
+
+function mapLicenseRow(r: Record<string, unknown>): OnPremLicenseRecord {
+  const status = String(r.status || "active") as OnPremLicenseStatus;
+  const validUntil = isoStr(r.valid_until) ?? new Date(0).toISOString();
+  const isExpired = status === "active" && new Date(validUntil).getTime() <= Date.now();
+  return {
+    id: Number(r.id),
+    organizationId: Number(r.organization_id),
+    organizationName: r.organization_name == null ? null : String(r.organization_name),
+    businessProfileId: Number(r.business_profile_id),
+    businessName: r.business_name == null ? null : String(r.business_name),
+    gstin: r.gstin == null ? null : String(r.gstin),
+    product: String(r.product) as OnPremProduct,
+    label: r.label == null ? null : String(r.label),
+    licenseKeyPrefix: String(r.license_key_prefix),
+    status,
+    effectiveStatus: isExpired ? "expired" : status,
+    validFrom: isoStr(r.valid_from) ?? new Date().toISOString(),
+    validUntil,
+    maxUsers: Number(r.max_users ?? 15),
+    maxBranches: Number(r.max_branches ?? 1),
+    graceHours: Number(r.grace_hours ?? 24),
+    leaseTtlHours: Number(r.lease_ttl_hours ?? 4),
+    boundInstallationId: r.bound_installation_id == null ? null : String(r.bound_installation_id),
+    boundHostname: r.bound_hostname == null ? null : String(r.bound_hostname),
+    boundAt: isoStr(r.bound_at),
+    lastVerifiedAt: isoStr(r.last_verified_at),
+    lastAppVersion: r.last_app_version == null ? null : String(r.last_app_version),
+    lastActiveUsers: r.last_active_users == null ? null : Number(r.last_active_users),
+    lastIp: r.last_ip == null ? null : String(r.last_ip),
+    createdAt: isoStr(r.created_at) ?? new Date().toISOString(),
+    updatedAt: isoStr(r.updated_at) ?? new Date().toISOString(),
+  };
+}
+
+async function writeLicenseAudit(
+  db: Pool,
+  entry: {
+    licenseId: number;
+    eventType: string;
+    outcome: "ok" | "denied";
+    reasonCode?: string | null;
+    installationId?: string | null;
+    activeUsers?: number | null;
+    appVersion?: string | null;
+    ip?: string | null;
+    actorUserId?: number | null;
+    detail?: Record<string, unknown> | null;
+  },
+): Promise<void> {
+  await db
+    .query(
+      `INSERT INTO onprem_license_audit
+         (license_id, event_type, outcome, reason_code, installation_id, active_users, app_version, ip, actor_user_id, detail_json)
+       VALUES
+         (:licenseId, :eventType, :outcome, :reasonCode, :installationId, :activeUsers, :appVersion, :ip, :actorUserId, :detailJson)`,
+      {
+        licenseId: entry.licenseId,
+        eventType: entry.eventType,
+        outcome: entry.outcome,
+        reasonCode: entry.reasonCode ?? null,
+        installationId: entry.installationId ?? null,
+        activeUsers: entry.activeUsers ?? null,
+        appVersion: entry.appVersion ?? null,
+        ip: entry.ip ?? null,
+        actorUserId: entry.actorUserId ?? null,
+        detailJson: entry.detail ? JSON.stringify(entry.detail) : null,
+      },
+    )
+    .catch(() => undefined);
+}
+
+export async function issueOnPremLicense(
+  input: {
+    businessProfileId: number;
+    product: OnPremProduct;
+    validUntil: string | Date;
+    maxUsers?: number;
+    maxBranches?: number;
+    graceHours?: number;
+    leaseTtlHours?: number;
+    label?: string | null;
+    actorUserId?: number | null;
+    ip?: string | null;
+  },
+  db: Pool = pool,
+): Promise<{ license: OnPremLicenseRecord; licenseKey: string }> {
+  await ensureOnPremLicenseSchema(db);
+  const [bpRows] = await db.query<RowDataPacket[]>(
+    `SELECT bp.id, bp.organization_id, bp.business_name, bp.gstin, o.name AS organization_name,
+            COALESCE(m.approval_status, 'approved') AS approval_status, m.archived_at
+     FROM business_profiles bp
+     LEFT JOIN organizations o ON o.id = bp.organization_id
+     LEFT JOIN business_profile_meta m ON m.business_profile_id = bp.id
+     WHERE bp.id = :id LIMIT 1`,
+    { id: input.businessProfileId },
+  );
+  const bp = Array.isArray(bpRows) ? bpRows[0] : null;
+  if (!bp) {
+    throw Object.assign(new Error("Business profile not found"), { status: 404 });
+  }
+  if (bp.archived_at || String(bp.approval_status ?? "approved") !== "approved") {
+    throw Object.assign(new Error("Only approved, non-archived business profiles can be issued on-premise licenses"), {
+      status: 409,
+    });
+  }
+
+  const validUntilDate = input.validUntil instanceof Date ? input.validUntil : new Date(input.validUntil);
+  if (Number.isNaN(validUntilDate.getTime()) || validUntilDate.getTime() <= Date.now()) {
+    throw Object.assign(new Error("validUntil must be a valid future date"), { status: 400 });
+  }
+
+  const maxUsers = Math.max(1, Math.min(100_000, Math.floor(input.maxUsers ?? 15)));
+  const maxBranches = Math.max(1, Math.min(500, Math.floor(input.maxBranches ?? 1)));
+  const graceHours = Math.max(0, Math.min(720, Math.floor(input.graceHours ?? 24)));
+  const leaseTtlHours = Math.max(1, Math.min(72, Math.floor(input.leaseTtlHours ?? 4)));
+  const generated = generateLicenseKey(input.product);
+
+  const [result] = await db.query(
+    `INSERT INTO onprem_licenses
+       (organization_id, business_profile_id, product, label, license_key_prefix, license_key_hash,
+        status, valid_until, max_users, max_branches, grace_hours, lease_ttl_hours, created_by_user_id)
+     VALUES
+       (:orgId, :profileId, :product, :label, :prefix, :hash,
+        'active', :validUntil, :maxUsers, :maxBranches, :graceHours, :leaseTtlHours, :actorUserId)`,
+    {
+      orgId: Number(bp.organization_id),
+      profileId: input.businessProfileId,
+      product: input.product,
+      label: input.label?.trim().slice(0, 160) || null,
+      prefix: generated.prefix,
+      hash: generated.hash,
+      validUntil: validUntilDate,
+      maxUsers,
+      maxBranches,
+      graceHours,
+      leaseTtlHours,
+      actorUserId: input.actorUserId ?? null,
+    },
+  );
+  const id = Number((result as { insertId: number }).insertId);
+
+  await writeLicenseAudit(db, {
+    licenseId: id,
+    eventType: "issued",
+    outcome: "ok",
+    actorUserId: input.actorUserId ?? null,
+    ip: input.ip ?? null,
+    detail: {
+      product: input.product,
+      validUntil: validUntilDate.toISOString(),
+      maxUsers,
+      maxBranches,
+      graceHours,
+      leaseTtlHours,
+    },
+  });
+
+  const detail = await getOnPremLicenseById(id, db);
+  if (!detail) throw Object.assign(new Error("Failed to load issued license"), { status: 500 });
+  return { license: detail, licenseKey: generated.plaintext };
+}
+
+export async function listOnPremLicenses(
+  filters?: { status?: string; product?: string; businessProfileId?: number },
+  db: Pool = pool,
+): Promise<OnPremLicenseRecord[]> {
+  await ensureOnPremLicenseSchema(db);
+  const where: string[] = [];
+  const params: Record<string, string | number> = {};
+  if (filters?.status && ["active", "suspended", "revoked"].includes(filters.status)) {
+    where.push("l.status = :status");
+    params.status = filters.status;
+  }
+  if (filters?.product && ["ims", "bos", "suite"].includes(filters.product)) {
+    where.push("l.product = :product");
+    params.product = filters.product;
+  }
+  if (filters?.businessProfileId) {
+    where.push("l.business_profile_id = :profileId");
+    params.profileId = filters.businessProfileId;
+  }
+  const sqlWhere = where.length ? `WHERE ${where.join(" AND ")}` : "";
+  const [rows] = await db.query<RowDataPacket[]>(
+    `SELECT l.*, bp.business_name, bp.gstin, o.name AS organization_name
+     FROM onprem_licenses l
+     LEFT JOIN business_profiles bp ON bp.id = l.business_profile_id
+     LEFT JOIN organizations o ON o.id = l.organization_id
+     ${sqlWhere}
+     ORDER BY l.id DESC`,
+    params,
+  );
+  return (Array.isArray(rows) ? rows : []).map((r) => mapLicenseRow(r as Record<string, unknown>));
+}
+
+export async function getOnPremLicenseById(id: number, db: Pool = pool): Promise<OnPremLicenseRecord | null> {
+  await ensureOnPremLicenseSchema(db);
+  const [rows] = await db.query<RowDataPacket[]>(
+    `SELECT l.*, bp.business_name, bp.gstin, o.name AS organization_name
+     FROM onprem_licenses l
+     LEFT JOIN business_profiles bp ON bp.id = l.business_profile_id
+     LEFT JOIN organizations o ON o.id = l.organization_id
+     WHERE l.id = :id LIMIT 1`,
+    { id },
+  );
+  const row = Array.isArray(rows) ? rows[0] : null;
+  return row ? mapLicenseRow(row as Record<string, unknown>) : null;
+}
+
+export async function listOnPremLicenseAudit(
+  licenseId: number,
+  limit = 50,
+  db: Pool = pool,
+): Promise<OnPremLicenseAuditRow[]> {
+  await ensureOnPremLicenseSchema(db);
+  const lim = Math.max(1, Math.min(200, Math.floor(limit)));
+  const [rows] = await db.query<RowDataPacket[]>(
+    `SELECT * FROM onprem_license_audit WHERE license_id = :licenseId ORDER BY id DESC LIMIT ${lim}`,
+    { licenseId },
+  );
+  return (Array.isArray(rows) ? rows : []).map((r) => {
+    let detail: Record<string, unknown> | null = null;
+    if (r.detail_json) {
+      if (typeof r.detail_json === "string") {
+        try {
+          detail = JSON.parse(r.detail_json) as Record<string, unknown>;
+        } catch {
+          detail = null;
+        }
+      } else if (typeof r.detail_json === "object") {
+        detail = r.detail_json as Record<string, unknown>;
+      }
+    }
+    return {
+      id: Number(r.id),
+      licenseId: Number(r.license_id),
+      eventType: String(r.event_type),
+      outcome: String(r.outcome),
+      reasonCode: r.reason_code == null ? null : String(r.reason_code),
+      installationId: r.installation_id == null ? null : String(r.installation_id),
+      activeUsers: r.active_users == null ? null : Number(r.active_users),
+      appVersion: r.app_version == null ? null : String(r.app_version),
+      ip: r.ip == null ? null : String(r.ip),
+      actorUserId: r.actor_user_id == null ? null : Number(r.actor_user_id),
+      detail,
+      createdAt: isoStr(r.created_at) ?? new Date().toISOString(),
+    };
+  });
+}
+
+export async function updateOnPremLicense(
+  id: number,
+  patch: {
+    validUntil?: string | Date;
+    maxUsers?: number;
+    maxBranches?: number;
+    graceHours?: number;
+    leaseTtlHours?: number;
+    label?: string | null;
+    product?: OnPremProduct;
+    actorUserId?: number | null;
+    ip?: string | null;
+  },
+  db: Pool = pool,
+): Promise<OnPremLicenseRecord | null> {
+  await ensureOnPremLicenseSchema(db);
+  const sets: string[] = [];
+  const params: Record<string, string | number | Date | null> = { id };
+  if (patch.validUntil !== undefined) {
+    const d = patch.validUntil instanceof Date ? patch.validUntil : new Date(patch.validUntil);
+    if (Number.isNaN(d.getTime())) throw Object.assign(new Error("Invalid validUntil date"), { status: 400 });
+    sets.push("valid_until = :validUntil");
+    params.validUntil = d;
+  }
+  if (patch.maxUsers !== undefined) {
+    sets.push("max_users = :maxUsers");
+    params.maxUsers = Math.max(1, Math.min(100_000, Math.floor(patch.maxUsers)));
+  }
+  if (patch.maxBranches !== undefined) {
+    sets.push("max_branches = :maxBranches");
+    params.maxBranches = Math.max(1, Math.min(500, Math.floor(patch.maxBranches)));
+  }
+  if (patch.graceHours !== undefined) {
+    sets.push("grace_hours = :graceHours");
+    params.graceHours = Math.max(0, Math.min(720, Math.floor(patch.graceHours)));
+  }
+  if (patch.leaseTtlHours !== undefined) {
+    sets.push("lease_ttl_hours = :leaseTtlHours");
+    params.leaseTtlHours = Math.max(1, Math.min(72, Math.floor(patch.leaseTtlHours)));
+  }
+  if (patch.label !== undefined) {
+    sets.push("label = :label");
+    params.label = patch.label?.trim().slice(0, 160) || null;
+  }
+  if (patch.product !== undefined) {
+    sets.push("product = :product");
+    params.product = patch.product;
+  }
+  if (sets.length > 0) {
+    await db.query(`UPDATE onprem_licenses SET ${sets.join(", ")} WHERE id = :id`, params);
+    await writeLicenseAudit(db, {
+      licenseId: id,
+      eventType: "updated",
+      outcome: "ok",
+      actorUserId: patch.actorUserId ?? null,
+      ip: patch.ip ?? null,
+      detail: { ...patch, actorUserId: undefined, ip: undefined },
+    });
+  }
+  return getOnPremLicenseById(id, db);
+}
+
+export async function setOnPremLicenseStatus(
+  id: number,
+  status: OnPremLicenseStatus,
+  actorUserId?: number | null,
+  ip?: string | null,
+  reason?: string | null,
+  db: Pool = pool,
+): Promise<OnPremLicenseRecord | null> {
+  await ensureOnPremLicenseSchema(db);
+  await db.query(`UPDATE onprem_licenses SET status = :status WHERE id = :id`, { id, status });
+  const eventType = status === "active" ? "reactivated" : status === "suspended" ? "suspended" : "revoked";
+  await writeLicenseAudit(db, {
+    licenseId: id,
+    eventType,
+    outcome: "ok",
+    actorUserId: actorUserId ?? null,
+    ip: ip ?? null,
+    detail: reason ? { reason } : null,
+  });
+  return getOnPremLicenseById(id, db);
+}
+
+export async function resetOnPremLicenseBinding(
+  id: number,
+  actorUserId?: number | null,
+  ip?: string | null,
+  reason?: string | null,
+  db: Pool = pool,
+): Promise<OnPremLicenseRecord | null> {
+  await ensureOnPremLicenseSchema(db);
+  await db.query(
+    `UPDATE onprem_licenses
+     SET bound_installation_id = NULL, bound_fingerprint_hash = NULL, bound_hostname = NULL, bound_at = NULL
+     WHERE id = :id`,
+    { id },
+  );
+  await writeLicenseAudit(db, {
+    licenseId: id,
+    eventType: "rebound_reset",
+    outcome: "ok",
+    actorUserId: actorUserId ?? null,
+    ip: ip ?? null,
+    detail: reason ? { reason } : null,
+  });
+  return getOnPremLicenseById(id, db);
+}
+
+/**
+ * Core live verification engine executed on activation, every customer login, and periodic heartbeats.
+ */
+export async function verifyOnPremLicenseRequest(
+  req: VerifyLicenseRequest,
+  opts?: {
+    db?: Pool;
+    keyPair?: LicenseKeyPair;
+    loadImsModules?: (profileId: number) => Promise<string[] | null>;
+    loadFeatures?: (orgId: number) => Promise<Record<string, boolean>>;
+  },
+): Promise<VerifyLicenseResponse> {
+  const db = opts?.db ?? pool;
+  const serverTime = new Date().toISOString();
+  await ensureOnPremLicenseSchema(db);
+
+  const keyHash = hashLicenseKey(req.licenseKey);
+  const [rows] = await db.query<RowDataPacket[]>(
+    `SELECT l.*, bp.business_name, bp.gstin, o.name AS organization_name,
+            COALESCE(m.approval_status, 'approved') AS approval_status, m.archived_at
+     FROM onprem_licenses l
+     LEFT JOIN business_profiles bp ON bp.id = l.business_profile_id
+     LEFT JOIN organizations o ON o.id = l.organization_id
+     LEFT JOIN business_profile_meta m ON m.business_profile_id = l.business_profile_id
+     WHERE l.license_key_hash = :hash
+     LIMIT 1`,
+    { hash: keyHash },
+  );
+
+  const row = Array.isArray(rows) ? rows[0] : null;
+  if (!row) {
+    return {
+      valid: false,
+      code: "LICENSE_NOT_FOUND",
+      error: "Invalid license key. Verify the key issued in JBT Admin Console.",
+      serverTime,
+    };
+  }
+
+  const licenseId = Number(row.id);
+  const deny = async (code: string, error: string): Promise<VerifyLicenseResponse> => {
+    await writeLicenseAudit(db, {
+      licenseId,
+      eventType: "denied",
+      outcome: "denied",
+      reasonCode: code,
+      installationId: req.installationId,
+      activeUsers: req.activeUserCount ?? null,
+      appVersion: req.appVersion ?? null,
+      ip: req.ip ?? null,
+      detail: { mode: req.mode, requestedProduct: req.product },
+    });
+    return { valid: false, code, error, serverTime };
+  };
+
+  const status = String(row.status || "active") as OnPremLicenseStatus;
+  if (status === "revoked") {
+    return deny("LICENSE_REVOKED", "This license has been revoked by Justxsystems. Contact support.");
+  }
+  if (status === "suspended") {
+    return deny("LICENSE_SUSPENDED", "This license is currently suspended. Contact Justxsystems billing or support.");
+  }
+
+  if (row.archived_at || String(row.approval_status ?? "approved") !== "approved") {
+    return deny("PROFILE_INACTIVE", "The associated JBT Business Profile is inactive or archived.");
+  }
+
+  const validUntil = isoStr(row.valid_until) ?? new Date(0).toISOString();
+  if (new Date(validUntil).getTime() <= Date.now()) {
+    return deny("LICENSE_EXPIRED", `Your Justxsystems license expired on ${validUntil.slice(0, 10)}. Renew in JBT to restore login access.`);
+  }
+
+  const licensedProduct = String(row.product) as OnPremProduct;
+  if (!productAllows(licensedProduct, req.product)) {
+    return deny(
+      "PRODUCT_MISMATCH",
+      `This license is issued for ${licensedProduct.toUpperCase()} and cannot run ${req.product.toUpperCase()}.`,
+    );
+  }
+
+  const boundInst = row.bound_installation_id ? String(row.bound_installation_id) : null;
+  const boundFp = row.bound_fingerprint_hash ? String(row.bound_fingerprint_hash) : null;
+
+  if (!boundInst) {
+    if (req.mode !== "activate") {
+      return deny("LICENSE_NOT_ACTIVATED", "This license has not been activated on this server yet. Complete first-run setup.");
+    }
+    await db.query(
+      `UPDATE onprem_licenses
+       SET bound_installation_id = :inst, bound_fingerprint_hash = :fp, bound_hostname = :host, bound_at = CURRENT_TIMESTAMP
+       WHERE id = :id AND bound_installation_id IS NULL`,
+      {
+        id: licenseId,
+        inst: req.installationId.slice(0, 64),
+        fp: req.fingerprintHash.slice(0, 64),
+        host: req.hostname ? req.hostname.slice(0, 255) : null,
+      },
+    );
+  } else if (boundInst !== req.installationId || (boundFp && boundFp !== req.fingerprintHash)) {
+    return deny(
+      req.mode === "activate" ? "LICENSE_ALREADY_BOUND" : "INSTALLATION_MISMATCH",
+      "This license is bound to a different server installation. Ask a JBT Platform Admin to reset hardware binding for server migration.",
+    );
+  }
+
+  const maxUsers = Number(row.max_users ?? 15);
+  const activeUsers = Math.max(0, Math.floor(req.activeUserCount ?? 0));
+  if (activeUsers > maxUsers) {
+    return deny(
+      "SEAT_LIMIT_EXCEEDED",
+      `Active users (${activeUsers}) exceed your licensed seat limit (${maxUsers}). Deactivate unused accounts or upgrade seats in JBT.`,
+    );
+  }
+
+  const maxBranches = Number(row.max_branches ?? 1);
+  const branchCount = Math.max(0, Math.floor(req.branchCount ?? 0));
+  if (branchCount > maxBranches) {
+    return deny(
+      "BRANCH_LIMIT_EXCEEDED",
+      `Configured branches (${branchCount}) exceed your licensed limit (${maxBranches}).`,
+    );
+  }
+
+  const orgId = Number(row.organization_id);
+  const profileId = Number(row.business_profile_id);
+  const [imsModules, features, keyPair] = await Promise.all([
+    opts?.loadImsModules
+      ? opts.loadImsModules(profileId)
+      : getProfileImsModules(db, profileId).catch(() => null),
+    opts?.loadFeatures
+      ? opts.loadFeatures(orgId)
+      : getOrgFeatureSwitches(orgId).catch(() => ({} as Record<string, boolean>)),
+    opts?.keyPair ? Promise.resolve(opts.keyPair) : getLicenseAuthorityKeyPair(db),
+  ]);
+
+  const { token, lease } = signLicenseLease(
+    {
+      licenseId,
+      installationId: req.installationId,
+      fingerprintHash: req.fingerprintHash,
+      nonce: req.nonce,
+      organizationId: orgId,
+      organizationName: String(row.organization_name ?? ""),
+      businessProfileId: profileId,
+      businessName: String(row.business_name ?? ""),
+      gstin: row.gstin == null ? null : String(row.gstin),
+      product: licensedProduct,
+      status: "active",
+      validUntil,
+      maxUsers,
+      maxBranches,
+      graceHours: Number(row.grace_hours ?? 24),
+      leaseTtlHours: Number(row.lease_ttl_hours ?? 4),
+      imsModules,
+      features,
+    },
+    keyPair,
+  );
+
+  await db
+    .query(
+      `UPDATE onprem_licenses
+       SET last_verified_at = CURRENT_TIMESTAMP,
+           last_app_version = COALESCE(:appVersion, last_app_version),
+           last_active_users = :activeUsers,
+           last_ip = COALESCE(:ip, last_ip)
+       WHERE id = :id`,
+      {
+        id: licenseId,
+        appVersion: req.appVersion ? req.appVersion.slice(0, 48) : null,
+        activeUsers,
+        ip: req.ip ? req.ip.slice(0, 64) : null,
+      },
+    )
+    .catch(() => undefined);
+
+  await writeLicenseAudit(db, {
+    licenseId,
+    eventType: req.mode === "activate" ? "activated" : req.mode === "heartbeat" ? "heartbeat" : "verified",
+    outcome: "ok",
+    installationId: req.installationId,
+    activeUsers,
+    appVersion: req.appVersion ?? null,
+    ip: req.ip ?? null,
+    detail: { mode: req.mode, requestedProduct: req.product },
+  });
+
+  return {
+    valid: true,
+    leaseToken: token,
+    lease,
+    publicKeyPem: keyPair.publicKeyPem,
+    kid: keyPair.kid,
+    serverTime: lease.serverTime,
+  };
+}

@@ -44,6 +44,7 @@ export const adminNavigation: AdminNavSection[] = [
     label: "Revenue",
     items: [
       { href: "/admin/subscriptions", label: "Plans", icon: "subscription" },
+      { href: "/admin/onprem-licenses", label: "On-Prem Licenses", icon: "subscription" },
       { href: "/admin/payments", label: "Payments", icon: "payments" },
       { href: "/admin/gateways", label: "Gateways", icon: "gateways" },
     ],

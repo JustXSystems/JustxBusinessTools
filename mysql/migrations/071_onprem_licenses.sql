@@ -1,0 +1,57 @@
+-- On-Premise ERP License Control Plane (JBT Cloud Authority)
+-- Links commercial On-Premise IMS / BOS / Suite installations to JBT Business Profiles,
+-- enforcing every-login online verification, hardware/installation binding, seat/branch caps,
+-- grace windows, and immutable audit trails.
+
+CREATE TABLE IF NOT EXISTS onprem_licenses (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  organization_id INT UNSIGNED NOT NULL,
+  business_profile_id INT UNSIGNED NOT NULL,
+  product VARCHAR(16) NOT NULL,
+  label VARCHAR(160) NULL,
+  license_key_prefix VARCHAR(32) NOT NULL,
+  license_key_hash CHAR(64) NOT NULL,
+  status VARCHAR(20) NOT NULL DEFAULT 'active',
+  valid_from TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  valid_until TIMESTAMP NOT NULL,
+  max_users INT UNSIGNED NOT NULL DEFAULT 15,
+  max_branches INT UNSIGNED NOT NULL DEFAULT 1,
+  grace_hours INT UNSIGNED NOT NULL DEFAULT 24,
+  lease_ttl_hours INT UNSIGNED NOT NULL DEFAULT 4,
+  bound_installation_id VARCHAR(64) NULL,
+  bound_fingerprint_hash CHAR(64) NULL,
+  bound_hostname VARCHAR(255) NULL,
+  bound_at TIMESTAMP NULL,
+  last_verified_at TIMESTAMP NULL,
+  last_app_version VARCHAR(48) NULL,
+  last_active_users INT UNSIGNED NULL,
+  last_ip VARCHAR(64) NULL,
+  created_by_user_id INT UNSIGNED NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_onprem_licenses_key_hash (license_key_hash),
+  KEY idx_onprem_licenses_profile (business_profile_id, product),
+  KEY idx_onprem_licenses_org (organization_id),
+  KEY idx_onprem_licenses_status (status, valid_until),
+  KEY idx_onprem_licenses_inst (bound_installation_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS onprem_license_audit (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  license_id BIGINT UNSIGNED NOT NULL,
+  event_type VARCHAR(40) NOT NULL,
+  outcome VARCHAR(20) NOT NULL DEFAULT 'ok',
+  reason_code VARCHAR(64) NULL,
+  installation_id VARCHAR(64) NULL,
+  active_users INT UNSIGNED NULL,
+  app_version VARCHAR(48) NULL,
+  ip VARCHAR(64) NULL,
+  actor_user_id INT UNSIGNED NULL,
+  detail_json JSON NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_onprem_license_audit_lic (license_id, created_at),
+  KEY idx_onprem_license_audit_event (event_type, created_at),
+  CONSTRAINT fk_onprem_license_audit_lic FOREIGN KEY (license_id) REFERENCES onprem_licenses (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
