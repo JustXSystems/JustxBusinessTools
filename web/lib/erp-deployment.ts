@@ -3,6 +3,7 @@ import type { ToolCatalogSku } from "@/lib/types/subscription";
 export type ErpDeploymentMode = "saas" | "onprem" | "both";
 
 export const ERP_SAAS_TOOL_IDS = ["imsdealer", "bos"] as const;
+export const ERP_DEPLOYMENT_STORAGE_KEY = "jbt.erp.deploymentMode.v1";
 
 export function isErpSaasToolId(toolId: string): boolean {
   return (ERP_SAAS_TOOL_IDS as readonly string[]).includes(toolId);
@@ -34,10 +35,41 @@ export function erpDeploymentCopy(mode: ErpDeploymentMode): { title: string; blu
 }
 
 /** Highlight ERP SKUs in the store with deployment choices after purchase/license. */
-export function erpStoreHint(sku: Pick<ToolCatalogSku, "toolId" | "licensed" | "name">): string | null {
+export function erpStoreHint(
+  sku: Pick<ToolCatalogSku, "toolId" | "licensed" | "name">,
+  mode?: ErpDeploymentMode | null,
+): string | null {
   if (!isErpSaasToolId(sku.toolId)) return null;
   if (sku.licensed) {
     return "Licensed — open Installation Kit for Self-hosted ERP, or continue in Cloud SaaS.";
   }
-  return "Includes Cloud SaaS access. On-Premise Slim Kit unlocks after purchase or trial.";
+  if (mode === "onprem") {
+    return "Self-hosted On-Premise appliance — Slim Kit unlocks after payment (no cloud workspace seat).";
+  }
+  if (mode === "saas") {
+    return "Cloud SaaS workspace only — On-Premise kit can be unlocked later if you switch to Both.";
+  }
+  return "Cloud SaaS + On-Premise Slim Kit unlock after purchase or trial.";
+}
+
+export function readErpDeploymentMode(): ErpDeploymentMode {
+  if (typeof window === "undefined") return "both";
+  try {
+    const raw = localStorage.getItem(ERP_DEPLOYMENT_STORAGE_KEY);
+    if (raw === "saas" || raw === "onprem" || raw === "both") return raw;
+  } catch {
+    /* ignore */
+  }
+  return "both";
+}
+
+export function writeErpDeploymentMode(mode: ErpDeploymentMode): ErpDeploymentMode {
+  if (typeof window !== "undefined") {
+    try {
+      localStorage.setItem(ERP_DEPLOYMENT_STORAGE_KEY, mode);
+    } catch {
+      /* ignore */
+    }
+  }
+  return mode;
 }

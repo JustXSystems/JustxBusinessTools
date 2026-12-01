@@ -18,7 +18,11 @@ import {
   paidNonExpiringToolIdSet,
   trialConsumedToolIdSet,
 } from "../lib/tool-licenses.js";
-import { activateToolCommerce, deactivateToolCommerce } from "../lib/commerce.js";
+import {
+  activateToolCommerce,
+  deactivateToolCommerce,
+  normalizeErpDeploymentMode,
+} from "../lib/commerce.js";
 import {
   alignOrgItemPricesWithSkus,
   createCheckoutIntent,
@@ -658,7 +662,9 @@ router.post("/upi-claims", requireBilling, async (req, res) => {
       ? String((orgRows[0] as { name?: string } | undefined)?.name ?? "")
       : "";
     const rawNotes = req.body?.notes ? String(req.body.notes).trim() : "";
-    const combinedNotes = [appliedPromoNote, rawNotes].filter(Boolean).join(" ") || null;
+    const erpDeploymentMode = normalizeErpDeploymentMode(req.body?.erpDeploymentMode);
+    const erpModeNote = erpDeploymentMode ? `[erpMode:${erpDeploymentMode}]` : "";
+    const combinedNotes = [appliedPromoNote, erpModeNote, rawNotes].filter(Boolean).join(" ") || null;
     const claim = await createClaim({
       orgId,
       userId: getActiveUserId(),
@@ -779,6 +785,7 @@ router.post("/checkout", requireBilling, async (req, res) => {
       toolIds: quote.lines.map((l) => l.toolId),
     });
 
+    const erpDeploymentMode = normalizeErpDeploymentMode(req.body?.erpDeploymentMode);
     await createCheckoutIntent({
       orgId,
       profileId,
@@ -787,6 +794,7 @@ router.post("/checkout", requireBilling, async (req, res) => {
       amountInr: finalTotalInr,
       provider: provider.name,
       billingCycle,
+      erpDeploymentMode,
     });
     if (promoCodeRaw) {
       await recordPromoRedemption({
@@ -818,6 +826,7 @@ router.post("/checkout", requireBilling, async (req, res) => {
           source: bundleId ? "pack" : "card",
           externalRef: session.sessionId,
           periodEnd,
+          erpDeploymentMode,
         });
       }
       const { completeCheckoutIntent } = await import("../lib/subscription-items.js");
@@ -959,6 +968,7 @@ router.post("/trial", requireBilling, async (req, res) => {
       source: "trial",
       preferTrial: true,
       externalRef: `trial:${profileId}:${Date.now()}`,
+      erpDeploymentMode: normalizeErpDeploymentMode(req.body?.erpDeploymentMode),
     });
 
     const subscription = await getSubscription(profileId);

@@ -16,7 +16,12 @@ describe("erp-deployment helpers (Issue #89)", () => {
   });
 
   it("returns store hints for licensed and unlicensed ERP SKUs", () => {
-    expect(erpStoreHint({ toolId: "imsdealer", licensed: false, name: "IMS" })).toContain("On-Premise");
+    expect(erpStoreHint({ toolId: "imsdealer", licensed: false, name: "IMS" }, "both")).toContain(
+      "On-Premise",
+    );
+    expect(erpStoreHint({ toolId: "imsdealer", licensed: false, name: "IMS" }, "onprem")).toContain(
+      "Self-hosted",
+    );
     expect(erpStoreHint({ toolId: "bos", licensed: true, name: "BOS" })).toContain("Installation Kit");
     expect(erpStoreHint({ toolId: "invoice", licensed: false, name: "Invoice" })).toBeNull();
   });

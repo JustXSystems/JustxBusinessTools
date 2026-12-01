@@ -557,6 +557,143 @@ export async function updateOnPremLicense(
   return getOnPremLicenseById(id, db);
 }
 
+/** Rotate plaintext activation key for an existing On-Prem license (kit regenerate without sprawl). */
+export async function rotateOnPremLicenseKey(
+  id: number,
+  opts?: { actorUserId?: number | null; ip?: string | null; db?: Pool },
+): Promise<{ license: OnPremLicenseRecord; licenseKey: string } | null> {
+  const db = opts?.db ?? pool;
+  await ensureOnPremLicenseSchema(db);
+  const current = await getOnPremLicenseById(id, db);
+  if (!current) return null;
+  const generated = generateLicenseKey(current.product);
+  await db.query(
+    `UPDATE onprem_licenses
+     SET license_key_prefix = :prefix, license_key_hash = :hash
+     WHERE id = :id`,
+    { id, prefix: generated.prefix, hash: generated.hash },
+  );
+  await writeLicenseAudit(db, {
+    licenseId: id,
+    eventType: "key_rotated",
+    outcome: "ok",
+    actorUserId: opts?.actorUserId ?? null,
+    ip: opts?.ip ?? null,
+    detail: { reason: "installer_kit_regenerate" },
+  });
+  const license = await getOnPremLicenseById(id, db);
+  if (!license) return null;
+  return { license, licenseKey: generated.plaintext };
+}
+
+/**
+ * Suspend auto-issued installer On-Prem licenses when complementary SaaS ERP seats are cancelled.
+ * Admin-issued / manually labeled licenses are left alone unless they match the installer label.
+ */
+export async function suspendAutoIssuedOnPremForSaasTools(
+  orgId: number,
+  saasToolIds: string[] | undefined,
+  opts?: { actorUserId?: number | null; ip?: string | null; db?: Pool },
+): Promise<number> {
+  const db = opts?.db ?? pool;
+  const tools = (saasToolIds ?? []).map((t) => t.toLowerCase());
+  const cancelIms = tools.length === 0 || tools.includes("imsdealer") || tools.includes("ims");
+  const cancelBos = tools.length === 0 || tools.includes("bos");
+  if (!cancelIms && !cancelBos) return 0;
+
+  await ensureOnPremLicenseSchema(db);
+  const products: OnPremProduct[] = [];
+  if (cancelIms && cancelBos) products.push("ims", "bos", "suite");
+  else if (cancelIms) products.push("ims", "suite");
+  else if (cancelBos) products.push("bos", "suite");
+
+  const [rows] = await db.query<RowDataPacket[]>(
+    `SELECT id, product, label FROM onprem_licenses
+     WHERE organization_id = :orgId
+       AND status = 'active'
+       AND product IN (${products.map((_, i) => `:p${i}`).join(",")})
+       AND (
+         label LIKE 'Auto-Installer Kit%'
+         OR label LIKE 'Auto-Installer%'
+       )`,
+    Object.fromEntries([["orgId", orgId], ...products.map((p, i) => [`p${i}`, p])]),
+  );
+  let count = 0;
+  for (const row of Array.isArray(rows) ? rows : []) {
+    // If cancelling only IMS, keep BOS-only licenses; suite suspended when either ERP SaaS seat drops.
+    const product = String(row.product) as OnPremProduct;
+    if (product === "ims" && !cancelIms) continue;
+    if (product === "bos" && !cancelBos) continue;
+    await setOnPremLicenseStatus(
+      Number(row.id),
+      "suspended",
+      opts?.actorUserId ?? null,
+      opts?.ip ?? null,
+      "SaaS ERP subscription cancelled",
+      db,
+    );
+    count += 1;
+  }
+  return count;
+}
+
+/**
+ * Reactivate previously suspended auto-issued On-Prem licenses after SaaS ERP seats return.
+ */
+export async function reactivateAutoIssuedOnPremForSaasTools(
+  orgId: number,
+  saasToolIds: string[],
+  opts?: { validUntil?: Date | null; actorUserId?: number | null; ip?: string | null; db?: Pool },
+): Promise<number> {
+  const db = opts?.db ?? pool;
+  const tools = saasToolIds.map((t) => t.toLowerCase());
+  const hasIms = tools.includes("imsdealer") || tools.includes("ims");
+  const hasBos = tools.includes("bos");
+  if (!hasIms && !hasBos) return 0;
+  await ensureOnPremLicenseSchema(db);
+  const products: OnPremProduct[] = [];
+  if (hasIms) products.push("ims");
+  if (hasBos) products.push("bos");
+  if (hasIms && hasBos) products.push("suite");
+
+  const [rows] = await db.query<RowDataPacket[]>(
+    `SELECT id FROM onprem_licenses
+     WHERE organization_id = :orgId
+       AND status = 'suspended'
+       AND product IN (${products.map((_, i) => `:p${i}`).join(",")})
+       AND (
+         label LIKE 'Auto-Installer Kit%'
+         OR label LIKE 'Auto-Installer%'
+       )`,
+    Object.fromEntries([["orgId", orgId], ...products.map((p, i) => [`p${i}`, p])]),
+  );
+  let count = 0;
+  for (const row of Array.isArray(rows) ? rows : []) {
+    const id = Number(row.id);
+    await setOnPremLicenseStatus(
+      id,
+      "active",
+      opts?.actorUserId ?? null,
+      opts?.ip ?? null,
+      "SaaS ERP subscription reactivated",
+      db,
+    );
+    if (opts?.validUntil) {
+      await db.query(
+        `UPDATE onprem_licenses
+         SET valid_until = CASE
+           WHEN valid_until IS NULL OR valid_until < :validUntil THEN :validUntil
+           ELSE valid_until
+         END
+         WHERE id = :id`,
+        { id, validUntil: opts.validUntil },
+      );
+    }
+    count += 1;
+  }
+  return count;
+}
+
 export async function setOnPremLicenseStatus(
   id: number,
   status: OnPremLicenseStatus,

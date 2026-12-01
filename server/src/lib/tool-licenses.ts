@@ -461,8 +461,9 @@ export async function everLicensedToolIdSet(profileId: number): Promise<Set<stri
 }
 
 /**
- * Tools that already used a trial or any commercial billing row for this profile.
- * Cancelled license rows alone (admin mistake, no ledger) do not block a fresh trial.
+ * Tools that already used a trial or any commercial billing row for this profile/org.
+ * Blocks re-trial after Trial→Pay(card)→Cancel and Buy(card)→Cancel.
+ * Pure admin grants with no period_end and no ledger row do not block a fresh trial.
  */
 export async function trialConsumedToolIdSet(profileId: number): Promise<Set<string>> {
   await ensureLicenseSchema();
@@ -471,24 +472,23 @@ export async function trialConsumedToolIdSet(profileId: number): Promise<Set<str
     await ensureSubscriptionItemsSchema();
     const orgId = await orgIdForProfile(profileId);
     if (!orgId) return everLicensedToolIdSet(profileId);
-    // Seat ledger is still org-scoped; trial consumption is tracked per profile via licenses
-    // that were granted with a trial period, plus any org item created from a trial on this profile.
     const [rows] = await pool.query(
       `SELECT DISTINCT tool_id FROM profile_tool_licenses
        WHERE business_profile_id = :profileId
          AND (
            status = 'active'
            OR source_claim_id IS NOT NULL
-           OR (current_period_end IS NOT NULL AND current_period_end <= NOW())
+           OR current_period_end IS NOT NULL
          )`,
       { profileId },
     );
     const fromLicenses = new Set(
       (Array.isArray(rows) ? rows : []).map((r) => String((r as { tool_id: string }).tool_id)),
     );
+    // Any commercial ledger row (trial, webhook, UPI, pack, etc.) consumes the free trial.
     const [itemRows] = await pool.query(
       `SELECT DISTINCT tool_id FROM org_subscription_items
-       WHERE organization_id = :orgId AND source = 'trial'`,
+       WHERE organization_id = :orgId`,
       { orgId },
     );
     for (const r of Array.isArray(itemRows) ? itemRows : []) {

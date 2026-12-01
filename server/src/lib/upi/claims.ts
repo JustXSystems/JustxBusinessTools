@@ -222,6 +222,8 @@ export async function reviewClaim(
         externalRef: claim.utr,
       });
     } else {
+      const modeMatch = String(claim.notes ?? "").match(/\[erpMode:(saas|onprem|both)\]/i);
+      const { normalizeErpDeploymentMode } = await import("../commerce.js");
       await activateToolCommerce({
         profileId: claim.profileId,
         orgId: claim.organizationId,
@@ -230,6 +232,7 @@ export async function reviewClaim(
         sourceClaimId: claim.id,
         externalRef: claim.utr,
         periodEnd,
+        erpDeploymentMode: normalizeErpDeploymentMode(modeMatch?.[1] ?? null),
       });
     }
     await recordSaasTransaction(

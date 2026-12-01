@@ -15,7 +15,14 @@ import { useSubscription } from "@/hooks/useSubscription";
 import { cancelProSubscription, fetchCartQuote, startToolTrial } from "@/lib/api";
 import { canManageBilling } from "@/lib/auth-access";
 import { catalogPriceFingerprint } from "@/lib/commerce-revision";
-import { erpStoreHint, isErpSaasToolId } from "@/lib/erp-deployment";
+import {
+  erpDeploymentCopy,
+  erpStoreHint,
+  isErpSaasToolId,
+  readErpDeploymentMode,
+  writeErpDeploymentMode,
+  type ErpDeploymentMode,
+} from "@/lib/erp-deployment";
 import { groupItemsByKey } from "@/lib/group-items";
 import { isPersonalAccount } from "@/lib/personal-account";
 import { openProformaQuotePrint } from "@/lib/proforma-quote";
@@ -78,10 +85,15 @@ export default function SubscriptionPage() {
   const [busy, setBusy] = useState(false);
   const [cancelingToolId, setCancelingToolId] = useState<string | null>(null);
   const [trialBusy, setTrialBusy] = useState<string | null>(null);
+  const [erpMode, setErpMode] = useState<ErpDeploymentMode>("both");
 
   const [searchQuery, setSearchQuery] = useState("");
   const [filterChip, setFilterChip] = useState<StoreFilterChip>("all");
   const [scope, setScope] = useState<CatalogScope>("personal");
+
+  useEffect(() => {
+    setErpMode(readErpDeploymentMode());
+  }, []);
 
   const catalog = subscription?.catalog ?? [];
   const packs = subscription?.packs ?? [];
@@ -824,6 +836,34 @@ export default function SubscriptionPage() {
             </section>
           ) : null}
 
+          {/* IMS / BOS deployment mode */}
+          {catalog.some((s) => isErpSaasToolId(s.toolId)) ? (
+            <section className="card" style={{ padding: 16, marginBottom: 8 }}>
+              <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 12 }}>
+                <div>
+                  <h2 className="billing-section-title" style={{ margin: 0 }}>
+                    IMS &amp; BOS deployment mode
+                  </h2>
+                  <p className="muted" style={{ margin: "4px 0 0", fontSize: 13 }}>
+                    {erpDeploymentCopy(erpMode).blurb}
+                  </p>
+                </div>
+                <div className="sub-cycle-toggle" role="group" aria-label="IMS BOS deployment mode">
+                  {(["saas", "onprem", "both"] as ErpDeploymentMode[]).map((mode) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      className={erpMode === mode ? "is-active" : ""}
+                      onClick={() => setErpMode(writeErpDeploymentMode(mode))}
+                    >
+                      {erpDeploymentCopy(mode).title}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </section>
+          ) : null}
+
           {/* Searchable, Category-Aware Futuristic Catalog */}
           <div className="store-layout">
             <div className="store-catalog">
@@ -972,11 +1012,11 @@ export default function SubscriptionPage() {
                             ) : null}
 
                             {(() => {
-                              const erpHint = erpStoreHint(sku);
+                              const erpHint = erpStoreHint(sku, erpMode);
                               return erpHint ? (
                                 <p className="muted store-sku-note" style={{ marginTop: 6 }}>
-                                  <strong>Cloud SaaS + On-Prem:</strong> {erpHint}{" "}
-                                  {sku.licensed ? (
+                                  <strong>{erpDeploymentCopy(erpMode).title}:</strong> {erpHint}{" "}
+                                  {sku.licensed || erpMode !== "saas" ? (
                                     <Link href="/install-kit" className="sub-inline-link">
                                       Open Installation Kit →
                                     </Link>

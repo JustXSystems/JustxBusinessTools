@@ -12,6 +12,7 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import { fetchSubscription, startToolTrial } from "@/lib/api";
+import { readErpDeploymentMode } from "@/lib/erp-deployment";
 import { addToToolCart } from "@/lib/tool-cart";
 import { trackUpgradeClick } from "@/lib/analytics";
 import { COMMERCE_CHANNEL, COMMERCE_REV_KEY } from "@/lib/commerce-revision";
@@ -168,7 +169,7 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
   const startTrial = useCallback(
     async (toolId: string) => {
       trackUpgradeClick();
-      const result = await startToolTrial(toolId);
+      const result = await startToolTrial(toolId, { erpDeploymentMode: readErpDeploymentMode() });
       writeSubscriptionSnapshot(result.subscription);
       prevRef.current = result.subscription;
       liveConfirmedRef.current = true;

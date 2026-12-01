@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { submitUpiClaim } from "@/lib/api";
+import { readErpDeploymentMode } from "@/lib/erp-deployment";
 import { invalidateLiveData } from "@/hooks/useLiveRefresh";
 import type { BillingCycle, PendingUpiClaim, UpiPayInfo } from "@/lib/types/subscription";
 import { useBrandCopy } from "@/lib/use-brand-copy";
@@ -93,6 +94,7 @@ export function UpiPayMethod({
         billingCycle,
         ...(promoCode ? { promoCode } : {}),
         ...(bundleId ? { bundleId } : {}),
+        erpDeploymentMode: readErpDeploymentMode(),
         ...form,
       });
       invalidateLiveData("notifications");

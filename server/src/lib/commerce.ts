@@ -20,9 +20,25 @@ import {
 } from "./subscription-items.js";
 
 export type CommerceSource = "upi" | "card" | "admin" | "trial" | "pack" | "webhook" | "heal";
+export type ErpDeploymentMode = "saas" | "onprem" | "both";
 
 function daysFromNow(days: number): Date {
   return new Date(Date.now() + Math.max(1, days) * 24 * 60 * 60 * 1000);
+}
+
+export function normalizeErpDeploymentMode(raw: unknown): ErpDeploymentMode | null {
+  const v = String(raw ?? "").trim().toLowerCase();
+  if (v === "saas" || v === "cloud") return "saas";
+  if (v === "onprem" || v === "on-prem" || v === "on_premise") return "onprem";
+  if (v === "both" || v === "suite" || v === "hybrid") return "both";
+  return null;
+}
+
+function erpProductForToolId(toolId: string): "ims" | "bos" | null {
+  const id = toolId.toLowerCase();
+  if (id === "imsdealer" || id === "ims") return "ims";
+  if (id === "bos") return "bos";
+  return null;
 }
 
 /**
@@ -40,10 +56,19 @@ export async function activateToolCommerce(input: {
   periodEnd?: Date;
   defaultDays?: number;
   preferTrial?: boolean;
+  /** Cloud SaaS only, On-Prem appliance only, or both (IMS/BOS). */
+  erpDeploymentMode?: ErpDeploymentMode | null;
 }): Promise<{ granted: string[]; periodEnd: Date; items: SubscriptionItem[]; orgId: number | null }> {
   const orgId = input.orgId ?? (await getOrganizationIdForProfile(input.profileId));
-  const unique = [...new Set(input.toolIds.map(String).filter(Boolean))];
-  if (!orgId || unique.length === 0) {
+  const mode = input.erpDeploymentMode ?? null;
+  const requested = [...new Set(input.toolIds.map(String).filter(Boolean))];
+  // On-Prem-only purchases do not grant cloud workspace seats for IMS/BOS.
+  const unique =
+    mode === "onprem"
+      ? requested.filter((id) => !erpProductForToolId(id))
+      : requested;
+  const erpTools = requested.filter((id) => erpProductForToolId(id));
+  if (!orgId || (unique.length === 0 && !(mode === "onprem" && erpTools.length > 0))) {
     return {
       granted: [],
       periodEnd: input.periodEnd ?? daysFromNow(input.defaultDays ?? 30),
@@ -146,6 +171,45 @@ export async function activateToolCommerce(input: {
     await refreshOrgMrr(orgId);
   }
 
+  // Reactivate complementary auto-issued On-Prem licenses after SaaS ERP seats return.
+  if (orgId && unique.some((id) => id === "imsdealer" || id === "ims" || id === "bos")) {
+    try {
+      const { reactivateAutoIssuedOnPremForSaasTools } = await import("./onprem-licenses.js");
+      await reactivateAutoIssuedOnPremForSaasTools(orgId, unique, {
+        validUntil: sharedEnd,
+        actorUserId: null,
+      });
+    } catch (e) {
+      console.error("[commerce] onprem auto-reactivate", e);
+    }
+  }
+
+  // Fulfill On-Prem / Both purchase modes for IMS & BOS.
+  if (orgId && erpTools.length > 0 && (mode === "onprem" || mode === "both")) {
+    try {
+      const { ensureAutoOnPremLicenseForPurchase } = await import("./onprem-installer.js");
+      const products = new Set<"ims" | "bos" | "suite">();
+      for (const tid of erpTools) {
+        const p = erpProductForToolId(tid);
+        if (p) products.add(p);
+      }
+      if (products.has("ims") && products.has("bos")) {
+        products.clear();
+        products.add("suite");
+      }
+      for (const product of products) {
+        await ensureAutoOnPremLicenseForPurchase({
+          organizationId: orgId,
+          businessProfileId: input.profileId,
+          product,
+          validUntil: sharedEnd,
+        });
+      }
+    } catch (e) {
+      console.error("[commerce] onprem purchase fulfill", e);
+    }
+  }
+
   const licenses = await listActiveLicenses(input.profileId);
   let farthest = sharedEnd;
   for (const lic of licenses) {
@@ -216,6 +280,12 @@ export async function deactivateToolCommerce(input: {
       } catch (e) {
         console.error("[commerce] meridian saas revoke", e);
       }
+      try {
+        const { suspendAutoIssuedOnPremForSaasTools } = await import("./onprem-licenses.js");
+        await suspendAutoIssuedOnPremForSaasTools(orgId, input.toolIds);
+      } catch (e) {
+        console.error("[commerce] onprem auto-suspend", e);
+      }
       return syncSubscriptionItemsFromLicenses(orgId);
     }
     return [];
@@ -228,6 +298,12 @@ export async function deactivateToolCommerce(input: {
   } catch (e) {
     console.error("[commerce] meridian saas revoke", e);
   }
+  try {
+    const { suspendAutoIssuedOnPremForSaasTools } = await import("./onprem-licenses.js");
+    await suspendAutoIssuedOnPremForSaasTools(input.orgId, input.toolIds);
+  } catch (e) {
+    console.error("[commerce] onprem auto-suspend", e);
+  }
   return syncSubscriptionItemsFromLicenses(input.orgId);
 }
 
@@ -238,6 +314,7 @@ export async function activateToolCommerceForProfile(input: {
   externalRef?: string | null;
   periodEnd?: Date;
   defaultDays?: number;
+  erpDeploymentMode?: ErpDeploymentMode | null;
 }): Promise<{ orgId: number | null; granted: string[]; items: SubscriptionItem[] }> {
   const result = await activateToolCommerce({
     profileId: input.profileId,
@@ -246,6 +323,7 @@ export async function activateToolCommerceForProfile(input: {
     externalRef: input.externalRef,
     periodEnd: input.periodEnd,
     defaultDays: input.defaultDays,
+    erpDeploymentMode: input.erpDeploymentMode,
   });
   return { orgId: result.orgId, granted: result.granted, items: result.items };
 }

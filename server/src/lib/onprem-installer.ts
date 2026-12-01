@@ -8,6 +8,7 @@ import { INNODB_UTF8MB4_UNICODE } from "./mysql-charset.js";
 import {
   getLicenseAuthorityKeyPair,
   issueOnPremLicense,
+  rotateOnPremLicenseKey,
 } from "./onprem-licenses.js";
 import type { LicenseKeyPair, OnPremProduct } from "./onprem-license-crypto.js";
 import { decryptOnPremSecret, encryptOnPremSecret } from "../onprem/secrets.js";
@@ -364,6 +365,29 @@ export async function generateInstallerKitToken(input: {
           licenseKeyPlain = null;
         }
       }
+      // Always keep auto-activation working: rotate key when plaintext cannot be recovered.
+      if (!licenseKeyPlain) {
+        const rotated = await rotateOnPremLicenseKey(licenseId, {
+          actorUserId: input.actorUserId ?? null,
+          ip: input.ip ?? null,
+          db,
+        });
+        if (rotated) {
+          licenseKeyPlain = rotated.licenseKey;
+          licenseKeyPrefix = rotated.license.licenseKeyPrefix;
+        }
+      }
+      // Extend On-Prem validity to match renewed SaaS window.
+      await db.query(
+        `UPDATE onprem_licenses
+         SET valid_until = CASE
+           WHEN valid_until IS NULL OR valid_until < :validUntil THEN :validUntil
+           ELSE valid_until
+         END,
+         status = CASE WHEN status = 'suspended' THEN 'active' ELSE status END
+         WHERE id = :licenseId`,
+        { licenseId, validUntil },
+      );
     }
   } catch {
     /* fall through to issue */
@@ -776,6 +800,75 @@ export async function listAllInstallerSessions(
      LIMIT ${lim}`,
   );
   return (Array.isArray(rows) ? rows : []).map((r) => mapSessionRow(r as Record<string, unknown>));
+}
+
+/** Ensure an auto-installer On-Prem license exists for a paid SaaS/On-Prem purchase (no bootstrap token). */
+export async function ensureAutoOnPremLicenseForPurchase(input: {
+  organizationId: number;
+  businessProfileId: number;
+  product: OnPremProduct;
+  validUntil: Date;
+  actorUserId?: number | null;
+  ip?: string | null;
+  db?: Pool;
+  encryptionKey?: string;
+}): Promise<{ licenseId: number; licenseKeyPrefix: string | null; created: boolean }> {
+  const db = input.db ?? pool;
+  const [existingRows] = await db.query<RowDataPacket[]>(
+    `SELECT id, license_key_prefix, status
+     FROM onprem_licenses
+     WHERE organization_id = :orgId
+       AND (
+         product = :product
+         OR (:product IN ('ims', 'bos') AND product = 'suite')
+       )
+       AND (
+         (status = 'active' AND valid_until > CURRENT_TIMESTAMP)
+         OR (status = 'suspended' AND label LIKE 'Auto-Installer%')
+       )
+     ORDER BY CASE WHEN product = :product THEN 0 ELSE 1 END, id DESC
+     LIMIT 1`,
+    { orgId: input.organizationId, product: input.product },
+  );
+  const existing = Array.isArray(existingRows) ? existingRows[0] : null;
+  if (existing) {
+    const licenseId = Number(existing.id);
+    await db.query(
+      `UPDATE onprem_licenses
+       SET status = 'active',
+           valid_until = CASE
+             WHEN valid_until IS NULL OR valid_until < :validUntil THEN :validUntil
+             ELSE valid_until
+           END
+       WHERE id = :licenseId`,
+      { licenseId, validUntil: input.validUntil },
+    );
+    return {
+      licenseId,
+      licenseKeyPrefix: existing.license_key_prefix == null ? null : String(existing.license_key_prefix),
+      created: false,
+    };
+  }
+  const issued = await issueOnPremLicense(
+    {
+      businessProfileId: input.businessProfileId,
+      product: input.product,
+      validUntil: input.validUntil,
+      maxUsers: 25,
+      maxBranches: 5,
+      graceHours: 24,
+      leaseTtlHours: 4,
+      label: `Auto-Installer Kit (${input.product.toUpperCase()})`,
+      actorUserId: input.actorUserId ?? null,
+      ip: input.ip ?? null,
+    },
+    db,
+  );
+  return {
+    licenseId: issued.license.id,
+    licenseKeyPrefix: issued.license.licenseKeyPrefix,
+    created: true,
+  };
 }
 
 export async function lookupActiveInstallerToken(

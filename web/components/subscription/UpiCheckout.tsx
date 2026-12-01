@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { submitUpiClaim, startCheckout } from "@/lib/api";
+import { readErpDeploymentMode } from "@/lib/erp-deployment";
 import { invalidateLiveData } from "@/hooks/useLiveRefresh";
 import type { CartQuote, PayGatewayOption, PendingUpiClaim, UpiPayInfo } from "@/lib/types/subscription";
 import { useBrandCopy } from "@/lib/use-brand-copy";
@@ -87,6 +88,7 @@ export function UpiCheckout({
     try {
       const result = await submitUpiClaim({
         toolIds,
+        erpDeploymentMode: readErpDeploymentMode(),
         ...form,
       });
       invalidateLiveData("notifications");
@@ -102,7 +104,9 @@ export function UpiCheckout({
   async function payGateway() {
     setBusy(true);
     try {
-      const result = await startCheckout("cart", toolIds);
+      const result = await startCheckout("cart", toolIds, {
+        erpDeploymentMode: readErpDeploymentMode(),
+      });
       if (result.activated) {
         onToast("Selected tools are now licensed");
         await onDone();

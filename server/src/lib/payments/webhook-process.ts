@@ -9,6 +9,7 @@ import { getOrganizationIdForProfile } from "./org-subscription.js";
 import { activatePaidSubscription, cancelSubscription } from "../subscription.js";
 import {
   activateToolCommerceForProfile,
+  normalizeErpDeploymentMode,
 } from "../commerce.js";
 import { completeCheckoutIntent, getCheckoutIntent } from "../subscription-items.js";
 import { periodEndForCycle } from "../pricing-engine.js";
@@ -125,7 +126,11 @@ export async function applyWebhookEvent(
       (intent?.toolIds && intent.toolIds.length > 0 ? intent.toolIds : null) ??
       (event.toolIds && event.toolIds.length > 0 ? event.toolIds : null);
     const amountInr = intent?.amountInr ?? event.amountInr ?? PRO_PRICE_INR;
-    const periodEnd = event.periodEnd ?? periodEndForCycle(intent?.billingCycle ?? "month");
+    // Cart/checkout activations: prefer intent billingCycle. Provider stubs often hardcode +30d
+    // (Razorpay/Stripe/Cashfree), which incorrectly shortens annual IMS/BOS seats.
+    const periodEnd = intent?.billingCycle
+      ? periodEndForCycle(intent.billingCycle)
+      : (event.periodEnd ?? periodEndForCycle("month"));
     const planId = event.planId ?? (toolIds ? "cart" : "pro");
 
     // Live providers should activate only against a known pending/completed intent.
@@ -156,6 +161,7 @@ export async function applyWebhookEvent(
         source: planId?.startsWith("pack:") ? "pack" : "webhook",
         externalRef: event.externalSubscriptionId,
         periodEnd,
+        erpDeploymentMode: normalizeErpDeploymentMode(intent?.erpDeploymentMode),
       });
     }
 
@@ -193,7 +199,31 @@ export async function applyWebhookEvent(
       });
     }
   } else if (event.type === "subscription.cancelled") {
-    await cancelSubscription(profileId, provider.name, event.externalSubscriptionId);
+    // Prefer scoped cancel from the matching checkout intent (avoid wiping all org seats).
+    const cancelIntent = await getCheckoutIntent(event.externalSubscriptionId).catch(() => null);
+    const cancelToolIds =
+      (cancelIntent?.toolIds && cancelIntent.toolIds.length > 0 ? cancelIntent.toolIds : null) ??
+      (event.toolIds && event.toolIds.length > 0 ? event.toolIds : null);
+    const isAllToolsPack =
+      Boolean(event.planId && ["pro", "unlimited", "pack:all_tools"].includes(event.planId)) ||
+      cancelToolIds == null;
+
+    if (isAllToolsPack) {
+      await cancelSubscription(profileId, provider.name, event.externalSubscriptionId);
+    } else {
+      const { deactivateToolCommerce } = await import("../commerce.js");
+      const { logSubscriptionEvent } = await import("../subscription.js");
+      await deactivateToolCommerce({
+        profileId,
+        orgId: orgId ?? undefined,
+        toolIds: cancelToolIds,
+      });
+      await logSubscriptionEvent(profileId, "subscription.cancelled", provider.name, {
+        externalSubscriptionId: event.externalSubscriptionId,
+        toolIds: cancelToolIds,
+        scoped: true,
+      });
+    }
     if (orgId) {
       const recorded = await recordSaasTransaction(
         orgId,

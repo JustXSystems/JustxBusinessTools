@@ -73,6 +73,13 @@ export async function ensureSubscriptionItemsSchema(): Promise<void> {
       } catch {
         /* column already exists */
       }
+      try {
+        await pool.query(
+          `ALTER TABLE checkout_intents ADD COLUMN erp_deployment_mode VARCHAR(16) NULL`,
+        );
+      } catch {
+        /* column already exists */
+      }
     })().catch((err: unknown) => {
       schemaReady = null;
       throw err;
@@ -274,17 +281,20 @@ export async function createCheckoutIntent(input: {
   amountInr: number;
   provider: string;
   billingCycle?: BillingCycle;
+  erpDeploymentMode?: string | null;
 }): Promise<void> {
   await ensureSubscriptionItemsSchema();
   const billingCycle = normalizeBillingCycle(input.billingCycle);
+  const erpMode = input.erpDeploymentMode ? String(input.erpDeploymentMode).slice(0, 16) : null;
   await pool.query(
     `INSERT INTO checkout_intents
-       (organization_id, profile_id, session_id, tool_ids, amount_inr, provider, billing_cycle, status)
-     VALUES (:orgId, :profileId, :sessionId, :toolIds, :amount, :provider, :billingCycle, 'pending')
+       (organization_id, profile_id, session_id, tool_ids, amount_inr, provider, billing_cycle, erp_deployment_mode, status)
+     VALUES (:orgId, :profileId, :sessionId, :toolIds, :amount, :provider, :billingCycle, :erpMode, 'pending')
      ON DUPLICATE KEY UPDATE
        tool_ids = VALUES(tool_ids),
        amount_inr = VALUES(amount_inr),
        billing_cycle = VALUES(billing_cycle),
+       erp_deployment_mode = VALUES(erp_deployment_mode),
        status = 'pending',
        completed_at = NULL`,
     {
@@ -295,6 +305,7 @@ export async function createCheckoutIntent(input: {
       amount: input.amountInr,
       provider: input.provider,
       billingCycle,
+      erpMode,
     },
   );
 }
@@ -321,11 +332,12 @@ export async function getCheckoutIntent(sessionId: string): Promise<{
   toolIds: string[];
   amountInr: number;
   billingCycle: BillingCycle;
+  erpDeploymentMode: string | null;
   status: string;
 } | null> {
   await ensureSubscriptionItemsSchema();
   const [rows] = await pool.query(
-    `SELECT organization_id, profile_id, tool_ids, amount_inr, billing_cycle, status
+    `SELECT organization_id, profile_id, tool_ids, amount_inr, billing_cycle, erp_deployment_mode, status
      FROM checkout_intents WHERE session_id = :sessionId LIMIT 1`,
     { sessionId },
   );
@@ -337,6 +349,7 @@ export async function getCheckoutIntent(sessionId: string): Promise<{
     toolIds: parseToolIdsJson(row.tool_ids),
     amountInr: Number(row.amount_inr ?? 0),
     billingCycle: normalizeBillingCycle(row.billing_cycle),
+    erpDeploymentMode: row.erp_deployment_mode == null ? null : String(row.erp_deployment_mode),
     status: String(row.status ?? ""),
   };
 }
@@ -347,6 +360,7 @@ export async function completeCheckoutIntent(sessionId: string): Promise<{
   toolIds: string[];
   amountInr: number;
   billingCycle: BillingCycle;
+  erpDeploymentMode: string | null;
 } | null> {
   const row = await getCheckoutIntent(sessionId);
   if (!row) return null;
@@ -363,5 +377,6 @@ export async function completeCheckoutIntent(sessionId: string): Promise<{
     toolIds: row.toolIds,
     amountInr: row.amountInr,
     billingCycle: row.billingCycle,
+    erpDeploymentMode: row.erpDeploymentMode,
   };
 }

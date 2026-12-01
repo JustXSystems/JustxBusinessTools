@@ -233,6 +233,7 @@ export async function startCheckout(
     bundleId?: string;
     billingCycle?: "month" | "year";
     promoCode?: string;
+    erpDeploymentMode?: "saas" | "onprem" | "both";
   },
 ): Promise<CheckoutResult> {
   return api<CheckoutResult>("/subscription/checkout", {
@@ -245,6 +246,7 @@ export async function startCheckout(
       ...(extra?.bundleId ? { bundleId: extra.bundleId } : {}),
       ...(extra?.billingCycle ? { billingCycle: extra.billingCycle } : {}),
       ...(extra?.promoCode ? { promoCode: extra.promoCode } : {}),
+      ...(extra?.erpDeploymentMode ? { erpDeploymentMode: extra.erpDeploymentMode } : {}),
     }),
   });
 }
@@ -261,6 +263,7 @@ export async function submitUpiClaim(body: {
   bundleId?: string;
   billingCycle?: "month" | "year";
   promoCode?: string;
+  erpDeploymentMode?: "saas" | "onprem" | "both";
 }): Promise<UpiClaimResult> {
   return api<UpiClaimResult>("/subscription/upi-claims", {
     method: "POST",
@@ -268,7 +271,10 @@ export async function submitUpiClaim(body: {
   });
 }
 
-export async function startToolTrial(toolIds: string | string[]): Promise<{
+export async function startToolTrial(
+  toolIds: string | string[],
+  extra?: { erpDeploymentMode?: "saas" | "onprem" | "both" },
+): Promise<{
   granted: string[];
   periodEnd: string;
   rejected?: Array<{ toolId: string; reason: string }>;
@@ -277,7 +283,10 @@ export async function startToolTrial(toolIds: string | string[]): Promise<{
   const ids = Array.isArray(toolIds) ? toolIds : [toolIds];
   return api("/subscription/trial", {
     method: "POST",
-    body: JSON.stringify({ toolIds: ids }),
+    body: JSON.stringify({
+      toolIds: ids,
+      ...(extra?.erpDeploymentMode ? { erpDeploymentMode: extra.erpDeploymentMode } : {}),
+    }),
   });
 }
 

@@ -188,7 +188,7 @@ export function OnPremLicensesPanel() {
                     className="btn btn-secondary btn-sm"
                     onClick={() => {
                       setRequestingId(isOpen ? null : lic.id);
-                      setDesiredProduct(lic.product === "suite" ? "suite" : "suite");
+                      setDesiredProduct(lic.product);
                     }}
                   >
                     {isOpen ? "Close" : "Renew / Upgrade / Re-bind"}
