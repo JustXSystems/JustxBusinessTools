@@ -38,6 +38,7 @@ import {
   verifyLocalPassword,
 } from "./auth.js";
 import { OnPremLicenseClient } from "./license-client.js";
+import { decryptOnPremSecret, encryptOnPremSecret } from "./secrets.js";
 import {
   getOnPremSmtpConfig,
   readOnPremFile,
@@ -47,12 +48,16 @@ import {
   verifyOnPremFileToken,
   writeOnPremAudit,
 } from "./services.js";
+import { createOnPremSsoRouters, getSsoOnlyFlag } from "./sso/router.js";
+import { generateTotpSecret, totpOtpauthUrl, verifyTotp } from "../lib/auth/totp.js";
 
 export type OnPremAppOptions = {
   db?: Pool;
   product?: OnPremProduct;
   licenseClient?: OnPremLicenseClient;
   corsOrigin?: string | string[] | boolean;
+  fetchImpl?: typeof fetch;
+  encryptionKey?: string;
   mountExtraRoutes?: (
     app: express.Express,
     ctx: { db: Pool; product: OnPremProduct; licenseClient: OnPremLicenseClient },
@@ -78,6 +83,8 @@ const SetupBodySchema = z.object({
 const LoginBodySchema = z.object({
   email: z.string().trim().email().max(190),
   password: z.string().min(1).max(128),
+  mfaCode: z.string().trim().max(16).optional(),
+  localBreakGlass: z.boolean().optional(),
 });
 
 const BranchCreateSchema = z.object({
@@ -138,6 +145,7 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
   );
   app.use(cookieParser());
   app.use(express.json({ limit: "30mb" }));
+  app.use(express.urlencoded({ extended: false, limit: "4mb" }));
   app.use(requestIdMiddleware);
   app.use((req, res, next) => {
     if (!req.path.startsWith("/api/files")) {
@@ -205,12 +213,14 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
     } catch {
       ssoProviders = [];
     }
+    const ssoOnly = await getSsoOnlyFlag(db);
     res.json({
       mode: "onprem",
       product,
       setupCompleted: Boolean(inst.setupCompletedAt),
       organizationName: inst.organizationName || lic.lease?.organizationName || lic.lease?.businessName || "",
       installationId: inst.installationId,
+      ssoOnly,
       license: {
         activated: lic.activated,
         status: lic.status,
@@ -389,7 +399,8 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
 
     const email = parsed.data.email.toLowerCase();
     const [rows] = await db.query<RowDataPacket[]>(
-      `SELECT id, password_hash, active, auth_source FROM onprem_users WHERE email = :email LIMIT 1`,
+      `SELECT id, password_hash, active, auth_source, is_local_admin, mfa_enabled, mfa_secret_enc
+       FROM onprem_users WHERE email = :email LIMIT 1`,
       { email },
     );
     const userRow = Array.isArray(rows) ? rows[0] : null;
@@ -397,6 +408,17 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
       res.status(401).json({ error: "Invalid email or password" });
       return;
     }
+
+    const isLocalAdmin = Number(userRow.is_local_admin ?? 0) === 1;
+    const ssoOnly = await getSsoOnlyFlag(db);
+    if (ssoOnly && !isLocalAdmin) {
+      res.status(403).json({
+        code: "SSO_REQUIRED",
+        error: "Local password login is disabled. Sign in with your organization SSO (or use an emergency break-glass local admin account).",
+      });
+      return;
+    }
+
     if (!userRow.password_hash) {
       res.status(403).json({
         code: "SSO_REQUIRED",
@@ -409,6 +431,28 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
     if (!ok) {
       res.status(401).json({ error: "Invalid email or password" });
       return;
+    }
+
+    // Optional TOTP MFA check for break-glass local admin / enrolled local users
+    if (Number(userRow.mfa_enabled ?? 0) === 1 && userRow.mfa_secret_enc) {
+      const mfaCode = parsed.data.mfaCode?.trim() || "";
+      if (!mfaCode) {
+        res.status(401).json({
+          code: "MFA_REQUIRED",
+          mfaRequired: true,
+          error: "Enter the 6-digit authenticator code to complete sign-in.",
+        });
+        return;
+      }
+      const secret = decryptOnPremSecret(String(userRow.mfa_secret_enc), opts.encryptionKey);
+      if (!verifyTotp(secret, mfaCode)) {
+        res.status(401).json({
+          code: "MFA_INVALID",
+          mfaRequired: true,
+          error: "Invalid authenticator code.",
+        });
+        return;
+      }
     }
 
     const issued = await issueOnPremSession({
@@ -443,6 +487,59 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
       }),
     });
   });
+
+  // TOTP MFA enrollment for local / break-glass admin accounts
+  authRouter.post("/mfa/setup", async (req, res) => {
+    const sess = req.onpremSession;
+    if (!sess) {
+      res.status(401).json({ error: "Sign in required" });
+      return;
+    }
+    const secret = generateTotpSecret();
+    const enc = encryptOnPremSecret(secret, opts.encryptionKey);
+    await db.query(`UPDATE onprem_users SET mfa_secret_enc = :enc WHERE id = :id`, { enc, id: sess.userId });
+    res.json({
+      secret,
+      otpauthUrl: totpOtpauthUrl({
+        secret,
+        accountName: sess.email,
+        issuer: sess.organizationName || "Justxsystems On-Premise",
+      }),
+    });
+  });
+
+  authRouter.post("/mfa/enable", async (req, res) => {
+    const sess = req.onpremSession;
+    if (!sess) {
+      res.status(401).json({ error: "Sign in required" });
+      return;
+    }
+    const code = typeof req.body?.code === "string" ? req.body.code.trim() : "";
+    const [rows] = await db.query<RowDataPacket[]>(
+      `SELECT mfa_secret_enc FROM onprem_users WHERE id = :id LIMIT 1`,
+      { id: sess.userId },
+    );
+    const enc = Array.isArray(rows) ? rows[0]?.mfa_secret_enc : null;
+    if (!enc) {
+      res.status(400).json({ error: "Run MFA setup first" });
+      return;
+    }
+    const secret = decryptOnPremSecret(String(enc), opts.encryptionKey);
+    if (!verifyTotp(secret, code)) {
+      res.status(400).json({ error: "Invalid 6-digit code" });
+      return;
+    }
+    await db.query(`UPDATE onprem_users SET mfa_enabled = 1 WHERE id = :id`, { id: sess.userId });
+    res.json({ ok: true, mfaEnabled: true });
+  });
+
+  const { authSsoRouter, adminSsoRouter } = createOnPremSsoRouters({
+    db,
+    licenseClient,
+    fetchImpl: opts.fetchImpl,
+    encryptionKey: opts.encryptionKey,
+  });
+  authRouter.use("/sso", authSsoRouter);
 
   authRouter.post("/logout", async (req, res) => {
     const rawToken = typeof req.cookies?.[ONPREM_SESSION_COOKIE] === "string" ? req.cookies[ONPREM_SESSION_COOKIE] : null;
@@ -756,6 +853,7 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
     res.json({ entries: Array.isArray(rows) ? rows : [] });
   });
 
+  onPremAdminRouter.use("/sso", adminSsoRouter);
   app.use("/api/onprem/admin", onPremAdminRouter);
 
   // ── 5. Frontend Compatibility Shims (`/api/config`, `/api/profile`, `/api/notifications`, `/api/files`, `/api/parties`) ──
