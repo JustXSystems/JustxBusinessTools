@@ -1,0 +1,116 @@
+# Justxsystems ERP — Slim Online Installation Kit
+
+The **Justxsystems ERP Installation Kit** provides a Chrome-style, slim (~12 KB), cross-platform, fully automated interactive setup experience for customers subscribed to **IMS Dealer ERP**, **BOS Enterprise**, or **Both (IMS + BOS Suite)**.
+
+---
+
+## 1. Architecture Overview
+
+Instead of forcing customers to download multi-gigabyte archives, manually craft `.env` files, copy-paste Ed25519 keys, or run multi-step Docker commands, the installation kit uses a **two-stage slim online bootstrapper**:
+
+```text
+[1] Customer subscribes to IMS / BOS / Suite on JBT
+        │
+        ▼  (Auto-unlocks "ERP Automated Installation Kit" card on /subscription & /install-kit)
+[2] Downloads Slim Kit (~12 KB ZIP) or runs 1-Line Terminal Command
+        │  Contains: OS-native auto-start launcher + 24h SHA-256 bootstrap token
+        ▼
+[3] Launcher Auto-Starts on Target Machine
+        ├─ Detects Node.js >= 18 (or auto-downloads portable Node.js LTS — zero admin rights!)
+        ├─ Downloads `installer/engine.mjs` from JBT Online & verifies `X-Justx-SHA256`
+        └─ Opens Futuristic Dark-Glass Interactive Wizard in browser (or `--headless` on SSH)
+        ▼
+[4] 8-Stage Automated Setup Pipeline (`installer/engine.mjs`)
+        1. Exchanges bootstrap token -> Ed25519-signed Release Manifest (signature verified!)
+        2. Runs System & Docker Preflight Diagnostics (OS, CPU, RAM, Disk, Ports, Docker)
+        3. Downloads Deployment Bundle (`docker-compose.yml`, Caddy, Nginx, upgrade.sh) + SHA-256 verify
+        4. Generates cryptographic secrets (`ONPREM_ENCRYPTION_KEY`, DB passwords, `APP_PRODUCT=auto`)
+        5. Pulls container images (`docker compose pull`) with live SSE terminal logs
+        6. Starts MySQL 8.4 + ERP API + ERP Web (`docker compose up -d`)
+        7. Probes local health (`GET /api/health`) until ready
+        8. Auto-activates JBT license (`POST /api/onprem/setup`), creates desktop shortcut & sends completion telemetry
+        ▼
+[5] Customer clicks "Launch ERP Application →" and starts working immediately!
+```
+
+---
+
+## 2. Automatic Subscription Eligibility
+
+Eligibility is evaluated live from `profile_tool_licenses` and `onprem_licenses`:
+
+| Active Subscription | Auto-Unlocked Kit Edition | Behavior |
+|---|---|---|
+| **IMS (`imsdealer`)** | `IMS Dealer ERP` (`ims`) | Deploys standalone IMS with `APP_PRODUCT=auto` |
+| **BOS (`bos`)** | `BOS Enterprise` (`bos`) | Deploys standalone BOS with `APP_PRODUCT=auto` |
+| **Both (`imsdealer` + `bos`)** | `IMS + BOS Suite` (`suite`) | Deploys unified Suite (or lets owner pick IMS/BOS) |
+
+When a customer clicks **Download Slim Kit** (or generates the 1-line command), JBT automatically provisions an On-Premise license key matching their subscription expiry and binds it (AES-256-GCM encrypted) to a **24-hour bootstrap token** so the installer activates the server with zero manual copy-paste.
+
+---
+
+## 3. Quick Start by Operating System
+
+### Windows (Windows 10 / 11 / Windows Server)
+- **GUI ZIP Kit:** Extract `Justxsystems-ERP-<EDITION>-windows-Setup.zip` and double-click **`Install-Justxsystems-ERP.cmd`**.
+- **1-Line PowerShell:**
+  ```powershell
+  irm "https://<jbt-host>/api/installer/v1/bootstrap.ps1?token=<YOUR_TOKEN>" | iex
+  ```
+- Automatically downloads portable Node.js LTS into `%LOCALAPPDATA%\Justxsystems\installer-runtime` if Node is not installed, verifies `engine.mjs` SHA-256, opens the interactive browser wizard, and creates a Desktop shortcut upon completion.
+
+### Linux (Ubuntu / Debian / RHEL — Desktop or Headless SSH)
+- **ZIP Kit:** Unzip `Justxsystems-ERP-<EDITION>-linux-Setup.zip` and run:
+  ```bash
+  ./justxsystems-erp-setup.sh
+  ```
+- **1-Line Terminal:**
+  ```bash
+  curl -fsSL "https://<jbt-host>/api/installer/v1/bootstrap.sh?token=<YOUR_TOKEN>" | bash
+  ```
+- Automatically detects whether a graphical session (`DISPLAY`/`WAYLAND_DISPLAY`) is present:
+  - **Desktop Linux:** Launches the dark-glass interactive browser wizard.
+  - **Headless SSH Server:** Automatically switches to `--headless` unattended CLI installation and prints the live ERP URL & Break-Glass Admin credentials when done.
+
+### macOS (Apple Silicon & Intel)
+- **GUI ZIP Kit:** Unzip `Justxsystems-ERP-<EDITION>-macos-Setup.zip` and double-click **`Justxsystems-ERP-Setup.command`** (or right-click → Open on first run).
+- **1-Line Terminal:**
+  ```bash
+  curl -fsSL "https://<jbt-host>/api/installer/v1/bootstrap.sh?token=<YOUR_TOKEN>" | bash
+  ```
+
+---
+
+## 4. Security & Integrity Model
+
+- **Short-Lived Tokens:** Bootstrap tokens (`jbt_inst_*`) expire after 24 hours; only their SHA-256 hashes are stored in `onprem_installer_tokens`.
+- **Encrypted Auto-Activation:** Auto-provisioned On-Premise license keys are stored encrypted with AES-256-GCM (`encryptOnPremSecret`) and only decrypted over TLS during manifest exchange.
+- **Ed25519 Signed Manifests:** Every Release Manifest returned by `POST /api/installer/v1/manifest` is signed with the JBT License Authority Ed25519 private key. `installer/engine.mjs` verifies the signature before writing a single file.
+- **Strict SHA-256 Artifact Checks:** Both `engine.mjs` (`X-Justx-SHA256`) and the deployment bundle (`manifest.artifacts.bundleSha256`) are hash-verified prior to execution or extraction.
+- **Hardened `.env` Generation:** Each installation generates unique random 256-bit `ONPREM_ENCRYPTION_KEY`, MySQL passwords, `ONPREM_HOST_ID`, and pins `JBT_LICENSE_PUBLIC_KEY_PEM` with `0600` file permissions.
+
+---
+
+## 5. Control Plane & Portal APIs
+
+| Endpoint | Auth | Purpose |
+|---|---|---|
+| `GET /api/subscription/installer-kit/eligibility` | Session | Check IMS/BOS/Suite eligibility & list recent install sessions |
+| `POST /api/subscription/installer-kit/generate` | Owner/Admin | Issue 24h bootstrap token, auto-provision license & return OS download URLs / 1-liners |
+| `GET /api/subscription/installer-kit/sessions` | Session | Poll live progress telemetry for the customer's organization |
+| `GET /api/installer/v1/download?platform=&token=` | Bootstrap Token | Download personalized slim `.zip` (< 15 KB) |
+| `GET /api/installer/v1/bootstrap.ps1?token=` | Bootstrap Token | Serve 1-line Windows PowerShell bootstrapper |
+| `GET /api/installer/v1/bootstrap.sh?token=` | Bootstrap Token | Serve 1-line Linux/macOS Bash bootstrapper |
+| `GET /api/installer/v1/engine.mjs` | Public (SHA-256) | Serve zero-dependency local installer engine |
+| `POST /api/installer/v1/manifest` | Bootstrap Token | Exchange token for Ed25519-signed Release Manifest |
+| `GET /api/installer/v1/bundle` | Public (SHA-256) | Serve verified `deploy/onprem/*` deployment bundle |
+| `POST /api/installer/v1/telemetry` | Bootstrap Token | Stream live installation stage & completion URL back to JBT |
+| `GET /api/admin/onprem-licenses/installations` | Platform Admin | Monitor live customer installations & active manifest SHA-256 digests |
+
+---
+
+## 6. Troubleshooting
+
+- **"Docker Engine / Docker Desktop not detected":** Install and start [Docker Desktop](https://www.docker.com/products/docker-desktop/) (Windows/macOS) or Docker Engine (`curl -fsSL https://get.docker.com | sh` on Linux), then click **Retry Automated Installation** in the wizard.
+- **"Installation kit token expired" (HTTP 410):** Tokens expire after 24 hours for security. Visit `/subscription` or `/install-kit` to download a fresh slim kit in one click.
+- **Port already in use (`3000`, `4000`, or `3306`):** Edit the Web/API/MySQL ports directly inside the interactive wizard (or pass `--web-port 3080 --api-port 4080 --db-port 3307` in headless mode).
