@@ -39,7 +39,7 @@ services:
       NODE_ENV: production
       PORT: 4000
       DEPLOYMENT_MODE: onprem
-      APP_PRODUCT: ${APP_PRODUCT:-ims}
+      APP_PRODUCT: ${APP_PRODUCT:-auto}
       APP_VERSION: ${APP_VERSION:-2026.12.0}
       DB_HOST: mysql
       DB_PORT: 3306
@@ -73,7 +73,7 @@ services:
       context: ../..
       dockerfile: deploy/onprem/Dockerfile.web
       args:
-        APP_PRODUCT: ${APP_PRODUCT:-ims}
+        APP_PRODUCT: ${APP_PRODUCT:-auto}
     image: ${ONPREM_WEB_IMAGE:-justx-onprem-web:latest}
     restart: unless-stopped
     depends_on:
@@ -84,7 +84,7 @@ services:
       PORT: 3000
       API_PROXY_ORIGIN: http://api:4000
       NEXT_PUBLIC_DEPLOYMENT_MODE: onprem
-      NEXT_PUBLIC_APP_PRODUCT: ${APP_PRODUCT:-ims}
+      NEXT_PUBLIC_APP_PRODUCT: ${APP_PRODUCT:-auto}
     ports:
       - "${WEB_BIND_HOST:-127.0.0.1}:${WEB_PORT:-3000}:3000"
 

@@ -5,17 +5,18 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Badge, BosRoot, Button, Card, Footnote, Grid } from "@/components/bos";
 import { useAuth } from "@/components/auth/AuthProvider";
-import { getAppProduct, isProductEnabled } from "@/lib/deployment-mode";
+import { isProductEnabled, resolveEffectiveOnPremProduct } from "@/lib/deployment-mode";
 
 /**
  * Landing page at `/` when running in On-Premise mode (`NEXT_PUBLIC_DEPLOYMENT_MODE=onprem`).
- * - Single-product installs (`ims` or `bos`) redirect immediately to `/ims` or `/bos`.
+ * - Single-product installs (`ims` or `bos`, build-time or license-driven via `auto`) redirect immediately to `/ims` or `/bos`.
  * - Suite installs (`suite`) present a clean enterprise launcher for IMS, BOS, and On-Prem Admin.
  */
 export function OnPremSuiteHome() {
   const { user, loading, logout } = useAuth();
   const router = useRouter();
-  const product = getAppProduct();
+  const runtimeProduct = user?.license?.product ?? user?.product ?? null;
+  const product = resolveEffectiveOnPremProduct(runtimeProduct);
 
   useEffect(() => {
     if (product === "ims") {
@@ -38,6 +39,8 @@ export function OnPremSuiteHome() {
   }
 
   const lic = user.license;
+  const imsAllowed = isProductEnabled("ims", undefined, runtimeProduct);
+  const bosAllowed = isProductEnabled("bos", undefined, runtimeProduct);
 
   return (
     <BosRoot canvas>
@@ -63,7 +66,7 @@ export function OnPremSuiteHome() {
         </div>
 
         <Grid cols={user.isOnPremAdmin ? 3 : 2}>
-          {isProductEnabled("ims") ? (
+          {imsAllowed ? (
             <Card interactive style={{ display: "grid", gap: 12 }}>
               <h2 style={{ margin: 0, fontSize: 18 }}>IMS — Inventory & Billing</h2>
               <p className="bos-text-muted" style={{ margin: 0, fontSize: 13 }}>
@@ -77,7 +80,7 @@ export function OnPremSuiteHome() {
             </Card>
           ) : null}
 
-          {isProductEnabled("bos") ? (
+          {bosAllowed ? (
             <Card interactive style={{ display: "grid", gap: 12 }}>
               <h2 style={{ margin: 0, fontSize: 18 }}>BOS — Business Operating System</h2>
               <p className="bos-text-muted" style={{ margin: 0, fontSize: 13 }}>

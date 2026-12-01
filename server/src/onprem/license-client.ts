@@ -8,6 +8,7 @@ import {
   verifyLicenseLease,
   type OnPremLicenseLease,
   type OnPremProduct,
+  type OnPremProductMode,
 } from "../lib/onprem-license-crypto.js";
 import { decryptOnPremSecret, encryptOnPremSecret } from "./secrets.js";
 
@@ -31,7 +32,7 @@ export type LicenseCheckOutcome =
 export type OnPremInstanceInfo = {
   installationId: string;
   fingerprintHash: string;
-  product: OnPremProduct;
+  product: OnPremProductMode;
   organizationName: string;
   licenseServerUrl: string;
   hasLicenseKey: boolean;
@@ -44,7 +45,8 @@ export type LicenseStatusSnapshot = {
   activated: boolean;
   status: string;
   mode: LicenseVerificationMode | "unactivated" | "blocked";
-  product: OnPremProduct;
+  product: OnPremProductMode;
+  effectiveProduct: OnPremProduct | null;
   validUntil: string | null;
   graceUntil: string | null;
   graceRemainingHours: number | null;
@@ -64,9 +66,9 @@ export function computeMachineFingerprint(installationId: string): string {
   return createHash("sha256").update(raw, "utf8").digest("hex");
 }
 
-function defaultProduct(): OnPremProduct {
+function defaultProduct(): OnPremProductMode {
   const p = (process.env.APP_PRODUCT ?? "ims").trim().toLowerCase();
-  if (p === "bos" || p === "suite") return p;
+  if (p === "bos" || p === "suite" || p === "auto") return p;
   return "ims";
 }
 
@@ -83,7 +85,7 @@ function iso(v: unknown): string | null {
 
 export type LicenseClientOptions = {
   db?: Pool;
-  product?: OnPremProduct;
+  product?: OnPremProductMode;
   licenseServerUrl?: string;
   pinnedPublicKeyPem?: string | null;
   appVersion?: string;
@@ -91,11 +93,13 @@ export type LicenseClientOptions = {
   fetchImpl?: typeof fetch;
   now?: () => number;
   encryptionKey?: string;
+  /** Optional hook fired whenever a fresh signed lease is persisted (e.g., to run pending product DB migrations on upgrade). */
+  onLeaseUpdated?: (lease: OnPremLicenseLease) => Promise<void> | void;
 };
 
 export class OnPremLicenseClient {
   private readonly db: Pool;
-  private readonly product: OnPremProduct;
+  private readonly product: OnPremProductMode;
   private readonly defaultServerUrl: string;
   private readonly pinnedPublicKeyPem: string | null;
   private readonly appVersion: string;
@@ -103,6 +107,7 @@ export class OnPremLicenseClient {
   private readonly fetchImpl: typeof fetch;
   private readonly now: () => number;
   private readonly encryptionKey?: string;
+  private onLeaseUpdated?: (lease: OnPremLicenseLease) => Promise<void> | void;
   private memoryCache: { lease: OnPremLicenseLease; expiresAtMs: number; mode: LicenseVerificationMode; graceUntilMs: number } | null = null;
 
   constructor(opts: LicenseClientOptions = {}) {
@@ -118,10 +123,32 @@ export class OnPremLicenseClient {
     this.fetchImpl = opts.fetchImpl ?? fetch;
     this.now = opts.now ?? (() => Date.now());
     this.encryptionKey = opts.encryptionKey;
+    this.onLeaseUpdated = opts.onLeaseUpdated;
   }
 
-  get configuredProduct(): OnPremProduct {
+  get configuredProduct(): OnPremProductMode {
     return this.product;
+  }
+
+  setOnLeaseUpdated(cb: ((lease: OnPremLicenseLease) => Promise<void> | void) | undefined): void {
+    this.onLeaseUpdated = cb;
+  }
+
+  /**
+   * Resolve the currently active ERP product SKU:
+   * - If pinned to `ims` | `bos` | `suite`, returns that SKU.
+   * - If configured as `auto` (universal container), returns the signed license's product (`ims` | `bos` | `suite`), or `null` before activation.
+   */
+  async getEffectiveProduct(): Promise<OnPremProduct | null> {
+    if (this.product !== "auto") return this.product;
+    if (this.memoryCache?.lease?.product) return this.memoryCache.lease.product;
+    const snap = await this.getStatus();
+    if (snap.lease?.product) return snap.lease.product;
+    const inst = await this.ensureInstance();
+    if (inst.product === "ims" || inst.product === "bos" || inst.product === "suite") {
+      return inst.product;
+    }
+    return null;
   }
 
   /** Ensure singleton `onprem_instance` and `onprem_license_cache` rows exist. */
@@ -251,6 +278,7 @@ export class OnPremLicenseClient {
       };
     }
 
+    const resolvedProduct = this.product === "auto" ? verified.lease.product : this.product;
     const orgName = input.organizationName?.trim() || verified.lease.organizationName || verified.lease.businessName;
     const keyEnc = encryptOnPremSecret(licenseKey, this.encryptionKey);
     await this.db.query(
@@ -267,7 +295,7 @@ export class OnPremLicenseClient {
         keyEnc,
         pubKey: pubKeyPem,
         kid,
-        product: this.product,
+        product: resolvedProduct,
         orgName,
       },
     );
@@ -503,12 +531,24 @@ export class OnPremLicenseClient {
       },
     );
 
+    if (this.product === "auto") {
+      await this.db
+        .query(`UPDATE onprem_instance SET product = :product WHERE id = 1`, { product: lease.product })
+        .catch(() => undefined);
+    }
+
     this.memoryCache = {
       lease,
       expiresAtMs: Math.min(validUntilDate.getTime(), graceUntilDate.getTime()),
       mode: "online",
       graceUntilMs: graceUntilDate.getTime(),
     };
+
+    if (this.onLeaseUpdated) {
+      await Promise.resolve(this.onLeaseUpdated(lease)).catch((err) => {
+        console.warn("[onprem-license] onLeaseUpdated hook error:", err instanceof Error ? err.message : err);
+      });
+    }
   }
 
   private async recordDenied(code: string, message: string): Promise<void> {
@@ -569,11 +609,13 @@ export class OnPremLicenseClient {
     );
     const cache = Array.isArray(rows) ? rows[0] : null;
     if (!inst.hasLicenseKey || !cache) {
+      const effectiveProduct: OnPremProduct | null = this.product !== "auto" ? this.product : null;
       return {
         activated: false,
         status: "unactivated",
         mode: "unactivated",
         product: this.product,
+        effectiveProduct,
         validUntil: null,
         graceUntil: null,
         graceRemainingHours: null,
@@ -614,11 +656,17 @@ export class OnPremLicenseClient {
             ? "unactivated"
             : "blocked";
 
+    const effectiveProduct: OnPremProduct | null =
+      this.product !== "auto"
+        ? this.product
+        : lease?.product ?? (inst.product === "ims" || inst.product === "bos" || inst.product === "suite" ? inst.product : null);
+
     return {
       activated: Boolean(inst.hasLicenseKey && lease),
       status,
       mode,
       product: this.product,
+      effectiveProduct,
       validUntil,
       graceUntil,
       graceRemainingHours,

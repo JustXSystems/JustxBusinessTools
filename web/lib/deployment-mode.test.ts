@@ -7,6 +7,7 @@ import {
   isBlockedOnPremPath,
   isOnPremDeployment,
   isProductEnabled,
+  resolveEffectiveOnPremProduct,
 } from "./deployment-mode";
 
 describe("deployment-mode helpers (SaaS vs On-Premise)", () => {
@@ -49,6 +50,22 @@ describe("deployment-mode helpers (SaaS vs On-Premise)", () => {
     expect(isBlockedOnPremPath("/ims", suiteEnv)).toBe(false);
     expect(isBlockedOnPremPath("/bos", suiteEnv)).toBe(false);
     expect(isBlockedOnPremPath("/admin", suiteEnv)).toBe(true);
+  });
+
+  it("resolves dynamic licensed product cleanly when NEXT_PUBLIC_APP_PRODUCT=auto", () => {
+    const autoEnv = { NEXT_PUBLIC_DEPLOYMENT_MODE: "onprem", NEXT_PUBLIC_APP_PRODUCT: "auto" };
+    expect(getAppProduct(autoEnv)).toBe("auto");
+    expect(resolveEffectiveOnPremProduct("ims", autoEnv)).toBe("ims");
+    expect(isProductEnabled("ims", autoEnv, "ims")).toBe(true);
+    expect(isProductEnabled("bos", autoEnv, "ims")).toBe(false);
+    expect(isBlockedOnPremPath("/bos", autoEnv, "ims")).toBe(true);
+    expect(defaultOnPremLandingPath(resolveEffectiveOnPremProduct("ims", autoEnv))).toBe("/ims");
+
+    expect(resolveEffectiveOnPremProduct("suite", autoEnv)).toBe("suite");
+    expect(isProductEnabled("ims", autoEnv, "suite")).toBe(true);
+    expect(isProductEnabled("bos", autoEnv, "suite")).toBe(true);
+    expect(isBlockedOnPremPath("/bos", autoEnv, "suite")).toBe(false);
+    expect(defaultOnPremLandingPath(resolveEffectiveOnPremProduct("suite", autoEnv))).toBe("/");
   });
 
   it("formats actionable license and SSO error codes", () => {

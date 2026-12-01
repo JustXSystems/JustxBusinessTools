@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { Pool } from "mysql2/promise";
 import { pool } from "../db.js";
-import type { OnPremProduct } from "./onprem-license-crypto.js";
+import type { OnPremProductMode } from "./onprem-license-crypto.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -50,7 +50,8 @@ export function classifyMainMigration(id: string): MigrationTrack {
 }
 
 /** Return the ordered migration tracks required for a standalone On-Premise product SKU. */
-export function tracksForOnPremProduct(product: OnPremProduct): MigrationTrack[] {
+export function tracksForOnPremProduct(product: OnPremProductMode): MigrationTrack[] {
+  if (product === "auto") return ["onprem-core", "shared-erp"];
   if (product === "ims") return ["onprem-core", "shared-erp", "ims"];
   if (product === "bos") return ["onprem-core", "shared-erp", "bos"];
   return ["onprem-core", "shared-erp", "ims", "bos"];

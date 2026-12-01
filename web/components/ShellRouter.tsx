@@ -12,6 +12,7 @@ import {
   defaultOnPremLandingPath,
   isBlockedOnPremPath,
   isOnPremDeployment,
+  resolveEffectiveOnPremProduct,
 } from "@/lib/deployment-mode";
 
 export function ShellRouter({ children }: { children: ReactNode }) {
@@ -24,21 +25,27 @@ export function ShellRouter({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!onPrem) return;
-    if (isBlockedOnPremPath(pathname)) {
-      router.replace(defaultOnPremLandingPath());
-      return;
-    }
     if (pathname.startsWith("/setup")) {
       setSetupChecked(true);
+      return;
+    }
+    const knownRuntimeProduct = user?.license?.product ?? user?.product ?? null;
+    if (isBlockedOnPremPath(pathname, undefined, knownRuntimeProduct)) {
+      router.replace(defaultOnPremLandingPath(resolveEffectiveOnPremProduct(knownRuntimeProduct)));
       return;
     }
     let alive = true;
     fetch(apiUrl("/api/onprem/status"), { credentials: "include" })
       .then((r) => (r.ok ? r.json() : null))
-      .then((data: { setupCompleted?: boolean } | null) => {
+      .then((data: { setupCompleted?: boolean; product?: string; license?: { licensedProduct?: string | null } } | null) => {
         if (!alive) return;
         if (data && data.setupCompleted === false) {
           router.replace("/setup");
+          return;
+        }
+        const liveProduct = data?.license?.licensedProduct ?? data?.product ?? knownRuntimeProduct;
+        if (isBlockedOnPremPath(pathname, undefined, liveProduct)) {
+          router.replace(defaultOnPremLandingPath(resolveEffectiveOnPremProduct(liveProduct)));
           return;
         }
         setSetupChecked(true);
@@ -49,7 +56,7 @@ export function ShellRouter({ children }: { children: ReactNode }) {
     return () => {
       alive = false;
     };
-  }, [onPrem, pathname, router]);
+  }, [onPrem, pathname, router, user?.product, user?.license?.product]);
 
   if (onPrem && !setupChecked) {
     return null;

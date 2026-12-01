@@ -1,15 +1,15 @@
 import "dotenv/config";
 import { pool } from "../db.js";
 import { runPendingMigrations, tracksForOnPremProduct } from "../lib/migrations.js";
-import type { OnPremProduct } from "../lib/onprem-license-crypto.js";
+import type { OnPremProduct, OnPremProductMode } from "../lib/onprem-license-crypto.js";
 import { startTallySyncScheduler } from "../jobs/tally-sync.js";
 import { createOnPremImsHost } from "../ims/hosts/onprem.js";
 import { createOnPremApp } from "./app.js";
 
-function configuredProduct(): OnPremProduct {
-  const p = (process.env.APP_PRODUCT ?? "ims").trim().toLowerCase();
-  if (p === "bos" || p === "suite") return p;
-  return "ims";
+function configuredProduct(): OnPremProductMode {
+  const p = (process.env.APP_PRODUCT ?? "auto").trim().toLowerCase();
+  if (p === "ims" || p === "bos" || p === "suite" || p === "auto") return p;
+  return "auto";
 }
 
 async function main(): Promise<void> {
@@ -23,15 +23,39 @@ async function main(): Promise<void> {
   const { app, licenseClient } = createOnPremApp({ db: pool, product });
   await licenseClient.ensureInstance();
 
-  app.listen(port, () => {
-    console.log(`[onprem] listening on port ${port} (product=${product}, tracks=${tracks.join(",")})`);
-    licenseClient.startHeartbeatScheduler();
-    if (product === "ims" || product === "suite") {
+  const migratedProducts = new Set<string>(product === "auto" ? [] : [product]);
+  let tallyStarted = false;
+
+  const ensureProductMigrated = async (target: OnPremProduct): Promise<void> => {
+    if (!migratedProducts.has(target)) {
+      const targetTracks = tracksForOnPremProduct(target);
+      console.log(`[onprem] syncing DB schema for licensed product=${target} (tracks=${targetTracks.join(",")})...`);
+      await runPendingMigrations({ tracks: targetTracks, db: pool });
+      migratedProducts.add(target);
+    }
+    if (!tallyStarted && (target === "ims" || target === "suite")) {
+      tallyStarted = true;
       startTallySyncScheduler({
         db: pool,
         host: createOnPremImsHost({ db: pool, licenseClient }),
       });
     }
+  };
+
+  licenseClient.setOnLeaseUpdated(async (lease) => {
+    await ensureProductMigrated(lease.product);
+  });
+
+  const existingEffective = await licenseClient.getEffectiveProduct();
+  if (existingEffective) {
+    await ensureProductMigrated(existingEffective);
+  }
+
+  app.listen(port, () => {
+    console.log(
+      `[onprem] listening on port ${port} (configured=${product}, active=${existingEffective ?? "pending-activation"})`,
+    );
+    licenseClient.startHeartbeatScheduler();
   });
 }
 

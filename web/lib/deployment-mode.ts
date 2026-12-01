@@ -1,5 +1,5 @@
 export type DeploymentMode = "saas" | "onprem";
-export type AppProduct = "jbt" | "ims" | "bos" | "suite";
+export type AppProduct = "jbt" | "ims" | "bos" | "suite" | "auto";
 
 export function getDeploymentMode(env: Record<string, string | undefined> = process.env): DeploymentMode {
   const raw = (env.NEXT_PUBLIC_DEPLOYMENT_MODE ?? "saas").trim().toLowerCase();
@@ -12,18 +12,38 @@ export function isOnPremDeployment(env: Record<string, string | undefined> = pro
 
 export function getAppProduct(env: Record<string, string | undefined> = process.env): AppProduct {
   const mode = getDeploymentMode(env);
-  const raw = (env.NEXT_PUBLIC_APP_PRODUCT ?? (mode === "onprem" ? "ims" : "jbt")).trim().toLowerCase();
-  if (raw === "ims" || raw === "bos" || raw === "suite" || raw === "jbt") return raw;
-  return mode === "onprem" ? "ims" : "jbt";
+  const raw = (env.NEXT_PUBLIC_APP_PRODUCT ?? (mode === "onprem" ? "auto" : "jbt")).trim().toLowerCase();
+  if (raw === "ims" || raw === "bos" || raw === "suite" || raw === "jbt" || raw === "auto") return raw;
+  return mode === "onprem" ? "auto" : "jbt";
+}
+
+/**
+ * Resolve the effective On-Premise product SKU combining build-time `NEXT_PUBLIC_APP_PRODUCT`
+ * with the live license product returned by `/api/onprem/status` or `/api/auth/me`.
+ */
+export function resolveEffectiveOnPremProduct(
+  runtimeProduct?: string | null,
+  env: Record<string, string | undefined> = process.env,
+): AppProduct {
+  const buildProduct = getAppProduct(env);
+  if (!isOnPremDeployment(env)) return buildProduct;
+  const rt = String(runtimeProduct ?? "").trim().toLowerCase();
+  if (rt === "ims" || rt === "bos" || rt === "suite") {
+    if (buildProduct === "auto") return rt;
+    if (buildProduct === "suite") return rt;
+    return buildProduct;
+  }
+  return buildProduct;
 }
 
 export function isProductEnabled(
   product: "ims" | "bos",
   env: Record<string, string | undefined> = process.env,
+  runtimeProduct?: string | null,
 ): boolean {
   if (!isOnPremDeployment(env)) return true;
-  const app = getAppProduct(env);
-  if (app === "suite" || app === "jbt") return true;
+  const app = resolveEffectiveOnPremProduct(runtimeProduct, env);
+  if (app === "suite" || app === "jbt" || app === "auto") return true;
   return app === product;
 }
 
@@ -35,17 +55,18 @@ export function defaultOnPremLandingPath(product: AppProduct = getAppProduct()):
 
 const SAAS_ONLY_PREFIXES = ["/admin", "/subscription", "/register", "/enter", "/googlemaps2mappls", "/pinway"];
 
-/** Returns true if `pathname` should be blocked in On-Premise mode for the configured product. */
+/** Returns true if `pathname` should be blocked in On-Premise mode for the configured/licensed product. */
 export function isBlockedOnPremPath(
   pathname: string,
   env: Record<string, string | undefined> = process.env,
+  runtimeProduct?: string | null,
 ): boolean {
   if (!isOnPremDeployment(env)) return false;
   const p = pathname || "/";
   if (SAAS_ONLY_PREFIXES.some((prefix) => p === prefix || p.startsWith(`${prefix}/`))) {
     return true;
   }
-  const app = getAppProduct(env);
+  const app = resolveEffectiveOnPremProduct(runtimeProduct, env);
   if (app === "ims" && (p === "/bos" || p.startsWith("/bos/"))) return true;
   if (app === "bos" && (p === "/ims" || p.startsWith("/ims/"))) return true;
   return false;

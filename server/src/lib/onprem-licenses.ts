@@ -14,6 +14,7 @@ import {
   type LicenseKeyPair,
   type OnPremLicenseLease,
   type OnPremProduct,
+  type OnPremProductMode,
 } from "./onprem-license-crypto.js";
 
 export type OnPremLicenseStatus = "active" | "suspended" | "revoked";
@@ -67,7 +68,7 @@ export type VerifyLicenseRequest = {
   installationId: string;
   fingerprintHash: string;
   hostname?: string | null;
-  product: OnPremProduct;
+  product: OnPremProductMode;
   activeUserCount?: number;
   branchCount?: number;
   appVersion?: string | null;
@@ -670,7 +671,7 @@ export async function verifyOnPremLicenseRequest(
   }
 
   const licensedProduct = String(row.product) as OnPremProduct;
-  if (!productAllows(licensedProduct, req.product)) {
+  if (req.product !== "auto" && !productAllows(licensedProduct, req.product)) {
     return deny(
       "PRODUCT_MISMATCH",
       `This license is issued for ${licensedProduct.toUpperCase()} and cannot run ${req.product.toUpperCase()}.`,

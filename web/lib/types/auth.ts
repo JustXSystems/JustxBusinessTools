@@ -20,6 +20,7 @@ export type SessionUser = {
     graceRemainingHours: number | null;
     maxUsers: number | null;
     maxBranches: number | null;
+    product?: string | null;
   };
   /** Platform super only — operator act-as role for troubleshooting. */
   actAsRole?: "owner" | "admin" | "staff" | "viewer" | null;

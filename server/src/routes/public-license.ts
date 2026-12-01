@@ -5,7 +5,7 @@ import {
   verifyOnPremLicenseRequest,
   type VerifyLicenseRequest,
 } from "../lib/onprem-licenses.js";
-import type { LicenseKeyPair, OnPremProduct } from "../lib/onprem-license-crypto.js";
+import type { LicenseKeyPair, OnPremProductMode } from "../lib/onprem-license-crypto.js";
 import type { Pool } from "mysql2/promise";
 
 const VerifyBodySchema = z.object({
@@ -13,7 +13,7 @@ const VerifyBodySchema = z.object({
   installationId: z.string().trim().min(8).max(64),
   fingerprintHash: z.string().trim().min(16).max(64),
   hostname: z.string().trim().max(255).optional().nullable(),
-  product: z.enum(["ims", "bos", "suite"]),
+  product: z.enum(["ims", "bos", "suite", "auto"]),
   activeUserCount: z.number().int().min(0).max(1_000_000).optional(),
   branchCount: z.number().int().min(0).max(10_000).optional(),
   appVersion: z.string().trim().max(48).optional().nullable(),
@@ -64,7 +64,7 @@ export function createPublicLicenseRouter(deps?: PublicLicenseRouterDeps): Route
     const result = await verifyOnPremLicenseRequest(
       {
         ...parsed.data,
-        product: parsed.data.product as OnPremProduct,
+        product: parsed.data.product as OnPremProductMode,
         ip: req.ip ?? null,
         mode,
       },

@@ -139,6 +139,15 @@ function createInMemoryOnPremDb() {
       });
       return [{ insertId: id }, []];
     }
+    if (sql.includes("UPDATE onprem_sessions SET active_tenant_id = :tenantId")) {
+      const s = sessions.find((x) => x.session_id === params?.id);
+      if (s) s.active_tenant_id = params?.tenantId;
+      return [{ affectedRows: 1 }, []];
+    }
+    if (sql.includes("UPDATE onprem_instance SET product = :product")) {
+      if (instance) instance.product = params?.product;
+      return [{ affectedRows: 1 }, []];
+    }
     if (sql.includes("FROM onprem_sessions s")) {
       const s = sessions.find((x) => x.token_hash === params?.tokenHash);
       if (!s) return [[], []];
@@ -297,6 +306,151 @@ describe("Standalone On-Premise Server (createOnPremApp)", () => {
       expect(loginBlocked.status).toBe(403);
       expect(loginBlocked.json.code).toBe("LICENSE_REVOKED");
       expect(loginBlocked.json.licenseBlocked).toBe(true);
+    } finally {
+      onpremServer.closeAllConnections?.();
+      authorityServer.closeAllConnections?.();
+      await Promise.all([
+        new Promise<void>((r) => onpremServer.close(() => r())),
+        new Promise<void>((r) => authorityServer.close(() => r())),
+      ]);
+    }
+  });
+
+  it("supports universal APP_PRODUCT=auto zero-rebuild IMS->Suite upgrade and full SessionUser on switch-branch", async () => {
+    const kp = generateEd25519KeyPair("jbt-auto-v1");
+    const gen = generateLicenseKey("ims");
+    const licRow: Record<string, unknown> = {
+      id: 88,
+      organization_id: 9,
+      organization_name: "Universal Manufacturing Pvt Ltd",
+      business_profile_id: 21,
+      business_name: "Universal HQ",
+      gstin: "29UNIV1234F1Z2",
+      product: "ims",
+      license_key_prefix: gen.prefix,
+      license_key_hash: gen.hash,
+      status: "active",
+      valid_until: new Date(Date.now() + 180 * 86400_000).toISOString(),
+      max_users: 25,
+      max_branches: 5,
+      grace_hours: 24,
+      lease_ttl_hours: 4,
+      bound_installation_id: null,
+      bound_fingerprint_hash: null,
+      bound_hostname: null,
+      approval_status: "approved",
+      archived_at: null,
+    };
+    const licDb = {
+      query: vi.fn(async (sql: string, params?: Record<string, unknown>) => {
+        if (sql.includes("FROM onprem_licenses l")) {
+          if (params?.hash === licRow.license_key_hash) return [[{ ...licRow }], []];
+          return [[], []];
+        }
+        if (sql.includes("SET bound_installation_id = :inst")) {
+          licRow.bound_installation_id = params?.inst;
+          licRow.bound_fingerprint_hash = params?.fp;
+          return [{ affectedRows: 1 }, []];
+        }
+        return [[], []];
+      }),
+    } as unknown as Pool;
+
+    const authorityApp = express();
+    authorityApp.use(express.json());
+    authorityApp.use(
+      "/api/license/v1",
+      createPublicLicenseRouter({ db: licDb, keyPair: kp, loadImsModules: async () => null, loadFeatures: async () => ({}) }),
+    );
+    const authorityServer = authorityApp.listen(0);
+    const authorityPort = (authorityServer.address() as { port: number }).port;
+
+    const upgradedProducts: string[] = [];
+    const onpremDb = createInMemoryOnPremDb();
+    const licenseClient = new OnPremLicenseClient({
+      db: onpremDb,
+      product: "auto",
+      licenseServerUrl: `http://127.0.0.1:${authorityPort}`,
+      pinnedPublicKeyPem: kp.publicKeyPem,
+      onLeaseUpdated: (lease) => {
+        upgradedProducts.push(lease.product);
+      },
+      fetchImpl: (input, init) =>
+        fetch(input, { ...init, headers: { ...(init?.headers as Record<string, string>), Connection: "close" } }),
+    });
+    const { app } = createOnPremApp({ db: onpremDb, product: "auto", licenseClient });
+    const onpremServer = app.listen(0);
+    const onpremPort = (onpremServer.address() as { port: number }).port;
+    const baseUrl = `http://127.0.0.1:${onpremPort}`;
+
+    try {
+      // 1. Activate with IMS-only license on universal APP_PRODUCT=auto server
+      const setup = await reqJson(baseUrl, "POST", "/api/onprem/setup", {
+        licenseKey: gen.plaintext,
+        organizationName: "Universal Manufacturing Pvt Ltd",
+        businessName: "Universal HQ",
+        adminName: "Admin",
+        adminEmail: "admin@universal.local",
+        adminPassword: "StrongPassword!123",
+      });
+      expect(setup.status).toBe(201);
+      const cookie = setup.setCookie.split(";")[0];
+      expect((setup.json.user as Record<string, unknown>).product).toBe("ims");
+      expect(upgradedProducts.at(-1)).toBe("ims");
+
+      const stIms = await reqJson(baseUrl, "GET", "/api/onprem/status");
+      expect(stIms.json.product).toBe("ims");
+      expect(stIms.json.configuredProduct).toBe("auto");
+      expect(stIms.json.enabledProducts).toEqual(["ims"]);
+
+      // BOS is dynamically blocked while license is IMS-only
+      const bosDenied = await reqJson(baseUrl, "GET", "/api/bos/overview", undefined, cookie);
+      expect(bosDenied.status).toBe(404);
+      expect(bosDenied.json.code).toBe("PRODUCT_NOT_LICENSED");
+
+      // 2. Customer upgrades license in JBT Online to Suite and clicks Refresh -> ZERO container rebuild!
+      licRow.product = "suite";
+      const refreshed = await reqJson(baseUrl, "POST", "/api/onprem/admin/license/refresh", {}, cookie);
+      expect(refreshed.status).toBe(200);
+      expect(upgradedProducts.at(-1)).toBe("suite");
+
+      const stSuite = await reqJson(baseUrl, "GET", "/api/onprem/status");
+      expect(stSuite.json.product).toBe("suite");
+      expect(stSuite.json.enabledProducts).toEqual(["ims", "bos"]);
+
+      // BOS route is now unlocked (passes dynamic product gate, no longer 404 PRODUCT_NOT_LICENSED)
+      const bosNow = await reqJson(baseUrl, "GET", "/api/bos/overview", undefined, cookie);
+      expect(bosNow.json.code).not.toBe("PRODUCT_NOT_LICENSED");
+
+      // 3. Add a 2nd branch and verify switch-branch returns full refreshed SessionUser
+      const b2 = await reqJson(
+        baseUrl,
+        "POST",
+        "/api/onprem/admin/branches",
+        { businessName: "Universal Pune Plant", gstin: "27UNIV1234F1Z2" },
+        cookie,
+      );
+      expect(b2.status).toBe(201);
+      const branch2Id = Number(b2.json.id);
+
+      const switched = await reqJson(
+        baseUrl,
+        "POST",
+        "/api/auth/switch-branch",
+        { businessProfileId: branch2Id },
+        cookie,
+      );
+      expect(switched.status).toBe(200);
+      expect(switched.json.businessProfileId).toBe(branch2Id);
+      const switchedUser = switched.json.user as Record<string, unknown>;
+      expect(switchedUser).toBeTruthy();
+      expect(switchedUser.businessProfileId).toBe(branch2Id);
+      expect(switchedUser.product).toBe("suite");
+      expect((switchedUser.branches as unknown[]).length).toBe(2);
+
+      // /api/auth/me persists the switched branch
+      const meAfter = await reqJson(baseUrl, "GET", "/api/auth/me", undefined, cookie);
+      expect((meAfter.json.user as Record<string, unknown>).businessProfileId).toBe(branch2Id);
     } finally {
       onpremServer.closeAllConnections?.();
       authorityServer.closeAllConnections?.();

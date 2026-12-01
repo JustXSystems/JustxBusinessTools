@@ -1,6 +1,14 @@
 import crypto from "node:crypto";
 
 export type OnPremProduct = "ims" | "bos" | "suite";
+export type OnPremProductMode = OnPremProduct | "auto";
+
+export function enabledProductsFor(product: OnPremProduct | null | undefined): Array<"ims" | "bos"> {
+  if (product === "ims") return ["ims"];
+  if (product === "bos") return ["bos"];
+  if (product === "suite") return ["ims", "bos"];
+  return [];
+}
 
 export type OnPremLicenseLease = {
   iss: "jbt-license-authority";
@@ -39,7 +47,7 @@ export type VerifyLeaseOptions = {
   expectedNonce?: string;
   expectedInstallationId?: string;
   expectedFingerprintHash?: string;
-  expectedProduct?: OnPremProduct;
+  expectedProduct?: OnPremProductMode;
   /** Unix timestamp in seconds (defaults to current time). */
   nowSec?: number;
   /** Allow an expired short-term lease if still inside its signed graceUntil window. */
@@ -211,7 +219,7 @@ export function verifyLicenseLease(
     return { ok: false, code: "LEASE_FINGERPRINT_MISMATCH", error: "License lease does not match this server hardware" };
   }
 
-  if (opts.expectedProduct && !productAllows(lease.product, opts.expectedProduct)) {
+  if (opts.expectedProduct && opts.expectedProduct !== "auto" && !productAllows(lease.product, opts.expectedProduct)) {
     return {
       ok: false,
       code: "LEASE_PRODUCT_MISMATCH",

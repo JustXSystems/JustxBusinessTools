@@ -4,7 +4,12 @@ import express, { Router } from "express";
 import type { Pool, RowDataPacket } from "mysql2/promise";
 import { z } from "zod";
 import { pool } from "../db.js";
-import type { OnPremProduct } from "../lib/onprem-license-crypto.js";
+import {
+  enabledProductsFor,
+  productAllows,
+  type OnPremProduct,
+  type OnPremProductMode,
+} from "../lib/onprem-license-crypto.js";
 import { createImsRouter } from "../ims/index.js";
 import { createBosRouter } from "../bos/index.js";
 import { bosCatalogSource } from "../ims/sources/bos-catalog.js";
@@ -53,14 +58,14 @@ import { generateTotpSecret, totpOtpauthUrl, verifyTotp } from "../lib/auth/totp
 
 export type OnPremAppOptions = {
   db?: Pool;
-  product?: OnPremProduct;
+  product?: OnPremProductMode;
   licenseClient?: OnPremLicenseClient;
   corsOrigin?: string | string[] | boolean;
   fetchImpl?: typeof fetch;
   encryptionKey?: string;
   mountExtraRoutes?: (
     app: express.Express,
-    ctx: { db: Pool; product: OnPremProduct; licenseClient: OnPremLicenseClient },
+    ctx: { db: Pool; product: OnPremProductMode; licenseClient: OnPremLicenseClient },
   ) => void;
 };
 
@@ -119,22 +124,32 @@ const UserPatchSchema = z.object({
   tenantIds: z.array(z.number().int().positive()).optional(),
 });
 
-function resolveProduct(opt?: OnPremProduct): OnPremProduct {
+function resolveProduct(opt?: OnPremProductMode): OnPremProductMode {
   if (opt) return opt;
   const env = (process.env.APP_PRODUCT ?? "ims").trim().toLowerCase();
-  if (env === "bos" || env === "suite") return env;
+  if (env === "bos" || env === "suite" || env === "auto") return env;
   return "ims";
 }
 
 export function createOnPremApp(opts: OnPremAppOptions = {}): {
   app: express.Express;
   licenseClient: OnPremLicenseClient;
-  product: OnPremProduct;
+  product: OnPremProductMode;
 } {
   const db = opts.db ?? pool;
   const product = resolveProduct(opts.product);
   const licenseClient = opts.licenseClient ?? new OnPremLicenseClient({ db, product });
   const app = express();
+
+  const resolveActiveProduct = (leaseProduct?: OnPremProduct | null): OnPremProductMode => {
+    if (product !== "auto") return product;
+    return leaseProduct ?? "auto";
+  };
+
+  const resolveEnabledProducts = (leaseProduct?: OnPremProduct | null): Array<"ims" | "bos"> => {
+    const eff = resolveActiveProduct(leaseProduct);
+    return eff === "auto" ? [] : enabledProductsFor(eff);
+  };
 
   const corsOrigin = opts.corsOrigin ?? process.env.CORS_ORIGIN ?? "http://localhost:3000";
   app.use(
@@ -172,12 +187,15 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
     }
     const inst = await licenseClient.ensureInstance().catch(() => null);
     const lic = await licenseClient.getStatus().catch(() => null);
+    const activeProduct = resolveActiveProduct(lic?.effectiveProduct ?? lic?.lease?.product ?? null);
     const ok = dbStatus === "ok";
     res.status(ok ? 200 : 503).json({
       ok,
       service: "justx-onprem-api",
       mode: "onprem",
-      product,
+      product: activeProduct,
+      configuredProduct: product,
+      enabledProducts: resolveEnabledProducts(lic?.effectiveProduct ?? lic?.lease?.product ?? null),
       db: dbStatus,
       setupCompleted: Boolean(inst?.setupCompletedAt),
       license: lic
@@ -187,6 +205,7 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
             mode: lic.mode,
             validUntil: lic.validUntil,
             graceRemainingHours: lic.graceRemainingHours,
+            licensedProduct: lic.lease?.product ?? null,
           }
         : null,
     });
@@ -214,9 +233,12 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
       ssoProviders = [];
     }
     const ssoOnly = await getSsoOnlyFlag(db);
+    const activeProduct = resolveActiveProduct(lic.effectiveProduct ?? lic.lease?.product ?? null);
     res.json({
       mode: "onprem",
-      product,
+      product: activeProduct,
+      configuredProduct: product,
+      enabledProducts: resolveEnabledProducts(lic.effectiveProduct ?? lic.lease?.product ?? null),
       setupCompleted: Boolean(inst.setupCompletedAt),
       organizationName: inst.organizationName || lic.lease?.organizationName || lic.lease?.businessName || "",
       installationId: inst.installationId,
@@ -349,10 +371,11 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
     }
 
     setOnPremSessionCookie(res, issued.token, issued.expiresAt);
+    const activeProduct = resolveActiveProduct(issued.license.lease.product);
     res.status(201).json({
       setupCompleted: true,
       user: toFrontendSessionUser(issued.session, {
-        product,
+        product: activeProduct,
         license: {
           status: "active",
           mode: issued.license.mode,
@@ -360,6 +383,7 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
           graceRemainingHours: issued.license.graceRemainingHours,
           maxUsers: issued.license.lease.maxUsers,
           maxBranches: issued.license.lease.maxBranches,
+          product: issued.license.lease.product,
         },
       }),
     });
@@ -404,9 +428,10 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
     }
 
     const lic = await licenseClient.getStatus();
+    const activeProduct = resolveActiveProduct(lic.effectiveProduct ?? lic.lease?.product ?? null);
     res.json({
       user: toFrontendSessionUser(sess, {
-        product,
+        product: activeProduct,
         license: {
           status: lic.status,
           mode: lic.mode,
@@ -414,6 +439,7 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
           graceRemainingHours: lic.graceRemainingHours,
           maxUsers: lic.lease?.maxUsers ?? null,
           maxBranches: lic.lease?.maxBranches ?? null,
+          product: lic.lease?.product ?? null,
         },
       }),
     });
@@ -502,9 +528,10 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
     }
 
     setOnPremSessionCookie(res, issued.token, issued.expiresAt);
+    const activeProduct = resolveActiveProduct(issued.license.lease.product);
     res.json({
       user: toFrontendSessionUser(issued.session, {
-        product,
+        product: activeProduct,
         license: {
           status: issued.license.mode === "grace" ? "grace" : "active",
           mode: issued.license.mode,
@@ -512,6 +539,7 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
           graceRemainingHours: issued.license.graceRemainingHours,
           maxUsers: issued.license.lease.maxUsers,
           maxBranches: issued.license.lease.maxBranches,
+          product: issued.license.lease.product,
         },
       }),
     });
@@ -598,7 +626,25 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
       tenantId: targetId,
       id: sess.sessionId,
     });
-    res.json({ ok: true, businessProfileId: targetId });
+    const lic = await licenseClient.getStatus();
+    const activeProduct = resolveActiveProduct(lic.effectiveProduct ?? lic.lease?.product ?? null);
+    const updatedSess = { ...sess, activeTenantId: targetId };
+    res.json({
+      ok: true,
+      businessProfileId: targetId,
+      user: toFrontendSessionUser(updatedSess, {
+        product: activeProduct,
+        license: {
+          status: lic.status,
+          mode: lic.mode,
+          validUntil: lic.validUntil,
+          graceRemainingHours: lic.graceRemainingHours,
+          maxUsers: lic.lease?.maxUsers ?? null,
+          maxBranches: lic.lease?.maxBranches ?? null,
+          product: lic.lease?.product ?? null,
+        },
+      }),
+    });
   });
 
   app.use("/api/auth", authRouter);
@@ -614,11 +660,14 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
       db.query<RowDataPacket[]>(`SELECT COUNT(*) AS cnt FROM onprem_users WHERE active = 1`),
       db.query<RowDataPacket[]>(`SELECT COUNT(*) AS cnt FROM onprem_tenants WHERE active = 1`),
     ]);
+    const activeProduct = resolveActiveProduct(lic.effectiveProduct ?? lic.lease?.product ?? null);
     res.json({
       installationId: inst.installationId,
       fingerprintPrefix: inst.fingerprintHash.slice(0, 16),
       licenseServerUrl: inst.licenseServerUrl,
-      product,
+      product: activeProduct,
+      configuredProduct: product,
+      enabledProducts: resolveEnabledProducts(lic.effectiveProduct ?? lic.lease?.product ?? null),
       organizationName: inst.organizationName,
       activeUsers: Number(Array.isArray(uRow) ? uRow[0]?.cnt ?? 0 : 0),
       activeBranches: Number(Array.isArray(bRow) ? bRow[0]?.cnt ?? 0 : 0),
@@ -888,14 +937,25 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
   // ── 5. Frontend Compatibility Shims (`/api/config`, `/api/profile`, `/api/notifications`, `/api/files`, `/api/parties`) ──
   app.get("/api/config/effective", async (_req, res) => {
     const inst = await licenseClient.ensureInstance();
+    const lic = await licenseClient.getStatus();
+    const activeProduct = resolveActiveProduct(lic.effectiveProduct ?? lic.lease?.product ?? null);
     const orgName = inst.organizationName || "Justxsystems ERP";
     res.json({
       deploymentMode: "onprem",
-      product,
+      product: activeProduct,
+      configuredProduct: product,
+      enabledProducts: resolveEnabledProducts(lic.effectiveProduct ?? lic.lease?.product ?? null),
       branding: {
         appName: orgName,
         legalName: orgName,
-        productName: product === "bos" ? "BOS" : product === "suite" ? "IMS + BOS Suite" : "IMS",
+        productName:
+          activeProduct === "bos"
+            ? "BOS"
+            : activeProduct === "suite"
+              ? "IMS + BOS Suite"
+              : activeProduct === "ims"
+                ? "IMS"
+                : "Justxsystems ERP",
         poweredBy: "Powered by Justxsystems",
       },
       features: {},
@@ -1086,33 +1146,58 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
   // ── 6. Extra Extension Hook (used by Issue #69 SSO routes) ─────────────────────────────
   opts.mountExtraRoutes?.(app, { db, product, licenseClient });
 
-  // ── 7. Product-Gated Domain Routers (IMS / BOS / Suite) ────────────────────────────────
+  // ── 7. Product-Gated Domain Routers (IMS / BOS / Suite / Auto Universal Image) ─────────
   const imsHost = createOnPremImsHost({ db, licenseClient });
   const bosHost = createOnPremBosHost({ db, licenseClient });
 
-  if (product === "ims" || product === "suite") {
+  const requireDynamicProduct =
+    (required: "ims" | "bos"): express.RequestHandler =>
+    async (_req, res, next) => {
+      const eff = await licenseClient.getEffectiveProduct();
+      if (!eff || !productAllows(eff, required)) {
+        res.status(404).json({
+          code: "PRODUCT_NOT_LICENSED",
+          error: `${required.toUpperCase()} is not enabled by the active license on this on-premise server.`,
+        });
+        return;
+      }
+      next();
+    };
+
+  if (product === "ims" || product === "suite" || product === "auto") {
     const imsRouter = createImsRouter({
       db,
       host: imsHost,
-      catalogs: product === "suite" ? [bosCatalogSource(db)] : [],
+      catalogs: product === "suite" || product === "auto" ? [bosCatalogSource(db)] : [],
     });
-    app.use("/api/ims", imsRouter);
-    app.use("/api/public/bom-proposal", createPublicBomProposalRouter({ db, host: imsHost }));
-    app.use("/api/public/invoice-portal", createPublicInvoicePortalRouter({ db, host: imsHost }));
-    app.use("/api/public/ims-enquiry", createPublicImsEnquiryRouter({ db, host: imsHost }));
+    if (product === "auto") {
+      app.use("/api/ims", requireDynamicProduct("ims"), imsRouter);
+      app.use("/api/public/bom-proposal", requireDynamicProduct("ims"), createPublicBomProposalRouter({ db, host: imsHost }));
+      app.use("/api/public/invoice-portal", requireDynamicProduct("ims"), createPublicInvoicePortalRouter({ db, host: imsHost }));
+      app.use("/api/public/ims-enquiry", requireDynamicProduct("ims"), createPublicImsEnquiryRouter({ db, host: imsHost }));
+    } else {
+      app.use("/api/ims", imsRouter);
+      app.use("/api/public/bom-proposal", createPublicBomProposalRouter({ db, host: imsHost }));
+      app.use("/api/public/invoice-portal", createPublicInvoicePortalRouter({ db, host: imsHost }));
+      app.use("/api/public/ims-enquiry", createPublicImsEnquiryRouter({ db, host: imsHost }));
+    }
   } else {
     app.use("/api/ims", (_req, res) => {
       res.status(404).json({ code: "PRODUCT_NOT_INSTALLED", error: "IMS is not installed on this BOS-only on-premise server." });
     });
   }
 
-  if (product === "bos" || product === "suite") {
+  if (product === "bos" || product === "suite" || product === "auto") {
     const bosRouter = createBosRouter({
       db,
       host: bosHost,
-      connectors: product === "suite" ? [imsDealerConnector(db)] : [],
+      connectors: product === "suite" || product === "auto" ? [imsDealerConnector(db)] : [],
     });
-    app.use("/api/bos", bosRouter);
+    if (product === "auto") {
+      app.use("/api/bos", requireDynamicProduct("bos"), bosRouter);
+    } else {
+      app.use("/api/bos", bosRouter);
+    }
   } else {
     app.use("/api/bos", (_req, res) => {
       res.status(404).json({ code: "PRODUCT_NOT_INSTALLED", error: "BOS is not installed on this IMS-only on-premise server." });

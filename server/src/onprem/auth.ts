@@ -319,6 +319,7 @@ export function toFrontendSessionUser(
       graceRemainingHours: number | null;
       maxUsers: number | null;
       maxBranches: number | null;
+      product?: string | null;
     };
   },
 ) {
