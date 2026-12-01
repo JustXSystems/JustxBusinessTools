@@ -403,7 +403,7 @@ export async function issueOnPremLicense(
 }
 
 export async function listOnPremLicenses(
-  filters?: { status?: string; product?: string; businessProfileId?: number },
+  filters?: { status?: string; product?: string; businessProfileId?: number; organizationId?: number },
   db: Pool = pool,
 ): Promise<OnPremLicenseRecord[]> {
   await ensureOnPremLicenseSchema(db);
@@ -420,6 +420,10 @@ export async function listOnPremLicenses(
   if (filters?.businessProfileId) {
     where.push("l.business_profile_id = :profileId");
     params.profileId = filters.businessProfileId;
+  }
+  if (filters?.organizationId) {
+    where.push("l.organization_id = :organizationId");
+    params.organizationId = filters.organizationId;
   }
   const sqlWhere = where.length ? `WHERE ${where.join(" AND ")}` : "";
   const [rows] = await db.query<RowDataPacket[]>(
@@ -596,6 +600,25 @@ export async function resetOnPremLicenseBinding(
     detail: reason ? { reason } : null,
   });
   return getOnPremLicenseById(id, db);
+}
+
+export async function recordOnPremLicenseAuditEvent(
+  entry: {
+    licenseId: number;
+    eventType: string;
+    outcome: "ok" | "denied";
+    reasonCode?: string | null;
+    installationId?: string | null;
+    activeUsers?: number | null;
+    appVersion?: string | null;
+    ip?: string | null;
+    actorUserId?: number | null;
+    detail?: Record<string, unknown> | null;
+  },
+  db: Pool = pool,
+): Promise<void> {
+  await ensureOnPremLicenseSchema(db);
+  await writeLicenseAudit(db, entry);
 }
 
 /**

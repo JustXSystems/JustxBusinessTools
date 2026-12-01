@@ -7,6 +7,7 @@ import { useToast } from "@/components/common/ToastProvider";
 import { usePlatformConfig } from "@/components/config/ConfigProvider";
 import { BillingStepper } from "@/components/subscription/BillingStepper";
 import { BillingHistoryPanel } from "@/components/subscription/BillingHistoryPanel";
+import { OnPremLicensesPanel } from "@/components/subscription/OnPremLicensesPanel";
 import { CategoryTierComparison } from "@/components/subscription/CategoryTierComparison";
 import { StoreCartDock } from "@/components/subscription/StoreCartDock";
 import { useSubscription } from "@/hooks/useSubscription";
@@ -988,6 +989,8 @@ export default function SubscriptionPage() {
               onSelectCycle={handleCycleChange}
             />
           ) : null}
+
+          <OnPremLicensesPanel />
 
           <BillingHistoryPanel refreshKey={subscription.serverTime} policy={policy} />
         </>
