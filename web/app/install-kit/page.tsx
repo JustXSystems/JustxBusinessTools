@@ -6,6 +6,7 @@ import { useAuth } from "@/components/auth/AuthProvider";
 import { ErpInstallKitCard } from "@/components/subscription/ErpInstallKitCard";
 import { api } from "@/lib/api";
 import {
+  INSTALLER_KIT_API,
   formatProductLabel,
   formatStageLabel,
   type InstallerSession,
@@ -40,7 +41,7 @@ export default function InstallKitPortalPage() {
 
   useEffect(() => {
     if (!user) return;
-    api<{ sessions: InstallerSession[] }>("/api/subscription/installer-kit/sessions")
+    api<{ sessions: InstallerSession[] }>(INSTALLER_KIT_API.sessions)
       .then((d) => setSessions(d.sessions ?? []))
       .catch(() => setSessions([]));
   }, [user]);

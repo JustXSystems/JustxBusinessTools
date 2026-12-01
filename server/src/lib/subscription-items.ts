@@ -116,11 +116,20 @@ export async function listSubscriptionItems(orgId: number): Promise<Subscription
  */
 export async function syncSubscriptionItemsFromLicenses(
   orgId: number,
-  meta?: { source?: string | null; externalRef?: string | null },
+  meta?: {
+    source?: string | null;
+    externalRef?: string | null;
+    /** When set, only these tool IDs receive `source` / trial price overrides (avoids wiping paid MRR). */
+    activatedToolIds?: string[] | null;
+  },
 ): Promise<SubscriptionItem[]> {
   await ensureSubscriptionItemsSchema();
   const [licenses, skus] = await Promise.all([listActiveLicensesForOrg(orgId), listToolSkus()]);
   const byId = new Map(skus.map((s) => [s.toolId, s]));
+  const activated =
+    meta?.activatedToolIds && meta.activatedToolIds.length > 0
+      ? new Set(meta.activatedToolIds.map((id) => String(id)))
+      : null;
 
   const seats = new Map<
     string,
@@ -145,29 +154,38 @@ export async function syncSubscriptionItemsFromLicenses(
   for (const [toolId, seat] of seats) {
     const sku = byId.get(toolId);
     const listPrice = sku && !sku.includedFree ? sku.priceInr : 0;
+    const applyActivationMeta = !activated || activated.has(toolId);
+    const source = applyActivationMeta ? (meta?.source ?? null) : null;
+    const price = applyActivationMeta && meta?.source === "trial" ? 0 : listPrice;
     await pool.query(
       `INSERT INTO org_subscription_items
          (organization_id, tool_id, unit_price_inr, quantity, status, source, external_ref, current_period_end)
        VALUES (:orgId, :toolId, :price, :quantity, 'active', :source, :externalRef, :periodEnd)
        ON DUPLICATE KEY UPDATE
          unit_price_inr = CASE
-           WHEN :source = 'trial' THEN 0
-           WHEN source = 'trial' AND :source IS NULL THEN 0
-           ELSE :price
+           WHEN :applyMeta = 1 AND :source = 'trial' THEN 0
+           WHEN :applyMeta = 0 AND source = 'trial' THEN 0
+           WHEN :applyMeta = 1 THEN :price
+           WHEN source = 'trial' THEN 0
+           ELSE COALESCE(NULLIF(unit_price_inr, 0), :price)
          END,
          quantity = :quantity,
          status = 'active',
-         source = COALESCE(:source, source),
-         external_ref = COALESCE(:externalRef, external_ref),
+         source = CASE WHEN :applyMeta = 1 THEN COALESCE(:source, source) ELSE source END,
+         external_ref = CASE
+           WHEN :applyMeta = 1 THEN COALESCE(:externalRef, external_ref)
+           ELSE external_ref
+         END,
          current_period_end = :periodEnd`,
       {
         orgId,
         toolId,
-        price: meta?.source === "trial" ? 0 : listPrice,
+        price,
         quantity: seat.quantity,
-        source: meta?.source ?? null,
-        externalRef: meta?.externalRef ?? null,
+        source,
+        externalRef: applyActivationMeta ? (meta?.externalRef ?? null) : null,
         periodEnd: seat.farthestEnd,
+        applyMeta: applyActivationMeta ? 1 : 0,
       },
     );
   }

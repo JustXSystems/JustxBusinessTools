@@ -3,16 +3,21 @@
 import { useState } from "react";
 import Link from "next/link";
 import type { ToolDefinition } from "@/config/tools.config";
+import { useAuth } from "@/components/auth/AuthProvider";
 import { useToast } from "@/components/common/ToastProvider";
 import { usePlatformConfig } from "@/components/config/ConfigProvider";
 import { useSubscription } from "@/hooks/useSubscription";
+import { cancelProSubscription } from "@/lib/api";
+import { canManageBilling } from "@/lib/auth-access";
 import { withBasePath } from "@/lib/base-path";
+import { isErpSaasToolId } from "@/lib/erp-deployment";
 import { describeToolUsage, formatInr } from "@/lib/subscription-store-helpers";
 import { openStandaloneAppWindow, resolveToolLaunch } from "@/lib/tool-launch";
 import { ToolIconMark } from "@/components/common/ToolIconMark";
 
 export function ToolCard({ tool }: { tool: ToolDefinition }) {
-  const { subscription, isToolLicensed, openUpgrade, startTrial } = useSubscription();
+  const { user } = useAuth();
+  const { subscription, isToolLicensed, openUpgrade, startTrial, refresh } = useSubscription();
   const { config } = usePlatformConfig();
   const { showToast } = useToast();
   const [busy, setBusy] = useState(false);
@@ -22,17 +27,42 @@ export function ToolCard({ tool }: { tool: ToolDefinition }) {
   const paidOffer = sku && !sku.includedFree && sku.priceInr > 0;
   const trialEligible = Boolean(sku?.trialEligible && (sku.trialDays ?? 0) > 0);
   const usageMeta = describeToolUsage(sku?.usage);
+  const billingAllowed = canManageBilling(user);
+  const canRenew = Boolean(sku?.canConvertOrRenew);
 
   const catalogRow = config?.catalog?.find((c) => c.id === tool.id);
   const launch = resolveToolLaunch(tool.id, catalogRow, tool.route);
 
   async function onTrial() {
+    if (!billingAllowed) {
+      showToast("Only Owners or Admins can start trials");
+      return;
+    }
     setBusy(true);
     try {
       await startTrial(tool.id);
       showToast(`${sku?.trialDays ?? 14}-day trial started for ${displayName}`);
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Could not start trial");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onCancel() {
+    if (!billingAllowed) {
+      showToast("Only Owners or Admins can cancel licenses");
+      return;
+    }
+    const ok = window.confirm(`Cancel ${displayName} on this Business Profile?`);
+    if (!ok) return;
+    setBusy(true);
+    try {
+      await cancelProSubscription([tool.id]);
+      await refresh();
+      showToast(`Cancelled ${displayName} on this Business Profile`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Could not cancel license");
     } finally {
       setBusy(false);
     }
@@ -90,21 +120,52 @@ export function ToolCard({ tool }: { tool: ToolDefinition }) {
       )}
       {paidOffer ? (
         licensed ? (
-          <div
-            className={`tool-card-sku is-licensed${sku?.usage?.status === "expiring_soon" ? " is-expiring" : ""}`}
-          >
-            {sku?.usage?.isTrial
-              ? `Trial · ${sku.usage.daysLeft ?? 0}d left`
-              : sku?.usage?.status === "expiring_soon"
-                ? `Renew in ${sku.usage.daysLeft ?? 0}d`
-                : "Licensed"}
+          <div className="tool-card-cta-stack">
+            <div
+              className={`tool-card-sku is-licensed${sku?.usage?.status === "expiring_soon" ? " is-expiring" : ""}`}
+            >
+              {sku?.usage?.isTrial
+                ? `Trial · ${sku.usage.daysLeft ?? 0}d left`
+                : sku?.usage?.status === "expiring_soon"
+                  ? `Renew in ${sku.usage.daysLeft ?? 0}d`
+                  : "Licensed"}
+            </div>
+            <div className="tool-card-cta-stack" style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+              <Link href="/subscription" className="tool-card-subscribe-secondary">
+                Manage
+              </Link>
+              {canRenew ? (
+                <button
+                  type="button"
+                  className="tool-card-subscribe"
+                  onClick={() => openUpgrade(tool.id)}
+                >
+                  {sku?.usage?.isTrial ? "Convert" : "Renew"}
+                </button>
+              ) : null}
+              {isErpSaasToolId(tool.id) ? (
+                <Link href="/install-kit" className="tool-card-subscribe-secondary">
+                  On-Prem Kit
+                </Link>
+              ) : null}
+              {billingAllowed ? (
+                <button
+                  type="button"
+                  className="tool-card-subscribe-secondary"
+                  disabled={busy}
+                  onClick={() => void onCancel()}
+                >
+                  Cancel
+                </button>
+              ) : null}
+            </div>
           </div>
         ) : trialEligible ? (
           <div className="tool-card-cta-stack">
             <button
               type="button"
               className="tool-card-subscribe"
-              disabled={busy}
+              disabled={busy || !billingAllowed}
               onClick={() => void onTrial()}
             >
               Start {sku!.trialDays}-day trial
@@ -112,6 +173,7 @@ export function ToolCard({ tool }: { tool: ToolDefinition }) {
             <button
               type="button"
               className="tool-card-subscribe-secondary"
+              disabled={!billingAllowed}
               onClick={() => openUpgrade(tool.id)}
             >
               Subscribe · {formatInr(sku!.priceInr)}/mo
@@ -121,9 +183,10 @@ export function ToolCard({ tool }: { tool: ToolDefinition }) {
           <button
             type="button"
             className="tool-card-subscribe"
+            disabled={!billingAllowed}
             onClick={() => openUpgrade(tool.id)}
           >
-            Subscribe · {formatInr(sku!.priceInr)}/mo
+            {billingAllowed ? `Subscribe · ${formatInr(sku!.priceInr)}/mo` : "Owner/Admin to subscribe"}
           </button>
         )
       ) : null}

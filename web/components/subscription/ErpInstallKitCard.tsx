@@ -5,7 +5,9 @@ import Link from "next/link";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { useToast } from "@/components/common/ToastProvider";
 import { api } from "@/lib/api";
+import { canManageBilling } from "@/lib/auth-access";
 import {
+  INSTALLER_KIT_API,
   detectClientPlatform,
   formatProductLabel,
   formatStageLabel,
@@ -37,6 +39,7 @@ export function ErpInstallKitCard({ fullPage = false }: { fullPage?: boolean }) 
   const [eligibility, setEligibility] = useState<InstallerEligibility | null>(null);
   const [sessions, setSessions] = useState<InstallerSession[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [platform, setPlatform] = useState<InstallerPlatform>("windows");
   const [selectedProduct, setSelectedProduct] = useState<OnPremProduct>("ims");
   const [generating, setGenerating] = useState(false);
@@ -48,16 +51,20 @@ export function ErpInstallKitCard({ fullPage = false }: { fullPage?: boolean }) 
 
   const loadStatus = useCallback(async (silent = false) => {
     try {
-      const data = await api<EligibilityResponse>("/api/subscription/installer-kit/eligibility");
+      const data = await api<EligibilityResponse>(INSTALLER_KIT_API.eligibility);
       setEligibility(data.eligibility);
       setSessions(data.sessions ?? []);
+      setLoadError(null);
       if (!silent && data.eligibility?.recommendedProduct) {
         setSelectedProduct((prev) =>
           data.eligibility.availableProducts.includes(prev) ? prev : data.eligibility.recommendedProduct!,
         );
       }
-    } catch {
-      if (!silent) setEligibility(null);
+    } catch (err) {
+      if (!silent) {
+        setEligibility(null);
+        setLoadError(err instanceof Error ? err.message : "Could not load installation kit status");
+      }
     } finally {
       if (!silent) setLoading(false);
     }
@@ -84,7 +91,7 @@ export function ErpInstallKitCard({ fullPage = false }: { fullPage?: boolean }) 
   const handleGenerateAndDownload = async (autoDownloadZip: boolean) => {
     setGenerating(true);
     try {
-      const res = await api<GeneratedKitPayload>("/api/subscription/installer-kit/generate", {
+      const res = await api<GeneratedKitPayload>(INSTALLER_KIT_API.generate, {
         method: "POST",
         body: JSON.stringify({ product: selectedProduct }),
       });
@@ -123,10 +130,10 @@ export function ErpInstallKitCard({ fullPage = false }: { fullPage?: boolean }) 
   };
 
   if (loading) return null;
-  if (!eligibility?.eligible && !fullPage) return null;
+  if (!eligibility?.eligible && !fullPage && !loadError) return null;
 
   const latestSession = sessions[0] ?? null;
-  const canGenerate = user?.role === "owner" || user?.role === "admin";
+  const canGenerate = canManageBilling(user);
 
   return (
     <section
@@ -174,14 +181,25 @@ export function ErpInstallKitCard({ fullPage = false }: { fullPage?: boolean }) 
           ) : null}
         </div>
 
-        {!eligibility?.eligible ? (
+        {loadError ? (
+          <div className="rounded-xl border border-rose-400/30 bg-rose-500/10 p-4 text-sm text-rose-200 flex flex-wrap items-center justify-between gap-3">
+            <span>{loadError}</span>
+            <button
+              type="button"
+              className="rounded-lg border border-rose-300/40 px-3 py-1.5 text-xs font-semibold"
+              onClick={() => void loadStatus(false)}
+            >
+              Retry
+            </button>
+          </div>
+        ) : !eligibility?.eligible ? (
           <div className="rounded-xl border border-amber-400/30 bg-amber-500/10 p-4 text-sm text-amber-200">
             Subscribe to <strong>IMS Dealer ERP</strong>, <strong>BOS Enterprise</strong>, or <strong>Both</strong>{" "}
             on your{" "}
             <Link href="/subscription" className="underline font-semibold text-white">
               Subscription page
             </Link>{" "}
-            to unlock the automated ERP Installation Kit.
+            (Cloud SaaS) to unlock the automated On-Premise ERP Installation Kit.
           </div>
         ) : (
           <>

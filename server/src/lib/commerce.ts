@@ -137,6 +137,7 @@ export async function activateToolCommerce(input: {
   const items = await syncSubscriptionItemsFromLicenses(orgId, {
     source: input.source,
     externalRef: input.externalRef ?? null,
+    activatedToolIds: unique,
   });
 
   // Trial path skips grantToolLicenses (and its MRR refresh); keep org_subscriptions.mrr_inr aligned.
@@ -186,6 +187,7 @@ export async function activateAllToolsPack(input: {
   const items = await syncSubscriptionItemsFromLicenses(input.orgId, {
     source: input.source,
     externalRef: input.externalRef ?? null,
+    activatedToolIds: granted,
   });
   await syncOrgSubscription(
     input.orgId,

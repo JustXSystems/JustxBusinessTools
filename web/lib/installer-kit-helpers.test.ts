@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  INSTALLER_KIT_API,
   detectClientPlatform,
   formatProductLabel,
   formatStageLabel,
@@ -11,6 +12,13 @@ import {
 } from "./installer-kit-helpers";
 
 describe("installer-kit-helpers (Issue #82)", () => {
+  it("keeps installer-kit API paths without a doubled /api prefix", () => {
+    expect(INSTALLER_KIT_API.eligibility).toBe("/subscription/installer-kit/eligibility");
+    expect(INSTALLER_KIT_API.generate).toBe("/subscription/installer-kit/generate");
+    expect(INSTALLER_KIT_API.sessions).toBe("/subscription/installer-kit/sessions");
+    expect(INSTALLER_KIT_API.eligibility.startsWith("/api/")).toBe(false);
+  });
+
   it("detects client OS accurately across Windows, macOS, and Linux user-agents", () => {
     expect(detectClientPlatform("Mozilla/5.0 (Windows NT 10.0; Win64; x64)")).toBe("windows");
     expect(detectClientPlatform("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)")).toBe("macos");

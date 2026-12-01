@@ -1,6 +1,13 @@
 export type InstallerPlatform = "windows" | "linux" | "macos";
 export type OnPremProduct = "ims" | "bos" | "suite";
 
+/** Paths for `api()` — do NOT prefix with `/api` (client helper already adds it). */
+export const INSTALLER_KIT_API = {
+  eligibility: "/subscription/installer-kit/eligibility",
+  generate: "/subscription/installer-kit/generate",
+  sessions: "/subscription/installer-kit/sessions",
+} as const;
+
 export type InstallerEligibility = {
   eligible: boolean;
   subscribedIms: boolean;

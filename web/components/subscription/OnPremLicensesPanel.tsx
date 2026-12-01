@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { useToast } from "@/components/common/ToastProvider";
 import { api } from "@/lib/api";
+import { canManageBilling } from "@/lib/auth-access";
 
 type CustomerLicense = {
   id: number;
@@ -40,16 +41,19 @@ export function OnPremLicensesPanel() {
   const [desiredBranches, setDesiredBranches] = useState("");
   const [note, setNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
-  const canManage = user?.role === "owner" || user?.role === "admin";
+  const canManage = canManageBilling(user);
 
   const load = useCallback(async () => {
     try {
       const data = await api<{ licenses: CustomerLicense[]; publicKey: PublicKeyInfo }>("/subscription/onprem-licenses");
       setLicenses(data.licenses ?? []);
       setPublicKey(data.publicKey ?? null);
-    } catch {
+      setLoadError(null);
+    } catch (err) {
       setLicenses([]);
+      setLoadError(err instanceof Error ? err.message : "Could not load On-Premise licenses");
     } finally {
       setLoaded(true);
     }
@@ -100,7 +104,8 @@ export function OnPremLicensesPanel() {
     }
   };
 
-  if (!loaded || licenses.length === 0) return null;
+  if (!loaded) return null;
+  if (licenses.length === 0 && !loadError) return null;
 
   return (
     <section
@@ -125,6 +130,15 @@ export function OnPremLicensesPanel() {
           </button>
         ) : null}
       </div>
+
+      {loadError ? (
+        <div className="alert" style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center" }}>
+          <span>{loadError}</span>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => void load()}>
+            Retry
+          </button>
+        </div>
+      ) : null}
 
       <div style={{ display: "grid", gap: 12 }}>
         {licenses.map((lic) => {

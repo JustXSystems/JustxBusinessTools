@@ -13,7 +13,9 @@ import { CategoryTierComparison } from "@/components/subscription/CategoryTierCo
 import { StoreCartDock } from "@/components/subscription/StoreCartDock";
 import { useSubscription } from "@/hooks/useSubscription";
 import { cancelProSubscription, fetchCartQuote, startToolTrial } from "@/lib/api";
+import { canManageBilling } from "@/lib/auth-access";
 import { catalogPriceFingerprint } from "@/lib/commerce-revision";
+import { erpStoreHint, isErpSaasToolId } from "@/lib/erp-deployment";
 import { groupItemsByKey } from "@/lib/group-items";
 import { isPersonalAccount } from "@/lib/personal-account";
 import { openProformaQuotePrint } from "@/lib/proforma-quote";
@@ -66,6 +68,7 @@ export default function SubscriptionPage() {
   const groupProducts = config?.toolGrouping?.enabled !== false;
   const { subscription, loading, error, isToolLicensed, refresh } = useSubscription();
   const { showToast } = useToast();
+  const billingAllowed = canManageBilling(user);
 
   const [cart, setCart] = useState<string[]>([]);
   const [activePack, setActivePack] = useState<string | null>(null);
@@ -239,10 +242,18 @@ export default function SubscriptionPage() {
     (usageSummary?.trialsExpiringSoon ?? 0);
 
   function handleCycleChange(next: BillingCycle) {
+    if (!policy.annualEnabled && next === "year") {
+      showToast("Annual billing is currently disabled for this workspace");
+      return;
+    }
     setBillingCycle(writeBillingCycle(next));
   }
 
   function toggle(sku: ToolCatalogSku) {
+    if (!billingAllowed) {
+      showToast("Only Owners or Admins can buy or modify subscriptions");
+      return;
+    }
     if (sku.includedFree || (sku.licensed && !sku.canConvertOrRenew)) return;
     if (isIndividual && sku.personalUsage === false) {
       showToast("Add a Business GSTIN in Profile to subscribe to business-only tools");
@@ -274,6 +285,10 @@ export default function SubscriptionPage() {
   }
 
   async function handleTrial(sku: ToolCatalogSku) {
+    if (!billingAllowed) {
+      showToast("Only Owners or Admins can start trials");
+      return;
+    }
     if (!sku.trialEligible) return;
     setTrialBusy(sku.toolId);
     try {
@@ -312,10 +327,21 @@ export default function SubscriptionPage() {
   }
 
   async function handleCancelSingleTool(toolId: string, toolName: string) {
+    if (!billingAllowed) {
+      showToast("Only Owners or Admins can cancel licenses");
+      return;
+    }
+    const seats = subscription?.billingItems?.find((i) => i.toolId === toolId)?.quantity ?? 1;
+    if (seats > 1) {
+      const ok = window.confirm(
+        `Cancel ${toolName} on this Business Profile only?\n\nOther branches may still keep their seats (${seats} org seats billed).`,
+      );
+      if (!ok) return;
+    }
     setCancelingToolId(toolId);
     try {
       await cancelProSubscription([toolId]);
-      showToast(`Cancelled license for ${toolName}`);
+      showToast(`Cancelled ${toolName} on this Business Profile`);
       await refresh();
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Could not cancel license");
@@ -325,13 +351,21 @@ export default function SubscriptionPage() {
   }
 
   async function handleCancelLicenses() {
+    if (!billingAllowed) {
+      showToast("Only Owners or Admins can cancel licenses");
+      return;
+    }
+    const ok = window.confirm(
+      "Cancel all paid licenses on this Business Profile?\n\nOther branches may keep their seats until cancelled there.",
+    );
+    if (!ok) return;
     setBusy(true);
     try {
       await cancelProSubscription();
       clearToolCart();
       setCart([]);
       setActivePack(null);
-      showToast("Paid tool licenses cancelled");
+      showToast("Paid licenses cancelled on this Business Profile");
       await refresh();
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Could not cancel");
@@ -473,23 +507,27 @@ export default function SubscriptionPage() {
               <div className="sub-cycle-toggle" role="group" aria-label="Billing frequency">
                 <button
                   type="button"
-                  className={billingCycle === "month" ? "is-active" : ""}
+                  className={effectiveBillingCycle === "month" ? "is-active" : ""}
                   onClick={() => handleCycleChange("month")}
                 >
                   Monthly
                 </button>
                 <button
                   type="button"
-                  className={billingCycle === "year" ? "is-active" : ""}
+                  className={effectiveBillingCycle === "year" ? "is-active" : ""}
+                  disabled={!policy.annualEnabled}
+                  title={policy.annualEnabled ? undefined : "Annual billing is disabled"}
                   onClick={() => handleCycleChange("year")}
                 >
-                  Yearly <em className="sub-save-badge">Save 17%</em>
+                  Yearly {policy.annualEnabled ? <em className="sub-save-badge">Save 17%</em> : null}
                 </button>
               </div>
               <span className="sub-cycle-hint">
-                {billingCycle === "year"
-                  ? "Annual billing grants 365 days & saves 2 months"
-                  : "Flexible 30-day cycles · switch to yearly anytime"}
+                {!policy.annualEnabled
+                  ? "Monthly billing only for this workspace"
+                  : effectiveBillingCycle === "year"
+                    ? "Annual billing grants 365 days & saves 2 months"
+                    : "Flexible 30-day cycles · switch to yearly anytime"}
               </span>
             </div>
           </section>
@@ -588,14 +626,14 @@ export default function SubscriptionPage() {
               <div className="billing-lines">
                 <div className="sub-lines-head">
                   <p className="card-label">Active licenses &amp; trials</p>
-                  {licensedCount > 1 ? (
+                  {licensedCount > 1 && billingAllowed ? (
                     <button
                       type="button"
                       className="btn btn-destructive btn-sm"
                       disabled={busy}
                       onClick={() => void handleCancelLicenses()}
                     >
-                      Cancel all paid
+                      Cancel all on this profile
                     </button>
                   ) : null}
                 </div>
@@ -652,14 +690,17 @@ export default function SubscriptionPage() {
                               {isTrial ? "Convert to paid" : "Renew now"}
                             </button>
                           ) : null}
-                          <button
-                            type="button"
-                            className="btn btn-ghost btn-sm"
-                            disabled={cancelingToolId === item.toolId}
-                            onClick={() => void handleCancelSingleTool(item.toolId, item.name)}
-                          >
-                            {cancelingToolId === item.toolId ? "Cancelling…" : "Cancel"}
-                          </button>
+                          {billingAllowed ? (
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              disabled={cancelingToolId === item.toolId}
+                              onClick={() => void handleCancelSingleTool(item.toolId, item.name)}
+                              title="Cancels this Business Profile seat only"
+                            >
+                              {cancelingToolId === item.toolId ? "Cancelling…" : "Cancel on this profile"}
+                            </button>
+                          ) : null}
                         </div>
                       </li>
                     );
@@ -714,7 +755,12 @@ export default function SubscriptionPage() {
                 {visiblePacks.map((pack) => {
                   const remaining = pack.toolIds.filter((id) => {
                     const sku = catalog.find((s) => s.toolId === id);
-                    return sku && !sku.includedFree && !sku.licensed && sku.priceInr > 0;
+                    return (
+                      sku &&
+                      !sku.includedFree &&
+                      sku.priceInr > 0 &&
+                      (!sku.licensed || sku.canConvertOrRenew)
+                    );
                   });
                   const selected = activePack === pack.id;
                   const priced = resolveClientPackPrice(pack, billingCycle);
@@ -759,14 +805,16 @@ export default function SubscriptionPage() {
                         <button
                           type="button"
                           className={selected ? "btn btn-secondary btn-sm" : "btn btn-primary btn-sm"}
-                          disabled={remaining.length === 0}
+                          disabled={remaining.length === 0 || !billingAllowed}
                           onClick={() => addPack(pack)}
                         >
                           {remaining.length === 0
                             ? "Fully licensed"
-                            : selected
-                              ? "Pack in cart"
-                              : "Add pack"}
+                            : !billingAllowed
+                              ? "Owner/Admin only"
+                              : selected
+                                ? "Pack in cart"
+                                : "Add pack"}
                         </button>
                       )}
                     </article>
@@ -923,6 +971,20 @@ export default function SubscriptionPage() {
                               </div>
                             ) : null}
 
+                            {(() => {
+                              const erpHint = erpStoreHint(sku);
+                              return erpHint ? (
+                                <p className="muted store-sku-note" style={{ marginTop: 6 }}>
+                                  <strong>Cloud SaaS + On-Prem:</strong> {erpHint}{" "}
+                                  {sku.licensed ? (
+                                    <Link href="/install-kit" className="sub-inline-link">
+                                      Open Installation Kit →
+                                    </Link>
+                                  ) : null}
+                                </p>
+                              ) : null;
+                            })()}
+
                             {businessLockedForPersonal ? (
                               <div className="store-sku-actions">
                                 <Link href="/profile" className="btn btn-secondary btn-sm">
@@ -935,7 +997,7 @@ export default function SubscriptionPage() {
                                   <button
                                     type="button"
                                     className="btn btn-primary btn-sm"
-                                    disabled={trialBusy === sku.toolId}
+                                    disabled={trialBusy === sku.toolId || !billingAllowed}
                                     onClick={() => void handleTrial(sku)}
                                   >
                                     {trialBusy === sku.toolId
@@ -952,25 +1014,42 @@ export default function SubscriptionPage() {
                                         ? "btn btn-primary btn-sm"
                                         : "btn btn-secondary btn-sm"
                                   }
+                                  disabled={!billingAllowed && !inCart}
                                   onClick={() => toggle(sku)}
                                 >
-                                  {inCart
-                                    ? "Remove"
-                                    : sku.canConvertOrRenew
-                                      ? sku.usage?.isTrial
-                                        ? `Convert · ${formatInr(priced.priceInr)}${priced.periodSuffix}`
-                                        : `Renew · ${formatInr(priced.priceInr)}${priced.periodSuffix}`
-                                      : "Add to cart"}
+                                  {!billingAllowed && !inCart
+                                    ? "Owner/Admin only"
+                                    : inCart
+                                      ? "Remove"
+                                      : sku.canConvertOrRenew
+                                        ? sku.usage?.isTrial
+                                          ? `Convert · ${formatInr(priced.priceInr)}${priced.periodSuffix}`
+                                          : `Renew · ${formatInr(priced.priceInr)}${priced.periodSuffix}`
+                                        : isErpSaasToolId(sku.toolId)
+                                          ? "Add Cloud + On-Prem"
+                                          : "Add to cart"}
                                 </button>
+                                {sku.licensed && isErpSaasToolId(sku.toolId) ? (
+                                  <Link href="/install-kit" className="btn btn-secondary btn-sm">
+                                    Self-host kit
+                                  </Link>
+                                ) : null}
                               </div>
                             ) : (
-                              <p className="muted store-sku-note">
-                                {sku.includedFree
-                                  ? "No subscription required"
-                                  : sku.usage?.isTrial
-                                    ? `Trial active · ends ${sku.usage.periodEnd?.slice(0, 10) ?? "soon"}`
-                                    : "Unlimited on this workspace"}
-                              </p>
+                              <div className="store-sku-actions">
+                                <p className="muted store-sku-note">
+                                  {sku.includedFree
+                                    ? "No subscription required"
+                                    : sku.usage?.isTrial
+                                      ? `Trial active · ends ${sku.usage.periodEnd?.slice(0, 10) ?? "soon"}`
+                                      : "Unlimited on this workspace"}
+                                </p>
+                                {sku.licensed && isErpSaasToolId(sku.toolId) ? (
+                                  <Link href="/install-kit" className="btn btn-primary btn-sm">
+                                    Download On-Prem Kit
+                                  </Link>
+                                ) : null}
+                              </div>
                             )}
                           </article>
                         );

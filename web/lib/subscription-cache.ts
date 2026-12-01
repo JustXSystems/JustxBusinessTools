@@ -51,7 +51,7 @@ export function clearSubscriptionSnapshot(): void {
 
 /**
  * Remove cart lines that are already licensed / included on the server.
- * Keeps local cart aligned with DB entitlements after UPI approval.
+ * Keeps Convert/Renew lines (`canConvertOrRenew`) so trial→paid and early renewals survive refresh.
  */
 export function syncToolCartWithLicenses(data: SubscriptionInfo): string[] {
   if (typeof window === "undefined") return [];
@@ -59,11 +59,13 @@ export function syncToolCartWithLicenses(data: SubscriptionInfo): string[] {
   if (cart.length === 0) return cart;
 
   const licensed = new Set(data.licensedToolIds ?? []);
+  const convertible = new Set<string>();
   for (const sku of data.catalog ?? []) {
     if (sku.licensed || sku.includedFree) licensed.add(sku.toolId);
+    if (sku.canConvertOrRenew) convertible.add(sku.toolId);
   }
 
-  const next = cart.filter((id) => !licensed.has(id));
+  const next = cart.filter((id) => !licensed.has(id) || convertible.has(id));
   if (next.length !== cart.length) {
     writeToolCart(next);
   }

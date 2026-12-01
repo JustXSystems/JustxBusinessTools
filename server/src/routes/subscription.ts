@@ -3,6 +3,7 @@ import { BRAND_DEFAULTS } from "@jbt/shared";
 import { pool } from "../db.js";
 import { getConfiguredProviderName, getPaymentProvider } from "../lib/payments/index.js";
 import { getActiveOrgId, getActiveProfileId, getActiveUserId } from "../lib/request-context.js";
+import { requireBilling } from "../middleware/require-billing.js";
 import { recordSaasTransaction } from "../lib/payments/saas.js";
 import { cancelSubscription, getSubscription } from "../lib/subscription.js";
 import { listCatalogPlans, publicPlanPayload } from "../lib/subscription-plans.js";
@@ -581,7 +582,7 @@ router.get("/quote", async (req, res) => {
   }
 });
 
-router.post("/upi-claims", async (req, res) => {
+router.post("/upi-claims", requireBilling, async (req, res) => {
   try {
     const profileId = getActiveProfileId();
     const orgId = getActiveOrgId();
@@ -694,7 +695,7 @@ router.post("/upi-claims", async (req, res) => {
   }
 });
 
-router.post("/checkout", async (req, res) => {
+router.post("/checkout", requireBilling, async (req, res) => {
   try {
     const profileId = getActiveProfileId();
     const orgId = getActiveOrgId();
@@ -880,7 +881,7 @@ router.post("/checkout", async (req, res) => {
  * (trial or paid). Cancelled licenses with no ledger row do not block.
  * Line items stay at ₹0 MRR until a paid activation updates the ledger.
  */
-router.post("/trial", async (req, res) => {
+router.post("/trial", requireBilling, async (req, res) => {
   try {
     const orgId = getActiveOrgId();
     const profileId = getActiveProfileId();
@@ -1017,7 +1018,7 @@ router.post("/trial", async (req, res) => {
   }
 });
 
-router.post("/cancel", async (req, res) => {
+router.post("/cancel", requireBilling, async (req, res) => {
   const profileId = getActiveProfileId();
   const orgId = getActiveOrgId();
   const toolIds = parseToolIds(req.body?.toolIds);

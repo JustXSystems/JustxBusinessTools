@@ -316,7 +316,7 @@ export async function generateInstallerKitToken(input: {
     );
   }
 
-  // Auto-provision an On-Premise license matching subscription expiry (min 30d, default 365d)
+  // Reuse an existing active On-Prem license when possible (avoids license sprawl on every kit download).
   const minValidMs = Date.now() + 30 * 86_400_000;
   const subValidMs = elig.validUntil ? new Date(elig.validUntil).getTime() : Date.now() + 365 * 86_400_000;
   const validUntil = new Date(Math.max(minValidMs, subValidMs));
@@ -325,24 +325,70 @@ export async function generateInstallerKitToken(input: {
   let licenseKeyPlain: string | null = null;
   let licenseKeyPrefix: string | null = null;
 
-  const issuedLic = await issueOnPremLicense(
-    {
-      businessProfileId: input.businessProfileId,
-      product,
-      validUntil,
-      maxUsers: 25,
-      maxBranches: 5,
-      graceHours: 24,
-      leaseTtlHours: 4,
-      label: `Auto-Installer Kit (${product.toUpperCase()})`,
-      actorUserId: input.actorUserId ?? null,
-      ip: input.ip ?? null,
-    },
-    db,
-  );
-  licenseId = issuedLic.license.id;
-  licenseKeyPlain = issuedLic.licenseKey;
-  licenseKeyPrefix = issuedLic.license.licenseKeyPrefix;
+  try {
+    const [existingRows] = await db.query<RowDataPacket[]>(
+      `SELECT id, product, license_key_prefix
+       FROM onprem_licenses
+       WHERE organization_id = :orgId
+         AND status = 'active'
+         AND valid_until > CURRENT_TIMESTAMP
+         AND (
+           product = :product
+           OR (:product IN ('ims', 'bos') AND product = 'suite')
+         )
+       ORDER BY
+         CASE WHEN product = :product THEN 0 ELSE 1 END,
+         id DESC
+       LIMIT 1`,
+      { orgId: elig.organizationId, product },
+    );
+    const existing = Array.isArray(existingRows) ? existingRows[0] : null;
+    if (existing) {
+      licenseId = Number(existing.id);
+      licenseKeyPrefix = existing.license_key_prefix == null ? null : String(existing.license_key_prefix);
+      const [priorTok] = await db.query<RowDataPacket[]>(
+        `SELECT license_key_enc
+         FROM onprem_installer_tokens
+         WHERE license_id = :licenseId
+           AND license_key_enc IS NOT NULL
+           AND license_key_enc <> ''
+         ORDER BY id DESC
+         LIMIT 1`,
+        { licenseId },
+      );
+      const enc = Array.isArray(priorTok) ? priorTok[0]?.license_key_enc : null;
+      if (enc) {
+        try {
+          licenseKeyPlain = decryptOnPremSecret(String(enc), input.encryptionKey);
+        } catch {
+          licenseKeyPlain = null;
+        }
+      }
+    }
+  } catch {
+    /* fall through to issue */
+  }
+
+  if (licenseId == null) {
+    const issuedLic = await issueOnPremLicense(
+      {
+        businessProfileId: input.businessProfileId,
+        product,
+        validUntil,
+        maxUsers: 25,
+        maxBranches: 5,
+        graceHours: 24,
+        leaseTtlHours: 4,
+        label: `Auto-Installer Kit (${product.toUpperCase()})`,
+        actorUserId: input.actorUserId ?? null,
+        ip: input.ip ?? null,
+      },
+      db,
+    );
+    licenseId = issuedLic.license.id;
+    licenseKeyPlain = issuedLic.licenseKey;
+    licenseKeyPrefix = issuedLic.license.licenseKeyPrefix;
+  }
 
   const gen = generateInstallerTokenString();
   const hours = Math.max(1, Math.min(168, Math.floor(input.expiresInHours ?? 24)));

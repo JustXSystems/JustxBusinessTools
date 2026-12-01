@@ -42,6 +42,37 @@ describe("subscription-cache cart sync", () => {
     expect(JSON.parse(sessionStorage.getItem("jbt.tool-cart") ?? "[]")).toEqual(["projects"]);
   });
 
+  it("preserves convertible/renewable licensed tools in the cart across snapshot sync", async () => {
+    sessionStorage.setItem("jbt.tool-cart", JSON.stringify(["amc", "projects"]));
+    const { writeSubscriptionSnapshot } = await import("../subscription-cache");
+    writeSubscriptionSnapshot(
+      baseSub({
+        catalog: [
+          {
+            toolId: "amc",
+            name: "AMC",
+            category: "Ops",
+            priceInr: 199,
+            billingInterval: "month",
+            includedFree: false,
+            licensed: true,
+            canConvertOrRenew: true,
+          },
+          {
+            toolId: "projects",
+            name: "Projects",
+            category: "Ops",
+            priceInr: 199,
+            billingInterval: "month",
+            includedFree: false,
+            licensed: false,
+          },
+        ],
+      }),
+    );
+    expect(JSON.parse(sessionStorage.getItem("jbt.tool-cart") ?? "[]")).toEqual(["amc", "projects"]);
+  });
+
   it("does not wipe the cart just because All Tools Pack plan flag is set", async () => {
     sessionStorage.setItem("jbt.tool-cart", JSON.stringify(["projects"]));
     const { writeSubscriptionSnapshot } = await import("../subscription-cache");

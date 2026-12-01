@@ -4,6 +4,7 @@ import {
   canAccessAdmin,
   canAccessPath,
   canEditBusinessProfile,
+  canManageBilling,
   canManageBusinessTeam,
   canUseEmailOutbox,
   canUseSyncCenter,
@@ -131,6 +132,13 @@ describe("platform act-as", () => {
     expect(areaAccessLevel(u, "syncCenter")).toBe("none");
     expect(areaAccessLevel(u, "myTools")).toBe("write");
     expect(canManageBusinessTeam(u)).toBe(false);
+    expect(canManageBilling(u)).toBe(false);
+  });
+
+  it("allows billing for owner act-as and denies staff", () => {
+    expect(canManageBilling(user({ isPlatformAdmin: true, actAsRole: "owner", role: "owner" }))).toBe(true);
+    expect(canManageBilling(user({ isPlatformAdmin: false, role: "admin" }))).toBe(true);
+    expect(canManageBilling(user({ isPlatformAdmin: false, role: "staff" }))).toBe(false);
   });
 
   it("denies Operator areas when act-as is cleared (must re-enter)", () => {

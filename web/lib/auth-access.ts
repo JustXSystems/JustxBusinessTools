@@ -135,6 +135,11 @@ export function canEditBusinessProfile(user: SessionUser | null | undefined): bo
   return canWriteArea(user, "businessProfile");
 }
 
+/** Owner / org Admin (incl. Super Admin act-as) may buy, cancel, trial, or modify subscriptions. */
+export function canManageBilling(user: SessionUser | null | undefined): boolean {
+  return canManageBusinessTeam(user);
+}
+
 /** Owner / org admin may open Sync Center (Staff and Viewer cannot). */
 export function canUseSyncCenter(user: SessionUser | null | undefined): boolean {
   return canAccessArea(user, "syncCenter");
