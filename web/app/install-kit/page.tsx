@@ -11,29 +11,36 @@ import {
   formatStageLabel,
   type InstallerSession,
 } from "@/lib/installer-kit-helpers";
+import "./install-kit.css";
 
 const STEPS = [
   {
     num: "01",
-    title: "Ultra-Slim Download (~12 KB)",
-    desc: "Downloads a tiny OS-native launcher bound to your active IMS, BOS, or Suite subscription via a 24-hour SHA-256 bootstrap token.",
+    title: "Slim signed launcher",
+    desc: "Download a ~12 KB OS kit bound to your IMS, BOS, or Suite entitlement with a 24-hour bootstrap token.",
   },
   {
     num: "02",
-    title: "Auto-Start Interactive Wizard",
-    desc: "Opening the kit bootstraps Node automatically (no manual prerequisites), verifies Ed25519 signatures, and opens a live browser wizard.",
+    title: "Wizard auto-starts",
+    desc: "The launcher bootstraps runtime if needed, verifies Ed25519 signatures, and opens the interactive setup console.",
   },
   {
     num: "03",
-    title: "Streaming Pull & Docker Bringup",
-    desc: "Pulls verified ERP & MySQL 8.4 containers, generates cryptographic secrets & .env, and brings up the full server stack automatically.",
+    title: "Verified stack bring-up",
+    desc: "Streams ERP + MySQL images from JBT, writes hardened secrets, and starts the appliance with live telemetry.",
   },
   {
     num: "04",
-    title: "Zero-Touch Activation & Launch",
-    desc: "Auto-activates your On-Premise license, creates Break-Glass Admin & desktop shortcuts, and opens your live ERP immediately.",
+    title: "Launch instantly",
+    desc: "Auto-activates your license, seeds Break-Glass Admin, registers shortcuts, and opens the live ERP URL.",
   },
 ];
+
+function statusClass(status: string): string {
+  if (status === "completed") return "ik-status ik-status-ok";
+  if (status === "failed" || status === "revoked") return "ik-status ik-status-fail";
+  return "ik-status ik-status-run";
+}
 
 export default function InstallKitPortalPage() {
   const { user, loading } = useAuth();
@@ -46,120 +53,172 @@ export default function InstallKitPortalPage() {
       .catch(() => setSessions([]));
   }, [user]);
 
+  const scrollToConsole = () => {
+    document.getElementById("ik-deploy-console")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 space-y-8">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-indigo-500">
-            Justxsystems Deployment Control Plane
-          </p>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">
-            ERP Slim Online Installation Kit
-          </h1>
-        </div>
-        <Link
-          href="/subscription"
-          className="rounded-xl border border-slate-300 dark:border-slate-700 px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
-        >
-          &larr; Back to Subscription
-        </Link>
-      </div>
-
-      {!loading && !user ? (
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 text-center space-y-3">
-          <p className="text-sm text-slate-600 dark:text-slate-300">
-            Sign in with your organization Owner or Admin account to download your personalized ERP Installation Kit.
-          </p>
-          <Link
-            href="/login"
-            className="inline-flex rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500"
-          >
-            Sign In to JBT
+    <div className="ik-portal">
+      <div className="ik-inner">
+        <div className="ik-topbar">
+          <Link href="/subscription" className="ik-back">
+            ← Subscription
           </Link>
+          <div className="ik-live-pill">
+            <i aria-hidden />
+            Control plane live
+          </div>
         </div>
-      ) : (
-        <>
-          <ErpInstallKitCard fullPage />
 
-          {/* 4-Step Architecture Cards */}
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {STEPS.map((st) => (
-              <div
-                key={st.num}
-                className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-4 space-y-2 shadow-sm"
-              >
-                <span className="inline-flex rounded-lg bg-indigo-500/10 px-2.5 py-1 font-mono text-xs font-bold text-indigo-600 dark:text-indigo-300">
-                  STEP {st.num}
-                </span>
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white">{st.title}</h3>
-                <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">{st.desc}</p>
-              </div>
-            ))}
+        <section className="ik-hero" aria-label="Justxsystems installation hero">
+          <div className="ik-hero-scan" aria-hidden />
+          <div>
+            <h1 className="ik-brand">
+              <span>Justxsystems</span>
+              ERP Deployment
+            </h1>
+            <p className="ik-headline">Slim online installation that brings your server online automatically.</p>
+            <p className="ik-support">
+              One command or double-click launcher. Signed manifests, verified downloads, Docker bring-up, and
+              zero-touch license activation — so you can open the ERP immediately.
+            </p>
+            <div className="ik-cta-row">
+              {!loading && !user ? (
+                <Link href="/login" className="ik-cta ik-cta-primary">
+                  Sign in to deploy →
+                </Link>
+              ) : (
+                <button type="button" className="ik-cta ik-cta-primary" onClick={scrollToConsole}>
+                  Open deploy console →
+                </button>
+              )}
+              <Link href="/subscription" className="ik-cta ik-cta-ghost">
+                Manage IMS / BOS licenses
+              </Link>
+            </div>
           </div>
 
-          {/* Recent Installation Runs History */}
-          {sessions.length > 0 ? (
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-sm">
-              <div className="border-b border-slate-200 dark:border-slate-800 px-5 py-3.5 flex items-center justify-between">
-                <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                  Recent Organization Installations
-                </h2>
-                <span className="text-xs text-slate-500">{sessions.length} run(s)</span>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-50 dark:bg-slate-950/60 text-slate-500 uppercase text-[10px]">
-                    <tr>
-                      <th className="px-4 py-2.5">Edition</th>
-                      <th className="px-4 py-2.5">Target Host / OS</th>
-                      <th className="px-4 py-2.5">Stage</th>
-                      <th className="px-4 py-2.5">Progress</th>
-                      <th className="px-4 py-2.5">Created</th>
-                      <th className="px-4 py-2.5 text-right">ERP URL</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                    {sessions.map((s) => (
-                      <tr key={s.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
-                        <td className="px-4 py-3 font-semibold text-slate-900 dark:text-white">
-                          {formatProductLabel(s.product)}
-                        </td>
-                        <td className="px-4 py-3 text-slate-600 dark:text-slate-300">
-                          {s.targetHostname || "Pending launch"}
-                          {s.targetOs ? ` · ${s.targetOs}/${s.targetArch ?? ""}` : ""}
-                        </td>
-                        <td className="px-4 py-3 text-slate-600 dark:text-slate-300">
-                          {formatStageLabel(s.currentStage)}
-                        </td>
-                        <td className="px-4 py-3 font-mono font-semibold text-slate-700 dark:text-slate-200">
-                          {s.progressPct}% ({s.status})
-                        </td>
-                        <td className="px-4 py-3 text-slate-500">
-                          {new Date(s.createdAt).toLocaleString()}
-                        </td>
-                        <td className="px-4 py-3 text-right">
-                          {s.installedUrl ? (
-                            <a
-                              href={s.installedUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="font-semibold text-emerald-600 dark:text-emerald-400 hover:underline"
-                            >
-                              Open ERP &rarr;
-                            </a>
-                          ) : (
-                            <span className="text-slate-400">—</span>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+          <div className="ik-visual" aria-hidden>
+            <div className="ik-ring ik-ring-a" />
+            <div className="ik-ring ik-ring-b" />
+            <span className="ik-node ik-node-1" />
+            <span className="ik-node ik-node-2" />
+            <span className="ik-node ik-node-3" />
+            <div className="ik-core">
+              JX
+              <small>On-Prem</small>
             </div>
-          ) : null}
-        </>
-      )}
+          </div>
+        </section>
+
+        <section className="ik-section" aria-label="Installation sequence">
+          <div className="ik-section-head">
+            <div>
+              <h2>Autonomous install sequence</h2>
+              <p>From slim kit to live ERP — four deterministic stages.</p>
+            </div>
+          </div>
+          <div className="ik-flow">
+            {STEPS.map((st) => (
+              <article key={st.num} className="ik-flow-step">
+                <div className="ik-flow-num">STAGE {st.num}</div>
+                <h3>{st.title}</h3>
+                <p>{st.desc}</p>
+              </article>
+            ))}
+          </div>
+        </section>
+
+        {!loading && !user ? (
+          <div className="ik-auth">
+            <h2 className="ik-brand" style={{ fontSize: "1.6rem" }}>
+              <span>Access required</span>
+              Sign in to generate your kit
+            </h2>
+            <p>
+              Use an organization Owner or Admin session to download a personalized Slim Online Installation Kit for
+              Windows, Linux, or macOS.
+            </p>
+            <Link href="/login" className="ik-cta ik-cta-primary">
+              Sign in to JBT →
+            </Link>
+          </div>
+        ) : (
+          <>
+            <section id="ik-deploy-console" className="ik-console" aria-label="Deploy console">
+              <div className="ik-console-bar">
+                <h2>Deploy console</h2>
+                <span>Ed25519 · SHA-256 · Docker</span>
+              </div>
+              <div className="ik-console-body">
+                <ErpInstallKitCard fullPage />
+              </div>
+            </section>
+
+            <section className="ik-console" aria-label="Installation telemetry">
+              <div className="ik-console-bar">
+                <h2>Live installation telemetry</h2>
+                <span>{sessions.length} run(s)</span>
+              </div>
+              <div className="ik-console-body">
+                {sessions.length === 0 ? (
+                  <div className="ik-empty">
+                    No installation runs yet. Generate a slim kit above and launch it on your server — progress will
+                    stream here in real time.
+                  </div>
+                ) : (
+                  <div className="ik-table-wrap">
+                    <table className="ik-table">
+                      <thead>
+                        <tr>
+                          <th>Edition</th>
+                          <th>Host / OS</th>
+                          <th>Stage</th>
+                          <th>Progress</th>
+                          <th>Created</th>
+                          <th style={{ textAlign: "right" }}>ERP</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {sessions.map((s) => (
+                          <tr key={s.id}>
+                            <td className="ik-strong">{formatProductLabel(s.product)}</td>
+                            <td>
+                              {s.targetHostname || "Awaiting launch"}
+                              {s.targetOs ? ` · ${s.targetOs}/${s.targetArch ?? ""}` : ""}
+                            </td>
+                            <td>{formatStageLabel(s.currentStage)}</td>
+                            <td>
+                              <span className={statusClass(s.status)}>
+                                {s.status} · {s.progressPct}%
+                              </span>
+                            </td>
+                            <td>{new Date(s.createdAt).toLocaleString()}</td>
+                            <td style={{ textAlign: "right" }}>
+                              {s.installedUrl ? (
+                                <a
+                                  href={s.installedUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="ik-link"
+                                >
+                                  Open →
+                                </a>
+                              ) : (
+                                "—"
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </section>
+          </>
+        )}
+      </div>
     </div>
   );
 }

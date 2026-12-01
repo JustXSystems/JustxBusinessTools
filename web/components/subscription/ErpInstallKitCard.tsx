@@ -137,12 +137,15 @@ export function ErpInstallKitCard({ fullPage = false }: { fullPage?: boolean }) 
 
   return (
     <section
-      className="relative overflow-hidden rounded-2xl border border-indigo-500/30 bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950/90 p-5 sm:p-6 text-slate-100 shadow-2xl"
+      className={`relative overflow-hidden rounded-2xl border p-5 sm:p-6 text-slate-100 shadow-2xl ${
+        fullPage
+          ? "border-teal-400/25 bg-gradient-to-br from-slate-950 via-[#071820] to-teal-950/50"
+          : "border-indigo-500/30 bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950/90"
+      }`}
       aria-label="Justxsystems ERP Automated Installation Kit"
     >
-      {/* Subtle futuristic ambient accents */}
-      <div className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-cyan-500/15 blur-3xl" />
-      <div className="pointer-events-none absolute -bottom-20 -left-12 h-56 w-56 rounded-full bg-indigo-500/20 blur-3xl" />
+      <div className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-teal-400/15 blur-3xl" />
+      <div className="pointer-events-none absolute -bottom-20 -left-12 h-56 w-56 rounded-full bg-cyan-500/15 blur-3xl" />
 
       <div className="relative flex flex-col gap-5">
         {/* Header */}
@@ -158,17 +161,17 @@ export function ErpInstallKitCard({ fullPage = false }: { fullPage?: boolean }) 
                   {formatProductLabel(eligibility.recommendedProduct)}
                 </span>
               ) : null}
-              <span className="inline-flex items-center rounded-full border border-indigo-400/30 bg-indigo-500/15 px-2.5 py-0.5 text-[11px] font-medium text-indigo-200">
+              <span className="inline-flex items-center rounded-full border border-teal-400/30 bg-teal-500/15 px-2.5 py-0.5 text-[11px] font-medium text-teal-100">
                 Slim Online Kit (~12 KB) · Ed25519 Signed
               </span>
             </div>
             <h2 className="text-lg sm:text-xl font-bold tracking-tight text-white">
-              Justxsystems ERP Automated Installation Kit
+              {fullPage ? "Generate your personalized slim kit" : "Justxsystems ERP Automated Installation Kit"}
             </h2>
             <p className="max-w-2xl text-xs sm:text-sm text-slate-300">
-              Chrome-style slim online installer: download a tiny launcher, open it, and the interactive
-              wizard automatically verifies your license, downloads components from JBT, starts the ERP
-              server stack, and opens your live application.
+              {fullPage
+                ? "Choose your OS, download the launcher or copy the one-line VPS command. Setup verifies signatures, pulls the stack, activates the license, and opens your ERP."
+                : "Chrome-style slim online installer: download a tiny launcher, open it, and the interactive wizard automatically verifies your license, downloads components from JBT, starts the ERP server stack, and opens your live application."}
             </p>
           </div>
           {!fullPage ? (
@@ -241,7 +244,9 @@ export function ErpInstallKitCard({ fullPage = false }: { fullPage?: boolean }) 
                     onClick={() => setSelectedProduct(prod)}
                     className={`rounded-lg border px-3 py-1 font-semibold transition ${
                       selectedProduct === prod
-                        ? "border-indigo-400 bg-indigo-500/25 text-white"
+                        ? fullPage
+                          ? "border-teal-400 bg-teal-500/25 text-white"
+                          : "border-indigo-400 bg-indigo-500/25 text-white"
                         : "border-slate-700 bg-slate-900/60 text-slate-300 hover:border-slate-500"
                     }`}
                   >
@@ -257,7 +262,11 @@ export function ErpInstallKitCard({ fullPage = false }: { fullPage?: boolean }) 
                 type="button"
                 disabled={generating || !canGenerate}
                 onClick={() => void handleGenerateAndDownload(true)}
-                className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 via-blue-500 to-cyan-500 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-indigo-500/30 transition hover:brightness-110 disabled:opacity-50"
+                className={`inline-flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-bold transition hover:brightness-110 disabled:opacity-50 ${
+                  fullPage
+                    ? "bg-gradient-to-r from-teal-400 via-cyan-400 to-emerald-400 text-slate-950 shadow-lg shadow-teal-500/25"
+                    : "bg-gradient-to-r from-indigo-500 via-blue-500 to-cyan-500 text-white shadow-lg shadow-indigo-500/30"
+                }`}
               >
                 {generating
                   ? "Packaging Personalized Kit…"
@@ -291,7 +300,11 @@ export function ErpInstallKitCard({ fullPage = false }: { fullPage?: boolean }) 
                   <div className="flex items-center gap-2">
                     <a
                       href={getPlatformDownloadUrl(generated.downloads, platform)}
-                      className="rounded-lg border border-indigo-400/50 bg-indigo-500/20 px-2.5 py-1 text-[11px] font-semibold text-indigo-200 hover:bg-indigo-500/30"
+                      className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold ${
+                        fullPage
+                          ? "border-teal-400/50 bg-teal-500/20 text-teal-100 hover:bg-teal-500/30"
+                          : "border-indigo-400/50 bg-indigo-500/20 text-indigo-200 hover:bg-indigo-500/30"
+                      }`}
                     >
                       Download .ZIP Again
                     </a>
@@ -361,7 +374,9 @@ export function ErpInstallKitCard({ fullPage = false }: { fullPage?: boolean }) 
                         ? "bg-gradient-to-r from-emerald-500 to-teal-300"
                         : latestSession.status === "failed"
                           ? "bg-rose-500"
-                          : "bg-gradient-to-r from-indigo-500 via-blue-500 to-cyan-400"
+                          : fullPage
+                            ? "bg-gradient-to-r from-teal-500 via-cyan-400 to-emerald-300"
+                            : "bg-gradient-to-r from-indigo-500 via-blue-500 to-cyan-400"
                     }`}
                     style={{ width: `${Math.max(4, latestSession.progressPct)}%` }}
                   />
