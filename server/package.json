@@ -22,6 +22,9 @@
     "db:audit:justtestx:ims": "tsx scripts/justtestx/audit-ims.ts",
     "db:migrate": "tsx scripts/migrate.ts",
     "db:migrate:pending": "tsx scripts/migrate.ts --pending",
+    "tenant:export": "tsx scripts/tenant-migrate.ts export",
+    "tenant:inspect": "tsx scripts/tenant-migrate.ts inspect",
+    "tenant:import": "tsx scripts/tenant-migrate.ts import",
     "analytics:rollup": "tsx scripts/rollup-analytics.ts"
   },
   "dependencies": {
