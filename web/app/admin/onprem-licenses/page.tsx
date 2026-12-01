@@ -70,6 +70,41 @@ type ProfileOption = {
   archivedAt?: string | null;
 };
 
+type AdminInstallSession = {
+  id: number;
+  tokenPrefix: string;
+  organizationId: number;
+  organizationName: string | null;
+  businessProfileId: number;
+  businessName: string | null;
+  product: OnPremProduct;
+  status: string;
+  currentStage: string | null;
+  progressPct: number;
+  targetOs: string | null;
+  targetArch: string | null;
+  targetHostname: string | null;
+  installedUrl: string | null;
+  lastError: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+type ReleaseManifestMeta = {
+  appVersion: string;
+  bundleSha256: string;
+  engineSha256: string | null;
+  apiImage: string;
+  webImage: string;
+};
+
+function installTone(s: string): BosBadgeTone {
+  if (s === "completed") return "emerald";
+  if (s === "failed" || s === "revoked") return "coral";
+  if (s === "installing" || s === "downloading") return "blue";
+  return "neutral";
+}
+
 const PRODUCT_LABEL: Record<OnPremProduct, string> = {
   ims: "IMS Only",
   bos: "BOS Only",
@@ -109,6 +144,8 @@ export default function AdminOnPremLicensesPage() {
   const [licenses, setLicenses] = useState<LicenseRow[]>([]);
   const [profiles, setProfiles] = useState<ProfileOption[]>([]);
   const [publicKey, setPublicKey] = useState<{ kid: string; publicKeyPem: string } | null>(null);
+  const [installSessions, setInstallSessions] = useState<AdminInstallSession[]>([]);
+  const [releaseMeta, setReleaseMeta] = useState<ReleaseManifestMeta | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -137,16 +174,23 @@ export default function AdminOnPremLicensesPage() {
     setLoading(true);
     setError("");
     try {
-      const [licRes, profRes, keyRes] = await Promise.all([
+      const [licRes, profRes, keyRes, instRes] = await Promise.all([
         api<{ licenses: LicenseRow[] }>("/admin/onprem-licenses"),
         api<{ profiles: ProfileOption[] }>("/admin/profiles").catch(() => ({ profiles: [] })),
         api<{ kid: string; publicKeyPem: string }>("/admin/onprem-licenses/public-key").catch(() => null),
+        api<{ sessions: AdminInstallSession[]; release: ReleaseManifestMeta }>("/admin/onprem-licenses/installations").catch(
+          () => null,
+        ),
       ]);
       setLicenses(licRes.licenses ?? []);
       setProfiles(
         (profRes.profiles ?? []).filter((p) => !p.archivedAt && (p.approvalStatus ?? "approved") === "approved"),
       );
       if (keyRes) setPublicKey(keyRes);
+      if (instRes) {
+        setInstallSessions(instRes.sessions ?? []);
+        setReleaseMeta(instRes.release ?? null);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load on-premise licenses");
     } finally {
@@ -396,6 +440,94 @@ export default function AdminOnPremLicensesPage() {
                         ) : null}
                       </div>
                     </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+
+      <Card>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 10, flexWrap: "wrap" }}>
+          <div>
+            <h2 style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>Live ERP Installation Kit Monitor</h2>
+            <p style={{ margin: "2px 0 0", fontSize: 12, opacity: 0.72 }}>
+              Real-time progress telemetry from customer Slim Online Installer runs and active signed Release Manifest digests.
+            </p>
+          </div>
+          <Button size="sm" onClick={() => void load()}>
+            Refresh Telemetry
+          </Button>
+        </div>
+
+        {releaseMeta ? (
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              gap: 12,
+              padding: "10px 12px",
+              borderRadius: 8,
+              background: "rgba(99,102,241,0.06)",
+              border: "1px solid rgba(99,102,241,0.18)",
+              fontSize: 12,
+              marginBottom: 12,
+            }}
+          >
+            <span><strong>Release:</strong> v{releaseMeta.appVersion}</span>
+            <span><strong>Bundle SHA-256:</strong> <code>{releaseMeta.bundleSha256.slice(0, 14)}…</code></span>
+            {releaseMeta.engineSha256 ? (
+              <span><strong>Engine SHA-256:</strong> <code>{releaseMeta.engineSha256.slice(0, 14)}…</code></span>
+            ) : null}
+            <span><strong>API Image:</strong> <code>{releaseMeta.apiImage}</code></span>
+          </div>
+        ) : null}
+
+        {installSessions.length === 0 ? (
+          <div style={{ fontSize: 13, opacity: 0.65, padding: "8px 2px" }}>
+            No customer ERP Installation Kit runs recorded yet.
+          </div>
+        ) : (
+          <div style={{ overflowX: "auto" }}>
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+              <thead>
+                <tr style={{ textAlign: "left", borderBottom: "1px solid var(--bos-border, #e5e7eb)" }}>
+                  <th style={{ padding: "8px 10px" }}>Organization / Business</th>
+                  <th style={{ padding: "8px 10px" }}>Edition</th>
+                  <th style={{ padding: "8px 10px" }}>Status</th>
+                  <th style={{ padding: "8px 10px" }}>Stage & Progress</th>
+                  <th style={{ padding: "8px 10px" }}>Host / OS</th>
+                  <th style={{ padding: "8px 10px" }}>Updated</th>
+                </tr>
+              </thead>
+              <tbody>
+                {installSessions.map((s) => (
+                  <tr key={s.id} style={{ borderBottom: "1px solid var(--bos-border-subtle, #f1f5f9)" }}>
+                    <td style={{ padding: "9px 10px" }}>
+                      <strong>{s.businessName || `Profile #${s.businessProfileId}`}</strong>
+                      {s.organizationName ? <div style={{ fontSize: 11, opacity: 0.7 }}>{s.organizationName}</div> : null}
+                    </td>
+                    <td style={{ padding: "9px 10px" }}>{PRODUCT_LABEL[s.product]}</td>
+                    <td style={{ padding: "9px 10px" }}>
+                      <Badge tone={installTone(s.status)}>{s.status}</Badge>
+                    </td>
+                    <td style={{ padding: "9px 10px", fontSize: 12 }}>
+                      <div>
+                        <code>{s.currentStage || "issued"}</code> · <strong>{s.progressPct}%</strong>
+                      </div>
+                      {s.installedUrl ? (
+                        <div style={{ fontSize: 11, opacity: 0.75 }}>{s.installedUrl}</div>
+                      ) : null}
+                      {s.lastError ? (
+                        <div style={{ fontSize: 11, color: "#e11d48" }}>{s.lastError}</div>
+                      ) : null}
+                    </td>
+                    <td style={{ padding: "9px 10px", fontSize: 12 }}>
+                      {s.targetHostname || "—"}
+                      {s.targetOs ? <div style={{ opacity: 0.65 }}>{s.targetOs}/{s.targetArch ?? ""}</div> : null}
+                    </td>
+                    <td style={{ padding: "9px 10px", fontSize: 12 }}>{fmtDate(s.updatedAt)}</td>
                   </tr>
                 ))}
               </tbody>

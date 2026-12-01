@@ -11,6 +11,11 @@ import {
   setOnPremLicenseStatus,
   updateOnPremLicense,
 } from "../../lib/onprem-licenses.js";
+import {
+  buildDeployBundlePayload,
+  listAllInstallerSessions,
+  readInstallerEngineAsset,
+} from "../../lib/onprem-installer.js";
 import { getActiveUserId } from "../../lib/request-context.js";
 
 const router = Router();
@@ -44,6 +49,25 @@ const StatusSchema = z.object({
 router.get("/public-key", async (_req, res) => {
   const kp = await getLicenseAuthorityKeyPair();
   res.json({ kid: kp.kid, algorithm: "Ed25519", publicKeyPem: kp.publicKeyPem });
+});
+
+router.get("/installations", async (req, res) => {
+  const limit = req.query.limit ? Number(req.query.limit) : 50;
+  const [sessions, bundle, engine] = await Promise.all([
+    listAllInstallerSessions(Number.isFinite(limit) ? limit : 50),
+    buildDeployBundlePayload(),
+    readInstallerEngineAsset(),
+  ]);
+  res.json({
+    sessions,
+    release: {
+      appVersion: bundle.version,
+      bundleSha256: bundle.sha256,
+      engineSha256: engine?.sha256 ?? null,
+      apiImage: process.env.ONPREM_API_IMAGE?.trim() || "ghcr.io/justxsystems/justx-onprem-api:latest",
+      webImage: process.env.ONPREM_WEB_IMAGE?.trim() || "ghcr.io/justxsystems/justx-onprem-web:latest",
+    },
+  });
 });
 
 router.get("/", async (req, res) => {
