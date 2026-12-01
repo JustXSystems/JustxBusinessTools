@@ -13,6 +13,8 @@ export type SessionUser = {
   authSource?: "local" | "oidc" | "saml";
   deploymentMode?: "saas" | "onprem";
   product?: string;
+  /** Per-user product restriction in Suite mode (`["ims"]`, `["bos"]`, or `["ims", "bos"]`). Null/omitted = all org-enabled products. */
+  allowedProducts?: Array<"ims" | "bos"> | null;
   license?: {
     status: string;
     mode: string;

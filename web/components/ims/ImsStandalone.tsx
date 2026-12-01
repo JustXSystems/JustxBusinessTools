@@ -9,6 +9,7 @@ import { useToolIconConfig, useToolName } from "@/components/config/ConfigProvid
 import { useActiveColorMode, useDynamicToolFavicon } from "@/components/common/ToolIconMark";
 import { isImageIcon, resolveIconAssetUrl, resolveToolIconSource } from "@/lib/tool-icons";
 import { ImpersonationBanner } from "@/components/layout/ImpersonationBanner";
+import { ErpWorkspaceBar } from "@/components/layout/ErpWorkspaceBar";
 import { OnPremLicenseBanner } from "@/components/onprem/OnPremLicenseBanner";
 import { OnPremSsoButtons } from "@/components/onprem/OnPremSsoButtons";
 import { api } from "@/lib/api";
@@ -85,7 +86,8 @@ export function ImsStandalone() {
     <>
       <ImpersonationBanner />
       <OnPremLicenseBanner />
-      <ImsApp mode="standalone" onSignOut={() => void signOut()} />
+      <ErpWorkspaceBar currentApp="ims" />
+      <ImsApp key={user.businessProfileId} mode="standalone" onSignOut={() => void signOut()} />
     </>
   );
 }

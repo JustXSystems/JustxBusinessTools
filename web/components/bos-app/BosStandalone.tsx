@@ -9,6 +9,7 @@ import { usePlatformConfig, useToolIconConfig } from "@/components/config/Config
 import { useActiveColorMode, useDynamicToolFavicon } from "@/components/common/ToolIconMark";
 import { resolveIconAssetUrl, resolveToolIconSource } from "@/lib/tool-icons";
 import { ImpersonationBanner } from "@/components/layout/ImpersonationBanner";
+import { ErpWorkspaceBar } from "@/components/layout/ErpWorkspaceBar";
 import { OnPremLicenseBanner } from "@/components/onprem/OnPremLicenseBanner";
 import { OnPremSsoButtons } from "@/components/onprem/OnPremSsoButtons";
 import { api, requestPhoneOtp } from "@/lib/api";
@@ -273,10 +274,12 @@ export function BosStandalone() {
     return <Gate>{stage === "splash" ? <Splash logoSrc={logoSrc} sub="Your Business Operating System" onLogin={() => setStage("login")} /> : <LoginCard onSignedIn={refresh} />}</Gate>;
   }
 
+  const runtimeProduct = user.license?.product ?? user.product ?? null;
+  const bosPermitted = !user.allowedProducts || user.allowedProducts.includes("bos");
   const enabled =
     Boolean(user.isPlatformAdmin) ||
-    (user.deploymentMode === "onprem" && isProductEnabled("bos")) ||
-    isBosLive(config?.catalog);
+    (user.deploymentMode === "onprem" && isProductEnabled("bos", undefined, runtimeProduct) && bosPermitted) ||
+    (user.deploymentMode !== "onprem" && isBosLive(config?.catalog) && bosPermitted);
   if (!enabled) {
     return (
       <Gate>
@@ -300,7 +303,8 @@ export function BosStandalone() {
     <>
       <ImpersonationBanner />
       <OnPremLicenseBanner />
-      <BosApp mode="standalone" onSignOut={() => void signOut()} />
+      <ErpWorkspaceBar currentApp="bos" />
+      <BosApp key={user.businessProfileId} mode="standalone" onSignOut={() => void signOut()} />
     </>
   );
 }
