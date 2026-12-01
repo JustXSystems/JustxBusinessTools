@@ -1,0 +1,53 @@
+# Justxsystems On-Premise ERP Web Frontend (IMS / BOS / Suite)
+# Build from monorepo root:
+#   docker build -f deploy/onprem/Dockerfile.web \
+#     --build-arg APP_PRODUCT=suite \
+#     -t justx-onprem-web:suite .
+
+FROM node:22-alpine AS builder
+WORKDIR /app
+
+ARG APP_PRODUCT=ims
+ENV NEXT_TELEMETRY_DISABLED=1
+ENV NEXT_STANDALONE=1
+ENV NEXT_PUBLIC_DEPLOYMENT_MODE=onprem
+ENV NEXT_PUBLIC_APP_PRODUCT=${APP_PRODUCT}
+ENV JBT_SKIP_WIN_AGENT_PACK=1
+ENV API_PROXY_ORIGIN=http://api:4000
+
+COPY package.json package-lock.json ./
+COPY shared/package.json ./shared/
+COPY web/package.json ./web/
+COPY server/package.json ./server/
+
+RUN npm ci --workspace=shared --workspace=web --include-workspace-root=false
+
+COPY shared ./shared
+COPY scripts ./scripts
+COPY desktop-sync-agent ./desktop-sync-agent
+COPY web ./web
+
+RUN npm run build -w web
+
+FROM node:22-alpine AS runner
+WORKDIR /app
+
+ENV NODE_ENV=production
+ENV NEXT_TELEMETRY_DISABLED=1
+ENV HOSTNAME=0.0.0.0
+ENV PORT=3000
+
+RUN addgroup -S justx && adduser -S justx -G justx
+
+# Copy Next.js standalone trace bundle + static assets
+COPY --from=builder --chown=justx:justx /app/web/.next/standalone ./
+COPY --from=builder --chown=justx:justx /app/web/.next/static ./web/.next/static
+COPY --from=builder --chown=justx:justx /app/web/public ./web/public
+
+USER justx
+EXPOSE 3000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+  CMD wget -qO- http://127.0.0.1:3000/login > /dev/null || exit 1
+
+CMD ["node", "web/server.js"]

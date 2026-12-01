@@ -1,0 +1,110 @@
+# Justxsystems On-Premise ERP Appliance Stack (IMS / BOS / IMS+BOS Suite)
+# Copy .env.onprem.example to .env, fill in secrets, then run:
+#   docker compose up -d --build
+# With built-in Caddy HTTPS reverse proxy:
+#   docker compose --profile caddy up -d --build
+
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
+      MYSQL_DATABASE: ${DB_NAME:-justx_onprem}
+      MYSQL_USER: ${DB_USER:-justx_erp}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --default-time-zone=+00:00
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u$$MYSQL_USER -p$$MYSQL_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 25s
+
+  api:
+    build:
+      context: ../..
+      dockerfile: deploy/onprem/Dockerfile.api
+    image: ${ONPREM_API_IMAGE:-justx-onprem-api:latest}
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      DEPLOYMENT_MODE: onprem
+      APP_PRODUCT: ${APP_PRODUCT:-ims}
+      APP_VERSION: ${APP_VERSION:-2026.12.0}
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_NAME: ${DB_NAME:-justx_onprem}
+      DB_USER: ${DB_USER:-justx_erp}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      ONPREM_PUBLIC_URL: ${ONPREM_PUBLIC_URL:-http://localhost:3000}
+      CORS_ORIGIN: ${ONPREM_PUBLIC_URL:-http://localhost:3000}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      ONPREM_ENCRYPTION_KEY: ${ONPREM_ENCRYPTION_KEY:?Set 32+ char ONPREM_ENCRYPTION_KEY in .env}
+      ONPREM_HOST_ID: ${ONPREM_HOST_ID:-erp-primary}
+      ONPREM_SESSION_TTL_HOURS: ${ONPREM_SESSION_TTL_HOURS:-12}
+      ONPREM_LICENSE_HEARTBEAT_MINUTES: ${ONPREM_LICENSE_HEARTBEAT_MINUTES:-240}
+      JBT_LICENSE_SERVER_URL: ${JBT_LICENSE_SERVER_URL:-https://justxsystems.com}
+      JBT_LICENSE_PUBLIC_KEY_PEM: ${JBT_LICENSE_PUBLIC_KEY_PEM:-}
+      JBT_LICENSE_TIMEOUT_MS: ${JBT_LICENSE_TIMEOUT_MS:-8000}
+      HTTPS_PROXY: ${HTTPS_PROXY:-}
+      NO_PROXY: ${NO_PROXY:-localhost,127.0.0.1,mysql,api,web}
+      ONPREM_UPLOAD_DIR: /data/uploads
+    volumes:
+      - uploads_data:/data/uploads
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4000/api/health | grep -q '\"ok\":true'"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  web:
+    build:
+      context: ../..
+      dockerfile: deploy/onprem/Dockerfile.web
+      args:
+        APP_PRODUCT: ${APP_PRODUCT:-ims}
+    image: ${ONPREM_WEB_IMAGE:-justx-onprem-web:latest}
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      API_PROXY_ORIGIN: http://api:4000
+      NEXT_PUBLIC_DEPLOYMENT_MODE: onprem
+      NEXT_PUBLIC_APP_PRODUCT: ${APP_PRODUCT:-ims}
+    ports:
+      - "${WEB_BIND_HOST:-127.0.0.1}:${WEB_PORT:-3000}:3000"
+
+  caddy:
+    image: caddy:2-alpine
+    profiles: ["caddy"]
+    restart: unless-stopped
+    depends_on:
+      - web
+      - api
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  mysql_data:
+  uploads_data:
+  caddy_data:
+  caddy_config:

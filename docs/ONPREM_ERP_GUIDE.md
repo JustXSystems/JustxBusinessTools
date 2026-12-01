@@ -1,0 +1,167 @@
+# Justxsystems On-Premise ERP Deployment & Operations Guide
+
+Justxsystems supports running **IMS**, **BOS**, or the combined **IMS + BOS Suite** from this single monorepo in two cleanly separated modes:
+
+| Mode | Where it runs | Database & Files | Authentication | License Enforcement |
+|---|---|---|---|---|
+| **SaaS (Default)** | `justxsystems.com` | JBT Cloud MySQL & Cloud Storage | JBT Accounts, Phone OTP, Google, MFA | JBT Subscriptions & Tool Catalog |
+| **On-Premise Appliance** | Customer Server / VPC (Docker Compose) | Customer-hosted MySQL 8.4 & Local Disk | **Organization SSO (OIDC + SAML 2.0)** + Break-Glass Local Admin (TOTP MFA) | **Live JBT Online Ed25519 License Check on Every Login** |
+
+---
+
+## 1. Security & Licensing Architecture
+
+1. **Zero Business Data Leaves the Customer Network:** All invoices, inventory, BOMs, HR/payroll, accounting ledgers, customer/supplier parties, and uploaded files reside exclusively in the customer's local MySQL 8.4 database and local volume (`/data/uploads`).
+2. **Mandatory Live License Check on Every Login:** Whenever any employee signs in (via Corporate SSO or Local Break-Glass Admin), the On-Premise API sends an HTTPS challenge with a fresh cryptographic nonce to `POST https://justxsystems.com/api/license/v1/verify`.
+3. **Ed25519 Signed Leases:** JBT Online validates active status, expiry date, product SKU (`ims`, `bos`, or `suite`), hardware installation binding, seat limit (`max_users`), and branch limit (`max_branches`), then returns a compact **Ed25519-signed lease token** containing live IMS module allowlists and feature switches.
+4. **Immediate Revocation / Suspension:** If a license is revoked, suspended, expired, or over its seat limit in JBT Admin Console, the On-Premise server **immediately hard-blocks logins** — it never falls back to offline grace on an explicit denial.
+5. **Configurable Outage Grace Window & Anti-Clock-Rollback:** If JBT Online is temporarily unreachable due to an ISP/WAN outage:
+   - If `grace_hours = 0` (strict mode): login fails closed immediately (`LICENSE_SERVER_UNREACHABLE`).
+   - If `grace_hours > 0` (default `24h`): logins succeed using the cached Ed25519-signed lease while displaying a non-blocking amber **Offline Grace Mode** banner, until `grace_until` expires.
+   - If the host clock is rolled backwards past `max_seen_server_time` (5-minute skew tolerance), logins are immediately blocked with `CLOCK_TAMPER_DETECTED`.
+6. **Encryption at Rest:** The activation license key, SSO client secrets, SMTP credentials, and TOTP MFA secrets are encrypted in MySQL using **AES-256-GCM** derived from `ONPREM_ENCRYPTION_KEY`.
+
+---
+
+## 2. Issuing a License (JBT Platform Admin)
+
+1. Sign in to JBT Cloud (`https://justxsystems.com/admin/onprem-licenses`).
+2. Click **+ Issue On-Prem License**.
+3. Select the customer's approved **Business Profile**, choose the SKU (`IMS Only`, `BOS Only`, or `IMS + BOS Suite`), and set:
+   - **Valid Until** (expiry date)
+   - **Max Active Users (Seats)**
+   - **Max Branches / GSTINs**
+   - **Network Outage Grace (Hours)** (`24` recommended; `0` for strict online-only)
+   - **Lease Re-Check Window (Hours)** (`4` default)
+4. Copy the one-time Activation Key (`JBT-IMS-...`, `JBT-BOS-...`, or `JBT-SUITE-...`) and deliver it securely to the customer's IT team.
+5. *(Optional hardening)* Copy the **Ed25519 Public Key PEM** from the same screen and give it to the customer to pin in `JBT_LICENSE_PUBLIC_KEY_PEM`.
+
+### Server Migration / Hardware Re-Binding
+Licenses automatically bind to the first server's `installation_id` and hardware `fingerprint_hash`. If the customer migrates to new hardware, open **Manage** on the license in `/admin/onprem-licenses` and click **Reset Hardware Binding** so the new server can activate cleanly.
+
+---
+
+## 3. Customer Server Prerequisites & Firewall Rules
+
+- **Server:** Linux VM or bare-metal server (4 vCPU, 8 GB RAM, 100 GB SSD minimum) with **Docker Engine 24+** and **Docker Compose v2**.
+- **NTP Time Sync:** `systemd-timesyncd` or `chrony` enabled (prevents false `CLOCK_TAMPER_DETECTED`).
+- **Outbound Firewall Allowlist (TCP 443):**
+  - `https://justxsystems.com/api/license/v1/*` (mandatory for activation, login verification, and heartbeats).
+  - Your corporate Identity Provider domain (e.g., `login.microsoftonline.com`, `accounts.google.com`, `*.okta.com`, or internal ADFS/Keycloak).
+  - If the server requires a corporate outbound proxy, set `HTTPS_PROXY` in `.env`.
+
+---
+
+## 4. Installing the On-Premise Appliance
+
+```bash
+cd deploy/onprem
+cp .env.onprem.example .env
+```
+
+Edit `.env` and set:
+- `APP_PRODUCT=ims` (or `bos` or `suite`)
+- `ONPREM_PUBLIC_URL=https://erp.yourcompany.com`
+- `COOKIE_SECURE=true` (when served over HTTPS)
+- Strong random values for `DB_PASSWORD`, `MYSQL_ROOT_PASSWORD`, and `ONPREM_ENCRYPTION_KEY` (`openssl rand -hex 32`)
+- Stable `ONPREM_HOST_ID` (e.g., `acme-erp-prod-01`)
+
+Start the stack:
+
+```bash
+# Option A: With built-in automatic HTTPS via Caddy (copy Caddyfile.example -> Caddyfile first)
+cp Caddyfile.example Caddyfile
+docker compose --profile caddy up -d --build
+
+# Option B: Behind your existing corporate Nginx / F5 / Load Balancer
+docker compose up -d --build
+```
+
+Verify health:
+
+```bash
+curl -s http://127.0.0.1:3000/api/health
+```
+
+### First-Run Setup Wizard
+Open `https://erp.yourcompany.com` in your browser. Uninitialized installations automatically redirect to `/setup`:
+1. Paste your **JBT Activation License Key**.
+2. Enter your **Organization Name**, **Primary Branch Name**, and **GSTIN**.
+3. Create the **Break-Glass Local IT Admin** account (recommended: enroll TOTP MFA immediately after setup).
+4. Click **Activate License & Complete Setup**.
+
+Once completed, `/setup` is permanently locked (`409 SETUP_ALREADY_COMPLETED`).
+
+---
+
+## 5. Configuring Enterprise Organization SSO
+
+Open **On-Premise IT Admin Console** at `https://erp.yourcompany.com/onprem-admin` → **Organization SSO (OIDC / SAML)**.
+
+### Option A: OpenID Connect (Microsoft Entra ID, Google Workspace, Okta, Keycloak)
+1. Click **+ Add OIDC / SAML Provider** → choose **OIDC** and a URL slug (e.g., `entra`).
+2. Register an application in your IdP with Redirect URI:
+   ```
+   https://erp.yourcompany.com/api/auth/sso/oidc/entra/callback
+   ```
+3. Paste the **Issuer URL**, **Client ID**, and **Client Secret**:
+   - **Microsoft Entra ID:** `https://login.microsoftonline.com/<TENANT_ID>/v2.0` (enable Group claims or App Roles in Token Configuration).
+   - **Google Workspace:** `https://accounts.google.com`.
+   - **Okta:** `https://<your-org>.okta.com/oauth2/default`.
+   - **Keycloak:** `https://sso.yourcompany.com/realms/<realm>`.
+4. Choose **Authorization Mode**:
+   - **Full SSO Sync (`sso_synced`):** Maps IdP groups → ERP role (`owner`, `admin`, `staff`, `viewer`), optional granular IMS role (`sales_exec`, `store_keeper`, `accountant`, `manager`, `admin`), and allowed branches on **every login** (supports JIT provisioning and instant group-driven deprovisioning).
+   - **Hybrid (`hybrid`):** Employees authenticate with Corporate SSO while ERP admins manage roles/branches inside the ERP.
+5. Click **Test Connection** to validate OIDC Discovery and JWKS signing keys.
+
+### Option B: SAML 2.0 (Entra Enterprise App, ADFS, Okta, OneLogin)
+1. Click **+ Add OIDC / SAML Provider** → choose **SAML 2.0** and a slug (e.g., `okta`).
+2. Copy the generated **SP Metadata XML URL**:
+   ```
+   https://erp.yourcompany.com/api/auth/sso/saml/okta/metadata
+   ```
+   (or manually enter SP Entity ID + ACS URL `https://erp.yourcompany.com/api/auth/sso/saml/okta/acs` into your IdP).
+3. Paste your IdP's **SSO URL (HTTP-Redirect)** and **X.509 Signing Certificate (PEM)**.
+4. Click **Test Connection** to verify the X.509 certificate.
+
+### Enforcing SSO-Only & Break-Glass Access
+- Toggle **SSO-Only Mode** ON once SSO is verified. Standard users will only see Corporate SSO login buttons.
+- If your corporate IdP ever experiences an outage, IT administrators can still sign in using the Break-Glass Local Admin account at:
+  ```
+  https://erp.yourcompany.com/login?local=1
+  ```
+
+---
+
+## 6. Backups, Upgrades & Rollback
+
+### Safe Upgrade
+```bash
+cd deploy/onprem
+./upgrade.sh           # pulls latest registry images
+# or
+./upgrade.sh --build   # rebuilds from local git checkout
+```
+`upgrade.sh` automatically takes a timestamped `mysqldump` into `./backups/`, updates containers, runs idempotent on-premise SQL migrations (`onprem-core` + `shared-erp` + `ims`/`bos`), and verifies `/api/health`.
+
+### Daily Off-Box Backups
+Schedule a daily cron job backing up:
+1. MySQL dump (`docker compose exec -T mysql mysqldump ... | gzip > ...`)
+2. Local uploads volume (`uploads_data`)
+3. `deploy/onprem/.env` (stored securely in your secrets vault — required to decrypt `ONPREM_ENCRYPTION_KEY`-protected fields).
+
+---
+
+## 7. Troubleshooting Reference
+
+| Error Code | Meaning | Resolution |
+|---|---|---|
+| `LICENSE_EXPIRED` | Subscription `valid_until` passed in JBT | Renew license in JBT Admin Console; users can log in immediately afterward. |
+| `LICENSE_REVOKED` / `LICENSE_SUSPENDED` | License revoked or suspended by Justxsystems | Contact Justxsystems support/billing to reactivate. |
+| `SEAT_LIMIT_EXCEEDED` | Active users exceed `max_users` | Disable unused users in `/onprem-admin` or request a seat upgrade in JBT. |
+| `LICENSE_ALREADY_BOUND` / `INSTALLATION_MISMATCH` | Key bound to another server's hardware ID | Ask JBT Platform Admin to click **Reset Hardware Binding**. |
+| `LICENSE_SERVER_UNREACHABLE` | Cannot reach `justxsystems.com` over HTTPS 443 | Check firewall/proxy rules (`HTTPS_PROXY`) and DNS resolution. |
+| `LICENSE_GRACE_EXPIRED` | Offline outage exceeded `grace_hours` | Restore outbound HTTPS access to `justxsystems.com`. |
+| `CLOCK_TAMPER_DETECTED` | Host server clock moved backwards | Enable NTP sync (`timedatectl set-ntp true`) and retry login. |
+| `SSO_GROUP_NOT_AUTHORIZED` | User lacks any mapped IdP group (`requireMappedGroup`) | Add user to an authorized AD/Entra/Okta group. |
+| `SAML_VALIDATION_FAILED` | XMLDSig mismatch, expired assertion, or Audience mismatch | Re-check IdP X.509 certificate PEM, SP Entity ID, and NTP clock sync. |

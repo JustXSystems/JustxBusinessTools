@@ -1,0 +1,29 @@
+# Copy to deploy/onprem/Caddyfile and replace erp.yourcompany.com with your domain.
+# Start with: docker compose --profile caddy up -d
+
+erp.yourcompany.com {
+  encode zstd gzip
+
+  # Forward API and SSO callbacks directly to the On-Premise API container
+  handle /api/* {
+    reverse_proxy api:4000 {
+      header_up X-Forwarded-Proto {scheme}
+      header_up X-Forwarded-Host {host}
+    }
+  }
+
+  # Forward everything else to the Next.js standalone frontend
+  handle {
+    reverse_proxy web:3000 {
+      header_up X-Forwarded-Proto {scheme}
+      header_up X-Forwarded-Host {host}
+    }
+  }
+
+  header {
+    Strict-Transport-Security "max-age=31536000; includeSubDomains"
+    X-Content-Type-Options "nosniff"
+    X-Frame-Options "SAMEORIGIN"
+    Referrer-Policy "strict-origin-when-cross-origin"
+  }
+}

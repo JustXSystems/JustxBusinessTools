@@ -1,0 +1,106 @@
+name: Build On-Premise ERP Appliance Images
+
+on:
+  workflow_dispatch:
+    inputs:
+      product:
+        description: "Product SKU to build (ims, bos, suite, or all)"
+        required: true
+        default: "all"
+        type: choice
+        options:
+          - all
+          - ims
+          - bos
+          - suite
+      push_images:
+        description: "Push built images to GitHub Container Registry (GHCR)"
+        required: false
+        default: false
+        type: boolean
+  push:
+    tags:
+      - "onprem-v*"
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  verify:
+    name: Test On-Premise Core, License SDK & SSO
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run test -w shared
+      - run: npm run test -w server -- src/ims/host-boundary.test.ts src/lib/onprem-license-crypto.test.ts src/routes/public-license.test.ts src/lib/migrations-tracks.test.ts src/onprem/license-client.test.ts src/onprem/onprem-server.test.ts src/onprem/sso/sso.test.ts
+      - run: npm run test -w web -- lib/deployment-mode.test.ts
+
+  build-api:
+    name: Build On-Premise API Image
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Log in to GHCR
+        if: startsWith(github.ref, 'refs/tags/onprem-v') || inputs.push_images == true
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build (and optionally push) API image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/onprem/Dockerfile.api
+          push: ${{ startsWith(github.ref, 'refs/tags/onprem-v') || inputs.push_images == true }}
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/justx-onprem-api:latest
+            ghcr.io/${{ github.repository_owner }}/justx-onprem-api:${{ github.ref_name }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  build-web:
+    name: Build On-Premise Web Image (${{ matrix.product }})
+    needs: verify
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        product: [ims, bos, suite]
+    steps:
+      - name: Skip non-selected SKU on manual dispatch
+        if: github.event_name == 'workflow_dispatch' && inputs.product != 'all' && inputs.product != matrix.product
+        run: echo "Skipping ${{ matrix.product }} (requested ${{ inputs.product }})"
+      - uses: actions/checkout@v4
+        if: github.event_name != 'workflow_dispatch' || inputs.product == 'all' || inputs.product == matrix.product
+      - uses: docker/setup-buildx-action@v3
+        if: github.event_name != 'workflow_dispatch' || inputs.product == 'all' || inputs.product == matrix.product
+      - name: Log in to GHCR
+        if: (startsWith(github.ref, 'refs/tags/onprem-v') || inputs.push_images == true) && (github.event_name != 'workflow_dispatch' || inputs.product == 'all' || inputs.product == matrix.product)
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build (and optionally push) Web image
+        if: github.event_name != 'workflow_dispatch' || inputs.product == 'all' || inputs.product == matrix.product
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/onprem/Dockerfile.web
+          build-args: |
+            APP_PRODUCT=${{ matrix.product }}
+          push: ${{ startsWith(github.ref, 'refs/tags/onprem-v') || inputs.push_images == true }}
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/justx-onprem-web:${{ matrix.product }}-latest
+            ghcr.io/${{ github.repository_owner }}/justx-onprem-web:${{ matrix.product }}-${{ github.ref_name }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
