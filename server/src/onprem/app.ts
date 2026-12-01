@@ -367,6 +367,8 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
 
   // ── 3. Auth Router (`/api/auth/*`) — Local Login + Mandatory Live JBT License Check ───
   const authRouter = Router();
+  const homeVerifyCooldownMs = Math.max(0, Number(process.env.ONPREM_HOME_VERIFY_COOLDOWN_SEC ?? 60)) * 1000;
+  let lastLiveMeCheckAt = 0;
 
   authRouter.get("/me", async (req, res) => {
     const sess = req.onpremSession;
@@ -374,6 +376,33 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
       res.status(401).json({ error: "Not signed in" });
       return;
     }
+
+    const forceVerify = req.query.verify === "1";
+    const needsLiveCheck = forceVerify || Date.now() - lastLiveMeCheckAt >= homeVerifyCooldownMs;
+
+    if (needsLiveCheck) {
+      const check = await licenseClient.verifyForLogin("login");
+      lastLiveMeCheckAt = Date.now();
+      if (!check.allowed) {
+        const rawToken =
+          typeof req.cookies?.[ONPREM_SESSION_COOKIE] === "string" ? req.cookies[ONPREM_SESSION_COOKIE] : null;
+        if (rawToken) {
+          await db
+            .query(`UPDATE onprem_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE token_hash = :h`, {
+              h: hashSessionToken(rawToken),
+            })
+            .catch(() => undefined);
+        }
+        clearOnPremSessionCookie(res);
+        res.status(403).json({
+          code: check.code,
+          error: check.error,
+          licenseBlocked: true,
+        });
+        return;
+      }
+    }
+
     const lic = await licenseClient.getStatus();
     res.json({
       user: toFrontendSessionUser(sess, {

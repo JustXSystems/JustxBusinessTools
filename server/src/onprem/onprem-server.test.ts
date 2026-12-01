@@ -282,8 +282,14 @@ describe("Standalone On-Premise Server (createOnPremApp)", () => {
       });
       expect(loginOk.status).toBe(200);
 
-      // 7. Revoke license in JBT Online → next login is immediately blocked (403 LICENSE_REVOKED)
+      // 7. Revoke license in JBT Online → ALREADY-SIGNED-IN user reaching Home (/api/auth/me?verify=1) is IMMEDIATELY blocked & session cleared!
       licRow.status = "revoked";
+      const homeCheckBlocked = await reqJson(baseUrl, "GET", "/api/auth/me?verify=1", undefined, cookie);
+      expect(homeCheckBlocked.status).toBe(403);
+      expect(homeCheckBlocked.json.code).toBe("LICENSE_REVOKED");
+      expect(homeCheckBlocked.json.licenseBlocked).toBe(true);
+
+      // 8. Next login is also immediately blocked (403 LICENSE_REVOKED)
       const loginBlocked = await reqJson(baseUrl, "POST", "/api/auth/login", {
         email: "admin@steel.local",
         password: "StrongPassword!123",

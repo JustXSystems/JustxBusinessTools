@@ -10,7 +10,8 @@ import {
   type ReactNode,
 } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { api, verifyPhoneOtp as verifyPhoneOtpApi } from "@/lib/api";
+import { api, ApiError, verifyPhoneOtp as verifyPhoneOtpApi } from "@/lib/api";
+import { isOnPremDeployment } from "@/lib/deployment-mode";
 import {
   canAccessAdmin,
   canAccessPath,
@@ -101,24 +102,52 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
   const { branding, loading: brandingLoading } = usePlatformBranding();
 
-  const refresh = useCallback(async () => {
+  const onPrem = isOnPremDeployment();
+
+  const refresh = useCallback(async (opts?: { verifyLicense?: boolean }) => {
     try {
-      const data = await api<{ user: SessionUser }>("/auth/me");
+      const endpoint = onPrem && opts?.verifyLicense ? "/auth/me?verify=1" : "/auth/me";
+      const data = await api<{ user: SessionUser }>(endpoint);
       setUser(data.user);
-    } catch {
+    } catch (err) {
       setUser(null);
+      if (
+        onPrem &&
+        err instanceof ApiError &&
+        err.code &&
+        (err.code.startsWith("LICENSE_") ||
+          err.code === "SEAT_LIMIT_EXCEEDED" ||
+          err.code === "BRANCH_LIMIT_EXCEEDED" ||
+          err.code === "CLOCK_TAMPER_DETECTED" ||
+          err.code === "INSTALLATION_MISMATCH")
+      ) {
+        const qs = `sso_code=${encodeURIComponent(err.code)}&sso_error=${encodeURIComponent(err.message)}`;
+        if (typeof window !== "undefined" && !window.location.pathname.startsWith("/login")) {
+          router.replace(`/login?${qs}`);
+        }
+      }
     }
-  }, []);
+  }, [onPrem, router]);
 
   useEffect(() => {
     let alive = true;
-    void refresh().finally(() => {
+    void refresh({ verifyLicense: onPrem }).finally(() => {
       if (alive) setLoading(false);
     });
     return () => {
       alive = false;
     };
-  }, [refresh]);
+  }, [refresh, onPrem]);
+
+  // In On-Premise mode, re-verify license live with JBT Online whenever a signed-in user reaches Home (/ , /ims, /bos).
+  useEffect(() => {
+    if (!onPrem || loading || !user) return;
+    if (pathname === "/" || pathname === "" || pathname === "/ims" || pathname === "/bos") {
+      void refresh({ verifyLicense: true });
+    }
+    // Only trigger when pathname changes to a home/root screen
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onPrem, pathname]);
 
   const login = useCallback(async (email: string, password: string) => {
     const data = await api<{ user?: SessionUser } | undefined>("/auth/login", {
