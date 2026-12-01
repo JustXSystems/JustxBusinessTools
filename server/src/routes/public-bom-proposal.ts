@@ -1,13 +1,16 @@
 import { Router } from "express";
 import { z } from "zod";
 import { pool } from "../db.js";
-import { exec, money, one, rows, tsOf } from "../ims/db.js";
+import { exec, money, one, rows, tsOf, type ImsDb } from "../ims/db.js";
+import type { ImsHost } from "../ims/host.js";
+import { jbtImsHost } from "../ims/hosts/jbt.js";
 import { round2, round3 } from "../ims/logic.js";
 import { normalizeBomPaperTemplate } from "../ims/settings.js";
-import { publishNotificationAsync } from "../lib/notification-publish.js";
-import { withBrowserFileAccessToken } from "../lib/storage.js";
 
-const router = Router();
+export type PublicBomProposalDeps = {
+  db: ImsDb;
+  host: ImsHost;
+};
 
 type BomDocPublicRow = {
   id: string;
@@ -76,10 +79,10 @@ type PublicBusiness = {
   bankUpi?: string | null;
 };
 
-async function loadByToken(token: string): Promise<BomDocPublicRow | null> {
+async function loadByToken(db: ImsDb, token: string): Promise<BomDocPublicRow | null> {
   try {
     return await one<BomDocPublicRow>(
-      pool,
+      db,
       `SELECT id, tenant_id, doc_no, status, doc_date, capacity_label, title, customer_name, location, project_ref, quotation_ref, party_id,
               margin_pct, tax_pct, materials_total, margin_amount, tax_amount, grand_total, notes, prepared_by,
               revision, valid_until, payment_terms, delivery_terms, warranty_terms,
@@ -94,7 +97,7 @@ async function loadByToken(token: string): Promise<BomDocPublicRow | null> {
     );
   } catch {
     return one<BomDocPublicRow>(
-      pool,
+      db,
       `SELECT id, tenant_id, doc_no, status, doc_date, capacity_label, title, customer_name, location, project_ref, party_id,
               margin_pct, tax_pct, materials_total, margin_amount, tax_amount, grand_total, notes, prepared_by,
               revision, valid_until, payment_terms, delivery_terms, warranty_terms,
@@ -109,10 +112,10 @@ async function loadByToken(token: string): Promise<BomDocPublicRow | null> {
   }
 }
 
-async function customerStateForDoc(tenantId: number, partyId: string | null | undefined): Promise<string | null> {
+async function customerStateForDoc(db: ImsDb, tenantId: number, partyId: string | null | undefined): Promise<string | null> {
   if (!partyId) return null;
   const row = await one<{ state: string | null }>(
-    pool,
+    db,
     `SELECT state FROM ims_parties WHERE tenant_id = :tenantId AND id = :id LIMIT 1`,
     { tenantId, id: partyId },
   ).catch(() => null);
@@ -120,9 +123,9 @@ async function customerStateForDoc(tenantId: number, partyId: string | null | un
   return s || null;
 }
 
-async function loadPublicLines(tenantId: number, docId: string) {
+async function loadPublicLines(db: ImsDb, tenantId: number, docId: string) {
   const list = await rows<BomLinePublicRow>(
-    pool,
+    db,
     `SELECT l.id, l.section, l.sort_no, l.line_kind, l.description, l.make_text, l.qty, l.unit, l.rate, l.amount, l.remarks,
             l.optional_flag, l.option_key, l.alternate_item_ids_json,
             i.sku AS item_sku, i.hsn AS item_hsn
@@ -133,7 +136,7 @@ async function loadPublicLines(tenantId: number, docId: string) {
     { tenantId, docId },
   ).catch(async () =>
     rows<BomLinePublicRow & { optional_flag?: number; option_key?: string | null; alternate_item_ids_json?: unknown }>(
-      pool,
+      db,
       `SELECT l.id, l.section, l.sort_no, l.line_kind, l.description, l.make_text, l.qty, l.unit, l.rate, l.amount, l.remarks,
               i.sku AS item_sku, i.hsn AS item_hsn
        FROM ims_bom_doc_lines l
@@ -181,53 +184,22 @@ async function loadPublicLines(tenantId: number, docId: string) {
   });
 }
 
-async function businessForTenant(tenantId: number): Promise<PublicBusiness> {
-  type BrandRow = {
-    business_name: string | null;
-    gstin: string | null;
-    state: string | null;
-    address_line1: string | null;
-    address_line2: string | null;
-    phone: string | null;
-    email: string | null;
-    logo_data_url: string | null;
-    bank_name?: string | null;
-    bank_branch?: string | null;
-    bank_account?: string | null;
-    bank_ifsc?: string | null;
-    bank_upi?: string | null;
-  };
-  let row: BrandRow | null = null;
-  try {
-    row = await one<BrandRow>(
-      pool,
-      `SELECT business_name, gstin, state, address_line1, address_line2, phone, email, logo_data_url,
-              bank_name, bank_branch, bank_account, bank_ifsc, bank_upi
-       FROM business_profiles WHERE id = :id LIMIT 1`,
-      { id: tenantId },
-    );
-  } catch {
-    row = await one<BrandRow>(
-      pool,
-      `SELECT business_name, gstin, state, address_line1, address_line2, phone, email, logo_data_url
-       FROM business_profiles WHERE id = :id LIMIT 1`,
-      { id: tenantId },
-    );
-  }
-  const address = [row?.address_line1, row?.address_line2].filter(Boolean).join(", ") || null;
+async function businessForTenant(deps: PublicBomProposalDeps, tenantId: number): Promise<PublicBusiness> {
+  const brand = await deps.host.brand(tenantId).catch(() => null);
+  const logoUrl = brand?.logoUrl ? (deps.host.fileUrl ? deps.host.fileUrl(brand.logoUrl) : brand.logoUrl) : null;
   return {
-    name: row?.business_name?.trim() || "Your Company",
-    gstin: row?.gstin ?? null,
-    address,
-    state: row?.state ?? null,
-    phone: row?.phone ?? null,
-    email: row?.email ?? null,
-    logoUrl: row?.logo_data_url ? withBrowserFileAccessToken(row.logo_data_url) : null,
-    bankName: row?.bank_name ?? null,
-    bankBranch: row?.bank_branch ?? null,
-    bankAccount: row?.bank_account ?? null,
-    bankIfsc: row?.bank_ifsc ?? null,
-    bankUpi: row?.bank_upi ?? null,
+    name: brand?.name?.trim() || "Your Company",
+    gstin: brand?.gstin ?? null,
+    address: brand?.address ?? null,
+    state: brand?.state ?? null,
+    phone: brand?.phone ?? null,
+    email: brand?.email ?? null,
+    logoUrl,
+    bankName: brand?.bankName ?? null,
+    bankBranch: brand?.bankBranch ?? null,
+    bankAccount: brand?.bankAccount ?? null,
+    bankIfsc: brand?.bankIfsc ?? null,
+    bankUpi: brand?.bankUpi ?? null,
   };
 }
 
@@ -240,7 +212,7 @@ type PublicPaperOptions = {
   scheduleColumns: string[] | null;
 };
 
-async function paperOptionsForTenant(tenantId: number): Promise<PublicPaperOptions> {
+async function paperOptionsForTenant(db: ImsDb, tenantId: number): Promise<PublicPaperOptions> {
   try {
     const row = await one<{
       bom_paper_template: string | null;
@@ -250,7 +222,7 @@ async function paperOptionsForTenant(tenantId: number): Promise<PublicPaperOptio
       bom_hide_margin: number | boolean | null;
       bom_schedule_columns_json?: unknown;
     }>(
-      pool,
+      db,
       `SELECT bom_paper_template, bom_industry_pack, bom_paper_tone, bom_paper_density, bom_hide_margin,
               bom_schedule_columns_json
        FROM ims_settings WHERE tenant_id = :tenantId LIMIT 1`,
@@ -277,7 +249,7 @@ async function paperOptionsForTenant(tenantId: number): Promise<PublicPaperOptio
     };
   } catch {
     const row = await one<{ bom_paper_template: string | null }>(
-      pool,
+      db,
       `SELECT bom_paper_template FROM ims_settings WHERE tenant_id = :tenantId LIMIT 1`,
       { tenantId },
     );
@@ -360,39 +332,15 @@ function mapPublicDoc(
   return mapped;
 }
 
-async function loadPublicPayload(tokenRow: BomDocPublicRow) {
+async function loadPublicPayload(deps: PublicBomProposalDeps, tokenRow: BomDocPublicRow) {
   const [lines, business, paper, customerState] = await Promise.all([
-    loadPublicLines(tokenRow.tenant_id, tokenRow.id),
-    businessForTenant(tokenRow.tenant_id),
-    paperOptionsForTenant(tokenRow.tenant_id),
-    customerStateForDoc(tokenRow.tenant_id, tokenRow.party_id),
+    loadPublicLines(deps.db, tokenRow.tenant_id, tokenRow.id),
+    businessForTenant(deps, tokenRow.tenant_id),
+    paperOptionsForTenant(deps.db, tokenRow.tenant_id),
+    customerStateForDoc(deps.db, tokenRow.tenant_id, tokenRow.party_id),
   ]);
   return mapPublicDoc(tokenRow, lines, business, paper, customerState);
 }
-
-router.get("/:token", async (req, res) => {
-  const token = String(req.params.token ?? "").trim();
-  if (!token) {
-    res.status(400).json({ error: "token required" });
-    return;
-  }
-  const row = await loadByToken(token);
-  if (!row) {
-    res.status(404).json({ error: "Proposal not found" });
-    return;
-  }
-  if (row.proposal_status === "sent") {
-    await exec(
-      pool,
-      `UPDATE ims_bom_docs SET proposal_status = 'viewed'
-       WHERE id = :id AND proposal_token = :token AND proposal_status = 'sent'`,
-      { id: row.id, token },
-    );
-    row.proposal_status = "viewed";
-  }
-  const mapped = await loadPublicPayload(row);
-  res.json({ proposal: mapped, doc: mapped });
-});
 
 const decideBody = z.object({
   decision: z.enum(["accepted", "rejected"]),
@@ -400,117 +348,135 @@ const decideBody = z.object({
   responderName: z.string().trim().max(120).optional(),
 });
 
-router.post("/:token/decide", async (req, res) => {
-  const token = String(req.params.token ?? "").trim();
-  if (!token) {
-    res.status(400).json({ error: "token required" });
-    return;
-  }
-  const parsed = decideBody.safeParse(req.body ?? {});
-  if (!parsed.success) {
-    res.status(400).json({ error: "decision must be accepted or rejected" });
-    return;
-  }
-  const { decision, note, responderName } = parsed.data;
-  const row = await loadByToken(token);
-  if (!row) {
-    res.status(404).json({ error: "Proposal not found" });
-    return;
-  }
-  if (row.proposal_status === "accepted" || row.proposal_status === "rejected") {
-    res.status(400).json({ error: `Proposal is already ${row.proposal_status}` });
-    return;
-  }
-  if (row.proposal_status === "revoked") {
-    res.status(400).json({ error: "This proposal link was revoked" });
-    return;
-  }
-  const actorLabel = responderName?.trim() || "Customer";
-  const responseNote = [actorLabel, note?.trim()].filter(Boolean).join(": ").slice(0, 500) || null;
-  const updated = await exec(
-    pool,
-    `UPDATE ims_bom_docs SET
-       proposal_status = :status,
-       proposal_responded_at = CURRENT_TIMESTAMP,
-       proposal_response_note = :note
-     WHERE id = :id AND proposal_token = :token
-       AND proposal_status IS NOT NULL
-       AND proposal_status NOT IN ('revoked', 'accepted', 'rejected')`,
-    { id: row.id, token, status: decision, note: responseNote },
-  );
-  if (!updated.affectedRows) {
-    res.status(409).json({ error: "Proposal changed while you were responding — refresh and try again" });
-    return;
-  }
+export function createPublicBomProposalRouter(deps: PublicBomProposalDeps): Router {
+  const router = Router();
+  const { db, host } = deps;
 
-  const eventType = decision === "accepted" ? "bom.doc.proposal_accepted" : "bom.doc.proposal_rejected";
-  const summary = `Proposal ${decision} by ${actorLabel} for ${row.doc_no}`;
-  try {
-    await exec(
-      pool,
-      `INSERT INTO ims_events (tenant_id, actor_user_id, actor_name, event_type, entity_type, entity_id, summary, payload)
-       VALUES (:tenantId, NULL, :actorName, :type, 'bom_doc', :entityId, :summary, CAST(:payload AS JSON))`,
-      {
-        tenantId: row.tenant_id,
-        actorName: actorLabel,
-        type: eventType,
+  router.get("/:token", async (req, res) => {
+    const token = String(req.params.token ?? "").trim();
+    if (!token) {
+      res.status(400).json({ error: "token required" });
+      return;
+    }
+    const row = await loadByToken(db, token);
+    if (!row) {
+      res.status(404).json({ error: "Proposal not found" });
+      return;
+    }
+    if (row.proposal_status === "sent") {
+      await exec(
+        db,
+        `UPDATE ims_bom_docs SET proposal_status = 'viewed'
+         WHERE id = :id AND proposal_token = :token AND proposal_status = 'sent'`,
+        { id: row.id, token },
+      );
+      row.proposal_status = "viewed";
+    }
+    const mapped = await loadPublicPayload(deps, row);
+    res.json({ proposal: mapped, doc: mapped });
+  });
+
+  router.post("/:token/decide", async (req, res) => {
+    const token = String(req.params.token ?? "").trim();
+    if (!token) {
+      res.status(400).json({ error: "token required" });
+      return;
+    }
+    const parsed = decideBody.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      res.status(400).json({ error: "decision must be accepted or rejected" });
+      return;
+    }
+    const { decision, note, responderName } = parsed.data;
+    const row = await loadByToken(db, token);
+    if (!row) {
+      res.status(404).json({ error: "Proposal not found" });
+      return;
+    }
+    if (row.proposal_status === "accepted" || row.proposal_status === "rejected") {
+      res.status(400).json({ error: `Proposal is already ${row.proposal_status}` });
+      return;
+    }
+    if (row.proposal_status === "revoked") {
+      res.status(400).json({ error: "This proposal link was revoked" });
+      return;
+    }
+    const actorLabel = responderName?.trim() || "Customer";
+    const responseNote = [actorLabel, note?.trim()].filter(Boolean).join(": ").slice(0, 500) || null;
+    const updated = await exec(
+      db,
+      `UPDATE ims_bom_docs SET
+         proposal_status = :status,
+         proposal_responded_at = CURRENT_TIMESTAMP,
+         proposal_response_note = :note
+       WHERE id = :id AND proposal_token = :token
+         AND proposal_status IS NOT NULL
+         AND proposal_status NOT IN ('revoked', 'accepted', 'rejected')`,
+      { id: row.id, token, status: decision, note: responseNote },
+    );
+    if (!updated.affectedRows) {
+      res.status(409).json({ error: "Proposal changed while you were responding — refresh and try again" });
+      return;
+    }
+
+    const eventType = decision === "accepted" ? "bom.doc.proposal_accepted" : "bom.doc.proposal_rejected";
+    const summary = `Proposal ${decision} by ${actorLabel} for ${row.doc_no}`;
+    try {
+      await exec(
+        db,
+        `INSERT INTO ims_events (tenant_id, actor_user_id, actor_name, event_type, entity_type, entity_id, summary, payload)
+         VALUES (:tenantId, NULL, :actorName, :type, 'bom_doc', :entityId, :summary, CAST(:payload AS JSON))`,
+        {
+          tenantId: row.tenant_id,
+          actorName: actorLabel,
+          type: eventType,
+          entityId: row.id,
+          summary: summary.slice(0, 255),
+          payload: JSON.stringify({
+            decision,
+            note: note?.trim() || null,
+            responderName: actorLabel,
+            docNo: row.doc_no,
+            customerName: row.customer_name,
+          }),
+        },
+      );
+    } catch (err) {
+      console.warn("[bom-proposal] event log failed", err instanceof Error ? err.message : err);
+    }
+
+    if (host.notifyPublic) {
+      void host.notifyPublic(row.tenant_id, {
+        eventType: decision === "accepted" ? "document.bom_proposal_accepted" : "document.bom_proposal_rejected",
+        title: decision === "accepted" ? "BOM proposal accepted by customer" : "BOM proposal rejected by customer",
+        body: `${row.doc_no} · ${actorLabel} ${decision} the materials proposal${row.customer_name ? ` (${row.customer_name})` : ""}.`,
+        href: host.appHref,
+        entityType: "bom_doc",
         entityId: row.id,
-        summary: summary.slice(0, 255),
-        payload: JSON.stringify({
+        dedupeKey: `bom-proposal-decide:${row.id}:${decision}`,
+        severity: decision === "rejected" ? "urgent" : "attention",
+        meta: {
           decision,
-          note: note?.trim() || null,
-          responderName: actorLabel,
           docNo: row.doc_no,
+          responderName: actorLabel,
+          note: note?.trim() || null,
           customerName: row.customer_name,
-        }),
-      },
-    );
-  } catch (err) {
-    console.warn("[bom-proposal] event log failed", err instanceof Error ? err.message : err);
-  }
+        },
+        expiresInHours: 336,
+        targetUserId: null,
+      });
+    }
 
-  let orgId: number | undefined;
-  try {
-    const orgRow = await one<{ organization_id: number }>(
-      pool,
-      `SELECT organization_id FROM business_profiles WHERE id = :id LIMIT 1`,
-      { id: row.tenant_id },
-    );
-    if (orgRow) orgId = Number(orgRow.organization_id);
-  } catch {
-    /* best-effort */
-  }
-  if (orgId != null) {
-    publishNotificationAsync({
-      eventType: decision === "accepted" ? "document.bom_proposal_accepted" : "document.bom_proposal_rejected",
-      title: decision === "accepted" ? "BOM proposal accepted by customer" : "BOM proposal rejected by customer",
-      body: `${row.doc_no} · ${actorLabel} ${decision} the materials proposal${row.customer_name ? ` (${row.customer_name})` : ""}.`,
-      organizationId: orgId,
-      businessProfileId: row.tenant_id,
-      href: "/ims",
-      entityType: "bom_doc",
-      entityId: row.id,
-      dedupeKey: `bom-proposal-decide:${row.id}:${decision}`,
-      severity: decision === "rejected" ? "urgent" : "attention",
-      meta: {
-        decision,
-        docNo: row.doc_no,
-        responderName: actorLabel,
-        note: note?.trim() || null,
-        customerName: row.customer_name,
-      },
-      expiresInHours: 336,
-      targetUserId: null,
-    });
-  }
+    const refreshed = await loadByToken(db, token);
+    if (!refreshed) {
+      res.status(404).json({ error: "Proposal not found" });
+      return;
+    }
+    const mapped = await loadPublicPayload(deps, refreshed);
+    res.json({ proposal: mapped, doc: mapped });
+  });
 
-  const refreshed = await loadByToken(token);
-  if (!refreshed) {
-    res.status(404).json({ error: "Proposal not found" });
-    return;
-  }
-  const mapped = await loadPublicPayload(refreshed);
-  res.json({ proposal: mapped, doc: mapped });
-});
+  return router;
+}
 
-export default router;
+export default createPublicBomProposalRouter({ db: pool, host: jbtImsHost });

@@ -1,5 +1,5 @@
 import { Router, type NextFunction, type Request, type Response } from "express";
-import { getProfileImsModules, pathAllowedForModules } from "../lib/ims-profile-modules.js";
+import { pathAllowedForModules } from "../lib/ims-profile-modules.js";
 import { registerAssistant } from "./assistant.js";
 import { registerFieldMap } from "./fieldmap.js";
 import { registerAudit } from "./audit.js";
@@ -69,7 +69,7 @@ export function createImsRouter({ db, host, sources = [], catalogs = [] }: Creat
       }
       res.locals.imsActor = actor;
       res.locals.imsAccess = await resolveAccess(deps, actor);
-      res.locals.imsEnabledModules = await getProfileImsModules(deps.db, actor.tenantId);
+      res.locals.imsEnabledModules = host.enabledModules ? await host.enabledModules(actor) : null;
       next();
     } catch (err) {
       next(err);

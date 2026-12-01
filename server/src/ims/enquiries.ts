@@ -2,17 +2,10 @@ import type { Router } from "express";
 import type { PoolConnection } from "mysql2/promise";
 import { randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
-import { createEmailOutbox, emailWebhookConfigured, postEmailWebhookPayload } from "../lib/email-outbox.js";
-import {
-  getWhatsAppDeliveryConfig,
-  normalizeWaPhone,
-  postWhatsAppWebhook,
-  sendWhatsAppCloudText,
-} from "../lib/whatsapp-cloud.js";
 import { upsertParty } from "./connect.js";
 import { actorName, actorOf, isOwner, optText, parse, qstr, recordEvent, requireAnyPerm, type ImsDeps } from "./context.js";
 import { exec, isoOf, json, likeOf, money, one, rows, tsOf, tx, type Queryable } from "./db.js";
-import { badRequest, conflict, notFound, type ImsActor } from "./host.js";
+import { badRequest, conflict, normalizeImsWhatsAppPhone, notFound, type ImsActor, type ImsHost } from "./host.js";
 import { addDaysISO, round2, todayISO } from "./logic.js";
 import {
   ACK_CHANNELS,
@@ -475,6 +468,8 @@ export async function executeAcknowledgement(
     note?: string;
     toEmail?: string;
     toPhone?: string;
+    host?: ImsHost;
+    actor?: ImsActor | null;
   },
 ): Promise<{
   ackStatus: AckStatus;
@@ -514,102 +509,61 @@ export async function executeAcknowledgement(
     const emailSubject = (opts.subject || renderAckTemplate(eqSettings.ackEmailSubject, vars)).trim();
     const emailBody = (opts.message || renderAckTemplate(eqSettings.ackEmailBody, vars)).trim();
 
-    const webhookOn = await emailWebhookConfigured().catch(() => false);
-    if (webhookOn) {
-      try {
-        await postEmailWebhookPayload({
-          channel: "email",
+    if (opts.host?.sendEmail) {
+      const res = await opts.host
+        .sendEmail(opts.actor ?? null, tenantId, {
+          toolId: "imsdealer",
+          entityType: "enquiry",
+          entityId: row.id,
+          refNo: row.enquiry_no,
           to,
           subject: emailSubject,
           body: emailBody,
           kind: "ims.enquiry.ack",
-          enquiryId: row.id,
-          enquiryNo: row.enquiry_no,
-        });
-        await createEmailOutbox({
-          toolId: "imsdealer",
-          entityType: "enquiry",
-          entityId: row.id,
-          quoteNo: row.enquiry_no,
-          to,
-          subject: emailSubject,
-          body: emailBody,
-          status: "sent",
-          lastChannel: "webhook",
-        }).catch(() => undefined);
-        delivered = true;
-        via = "email_webhook";
-      } catch (err) {
-        hint = err instanceof Error ? err.message : "Email webhook failed — queued in outbox";
-        await createEmailOutbox({
-          toolId: "imsdealer",
-          entityType: "enquiry",
-          entityId: row.id,
-          quoteNo: row.enquiry_no,
-          to,
-          subject: emailSubject,
-          body: emailBody,
-          status: "pending",
-          lastChannel: "outbox",
-        }).catch(() => undefined);
-        delivered = false;
-        via = "email_outbox";
-      }
+          meta: { enquiryId: row.id, enquiryNo: row.enquiry_no },
+        })
+        .catch((err) => ({
+          delivered: false,
+          via: "email_outbox",
+          error: undefined as string | undefined,
+          hint: err instanceof Error ? err.message : "Email send failed",
+        }));
+      delivered = res.delivered;
+      via = res.delivered ? (res.via === "webhook" ? "email_webhook" : res.via) : "email_outbox";
+      hint = res.error ?? res.hint;
     } else {
-      await createEmailOutbox({
-        toolId: "imsdealer",
-        entityType: "enquiry",
-        entityId: row.id,
-        quoteNo: row.enquiry_no,
-        to,
-        subject: emailSubject,
-        body: emailBody,
-        status: "pending",
-        lastChannel: "outbox",
-      }).catch(() => undefined);
       delivered = false;
       via = "email_outbox";
-      hint = "Queued in Email Outbox (configure Email Webhook in Admin → Integrations for instant auto-send).";
+      hint = "Email delivery is not configured on this host.";
     }
     ackStatus = "sent";
   } else if (opts.channel === "whatsapp") {
     const rawPhone = (opts.toPhone || row.customer_phone || "").trim();
-    const phone = normalizeWaPhone(rawPhone);
+    const phone = normalizeImsWhatsAppPhone(rawPhone);
     if (!phone || phone.length < 10) throw badRequest("A valid customer phone/WhatsApp number is required");
     const msg = (opts.message || renderAckTemplate(eqSettings.ackWhatsappBody, vars)).trim();
     whatsappUrl = `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`;
 
-    const waCfg = await getWhatsAppDeliveryConfig().catch(() => ({
-      cloudConfigured: false,
-      webhookConfigured: false,
-      canAutoAttach: false,
-    }));
-    if (waCfg.cloudConfigured) {
-      try {
-        const res = await sendWhatsAppCloudText({ phones: [phone], message: msg });
-        delivered = res.sent.length > 0;
-        via = "whatsapp_cloud";
-        if (!delivered && res.errors.length) hint = res.errors[0].error;
-      } catch (err) {
-        hint = err instanceof Error ? err.message : "WhatsApp Cloud failed — open WhatsApp link directly";
-        via = "whatsapp_link";
-      }
-    } else if (waCfg.webhookConfigured) {
-      try {
-        await postWhatsAppWebhook({
-          channel: "whatsapp",
-          kind: "ims.enquiry.ack",
+    if (opts.host?.sendWhatsApp) {
+      const res = await opts.host
+        .sendWhatsApp(opts.actor ?? null, tenantId, {
           phones: [phone],
           message: msg,
-          enquiryId: row.id,
-          enquiryNo: row.enquiry_no,
-        });
-        delivered = true;
-        via = "whatsapp_webhook";
-      } catch (err) {
-        hint = err instanceof Error ? err.message : "WhatsApp webhook failed — open WhatsApp link directly";
-        via = "whatsapp_link";
-      }
+          kind: "ims.enquiry.ack",
+          entityId: row.id,
+          refNo: row.enquiry_no,
+        })
+        .catch((err) => ({
+          delivered: false,
+          via: "whatsapp_link",
+          sent: [] as string[],
+          errors: [] as Array<{ phone?: string; error: string }>,
+          error: undefined as string | undefined,
+          hint: err instanceof Error ? err.message : "WhatsApp delivery failed — open WhatsApp link directly",
+        }));
+      delivered = res.delivered;
+      via = res.delivered ? (res.via === "cloud" ? "whatsapp_cloud" : res.via === "webhook" ? "whatsapp_webhook" : res.via) : "whatsapp_link";
+      hint = res.error ?? res.hint;
     } else {
       via = "whatsapp_link";
       hint = "WhatsApp Cloud API is not configured — launch WhatsApp with the pre-filled message below.";
@@ -1050,12 +1004,17 @@ export function registerEnquiries(router: Router, deps: ImsDeps): void {
   router.get("/enquiries/meta", async (_req, res) => {
     const actor = actorOf(res);
     requireAnyPerm(res, CAN_ENQ);
-    const [settings, team, emailWebhookOn, waCfg] = await Promise.all([
+    const [settings, team, emailStatus, waCfg] = await Promise.all([
       getSettings(deps, actor.tenantId),
       listMembers(deps, actor).catch(() => []),
-      emailWebhookConfigured().catch(() => false),
-      getWhatsAppDeliveryConfig().catch(() => ({ cloudConfigured: false, webhookConfigured: false, canAutoAttach: false })),
+      deps.host.emailStatus
+        ? deps.host.emailStatus(actor.tenantId).catch(() => ({ webhookConfigured: false }))
+        : Promise.resolve({ webhookConfigured: false }),
+      deps.host.whatsappStatus
+        ? deps.host.whatsappStatus(actor.tenantId).catch(() => ({ cloudConfigured: false, webhookConfigured: false, canAutoAttach: false }))
+        : Promise.resolve({ cloudConfigured: false, webhookConfigured: false, canAutoAttach: false }),
     ]);
+    const emailWebhookOn = emailStatus.webhookConfigured;
 
     let enquirySettings = settings.enquirySettings;
     // Auto-provision a capture token on first open so Webhook integration is ready immediately
@@ -1472,6 +1431,8 @@ export function registerEnquiries(router: Router, deps: ImsDeps): void {
           channel: chosen,
           actorUserId: actor.userId,
           actorDisplayName: actorName(actor) || "Team member",
+          host: deps.host,
+          actor,
         }).catch(() => null);
         if (resAck) {
           const refreshed = await one<EnquiryRow>(
@@ -1720,6 +1681,8 @@ export function registerEnquiries(router: Router, deps: ImsDeps): void {
       note: input.note ?? undefined,
       toEmail: input.toEmail ?? undefined,
       toPhone: input.toPhone ?? undefined,
+      host: deps.host,
+      actor,
     });
 
     const fresh = (await one<EnquiryRow>(

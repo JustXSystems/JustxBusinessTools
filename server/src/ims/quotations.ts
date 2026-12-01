@@ -2,32 +2,11 @@ import type { Router } from "express";
 import type { PoolConnection } from "mysql2/promise";
 import { randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
-import { pool } from "../db.js";
-import { jsonVal } from "../lib/admin/approvals.js";
-import { logAudit } from "../lib/audit.js";
-import { ensureDocumentAccentColorColumn, normalizeDocumentAccentColor, normalizeDocumentTextTone } from "../lib/document-accent.js";
-import { ensureDocumentFooterColumn, normalizeDocumentFooter } from "../lib/document-footer.js";
-import { createEmailOutbox, emailWebhookConfigured, mapOutboxPublic, postEmailWebhookPayload } from "../lib/email-outbox.js";
-import { notifyDocumentOutbound } from "../lib/notification-billing.js";
-import { ensureSendSettingsColumn, normalizeProfileSendSettings } from "../lib/profile-send-settings.js";
-import {
-  FOLLOW_UP_REMINDER_TIMEZONE_DEFAULT,
-  localDateParts,
-  runFollowUpRemindersForProfile,
-} from "../lib/quotation-followup-reminders.js";
 import { signatureOf, signatureUpdateDecision } from "../lib/quotation-signature.js";
-import { getActiveOrgId } from "../lib/request-context.js";
-import { withFileAccessToken } from "../lib/storage.js";
-import {
-  getWhatsAppDeliveryConfig,
-  normalizeWaPhone,
-  postWhatsAppWebhook,
-  sendWhatsAppCloudDocuments,
-} from "../lib/whatsapp-cloud.js";
 import { draftInvoiceNo, insertImsInvoice, upsertParty } from "./connect.js";
 import { actorName, actorOf, isOwner, parse, qstr, recordEvent, requireAnyPerm, requirePerm, type ImsDeps } from "./context.js";
 import { exec, isoOf, json, money, one, rows, tsOf, tx, type Queryable } from "./db.js";
-import { badRequest, conflict, forbidden, notFound } from "./host.js";
+import { badRequest, conflict, forbidden, normalizeImsWhatsAppPhone, notFound } from "./host.js";
 import { addDaysISO, computeTotals, isIntraState, nameKey, round2, round3, todayISO, type ImsLineInput } from "./logic.js";
 import {
   computeQuoteTotals,
@@ -204,51 +183,15 @@ function mapQuoteRow(r: QuoteRow) {
   };
 }
 
-/** Load merged letterhead + quote settings, auto-falling back to legacy V1 config / business profile when unset. */
+/** Load merged letterhead + quote settings, auto-falling back to host profile / brand when unset. */
 export async function loadQuotationConfig(deps: ImsDeps, tenantId: number, settings: ImsSettings) {
-  await ensureDocumentAccentColorColumn().catch(() => undefined);
-  await ensureDocumentFooterColumn().catch(() => undefined);
-  await ensureSendSettingsColumn().catch(() => undefined);
+  const hostProfile = deps.host.quotationProfile
+    ? await deps.host.quotationProfile(tenantId).catch(() => null)
+    : null;
+  const brand = hostProfile ? null : await deps.host.brand(tenantId).catch(() => null);
+  const legacyCompany = hostProfile?.legacyCompany ?? {};
 
-  const profileRow = await one<{
-    organization_id?: number;
-    business_name?: string | null;
-    logo_data_url?: string | null;
-    address_line1?: string | null;
-    address_line2?: string | null;
-    state?: string | null;
-    gstin?: string | null;
-    phone?: string | null;
-    email?: string | null;
-    document_accent_color?: string | null;
-    document_text_tone?: string | null;
-    document_footer?: unknown;
-    quote_terms?: unknown;
-    send_settings?: unknown;
-  }>(
-    pool,
-    `SELECT organization_id, business_name, logo_data_url, address_line1, address_line2, state, gstin, phone, email,
-            document_accent_color, document_text_tone, document_footer, quote_terms, send_settings
-     FROM business_profiles WHERE id = :id LIMIT 1`,
-    { id: tenantId },
-  ).catch(() => null);
-
-  // Legacy V1 company config fallback (read-only) so migrating tenants see zero surprise.
-  let legacyCompany: Record<string, unknown> = {};
-  const orgId = profileRow?.organization_id ?? getActiveOrgId();
-  if (orgId) {
-    const cfg = await one<{ value: unknown }>(
-      pool,
-      `SELECT value FROM platform_config WHERE config_key = :k LIMIT 1`,
-      { k: `quotation_v1_company:${orgId}` },
-    ).catch(() => null);
-    if (cfg?.value) {
-      const parsed = typeof cfg.value === "string" ? (() => { try { return JSON.parse(cfg.value); } catch { return null; } })() : jsonVal(cfg.value) ?? cfg.value;
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) legacyCompany = parsed as Record<string, unknown>;
-    }
-  }
-
-  const profileQuoteTerms = json<Record<string, string>>(profileRow?.quote_terms, {});
+  const profileQuoteTerms = hostProfile?.quoteTerms ?? {};
   const qs: ImsQuoteSettings = {
     ...settings.quoteSettings,
     termsByEngagement:
@@ -257,7 +200,7 @@ export async function loadQuotationConfig(deps: ImsDeps, tenantId: number, setti
         : (profileQuoteTerms as ImsQuoteSettings["termsByEngagement"]),
   };
 
-  const name = String(profileRow?.business_name || settings.businessName || legacyCompany.name || "Your Company").trim();
+  const name = String(hostProfile?.businessName || brand?.name || settings.businessName || legacyCompany.name || "Your Company").trim();
   const orgCode = name.replace(/[^A-Za-z0-9]/g, "").slice(0, 3).toUpperCase();
   const customPrefix =
     qs.quotePrefix ||
@@ -268,32 +211,29 @@ export async function loadQuotationConfig(deps: ImsDeps, tenantId: number, setti
       : "");
   const quotePrefix = customPrefix || (orgCode ? `${orgCode}-QT` : "QT");
 
-  const addressFromProfile = [profileRow?.address_line1, profileRow?.address_line2]
-    .map((s) => String(s ?? "").trim())
-    .filter(Boolean)
-    .join("\n");
+  const addressFromProfile = hostProfile?.address || brand?.address || "";
 
   const company = {
     name,
-    logo: profileRow?.logo_data_url ? withFileAccessToken(profileRow.logo_data_url) : null,
+    logo: hostProfile?.logoUrl ?? brand?.logoUrl ?? null,
     tagline: qs.tagline || String(legacyCompany.tagline ?? "Quotations · Service · Sales"),
     address: settings.address || addressFromProfile || String(legacyCompany.address ?? ""),
-    state: settings.state || profileRow?.state || String(legacyCompany.state ?? "Karnataka"),
-    gstin: settings.gstin || profileRow?.gstin || String(legacyCompany.gstin ?? ""),
+    state: settings.state || hostProfile?.state || brand?.state || String(legacyCompany.state ?? "Karnataka"),
+    gstin: settings.gstin || hostProfile?.gstin || brand?.gstin || String(legacyCompany.gstin ?? ""),
     landline: qs.landline || String(legacyCompany.landline ?? ""),
-    phone: settings.phone || profileRow?.phone || String(legacyCompany.phone ?? ""),
-    email: settings.email || profileRow?.email || String(legacyCompany.email ?? ""),
+    phone: settings.phone || hostProfile?.phone || brand?.phone || String(legacyCompany.phone ?? ""),
+    email: settings.email || hostProfile?.email || brand?.email || String(legacyCompany.email ?? ""),
     salesEmail: qs.salesEmail || String(legacyCompany.salesEmail ?? ""),
     managerEmail: qs.managerEmail || String(legacyCompany.managerEmail ?? ""),
     website: qs.website || String(legacyCompany.website ?? ""),
     quotePrefix,
     place: qs.place || String(legacyCompany.place ?? "Bengaluru"),
-    documentAccentColor: normalizeDocumentAccentColor(profileRow?.document_accent_color),
-    documentTextTone: normalizeDocumentTextTone(profileRow?.document_text_tone),
-    documentFooter: normalizeDocumentFooter(profileRow?.document_footer),
+    documentAccentColor: hostProfile?.documentAccentColor ?? brand?.accent ?? "#2563eb",
+    documentTextTone: hostProfile?.documentTextTone ?? "dark",
+    documentFooter: hostProfile?.documentFooter ?? null,
   };
 
-  const sendSettings = normalizeProfileSendSettings(profileRow?.send_settings);
+  const sendSettings = hostProfile?.sendSettings ?? null;
   return { company, quoteSettings: qs, sendSettings };
 }
 
@@ -380,10 +320,14 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
   router.get("/quotations/config", async (_req, res) => {
     const actor = actorOf(res);
     const settings = await getSettings(deps, actor.tenantId);
-    const [{ company, quoteSettings, sendSettings }, emailWebhook, whatsappConfig, legacyRow] = await Promise.all([
+    const [{ company, quoteSettings, sendSettings }, emailStatus, whatsappConfig, legacyRow] = await Promise.all([
       loadQuotationConfig(deps, actor.tenantId, settings),
-      emailWebhookConfigured().catch(() => false),
-      getWhatsAppDeliveryConfig().catch(() => ({ canAutoAttach: false, cloudConfigured: false, webhookConfigured: false })),
+      deps.host.emailStatus
+        ? deps.host.emailStatus(actor.tenantId).catch(() => ({ webhookConfigured: false }))
+        : Promise.resolve({ webhookConfigured: false }),
+      deps.host.whatsappStatus
+        ? deps.host.whatsappStatus(actor.tenantId).catch(() => ({ canAutoAttach: false, cloudConfigured: false, webhookConfigured: false }))
+        : Promise.resolve({ canAutoAttach: false, cloudConfigured: false, webhookConfigured: false }),
       one<{ n: number }>(
         deps.db,
         `SELECT COUNT(*) AS n FROM document_records d
@@ -397,7 +341,7 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
       company,
       quoteSettings,
       sendSettings,
-      emailWebhookConfigured: emailWebhook,
+      emailWebhookConfigured: emailStatus.webhookConfigured,
       whatsappConfig,
       legacyCount: Number(legacyRow?.n ?? 0),
     });
@@ -509,11 +453,19 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
 
   /* ---------- Send Status & Outbound Email / WhatsApp (V1 Parity) ---------- */
   router.get("/quotations/send/email/status", async (_req, res) => {
-    res.json({ webhookConfigured: await emailWebhookConfigured().catch(() => false) });
+    const actor = actorOf(res);
+    const status = deps.host.emailStatus
+      ? await deps.host.emailStatus(actor.tenantId).catch(() => ({ webhookConfigured: false }))
+      : { webhookConfigured: false };
+    res.json(status);
   });
 
   router.get("/quotations/send/whatsapp/status", async (_req, res) => {
-    res.json(await getWhatsAppDeliveryConfig().catch(() => ({ canAutoAttach: false, cloudConfigured: false, webhookConfigured: false })));
+    const actor = actorOf(res);
+    const cfg = deps.host.whatsappStatus
+      ? await deps.host.whatsappStatus(actor.tenantId).catch(() => ({ canAutoAttach: false, cloudConfigured: false, webhookConfigured: false }))
+      : { canAutoAttach: false, cloudConfigured: false, webhookConfigured: false };
+    res.json(cfg);
   });
 
   router.post("/quotations/send/email", async (req, res) => {
@@ -535,126 +487,85 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
     if (!to) throw badRequest("Email To is required");
     if (!subject || !body) throw badRequest("Subject and message are required");
 
-    const webhookOn = await emailWebhookConfigured();
-    let outboxId: string | null = null;
-    try {
-      if (webhookOn && !queueOnly) {
-        try {
-          await postEmailWebhookPayload({
-            channel: "email",
-            to,
-            cc: cc || undefined,
-            subject,
-            body,
-            html,
-            templateId,
-            replyTo,
-            fromName,
-            fromEmail,
-            from: fromEmail && fromName ? `${fromName} <${fromEmail}>` : fromEmail || fromName || undefined,
-            kind: "ims.quotation.send",
-            quotationId,
-            quoteNo,
-            pdfBase64: req.body?.pdfBase64 ?? null,
-            filename: req.body?.filename ?? null,
-          });
-          const outbox = await createEmailOutbox({
-            toolId: "imsdealer",
-            entityType: "quotation",
-            entityId: quotationId,
-            quoteNo,
-            to,
-            cc,
-            subject,
-            body,
-            html: html ?? null,
-            templateId: templateId ?? null,
-            replyTo: replyTo ?? null,
-            fromName: fromName ?? null,
-            fromEmail: fromEmail ?? null,
-            filename: req.body?.filename ? String(req.body.filename) : null,
-            pdfBase64: req.body?.pdfBase64 ? String(req.body.pdfBase64) : null,
-            status: "sent",
-            lastChannel: "webhook",
-          });
-          outboxId = outbox.id;
-          await logAudit("ims.quotation.send.email", "quotation", quotationId ?? "", { quoteNo, to, cc, via: "webhook", outboxId }, req.ip);
-          await addAlert(deps.db, actor.tenantId, quotationId, `${quoteNo ?? "Quotation"} emailed to ${to}`);
-          notifyDocumentOutbound({
-            channel: "email",
-            title: "Quotation emailed",
-            body: `${quoteNo ?? "Quotation"} sent to ${to}${cc ? ` (cc ${cc})` : ""}.`,
-            entityType: "quotation",
-            entityId: quotationId ?? "",
-            href: quotationId ? `/ims?m=quotations&open=${quotationId}` : "/ims?m=quotations",
-          });
-          res.json({ ok: true, delivered: true, via: "webhook", outboxId, outbox: mapOutboxPublic(outbox) });
-          return;
-        } catch (err) {
-          const outbox = await createEmailOutbox({
-            toolId: "imsdealer",
-            entityType: "quotation",
-            entityId: quotationId,
-            quoteNo,
-            to,
-            cc,
-            subject,
-            body,
-            html: html ?? null,
-            templateId: templateId ?? null,
-            replyTo: replyTo ?? null,
-            fromName: fromName ?? null,
-            fromEmail: fromEmail ?? null,
-            filename: req.body?.filename ? String(req.body.filename) : null,
-            pdfBase64: req.body?.pdfBase64 ? String(req.body.pdfBase64) : null,
-            status: "failed",
-            lastChannel: "webhook",
-            lastError: err instanceof Error ? err.message : "Webhook send failed",
-          });
-          res.status(502).json({
-            error: err instanceof Error ? err.message : "Email send failed",
-            outboxId: outbox.id,
-            outbox: mapOutboxPublic(outbox),
-            hint: "Saved to Email Outbox — retry webhook, open mail app, or Open in Outlook via desktop agent.",
-          });
-          return;
-        }
-      }
+    if (!deps.host.sendEmail) {
+      res.json({
+        ok: true,
+        delivered: false,
+        via: "mailto",
+        outboxId: null,
+        webhookConfigured: false,
+        hint: "Email delivery is not configured on this host — open mailto or download PDF to attach.",
+      });
+      return;
+    }
 
-      const outbox = await createEmailOutbox({
+    try {
+      const result = await deps.host.sendEmail(actor, actor.tenantId, {
         toolId: "imsdealer",
         entityType: "quotation",
         entityId: quotationId,
-        quoteNo,
+        refNo: quoteNo,
         to,
-        cc,
+        cc: cc || undefined,
         subject,
         body,
-        html: html ?? null,
-        templateId: templateId ?? null,
-        replyTo: replyTo ?? null,
-        fromName: fromName ?? null,
-        fromEmail: fromEmail ?? null,
+        html,
+        templateId,
+        replyTo,
+        fromName,
+        fromEmail,
         filename: req.body?.filename ? String(req.body.filename) : null,
         pdfBase64: req.body?.pdfBase64 ? String(req.body.pdfBase64) : null,
-        status: "pending",
-        lastChannel: queueOnly ? "queued" : "mailto",
+        kind: "ims.quotation.send",
+        queueOnly,
+        meta: { quotationId, quoteNo },
       });
-      outboxId = outbox.id;
+
+      if (result.error) {
+        res.status(502).json({
+          error: result.error,
+          outboxId: result.outboxId ?? null,
+          outbox: result.outbox,
+          hint: result.hint,
+        });
+        return;
+      }
+
+      if (result.delivered) {
+        await deps.host
+          .audit(actor, "quotation.send.email", "quotation", quotationId ?? "", { quoteNo, to, cc, via: result.via, outboxId: result.outboxId }, req.ip)
+          .catch(() => undefined);
+        await addAlert(deps.db, actor.tenantId, quotationId, `${quoteNo ?? "Quotation"} emailed to ${to}`);
+        deps.host.notifyOutbound?.(actor.tenantId, {
+          channel: "email",
+          title: "Quotation emailed",
+          body: `${quoteNo ?? "Quotation"} sent to ${to}${cc ? ` (cc ${cc})` : ""}.`,
+          entityType: "quotation",
+          entityId: quotationId ?? "",
+          href: quotationId ? `/ims?m=quotations&open=${quotationId}` : "/ims?m=quotations",
+        });
+        res.json({
+          ok: true,
+          delivered: true,
+          via: result.via,
+          outboxId: result.outboxId ?? null,
+          outbox: result.outbox,
+        });
+        return;
+      }
+
       await addAlert(deps.db, actor.tenantId, quotationId, `${quoteNo ?? "Quotation"} email ${queueOnly ? "queued" : "prepared"} for ${to}`);
       res.json({
         ok: true,
         delivered: false,
-        via: queueOnly ? "queued" : "mailto",
-        outboxId,
-        outbox: mapOutboxPublic(outbox),
-        webhookConfigured: webhookOn,
-        hint: queueOnly
-          ? "Saved to Email Outbox. Open Sync Center / Email Outbox to send later."
-          : "No EMAIL_WEBHOOK_URL — open mailto, download PDF to attach, or use Email Outbox → Open in Outlook.",
+        via: result.via,
+        outboxId: result.outboxId ?? null,
+        outbox: result.outbox,
+        webhookConfigured: Boolean(result.webhookConfigured),
+        hint: result.hint,
       });
     } catch (err) {
-      res.status(502).json({ error: err instanceof Error ? err.message : "Email send failed", outboxId });
+      res.status(502).json({ error: err instanceof Error ? err.message : "Email send failed", outboxId: null });
     }
   });
 
@@ -667,31 +578,47 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
     const quotationId = clip(req.body?.quotationId, 64);
     const quoteNo = clip(req.body?.quoteNo, 64);
     const phonesRaw = Array.isArray(req.body?.phones) ? (req.body.phones as unknown[]) : [];
-    const phones = [...new Set(phonesRaw.map((p) => normalizeWaPhone(String(p ?? ""))).filter((p): p is string => p.length >= 10))];
+    const phones = [...new Set(phonesRaw.map((p) => normalizeImsWhatsAppPhone(String(p ?? ""))).filter((p): p is string => p.length >= 10))];
 
     if (!phones.length) throw badRequest("At least one WhatsApp number is required");
     if (!message) throw badRequest("WhatsApp message is required");
     if (!pdfBase64) throw badRequest("PDF attachment is required");
 
-    const cfg = await getWhatsAppDeliveryConfig();
-    if (!cfg.canAutoAttach) {
+    if (!deps.host.sendWhatsApp) {
       res.json({
         ok: true,
         delivered: false,
         via: "manual",
-        hint: "Configure WhatsApp under Admin → Integrations (Cloud API or webhook) for automatic PDF delivery.",
+        hint: "Configure WhatsApp integration for automatic PDF delivery.",
       });
       return;
     }
 
-    if (cfg.cloudConfigured) {
-      const result = await sendWhatsAppCloudDocuments({ phones, message, filename, pdfBase64 });
-      if (!result.sent.length) {
-        res.status(502).json({ error: result.errors[0]?.error ?? "WhatsApp Cloud API send failed", errors: result.errors });
-        return;
-      }
-      await addAlert(deps.db, actor.tenantId, quotationId, `${quoteNo ?? "Quotation"} sent on WhatsApp to ${result.sent.join(", ")}`);
-      notifyDocumentOutbound({
+    const result = await deps.host.sendWhatsApp(actor, actor.tenantId, {
+      phones,
+      message,
+      filename,
+      pdfBase64,
+      kind: "ims.quotation.send",
+      entityId: quotationId,
+      refNo: quoteNo,
+    });
+    if (result.error) {
+      res.status(502).json({ error: result.error, errors: result.errors });
+      return;
+    }
+    if (!result.delivered) {
+      res.json({ ok: true, delivered: false, via: result.via, hint: result.hint });
+      return;
+    }
+    await addAlert(
+      deps.db,
+      actor.tenantId,
+      quotationId,
+      `${quoteNo ?? "Quotation"} ${result.via === "cloud" ? "sent" : "queued"} on WhatsApp for ${result.sent.join(", ")}`,
+    );
+    if (result.via === "cloud") {
+      deps.host.notifyOutbound?.(actor.tenantId, {
         channel: "whatsapp",
         title: "Quotation sent on WhatsApp",
         body: `${quoteNo ?? "Quotation"} delivered to ${result.sent.join(", ")}.`,
@@ -699,29 +626,25 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
         entityId: quotationId ?? "",
         href: quotationId ? `/ims?m=quotations&open=${quotationId}` : "/ims?m=quotations",
       });
-      res.json({ ok: true, delivered: true, via: "cloud", sent: result.sent, errors: result.errors });
-      return;
     }
-
-    await postWhatsAppWebhook({ channel: "whatsapp", phones, message, kind: "ims.quotation.send", quotationId, quoteNo, pdfBase64, filename });
-    await addAlert(deps.db, actor.tenantId, quotationId, `${quoteNo ?? "Quotation"} queued on WhatsApp for ${phones.join(", ")}`);
-    res.json({ ok: true, delivered: true, via: "webhook", sent: phones, errors: [] });
+    res.json({ ok: true, delivered: true, via: result.via, sent: result.sent, errors: result.errors });
   });
 
   router.post("/quotations/follow-up-reminders/run-now", async (req, res) => {
     const actor = actorOf(res);
     if (!isOwner(res)) throw forbidden("Only the business owner can run follow-up reminders manually.");
-    const { date } = localDateParts(new Date(), process.env.FOLLOWUP_REMINDER_TZ?.trim() || FOLLOW_UP_REMINDER_TIMEZONE_DEFAULT);
-    const result = await runFollowUpRemindersForProfile(actor.tenantId, date);
+    const result = deps.host.runFollowUpReminders
+      ? await deps.host.runFollowUpReminders(actor.tenantId)
+      : { date: todayISO(), sent: 0, queued: 0 };
     await recordEvent(deps, actor, {
       type: "quotation.followup_reminders.run",
       entityType: "quotation",
       entityId: String(actor.tenantId),
       summary: `Ran quotation follow-up reminders (${result.sent} sent, ${result.queued} queued)`,
-      payload: { date, ...result },
+      payload: result,
       ip: req.ip,
     });
-    res.json({ ok: true, date, ...result });
+    res.json({ ok: true, ...result });
   });
 
   /* ---------- Idempotent Legacy V1 Import ---------- */

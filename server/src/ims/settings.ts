@@ -1,6 +1,5 @@
 import type { Router } from "express";
 import { z } from "zod";
-import { isPlatformAdmin } from "../lib/platform-admin.js";
 import { accessOf, actorOf, optText, parse, recordEvent, requirePerm, type ImsAccess, type ImsDeps } from "./context.js";
 import { exec, json, money, one, tx, type Queryable } from "./db.js";
 import {
@@ -1080,7 +1079,8 @@ export type ClearOperationalResult = {
  * Quotation V1 records (document_records / platform_config / reminders) are never modified.
  */
 export async function clearOperationalData(deps: ImsDeps, actor: ImsActor, confirmName: string): Promise<ClearOperationalResult> {
-  if (!isPlatformAdmin()) throw forbidden("Only a JBT Super Admin can clear IMS operational data");
+  const allowed = deps.host.canClearOperationalData ? await deps.host.canClearOperationalData(actor) : false;
+  if (!allowed) throw forbidden("Only an administrator can clear IMS operational data");
   const settings = await getSettings(deps, actor.tenantId);
   const expected = settings.businessName.trim().toLowerCase();
   if (!expected || confirmName.trim().toLowerCase() !== expected) {
@@ -1137,7 +1137,8 @@ export function registerSettings(router: Router, deps: ImsDeps): void {
 
   router.post("/settings/clear-operational", async (req, res) => {
     const actor = actorOf(res);
-    if (!isPlatformAdmin()) throw forbidden("Only a JBT Super Admin can clear IMS operational data");
+    const allowed = deps.host.canClearOperationalData ? await deps.host.canClearOperationalData(actor) : false;
+    if (!allowed) throw forbidden("Only an administrator can clear IMS operational data");
     const input = parse(ClearOperationalInput, req.body);
     res.json(await clearOperationalData(deps, actor, input.confirmName));
   });

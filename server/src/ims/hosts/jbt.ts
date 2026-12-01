@@ -1,13 +1,45 @@
 import type { Request } from "express";
 import { pool } from "../../db.js";
+import { jsonVal } from "../../lib/admin/approvals.js";
 import { logAudit } from "../../lib/audit.js";
-import { ensureDocumentAccentColorColumn } from "../../lib/document-accent.js";
+import { ensureDocumentAccentColorColumn, normalizeDocumentAccentColor, normalizeDocumentTextTone } from "../../lib/document-accent.js";
+import { ensureDocumentFooterColumn, normalizeDocumentFooter } from "../../lib/document-footer.js";
+import { createEmailOutbox, emailWebhookConfigured, mapOutboxPublic, postEmailWebhookPayload } from "../../lib/email-outbox.js";
+import { getOrgFeatureSwitches, isFeatureSwitchKey } from "../../lib/feature-switches.js";
+import { getProfileImsModules } from "../../lib/ims-profile-modules.js";
+import { notifyDocumentOutbound } from "../../lib/notification-billing.js";
 import type { NotificationEventType } from "../../lib/notification-events.js";
 import { publishNotificationAsync } from "../../lib/notification-publish.js";
-import { getRequestContext } from "../../lib/request-context.js";
-import { withBrowserFileAccessToken } from "../../lib/storage.js";
+import { isPlatformAdmin } from "../../lib/platform-admin.js";
+import { ensureSendSettingsColumn, normalizeProfileSendSettings } from "../../lib/profile-send-settings.js";
+import {
+  FOLLOW_UP_REMINDER_TIMEZONE_DEFAULT,
+  localDateParts,
+  runFollowUpRemindersForProfile,
+} from "../../lib/quotation-followup-reminders.js";
+import { getActiveOrgId, getRequestContext } from "../../lib/request-context.js";
+import { withBrowserFileAccessToken, withFileAccessToken } from "../../lib/storage.js";
+import {
+  getWhatsAppDeliveryConfig,
+  postWhatsAppWebhook,
+  sendWhatsAppCloudDocuments,
+  sendWhatsAppCloudText,
+} from "../../lib/whatsapp-cloud.js";
 import { requireWriteAccess } from "../../middleware/require-write.js";
-import type { ImsActor, ImsBrand, ImsHost, ImsHostRole, ImsHostUser, ImsNoticeKind } from "../host.js";
+import { json, one } from "../db.js";
+import type {
+  ImsActor,
+  ImsBrand,
+  ImsEmailSendRequest,
+  ImsEmailSendResult,
+  ImsHost,
+  ImsHostRole,
+  ImsHostUser,
+  ImsNoticeKind,
+  ImsQuotationHostProfile,
+  ImsWhatsAppSendRequest,
+  ImsWhatsAppSendResult,
+} from "../host.js";
 
 export const IMS_TOOL_ID = "imsdealer";
 
@@ -66,6 +98,20 @@ export const jbtImsHost: ImsHost = {
 
   requireWrite: requireWriteAccess,
 
+  async enabledModules(actor): Promise<string[] | null> {
+    return getProfileImsModules(pool, actor.tenantId);
+  },
+
+  async feature(_actor, key): Promise<boolean> {
+    const ctx = getRequestContext();
+    if (!ctx || !isFeatureSwitchKey(key)) return false;
+    return (await getOrgFeatureSwitches(ctx.organizationId))[key];
+  },
+
+  canClearOperationalData(): boolean {
+    return isPlatformAdmin();
+  },
+
   async audit(_actor, action, entityType, entityId, diff, ip) {
     await logAudit(`ims.${action}`, entityType, entityId, diff, ip);
   },
@@ -84,6 +130,308 @@ export const jbtImsHost: ImsHost = {
       meta: { source: "ims" },
       expiresInHours: 336,
     });
+  },
+
+  async notifyPublic(tenantId, notice) {
+    let orgId: number | undefined;
+    try {
+      const orgRow = await one<{ organization_id: number }>(
+        pool,
+        `SELECT organization_id FROM business_profiles WHERE id = :id LIMIT 1`,
+        { id: tenantId },
+      );
+      if (orgRow) orgId = Number(orgRow.organization_id);
+    } catch {
+      /* best-effort */
+    }
+    publishNotificationAsync({
+      eventType: notice.eventType as NotificationEventType,
+      title: notice.title,
+      body: notice.body,
+      ...(orgId != null ? { organizationId: orgId } : {}),
+      businessProfileId: tenantId,
+      href: notice.href,
+      entityType: notice.entityType,
+      entityId: notice.entityId,
+      ...(notice.dedupeKey ? { dedupeKey: notice.dedupeKey } : {}),
+      ...(notice.severity ? { severity: notice.severity } : {}),
+      ...(notice.targetUserId !== undefined ? { targetUserId: notice.targetUserId } : {}),
+      meta: notice.meta,
+      expiresInHours: notice.expiresInHours ?? 336,
+    });
+  },
+
+  notifyOutbound(_tenantId, notice) {
+    notifyDocumentOutbound(notice);
+  },
+
+  fileUrl(url: string): string {
+    return withBrowserFileAccessToken(url) ?? url;
+  },
+
+  async emailStatus(): Promise<{ webhookConfigured: boolean }> {
+    return { webhookConfigured: await emailWebhookConfigured().catch(() => false) };
+  },
+
+  async sendEmail(_actor, _tenantId, req: ImsEmailSendRequest): Promise<ImsEmailSendResult> {
+    const webhookOn = await emailWebhookConfigured().catch(() => false);
+    if (webhookOn && !req.queueOnly) {
+      try {
+        await postEmailWebhookPayload({
+          channel: "email",
+          to: req.to,
+          cc: req.cc || undefined,
+          subject: req.subject,
+          body: req.body,
+          html: req.html,
+          templateId: req.templateId,
+          replyTo: req.replyTo,
+          fromName: req.fromName,
+          fromEmail: req.fromEmail,
+          from:
+            req.fromEmail && req.fromName
+              ? `${req.fromName} <${req.fromEmail}>`
+              : req.fromEmail || req.fromName || undefined,
+          kind: req.kind,
+          ...(req.meta ?? {}),
+          pdfBase64: req.pdfBase64 ?? null,
+          filename: req.filename ?? null,
+        });
+        const outbox = await createEmailOutbox({
+          toolId: req.toolId ?? "imsdealer",
+          entityType: req.entityType,
+          entityId: req.entityId,
+          quoteNo: req.refNo ?? null,
+          to: req.to,
+          cc: req.cc || undefined,
+          subject: req.subject,
+          body: req.body,
+          html: req.html ?? null,
+          templateId: req.templateId ?? null,
+          replyTo: req.replyTo ?? null,
+          fromName: req.fromName ?? null,
+          fromEmail: req.fromEmail ?? null,
+          filename: req.filename ?? null,
+          pdfBase64: req.pdfBase64 ?? null,
+          status: "sent",
+          lastChannel: "webhook",
+        }).catch(() => null);
+        return {
+          delivered: true,
+          via: "webhook",
+          outboxId: outbox?.id ?? null,
+          outbox: outbox ? mapOutboxPublic(outbox) : undefined,
+          webhookConfigured: true,
+        };
+      } catch (err) {
+        const errorMsg = err instanceof Error ? err.message : "Webhook send failed";
+        const outbox = await createEmailOutbox({
+          toolId: req.toolId ?? "imsdealer",
+          entityType: req.entityType,
+          entityId: req.entityId,
+          quoteNo: req.refNo ?? null,
+          to: req.to,
+          cc: req.cc || undefined,
+          subject: req.subject,
+          body: req.body,
+          html: req.html ?? null,
+          templateId: req.templateId ?? null,
+          replyTo: req.replyTo ?? null,
+          fromName: req.fromName ?? null,
+          fromEmail: req.fromEmail ?? null,
+          filename: req.filename ?? null,
+          pdfBase64: req.pdfBase64 ?? null,
+          status: req.entityType === "enquiry" ? "pending" : "failed",
+          lastChannel: req.entityType === "enquiry" ? "outbox" : "webhook",
+          lastError: errorMsg,
+        }).catch(() => null);
+        return {
+          delivered: false,
+          via: "email_outbox",
+          outboxId: outbox?.id ?? null,
+          outbox: outbox ? mapOutboxPublic(outbox) : undefined,
+          webhookConfigured: true,
+          error: errorMsg,
+          hint: "Saved to Email Outbox — retry webhook, open mail app, or Open in Outlook via desktop agent.",
+        };
+      }
+    }
+
+    const outbox = await createEmailOutbox({
+      toolId: req.toolId ?? "imsdealer",
+      entityType: req.entityType,
+      entityId: req.entityId,
+      quoteNo: req.refNo ?? null,
+      to: req.to,
+      cc: req.cc || undefined,
+      subject: req.subject,
+      body: req.body,
+      html: req.html ?? null,
+      templateId: req.templateId ?? null,
+      replyTo: req.replyTo ?? null,
+      fromName: req.fromName ?? null,
+      fromEmail: req.fromEmail ?? null,
+      filename: req.filename ?? null,
+      pdfBase64: req.pdfBase64 ?? null,
+      status: "pending",
+      lastChannel: req.queueOnly ? "queued" : req.entityType === "enquiry" ? "outbox" : "mailto",
+    }).catch(() => null);
+    return {
+      delivered: false,
+      via: req.queueOnly ? "queued" : req.entityType === "enquiry" ? "email_outbox" : "mailto",
+      outboxId: outbox?.id ?? null,
+      outbox: outbox ? mapOutboxPublic(outbox) : undefined,
+      webhookConfigured: webhookOn,
+      hint: req.queueOnly
+        ? "Saved to Email Outbox. Open Sync Center / Email Outbox to send later."
+        : "No EMAIL_WEBHOOK_URL — open mailto, download PDF to attach, or use Email Outbox → Open in Outlook.",
+    };
+  },
+
+  async whatsappStatus() {
+    return getWhatsAppDeliveryConfig().catch(() => ({
+      cloudConfigured: false,
+      webhookConfigured: false,
+      canAutoAttach: false,
+    }));
+  },
+
+  async sendWhatsApp(_actor, _tenantId, req: ImsWhatsAppSendRequest): Promise<ImsWhatsAppSendResult> {
+    const cfg = await getWhatsAppDeliveryConfig().catch(() => ({
+      cloudConfigured: false,
+      webhookConfigured: false,
+      canAutoAttach: false,
+    }));
+    const hasAttachment = Boolean(req.pdfBase64);
+    if (hasAttachment && !cfg.canAutoAttach) {
+      return {
+        delivered: false,
+        via: "manual",
+        sent: [],
+        errors: [],
+        hint: "Configure WhatsApp under Admin → Integrations (Cloud API or webhook) for automatic PDF delivery.",
+      };
+    }
+    if (cfg.cloudConfigured) {
+      const result = hasAttachment
+        ? await sendWhatsAppCloudDocuments({
+            phones: req.phones,
+            message: req.message,
+            filename: req.filename || "document.pdf",
+            pdfBase64: req.pdfBase64!,
+          })
+        : await sendWhatsAppCloudText({ phones: req.phones, message: req.message });
+      return {
+        delivered: result.sent.length > 0,
+        via: "cloud",
+        sent: result.sent,
+        errors: result.errors,
+        ...(result.sent.length === 0 ? { error: result.errors[0]?.error ?? "WhatsApp Cloud API send failed" } : {}),
+      };
+    }
+    if (cfg.webhookConfigured) {
+      await postWhatsAppWebhook({
+        channel: "whatsapp",
+        phones: req.phones,
+        message: req.message,
+        kind: req.kind,
+        ...(req.entityId ? { entityId: req.entityId, quotationId: req.entityId, enquiryId: req.entityId } : {}),
+        ...(req.refNo ? { quoteNo: req.refNo, enquiryNo: req.refNo } : {}),
+        ...(req.pdfBase64 ? { pdfBase64: req.pdfBase64, filename: req.filename } : {}),
+      });
+      return { delivered: true, via: "webhook", sent: req.phones, errors: [] };
+    }
+    return {
+      delivered: false,
+      via: "whatsapp_link",
+      sent: [],
+      errors: [],
+      hint: "WhatsApp Cloud API is not configured — launch WhatsApp with the pre-filled message below.",
+    };
+  },
+
+  async quotationProfile(tenantId: number): Promise<ImsQuotationHostProfile | null> {
+    await ensureDocumentAccentColorColumn().catch(() => undefined);
+    await ensureDocumentFooterColumn().catch(() => undefined);
+    await ensureSendSettingsColumn().catch(() => undefined);
+
+    const profileRow = await one<{
+      organization_id?: number;
+      business_name?: string | null;
+      logo_data_url?: string | null;
+      address_line1?: string | null;
+      address_line2?: string | null;
+      state?: string | null;
+      gstin?: string | null;
+      phone?: string | null;
+      email?: string | null;
+      document_accent_color?: string | null;
+      document_text_tone?: string | null;
+      document_footer?: unknown;
+      quote_terms?: unknown;
+      send_settings?: unknown;
+    }>(
+      pool,
+      `SELECT organization_id, business_name, logo_data_url, address_line1, address_line2, state, gstin, phone, email,
+              document_accent_color, document_text_tone, document_footer, quote_terms, send_settings
+       FROM business_profiles WHERE id = :id LIMIT 1`,
+      { id: tenantId },
+    ).catch(() => null);
+
+    let legacyCompany: Record<string, unknown> = {};
+    const orgId = profileRow?.organization_id ?? getActiveOrgId();
+    if (orgId) {
+      const cfg = await one<{ value: unknown }>(
+        pool,
+        `SELECT value FROM platform_config WHERE config_key = :k LIMIT 1`,
+        { k: `quotation_v1_company:${orgId}` },
+      ).catch(() => null);
+      if (cfg?.value) {
+        const parsed =
+          typeof cfg.value === "string"
+            ? (() => {
+                try {
+                  return JSON.parse(cfg.value);
+                } catch {
+                  return null;
+                }
+              })()
+            : jsonVal(cfg.value) ?? cfg.value;
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          legacyCompany = parsed as Record<string, unknown>;
+        }
+      }
+    }
+
+    const addressFromProfile = [profileRow?.address_line1, profileRow?.address_line2]
+      .map((s) => String(s ?? "").trim())
+      .filter(Boolean)
+      .join("\n");
+
+    return {
+      businessName: profileRow?.business_name ?? null,
+      logoUrl: profileRow?.logo_data_url ? withFileAccessToken(profileRow.logo_data_url) : null,
+      address: addressFromProfile || null,
+      state: profileRow?.state ?? null,
+      gstin: profileRow?.gstin ?? null,
+      phone: profileRow?.phone ?? null,
+      email: profileRow?.email ?? null,
+      documentAccentColor: normalizeDocumentAccentColor(profileRow?.document_accent_color),
+      documentTextTone: normalizeDocumentTextTone(profileRow?.document_text_tone),
+      documentFooter: normalizeDocumentFooter(profileRow?.document_footer),
+      quoteTerms: json<Record<string, string>>(profileRow?.quote_terms, {}),
+      sendSettings: normalizeProfileSendSettings(profileRow?.send_settings),
+      legacyCompany,
+    };
+  },
+
+  async runFollowUpReminders(tenantId: number) {
+    const { date } = localDateParts(
+      new Date(),
+      process.env.FOLLOWUP_REMINDER_TZ?.trim() || FOLLOW_UP_REMINDER_TIMEZONE_DEFAULT,
+    );
+    const result = await runFollowUpRemindersForProfile(tenantId, date);
+    return { date, ...result };
   },
 
   async brand(tenantId: number): Promise<ImsBrand> {

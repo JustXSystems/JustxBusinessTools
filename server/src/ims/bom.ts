@@ -1,8 +1,6 @@
 import type { Router } from "express";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { getOrgFeatureSwitches } from "../lib/feature-switches.js";
-import { getRequestContext } from "../lib/request-context.js";
 import { actorOf, can, isOwner, isoDate, optText, parse, parsePatch, qint, qstr, recordEvent, requireAnyPerm, requirePerm, type ImsDeps } from "./context.js";
 import { exec, isoOf, likeOf, money, one, rows, tsOf, tx, type Queryable } from "./db.js";
 import { badRequest, conflict, forbidden, notFound } from "./host.js";
@@ -1106,12 +1104,13 @@ export function registerBom(router: Router, deps: ImsDeps): void {
 
   router.post("/bom/packages/seed-samples", async (_req, res) => {
     requirePerm(res, "bomPackages");
-    const ctx = getRequestContext();
-    const features = ctx ? await getOrgFeatureSwitches(ctx.organizationId) : null;
-    if (!features?.["ims.bom.sample_templates"]) {
+    const actor = actorOf(res);
+    const enabled = deps.host.feature
+      ? await deps.host.feature(actor, "ims.bom.sample_templates").catch(() => false)
+      : false;
+    if (!enabled) {
       throw forbidden("Sample BOM templates are turned off. An admin can enable them in Admin → Tools → Justxsystems IMS — Dealer → Switches.");
     }
-    const actor = actorOf(res);
     const created: BomPackage[] = [];
     await tx(deps.db, async (conn) => {
       for (const sample of samplePackages()) {
