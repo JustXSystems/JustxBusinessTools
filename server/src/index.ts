@@ -18,6 +18,7 @@ import sequencesRouter from "./routes/sequences.js";
 import statsRouter from "./routes/stats.js";
 import subscriptionRouter from "./routes/subscription.js";
 import onPremSelfServiceRouter from "./routes/onprem-self-service.js";
+import installerKitRouter from "./routes/installer-kit.js";
 import toolsRouter from "./routes/tools.js";
 import tasksRouter from "./routes/tasks.js";
 import webhooksRouter from "./routes/webhooks.js";
@@ -67,6 +68,7 @@ import { pool } from "./db.js";
 import publicStatusRouter from "./routes/public-status.js";
 import publicGmap2MapplsRouter from "./routes/public-gmap2mappls.js";
 import publicLicenseRouter from "./routes/public-license.js";
+import publicInstallerRouter from "./routes/public-installer.js";
 
 try {
   validateServerEnv();
@@ -195,6 +197,7 @@ app.use("/api/sequences", sequencesRouter);
 app.use("/api/tools", toolsRouter);
 app.use("/api/stats", statsRouter);
 app.use("/api/subscription/onprem-licenses", onPremSelfServiceRouter);
+app.use("/api/subscription/installer-kit", installerKitRouter);
 app.use("/api/subscription", subscriptionRouter);
 app.use("/api/webhooks", webhookRateLimit, webhooksRouter);
 app.use("/api/public/quotation-v1", publicQuoteRateLimit, publicQuotationV1Router);
@@ -204,6 +207,7 @@ app.use("/api/public/ims-enquiry", publicQuoteRateLimit, publicImsEnquiryRouter)
 app.use("/api/public/status", publicStatusRouter);
 app.use("/api/public/gmap2mappls", publicQuoteRateLimit, publicGmap2MapplsRouter);
 app.use("/api/license/v1", licenseRateLimit, publicLicenseRouter);
+app.use("/api/installer/v1", licenseRateLimit, publicInstallerRouter);
 app.use("/api/quotation-v1", quotationV1Router);
 app.use("/api/site-survey-v1", siteSurveyV1Router);
 app.use("/api/artifacts", artifactsRouter);

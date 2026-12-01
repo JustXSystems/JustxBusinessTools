@@ -1,0 +1,119 @@
+import { Router, type Request } from "express";
+import type { Pool } from "mysql2/promise";
+import { z } from "zod";
+import {
+  buildDeployBundlePayload,
+  exchangeBootstrapTokenForManifest,
+  readInstallerEngineAsset,
+  recordInstallerTelemetry,
+} from "../lib/onprem-installer.js";
+import type { LicenseKeyPair } from "../lib/onprem-license-crypto.js";
+
+const ManifestReqSchema = z.object({
+  token: z.string().trim().min(16).max(200),
+  os: z.string().trim().max(32).optional().nullable(),
+  arch: z.string().trim().max(32).optional().nullable(),
+  hostname: z.string().trim().max(255).optional().nullable(),
+});
+
+const TelemetryReqSchema = z.object({
+  token: z.string().trim().min(16).max(200),
+  stage: z.string().trim().min(1).max(64),
+  status: z.enum(["info", "ok", "warn", "error"]).optional(),
+  progressPct: z.number().min(0).max(100).optional(),
+  message: z.string().trim().max(500).optional().nullable(),
+  os: z.string().trim().max(32).optional().nullable(),
+  arch: z.string().trim().max(32).optional().nullable(),
+  hostname: z.string().trim().max(255).optional().nullable(),
+  installedUrl: z.string().trim().max(500).optional().nullable(),
+  error: z.string().trim().max(500).optional().nullable(),
+  detail: z.record(z.string(), z.unknown()).optional().nullable(),
+});
+
+export function resolvePublicApiOrigin(req: Request): string {
+  const configured = process.env.JBT_PUBLIC_ORIGIN?.trim() || process.env.PUBLIC_URL?.trim();
+  if (configured) return configured.replace(/\/+$/, "");
+  const proto = (req.get("x-forwarded-proto") || req.protocol || "https").split(",")[0].trim();
+  const host = (req.get("x-forwarded-host") || req.get("host") || "justxsystems.com").split(",")[0].trim();
+  return `${proto}://${host}`;
+}
+
+export type PublicInstallerRouterDeps = {
+  db?: Pool;
+  keyPair?: LicenseKeyPair;
+  encryptionKey?: string;
+};
+
+/**
+ * Public Slim Web-Installer API (`/api/installer/v1/*`).
+ * Authenticated via short-lived, single-org HMAC/SHA-256 bootstrap tokens (`jbt_inst_*`).
+ */
+export function createPublicInstallerRouter(deps?: PublicInstallerRouterDeps): Router {
+  const router = Router();
+
+  router.post("/manifest", async (req, res) => {
+    const parsed = ManifestReqSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      res.status(400).json({ code: "INVALID_REQUEST", error: "Valid bootstrap token is required." });
+      return;
+    }
+    const baseUrl = resolvePublicApiOrigin(req);
+    const result = await exchangeBootstrapTokenForManifest({
+      token: parsed.data.token,
+      baseUrl,
+      os: parsed.data.os,
+      arch: parsed.data.arch,
+      hostname: parsed.data.hostname,
+      ip: req.ip ?? null,
+      db: deps?.db,
+      keyPair: deps?.keyPair,
+      encryptionKey: deps?.encryptionKey,
+    });
+    if (!result.ok) {
+      res.status(result.status).json({ code: result.code, error: result.error });
+      return;
+    }
+    res.json({ ok: true, tokenId: result.tokenId, manifest: result.manifest });
+  });
+
+  router.get("/bundle", async (_req, res) => {
+    const bundle = await buildDeployBundlePayload();
+    res.setHeader("X-Justx-SHA256", bundle.sha256);
+    res.setHeader("Cache-Control", "no-store");
+    res.json(bundle);
+  });
+
+  router.get("/engine.mjs", async (_req, res) => {
+    const asset = await readInstallerEngineAsset();
+    if (!asset) {
+      res.status(404).json({ error: "Installer engine asset not yet packaged." });
+      return;
+    }
+    res.setHeader("Content-Type", "application/javascript; charset=utf-8");
+    res.setHeader("X-Justx-SHA256", asset.sha256);
+    res.setHeader("Cache-Control", "no-store");
+    res.send(asset.content);
+  });
+
+  router.post("/telemetry", async (req, res) => {
+    const parsed = TelemetryReqSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      res.status(400).json({ error: "Invalid telemetry payload" });
+      return;
+    }
+    const result = await recordInstallerTelemetry({
+      ...parsed.data,
+      ip: req.ip ?? null,
+      db: deps?.db,
+    });
+    if (!result.ok) {
+      res.status(result.status ?? 400).json({ error: result.error });
+      return;
+    }
+    res.json({ ok: true });
+  });
+
+  return router;
+}
+
+export default createPublicInstallerRouter();
