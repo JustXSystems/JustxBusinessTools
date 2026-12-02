@@ -27,21 +27,31 @@ const JUSTX_LOGO_DEFAULT = publicAssetUrl("/icons/justx-logo.png");
 const IMS_PRODUCT_ICON = publicAssetUrl("/icons/IMS/justx-invoice-icon.svg");
 const BOS_PRODUCT_ICON = publicAssetUrl("/icons/BOS/png/mark-dark/bos-mark-dark-32.png");
 
-function ProductLogos({ product, size = "h-4 w-4" }: { product: OnPremProduct; size?: string }) {
+/** Standard Windows icon sizes (16 / 24 px). Inline style so no page CSS can enlarge them. */
+const ICON_16 = { width: 16, height: 16, maxWidth: 16, maxHeight: 16, flex: "none" } as const;
+const ICON_24 = { width: 24, height: 24, maxWidth: 24, maxHeight: 24, flex: "none" } as const;
+
+function ProductLogos({ product }: { product: OnPremProduct }) {
   return (
     <span className="inline-flex items-center gap-1">
       {product === "ims" || product === "suite" ? (
         <img
           src={IMS_PRODUCT_ICON}
           alt="Justxsystems IMS"
-          className={`${size} rounded object-contain`}
+          width={16}
+          height={16}
+          style={ICON_16}
+          className="rounded-sm object-contain"
         />
       ) : null}
       {product === "bos" || product === "suite" ? (
         <img
           src={BOS_PRODUCT_ICON}
           alt="Justxsystems BOS"
-          className={`${size} rounded object-contain`}
+          width={16}
+          height={16}
+          style={ICON_16}
+          className="rounded-sm object-contain"
         />
       ) : null}
     </span>
@@ -181,7 +191,14 @@ export function ErpInstallKitCard({ fullPage = false }: { fullPage?: boolean }) 
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-start gap-3.5">
             <div className="shrink-0 rounded-lg border border-teal-400/30 bg-slate-900/80 p-1.5 shadow-lg">
-              <img src={justxLogo} alt="Justxsystems" className="h-6 w-6 rounded object-contain" />
+              <img
+                src={justxLogo}
+                alt="Justxsystems"
+                width={24}
+                height={24}
+                style={ICON_24}
+                className="rounded object-contain"
+              />
             </div>
             <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
@@ -191,7 +208,7 @@ export function ErpInstallKitCard({ fullPage = false }: { fullPage?: boolean }) 
               </span>
               {eligibility?.recommendedProduct ? (
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-cyan-400/35 bg-cyan-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-cyan-200">
-                  <ProductLogos product={eligibility.recommendedProduct} size="h-4 w-4" />
+                  <ProductLogos product={eligibility.recommendedProduct} />
                   {formatProductLabel(eligibility.recommendedProduct)}
                 </span>
               ) : null}
@@ -285,7 +302,7 @@ export function ErpInstallKitCard({ fullPage = false }: { fullPage?: boolean }) 
                         : "border-slate-700 bg-slate-900/60 text-slate-300 hover:border-slate-500"
                     }`}
                   >
-                    <ProductLogos product={prod} size="h-4 w-4" />
+                    <ProductLogos product={prod} />
                     {formatProductLabel(prod)}
                   </button>
                 ))}

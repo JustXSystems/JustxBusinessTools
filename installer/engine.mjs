@@ -591,9 +591,10 @@ function renderInstallerHtml(bootstrap) {
     gap: 14px;
   }
   .orb {
-    width: 48px;
-    height: 48px;
-    border-radius: 14px;
+    width: 36px;
+    height: 36px;
+    flex: none;
+    border-radius: 8px;
     background: linear-gradient(135deg, var(--indigo), var(--cyan));
     display: grid;
     place-items: center;
@@ -602,22 +603,15 @@ function renderInstallerHtml(bootstrap) {
     box-shadow: 0 0 28px rgba(99, 102, 241, 0.55);
   }
   .orb img {
-    width: 34px;
-    height: 34px;
-    border-radius: 8px;
+    width: 24px;
+    height: 24px;
+    border-radius: 4px;
     object-fit: contain;
   }
   .logo-zoom {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), filter 0.2s ease;
-    cursor: pointer;
-  }
-  .logo-zoom:hover {
-    transform: scale(1.5);
-    z-index: 30;
-    filter: drop-shadow(0 6px 16px rgba(34, 211, 238, 0.45));
   }
   .prod-logos {
     display: inline-flex;
@@ -625,9 +619,9 @@ function renderInstallerHtml(bootstrap) {
     gap: 8px;
   }
   .prod-logos img {
-    width: 24px;
-    height: 24px;
-    border-radius: 6px;
+    width: 16px;
+    height: 16px;
+    border-radius: 3px;
     object-fit: contain;
   }
   h1 { margin: 0; font-size: 21px; letter-spacing: -0.02em; }
@@ -773,7 +767,7 @@ function renderInstallerHtml(bootstrap) {
   <div class="card hero">
     <div class="brand">
       <div class="orb logo-zoom">
-        <img id="justx-logo" alt="Justxsystems" onerror="this.style.display='none';this.parentNode.textContent='JX'" />
+        <img id="justx-logo" alt="Justxsystems" width="24" height="24" onerror="this.style.display='none';this.parentNode.textContent='JX'" />
       </div>
       <div>
         <h1>Justxsystems ERP Setup</h1>
@@ -872,10 +866,10 @@ function renderInstallerHtml(bootstrap) {
     const p = String(prod || "").toLowerCase();
     const icons = [];
     if (p === "ims" || p === "suite") {
-      icons.push('<span class="logo-zoom" title="Justxsystems IMS"><img src="' + originBase + '/icons/IMS/justx-invoice-icon.svg" alt="IMS" /></span>');
+      icons.push('<span class="logo-zoom" title="Justxsystems IMS"><img src="' + originBase + '/icons/IMS/justx-invoice-icon.svg" alt="IMS" width="16" height="16" /></span>');
     }
     if (p === "bos" || p === "suite") {
-      icons.push('<span class="logo-zoom" title="Justxsystems BOS"><img src="' + originBase + '/icons/BOS/svg/bos-mark-dark.svg" alt="BOS" /></span>');
+      icons.push('<span class="logo-zoom" title="Justxsystems BOS"><img src="' + originBase + '/icons/BOS/png/mark-dark/bos-mark-dark-32.png" alt="BOS" width="16" height="16" /></span>');
     }
     host.innerHTML = icons.join("");
   }
