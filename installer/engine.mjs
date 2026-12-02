@@ -821,6 +821,7 @@ function renderInstallerHtml(bootstrap) {
         <input id="domain" placeholder="erp.yourcompany.com (optional)" />
       </div>
       <button class="btn-primary" id="start-btn">Start Automated ERP Installation &rarr;</button>
+      <p class="sub" id="auto-note" style="display:none;margin-top:8px"></p>
 
       <h3 style="margin:18px 0 4px;font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:0.06em">System Preflight</h3>
       <div class="check-list" id="preflight-list">
@@ -984,7 +985,58 @@ function renderInstallerHtml(bootstrap) {
     }
   }
 
-  document.getElementById("start-btn").addEventListener("click", startInstall);
+  // Auto-start grace period: let the user review/edit the fields and click Start themselves.
+  // If nobody touches anything for AUTO_START_SECONDS, continue automatically. Any edit restarts the wait.
+  const AUTO_START_SECONDS = 60;
+  const autoNote = document.getElementById("auto-note");
+  const configInputs = ["installDir", "webPort", "apiPort", "dbPort", "adminEmail", "adminPassword", "domain"]
+    .map((id) => document.getElementById(id));
+  let autoTimer = null;
+  let autoLeft = AUTO_START_SECONDS;
+
+  function stopAutoStart(message) {
+    if (autoTimer) clearInterval(autoTimer);
+    autoTimer = null;
+    if (message) {
+      autoNote.textContent = message;
+      autoNote.style.display = "block";
+    } else {
+      autoNote.style.display = "none";
+    }
+  }
+
+  function renderAutoNote() {
+    autoNote.textContent = "Review or edit the settings above. Installation starts automatically in " + autoLeft +
+      "s - or click Start now. Editing any field restarts this timer.";
+    autoNote.style.display = "block";
+  }
+
+  function beginAutoStart() {
+    stopAutoStart();
+    autoLeft = AUTO_START_SECONDS;
+    renderAutoNote();
+    autoTimer = setInterval(() => {
+      autoLeft -= 1;
+      if (autoLeft <= 0) {
+        stopAutoStart("Starting installation...");
+        startInstall();
+      } else {
+        renderAutoNote();
+      }
+    }, 1000);
+  }
+
+  document.getElementById("start-btn").addEventListener("click", () => {
+    stopAutoStart();
+    startInstall();
+  });
+  if (BOOT.autoStart) {
+    configInputs.forEach((el) => {
+      if (!el) return;
+      el.addEventListener("input", () => { if (autoTimer) beginAutoStart(); });
+      el.addEventListener("focus", () => { if (autoTimer) beginAutoStart(); });
+    });
+  }
   document.getElementById("finish-btn").addEventListener("click", async () => {
     const btn = document.getElementById("finish-btn");
     btn.disabled = true;
@@ -994,7 +1046,7 @@ function renderInstallerHtml(bootstrap) {
   });
   renderTimeline();
   loadPreflight().then(() => {
-    if (BOOT.autoStart) setTimeout(startInstall, 900);
+    if (BOOT.autoStart) beginAutoStart();
   });
 </script>
 </body>

@@ -271,6 +271,8 @@ describe("Futuristic Local Interactive Installer Engine (Issue #80)", () => {
       // (a comment) and broke the whole script — the Start button then did nothing.
       const script = html.slice(html.indexOf("<script>") + 8, html.indexOf("</script>"));
       expect(() => new Function(script)).not.toThrow();
+      expect(script).toContain("AUTO_START_SECONDS = 60");
+      expect(script).not.toContain("setTimeout(startInstall");
 
       const favRes = await fetch(`${uiUrl}/favicon.ico`, { headers: { Connection: "close" } });
       expect(favRes.status).toBe(204);
