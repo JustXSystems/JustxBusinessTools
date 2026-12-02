@@ -3,9 +3,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useAuth } from "@/components/auth/AuthProvider";
+import { usePlatformBranding } from "@/components/branding/BrandingProvider";
 import { useToast } from "@/components/common/ToastProvider";
 import { api } from "@/lib/api";
 import { canManageBilling } from "@/lib/auth-access";
+import { publicAssetUrl } from "@/lib/base-path";
 import {
   INSTALLER_KIT_API,
   detectClientPlatform,
@@ -21,6 +23,31 @@ import {
   type OnPremProduct,
 } from "@/lib/installer-kit-helpers";
 
+const JUSTX_LOGO_DEFAULT = publicAssetUrl("/icons/justx-logo.png");
+const IMS_PRODUCT_ICON = publicAssetUrl("/icons/IMS/justx-invoice-icon.svg");
+const BOS_PRODUCT_ICON = publicAssetUrl("/icons/BOS/svg/bos-mark-dark.svg");
+
+function ProductLogos({ product, size = "h-5 w-5" }: { product: OnPremProduct; size?: string }) {
+  return (
+    <span className="inline-flex items-center gap-1">
+      {product === "ims" || product === "suite" ? (
+        <img
+          src={IMS_PRODUCT_ICON}
+          alt="Justxsystems IMS"
+          className={`${size} rounded object-contain transition-transform duration-200 hover:scale-150 hover:z-20`}
+        />
+      ) : null}
+      {product === "bos" || product === "suite" ? (
+        <img
+          src={BOS_PRODUCT_ICON}
+          alt="Justxsystems BOS"
+          className={`${size} rounded object-contain transition-transform duration-200 hover:scale-150 hover:z-20`}
+        />
+      ) : null}
+    </span>
+  );
+}
+
 type EligibilityResponse = {
   eligibility: InstallerEligibility;
   sessions: InstallerSession[];
@@ -34,7 +61,9 @@ const PLATFORMS: Array<{ id: InstallerPlatform; label: string; badge: string; hi
 
 export function ErpInstallKitCard({ fullPage = false }: { fullPage?: boolean }) {
   const { user } = useAuth();
+  const { branding } = usePlatformBranding();
   const { showToast } = useToast();
+  const justxLogo = branding?.logoUrl ? publicAssetUrl(branding.logoUrl) : JUSTX_LOGO_DEFAULT;
 
   const [eligibility, setEligibility] = useState<InstallerEligibility | null>(null);
   const [sessions, setSessions] = useState<InstallerSession[]>([]);
@@ -150,14 +179,23 @@ export function ErpInstallKitCard({ fullPage = false }: { fullPage?: boolean }) 
       <div className="relative flex flex-col gap-5">
         {/* Header */}
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="space-y-1.5">
+          <div className="flex items-start gap-3.5">
+            <div className="shrink-0 rounded-xl border border-teal-400/30 bg-slate-900/80 p-2 shadow-lg">
+              <img
+                src={justxLogo}
+                alt="Justxsystems"
+                className="h-9 w-9 rounded-lg object-contain transition-transform duration-200 hover:scale-150 hover:z-20"
+              />
+            </div>
+            <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
                 Unlocked by Your Subscription
               </span>
               {eligibility?.recommendedProduct ? (
-                <span className="inline-flex items-center rounded-full border border-cyan-400/35 bg-cyan-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-cyan-200">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-cyan-400/35 bg-cyan-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-cyan-200">
+                  <ProductLogos product={eligibility.recommendedProduct} size="h-4 w-4" />
                   {formatProductLabel(eligibility.recommendedProduct)}
                 </span>
               ) : null}
@@ -173,6 +211,7 @@ export function ErpInstallKitCard({ fullPage = false }: { fullPage?: boolean }) 
                 ? "Choose your OS, download the launcher or copy the one-line VPS command. Setup verifies signatures, pulls the stack, activates the license, and opens your ERP."
                 : "Chrome-style slim online installer: download a tiny launcher, open it, and the interactive wizard automatically verifies your license, downloads components from JBT, starts the ERP server stack, and opens your live application."}
             </p>
+            </div>
           </div>
           {!fullPage ? (
             <Link
@@ -242,7 +281,7 @@ export function ErpInstallKitCard({ fullPage = false }: { fullPage?: boolean }) 
                     key={prod}
                     type="button"
                     onClick={() => setSelectedProduct(prod)}
-                    className={`rounded-lg border px-3 py-1 font-semibold transition ${
+                    className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 font-semibold transition ${
                       selectedProduct === prod
                         ? fullPage
                           ? "border-teal-400 bg-teal-500/25 text-white"
@@ -250,6 +289,7 @@ export function ErpInstallKitCard({ fullPage = false }: { fullPage?: boolean }) 
                         : "border-slate-700 bg-slate-900/60 text-slate-300 hover:border-slate-500"
                     }`}
                   >
+                    <ProductLogos product={prod} size="h-4 w-4" />
                     {formatProductLabel(prod)}
                   </button>
                 ))}

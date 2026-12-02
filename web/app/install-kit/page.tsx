@@ -3,8 +3,10 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useAuth } from "@/components/auth/AuthProvider";
+import { usePlatformBranding } from "@/components/branding/BrandingProvider";
 import { ErpInstallKitCard } from "@/components/subscription/ErpInstallKitCard";
 import { api } from "@/lib/api";
+import { publicAssetUrl } from "@/lib/base-path";
 import {
   INSTALLER_KIT_API,
   formatProductLabel,
@@ -12,6 +14,10 @@ import {
   type InstallerSession,
 } from "@/lib/installer-kit-helpers";
 import "./install-kit.css";
+
+const IMS_ICON = publicAssetUrl("/icons/IMS/justx-invoice-icon.svg");
+const BOS_ICON = publicAssetUrl("/icons/BOS/svg/bos-mark-dark.svg");
+const DEFAULT_JUSTX_LOGO = publicAssetUrl("/icons/justx-logo.png");
 
 const STEPS = [
   {
@@ -44,7 +50,9 @@ function statusClass(status: string): string {
 
 export default function InstallKitPortalPage() {
   const { user, loading } = useAuth();
+  const { branding } = usePlatformBranding();
   const [sessions, setSessions] = useState<InstallerSession[]>([]);
+  const justxLogo = branding?.logoUrl ? publicAssetUrl(branding.logoUrl) : DEFAULT_JUSTX_LOGO;
 
   useEffect(() => {
     if (!user) return;
@@ -61,9 +69,17 @@ export default function InstallKitPortalPage() {
     <div className="ik-portal">
       <div className="ik-inner">
         <div className="ik-topbar">
-          <Link href="/subscription" className="ik-back">
-            ← Subscription
-          </Link>
+          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <Link href="/subscription" className="ik-back">
+              ← Subscription
+            </Link>
+            <span className="ik-brand-chip">
+              <span className="ik-logo-zoom">
+                <img src={justxLogo} alt="Justxsystems" />
+              </span>
+              Justxsystems
+            </span>
+          </div>
           <div className="ik-live-pill">
             <i aria-hidden />
             Control plane live
@@ -82,6 +98,20 @@ export default function InstallKitPortalPage() {
               One command or double-click launcher. Signed manifests, verified downloads, Docker bring-up, and
               zero-touch license activation — so you can open the ERP immediately.
             </p>
+            <div className="ik-product-strip" aria-label="Supported ERP products">
+              <span className="ik-product-pill">
+                <span className="ik-logo-zoom">
+                  <img src={IMS_ICON} alt="Justxsystems IMS" />
+                </span>
+                IMS Dealer ERP
+              </span>
+              <span className="ik-product-pill">
+                <span className="ik-logo-zoom">
+                  <img src={BOS_ICON} alt="Justxsystems BOS" />
+                </span>
+                BOS Enterprise
+              </span>
+            </div>
             <div className="ik-cta-row">
               {!loading && !user ? (
                 <Link href="/login" className="ik-cta ik-cta-primary">
@@ -98,14 +128,28 @@ export default function InstallKitPortalPage() {
             </div>
           </div>
 
-          <div className="ik-visual" aria-hidden>
-            <div className="ik-ring ik-ring-a" />
-            <div className="ik-ring ik-ring-b" />
-            <span className="ik-node ik-node-1" />
-            <span className="ik-node ik-node-2" />
-            <span className="ik-node ik-node-3" />
-            <div className="ik-core">
-              JX
+          <div className="ik-visual">
+            <div className="ik-ring ik-ring-a" aria-hidden />
+            <div className="ik-ring ik-ring-b" aria-hidden />
+            <span className="ik-node ik-node-1" aria-hidden />
+            <span className="ik-node ik-node-2" aria-hidden />
+            <span className="ik-node ik-node-3" aria-hidden />
+            <div className="ik-orbit-badge ik-orbit-ims" title="Justxsystems IMS">
+              <span className="ik-logo-zoom">
+                <img src={IMS_ICON} alt="IMS" />
+              </span>
+              IMS
+            </div>
+            <div className="ik-orbit-badge ik-orbit-bos" title="Justxsystems BOS">
+              <span className="ik-logo-zoom">
+                <img src={BOS_ICON} alt="BOS" />
+              </span>
+              BOS
+            </div>
+            <div className="ik-core" title="Justxsystems On-Premise">
+              <span className="ik-logo-zoom">
+                <img src={justxLogo} alt="Justxsystems" />
+              </span>
               <small>On-Prem</small>
             </div>
           </div>
@@ -182,7 +226,21 @@ export default function InstallKitPortalPage() {
                       <tbody>
                         {sessions.map((s) => (
                           <tr key={s.id}>
-                            <td className="ik-strong">{formatProductLabel(s.product)}</td>
+                            <td className="ik-strong">
+                              <span className="ik-edition-cell">
+                                {(s.product === "ims" || s.product === "suite") ? (
+                                  <span className="ik-logo-zoom">
+                                    <img src={IMS_ICON} alt="IMS" />
+                                  </span>
+                                ) : null}
+                                {(s.product === "bos" || s.product === "suite") ? (
+                                  <span className="ik-logo-zoom">
+                                    <img src={BOS_ICON} alt="BOS" />
+                                  </span>
+                                ) : null}
+                                {formatProductLabel(s.product)}
+                              </span>
+                            </td>
                             <td>
                               {s.targetHostname || "Awaiting launch"}
                               {s.targetOs ? ` · ${s.targetOs}/${s.targetArch ?? ""}` : ""}

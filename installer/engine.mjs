@@ -601,6 +601,35 @@ function renderInstallerHtml(bootstrap) {
     font-size: 18px;
     box-shadow: 0 0 28px rgba(99, 102, 241, 0.55);
   }
+  .orb img {
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    object-fit: contain;
+  }
+  .logo-zoom {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), filter 0.2s ease;
+    cursor: pointer;
+  }
+  .logo-zoom:hover {
+    transform: scale(1.5);
+    z-index: 30;
+    filter: drop-shadow(0 6px 16px rgba(34, 211, 238, 0.45));
+  }
+  .prod-logos {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .prod-logos img {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    object-fit: contain;
+  }
   h1 { margin: 0; font-size: 21px; letter-spacing: -0.02em; }
   .sub { margin: 3px 0 0; font-size: 13px; color: var(--muted); }
   .pill {
@@ -743,13 +772,16 @@ function renderInstallerHtml(bootstrap) {
 <div class="shell">
   <div class="card hero">
     <div class="brand">
-      <div class="orb">JX</div>
+      <div class="orb logo-zoom">
+        <img id="justx-logo" alt="Justxsystems" onerror="this.style.display='none';this.parentNode.textContent='JX'" />
+      </div>
       <div>
         <h1>Justxsystems ERP Setup</h1>
         <p class="sub" id="org-subtitle">Connecting to JBT Online Control Plane…</p>
       </div>
     </div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+      <span class="prod-logos" id="prod-logos"></span>
       <span class="pill" id="sku-pill">Slim Online Installer v${INSTALLER_ENGINE_VERSION}</span>
       <span class="pill" style="border-color:rgba(34,211,238,0.35);background:rgba(34,211,238,0.12);color:#a5f3fc">Ed25519 Verified</span>
     </div>
@@ -827,6 +859,24 @@ function renderInstallerHtml(bootstrap) {
   const STAGES = ${JSON.stringify(PIPELINE_STAGES)};
   const state = { running: false, stageStatus: {} };
 
+  const originBase = String(BOOT.jbtUrl || "").replace(/\/+$/, "");
+  const jxLogoEl = document.getElementById("justx-logo");
+  if (jxLogoEl && originBase) jxLogoEl.src = originBase + "/icons/justx-logo.png";
+
+  function renderProductLogos(prod) {
+    const host = document.getElementById("prod-logos");
+    if (!host || !originBase) return;
+    const p = String(prod || "").toLowerCase();
+    const icons = [];
+    if (p === "ims" || p === "suite") {
+      icons.push('<span class="logo-zoom" title="Justxsystems IMS"><img src="' + originBase + '/icons/IMS/justx-invoice-icon.svg" alt="IMS" /></span>');
+    }
+    if (p === "bos" || p === "suite") {
+      icons.push('<span class="logo-zoom" title="Justxsystems BOS"><img src="' + originBase + '/icons/BOS/svg/bos-mark-dark.svg" alt="BOS" /></span>');
+    }
+    host.innerHTML = icons.join("");
+  }
+
   document.getElementById("installDir").value = BOOT.defaultInstallDir || "";
   document.getElementById("org-subtitle").textContent = "JBT Control Plane: " + BOOT.jbtUrl;
 
@@ -878,6 +928,7 @@ function renderInstallerHtml(bootstrap) {
       setProgress(msg.progressPct, msg.status === "done" && msg.progressPct === 100 ? "Installation Complete" : "Installing ERP…", msg.message);
     } else if (msg.type === "manifest" && msg.manifest) {
       const m = msg.manifest;
+      renderProductLogos(m.product);
       document.getElementById("sku-pill").textContent = "Edition: " + String(m.product || "ERP").toUpperCase();
       document.getElementById("org-subtitle").textContent = (m.organization?.businessName || "Organization") + " · Release v" + m.appVersion;
       if (!document.getElementById("adminEmail").value && m.organization?.email) {
