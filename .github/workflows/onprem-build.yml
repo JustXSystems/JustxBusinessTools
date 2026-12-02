@@ -67,8 +67,22 @@ jobs:
           tags: |
             ghcr.io/${{ steps.own.outputs.owner }}/justx-onprem-api:latest
             ghcr.io/${{ steps.own.outputs.owner }}/justx-onprem-api:${{ github.ref_name }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.description=Justxsystems On-Premise ERP API
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      - name: Verify image is anonymously pullable
+        if: startsWith(github.ref, 'refs/tags/onprem-v') || inputs.push_images == true
+        env:
+          IMAGE: ghcr.io/${{ steps.own.outputs.owner }}/justx-onprem-api:latest
+        run: |
+          export DOCKER_CONFIG="$(mktemp -d)"   # no credentials: simulates a customer machine
+          if ! docker buildx imagetools inspect "$IMAGE" >/dev/null 2>&1; then
+            echo "::error title=Image is private::$IMAGE is not publicly pullable. Make the package public once: GitHub org > Packages > justx-onprem-api > Package settings > Change visibility > Public."
+            exit 1
+          fi
+          echo "$IMAGE is publicly pullable."
 
   build-web:
     name: Build On-Premise Web Image (${{ matrix.product }})
@@ -108,5 +122,19 @@ jobs:
           tags: |
             ghcr.io/${{ steps.own.outputs.owner }}/justx-onprem-web:${{ matrix.product }}-latest
             ghcr.io/${{ steps.own.outputs.owner }}/justx-onprem-web:${{ matrix.product }}-${{ github.ref_name }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.description=Justxsystems On-Premise ERP Web (${{ matrix.product }})
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      - name: Verify image is anonymously pullable
+        if: (startsWith(github.ref, 'refs/tags/onprem-v') || inputs.push_images == true) && (github.event_name != 'workflow_dispatch' || inputs.product == 'all' || inputs.product == matrix.product)
+        env:
+          IMAGE: ghcr.io/${{ steps.own.outputs.owner }}/justx-onprem-web:${{ matrix.product }}-latest
+        run: |
+          export DOCKER_CONFIG="$(mktemp -d)"   # no credentials: simulates a customer machine
+          if ! docker buildx imagetools inspect "$IMAGE" >/dev/null 2>&1; then
+            echo "::error title=Image is private::$IMAGE is not publicly pullable. Make the package public once: GitHub org > Packages > justx-onprem-web > Package settings > Change visibility > Public."
+            exit 1
+          fi
+          echo "$IMAGE is publicly pullable."
