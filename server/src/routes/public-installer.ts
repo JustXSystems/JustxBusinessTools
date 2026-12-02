@@ -37,12 +37,31 @@ const TelemetryReqSchema = z.object({
   detail: z.record(z.string(), z.unknown()).optional().nullable(),
 });
 
+function normalizeBasePath(raw: string | undefined): string {
+  const t = (raw ?? "").trim().replace(/\/+$/, "");
+  if (!t) return "";
+  return t.startsWith("/") ? t : `/${t}`;
+}
+
+/**
+ * Public base URL that serves `/api/...` for installer clients. On justxsystems.com the
+ * JBT app lives under `/jbt` (nginx strips it before Express), so generated links must
+ * include it — otherwise `/api/installer/...` hits the marketing site and returns HTML.
+ */
 export function resolvePublicApiOrigin(req: Request): string {
+  const envBase = normalizeBasePath(
+    process.env.JBT_PUBLIC_BASE_PATH ?? process.env.WEB_BASE_PATH ?? process.env.NEXT_PUBLIC_BASE_PATH,
+  );
   const configured = process.env.JBT_PUBLIC_ORIGIN?.trim() || process.env.PUBLIC_URL?.trim();
-  if (configured) return configured.replace(/\/+$/, "");
+  if (configured) {
+    const origin = configured.replace(/\/+$/, "");
+    return envBase && !origin.endsWith(envBase) ? `${origin}${envBase}` : origin;
+  }
   const proto = (req.get("x-forwarded-proto") || req.protocol || "https").split(",")[0].trim();
   const host = (req.get("x-forwarded-host") || req.get("host") || "justxsystems.com").split(",")[0].trim();
-  return `${proto}://${host}`;
+  const isProdHost = /(^|\.)justxsystems\.com(:\d+)?$/i.test(host);
+  const base = envBase || (isProdHost ? "/jbt" : "");
+  return `${proto}://${host}${base}`;
 }
 
 export type PublicInstallerRouterDeps = {
