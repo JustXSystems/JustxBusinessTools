@@ -91,10 +91,11 @@ If customers see `error from registry: denied`, one of these is missing:
    (`Actions → Run workflow`, `product = all`, **`push_images = true`**) or push a tag `onprem-v<version>`.
    It publishes `ghcr.io/justxsystems/justx-onprem-api:latest` and
    `ghcr.io/justxsystems/justx-onprem-web:<ims|bos|suite>-latest` (there is no bare `:latest` web tag).
-2. **Packages are private.** GHCR packages are private by default. For each package
-   (`justx-onprem-api`, `justx-onprem-web`): GitHub → org *Packages* → package → *Package settings* →
-   *Change visibility* → **Public**. (Alternatively keep them private and give customers a read-only token and
-   `docker login ghcr.io`.)
+2. **Packages are private** (GHCR default). Pick one:
+   - **Public (simplest, no secrets):** GitHub -> org *Packages* -> `justx-onprem-api` / `justx-onprem-web` -> *Package settings* -> *Danger Zone* -> *Change visibility* -> **Public**. GitHub has no API for this, so it is a one-time manual click per package.
+   - **Private + registry token (automatic for customers):** create a GitHub token with only `read:packages` and set these on the JBT server: `ONPREM_REGISTRY_USER` (the token owner's GitHub username) and `ONPREM_REGISTRY_TOKEN` (optional `ONPREM_REGISTRY_SERVER`, default `ghcr.io`). The signed manifest then carries the read-only credentials; the installer runs `docker login` (token via stdin, never on the command line or in logs), pulls, and logs out. The token is never shown in the setup UI.
+
+The build workflow prints a warning (not a failure) when the images are private.
 
 ---
 
