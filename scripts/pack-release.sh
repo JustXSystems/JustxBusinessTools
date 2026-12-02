@@ -25,6 +25,10 @@ if [[ ! -f package-lock.json ]]; then
   echo "ERROR: package-lock.json missing." >&2
   exit 1
 fi
+if [[ ! -f installer/engine.mjs ]]; then
+  echo "ERROR: installer/engine.mjs missing — ERP installer kit would 404 on the VPS." >&2
+  exit 1
+fi
 
 META_DIR="$(mktemp -d)"
 trap 'rm -rf "$META_DIR"' EXIT
@@ -87,6 +91,7 @@ tar -czf "$OUT_ABS" \
   server \
   shared \
   scripts \
+  installer \
   mysql \
   desktop-sync-agent \
   -C "$META_DIR" \
