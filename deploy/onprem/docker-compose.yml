@@ -53,12 +53,14 @@ services:
       ONPREM_HOST_ID: ${ONPREM_HOST_ID:-erp-primary}
       ONPREM_SESSION_TTL_HOURS: ${ONPREM_SESSION_TTL_HOURS:-12}
       ONPREM_LICENSE_HEARTBEAT_MINUTES: ${ONPREM_LICENSE_HEARTBEAT_MINUTES:-240}
-      JBT_LICENSE_SERVER_URL: ${JBT_LICENSE_SERVER_URL:-https://justxsystems.com}
+      JBT_LICENSE_SERVER_URL: ${JBT_LICENSE_SERVER_URL:-https://justxsystems.com/jbt}
       JBT_LICENSE_PUBLIC_KEY_PEM: ${JBT_LICENSE_PUBLIC_KEY_PEM:-}
       JBT_LICENSE_TIMEOUT_MS: ${JBT_LICENSE_TIMEOUT_MS:-8000}
       HTTPS_PROXY: ${HTTPS_PROXY:-}
       NO_PROXY: ${NO_PROXY:-localhost,127.0.0.1,mysql,api,web}
       ONPREM_UPLOAD_DIR: /data/uploads
+    ports:
+      - "127.0.0.1:${API_PORT:-4000}:4000"
     volumes:
       - uploads_data:/data/uploads
     healthcheck:

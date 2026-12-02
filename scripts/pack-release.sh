@@ -29,6 +29,10 @@ if [[ ! -f installer/engine.mjs ]]; then
   echo "ERROR: installer/engine.mjs missing — ERP installer kit would 404 on the VPS." >&2
   exit 1
 fi
+if [[ ! -f deploy/onprem/docker-compose.yml ]]; then
+  echo "ERROR: deploy/onprem/docker-compose.yml missing — ERP installer /bundle would be empty." >&2
+  exit 1
+fi
 
 META_DIR="$(mktemp -d)"
 trap 'rm -rf "$META_DIR"' EXIT
@@ -67,7 +71,6 @@ tar -czf "$OUT_ABS" \
   --exclude='android' \
   --exclude='e2e' \
   --exclude='docs' \
-  --exclude='deploy' \
   --exclude='test-results' \
   --exclude='playwright-report' \
   --exclude='blob-report' \
@@ -92,6 +95,7 @@ tar -czf "$OUT_ABS" \
   shared \
   scripts \
   installer \
+  deploy/onprem \
   mysql \
   desktop-sync-agent \
   -C "$META_DIR" \

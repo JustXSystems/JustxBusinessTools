@@ -120,7 +120,11 @@ describe("Cross-Platform Slim Auto-Start Launchers & Zero-Dep ZIP Packager (Issu
     const sh = linuxEntries.find((e) => e.name === "justxsystems-erp-setup.sh")!;
     expect(sh.mode).toBe(0o755);
     expect(sh.crcValid).toBe(true);
-    expect(sh.content.toString("utf8")).toContain("--headless");
+    const shText = sh.content.toString("utf8");
+    expect(shText).toContain("--headless");
+    expect(shText).not.toContain("\r"); // Pure LF so Linux/macOS bash never hits $'\r'
+    expect(shText).toContain("tail -n 1");
+    expect(shText).toContain("shasum -a 256");
 
     const mac = buildSlimInstallerKitZip("macos", params);
     expect(mac.buffer.length).toBeLessThan(15_000);
@@ -128,6 +132,8 @@ describe("Cross-Platform Slim Auto-Start Launchers & Zero-Dep ZIP Packager (Issu
     const cmd = macEntries.find((e) => e.name === "Justxsystems-ERP-Setup.command")!;
     expect(cmd.mode).toBe(0o755);
     expect(cmd.crcValid).toBe(true);
+    expect(cmd.content.toString("utf8")).not.toContain("\r");
+    expect(cmd.content.toString("utf8")).toContain("arm64|aarch64");
   });
 
   describe("HTTP download & 1-line bootstrap endpoints", () => {

@@ -221,6 +221,7 @@ export function generateEnvFile(manifest, config) {
     `DB_USER=justx_erp`,
     `DB_PASSWORD=${dbPass}`,
     `MYSQL_ROOT_PASSWORD=${rootPass}`,
+    `ONPREM_PUBLIC_URL=${publicUrl}`,
     `PUBLIC_URL=${publicUrl}`,
     `ONPREM_API_IMAGE=${manifest.dockerImages?.api || "ghcr.io/justxsystems/justx-onprem-api:latest"}`,
     `ONPREM_WEB_IMAGE=${manifest.dockerImages?.web || "ghcr.io/justxsystems/justx-onprem-web:latest"}`,
@@ -371,9 +372,13 @@ export async function runInstallationPipeline(params) {
     if (actualSha !== manifest.artifacts.bundleSha256) {
       throw new Error(`Bundle SHA-256 mismatch! Expected ${manifest.artifacts.bundleSha256.slice(0, 12)}, got ${actualSha.slice(0, 12)}`);
     }
+    const bundleFiles = bundleJson.files || {};
+    if (!bundleFiles["docker-compose.yml"]) {
+      throw new Error("Deployment bundle from JBT Online is missing docker-compose.yml. Please retry or contact support.");
+    }
 
     await fs.mkdir(installDir, { recursive: true });
-    for (const [fileName, content] of Object.entries(bundleJson.files || {})) {
+    for (const [fileName, content] of Object.entries(bundleFiles)) {
       const safeName = path.basename(fileName);
       await fs.writeFile(path.join(installDir, safeName), String(content), "utf8");
       log(`Extracted ${safeName} (verified)`, "info");
@@ -1054,13 +1059,16 @@ export function createInstallerServer(opts) {
 
 function openBrowserUrl(targetUrl) {
   try {
+    let child;
     if (process.platform === "win32") {
-      spawn("cmd", ["/c", "start", "", targetUrl], { detached: true, stdio: "ignore", windowsHide: true }).unref();
+      child = spawn("cmd", ["/c", "start", "", targetUrl], { detached: true, stdio: "ignore", windowsHide: true });
     } else if (process.platform === "darwin") {
-      spawn("open", [targetUrl], { detached: true, stdio: "ignore" }).unref();
+      child = spawn("open", [targetUrl], { detached: true, stdio: "ignore" });
     } else {
-      spawn("xdg-open", [targetUrl], { detached: true, stdio: "ignore" }).unref();
+      child = spawn("xdg-open", [targetUrl], { detached: true, stdio: "ignore" });
     }
+    child.on("error", () => {});
+    child.unref();
   } catch {
     /* ignore in headless environments */
   }

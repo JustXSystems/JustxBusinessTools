@@ -53,11 +53,13 @@ function Get-NodePath {
       if ($major -ge 18) { return $cmd.Source }
     } catch {}
   }
-  $portable = Join-Path $RuntimeDir "node-v${NODE_PORTABLE_VERSION}-win-x64\\node.exe"
+  $arch = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "x64" }
+  $pkgName = "node-v${NODE_PORTABLE_VERSION}-win-$arch"
+  $portable = Join-Path $RuntimeDir "$pkgName\\node.exe"
   if (Test-Path $portable) { return $portable }
 
-  Write-Host "[1/3] Downloading portable Node.js runtime (one-time)..." -ForegroundColor Yellow
-  $zipUrl = "https://nodejs.org/dist/v${NODE_PORTABLE_VERSION}/node-v${NODE_PORTABLE_VERSION}-win-x64.zip"
+  Write-Host "[1/3] Downloading portable Node.js runtime (one-time, win-$arch)..." -ForegroundColor Yellow
+  $zipUrl = "https://nodejs.org/dist/v${NODE_PORTABLE_VERSION}/$pkgName.zip"
   $zipPath = Join-Path $RuntimeDir "node-portable.zip"
   Invoke-WebRequest -Uri $zipUrl -OutFile $zipPath -UseBasicParsing
   Expand-Archive -Path $zipPath -DestinationPath $RuntimeDir -Force
@@ -70,14 +72,14 @@ Write-Host "[2/3] Downloading verified Justxsystems installer engine..." -Foregr
 $EngineUrl = "$JbtUrl/api/installer/v1/engine.mjs"
 $EnginePath = Join-Path $RuntimeDir "engine.mjs"
 
-$Resp = Invoke-WebRequest -Uri $EngineUrl -UseBasicParsing
-[System.IO.File]::WriteAllText($EnginePath, $Resp.Content, [System.Text.UTF8Encoding]::new($false))
+$Resp = Invoke-WebRequest -Uri $EngineUrl -OutFile $EnginePath -PassThru -UseBasicParsing
 
 $ExpectedSha = $Resp.Headers["X-Justx-SHA256"]
 if ($ExpectedSha) {
   $ActualSha = (Get-FileHash -Path $EnginePath -Algorithm SHA256).Hash.ToLower()
-  if ($ActualSha -ne "$ExpectedSha".ToLower()) {
-    throw "Installer engine SHA-256 verification failed! Expected $ExpectedSha, got $ActualSha"
+  $ExpectedNorm = ("$ExpectedSha").Trim().ToLower()
+  if ($ActualSha -ne $ExpectedNorm) {
+    throw "Installer engine SHA-256 verification failed! Expected $ExpectedNorm, got $ActualSha"
   }
   Write-Host "      SHA-256 verified ($($ActualSha.Substring(0,16))...)" -ForegroundColor Green
 }
@@ -163,12 +165,12 @@ HEADER_FILE="\${RUNTIME_DIR}/engine.headers"
 echo "[2/3] Downloading verified Justxsystems installer engine..."
 curl -fsSL -D "\${HEADER_FILE}" "\${JBT_URL}/api/installer/v1/engine.mjs" -o "\${ENGINE_PATH}"
 
-EXPECTED_SHA="$(grep -i '^x-justx-sha256:' "\${HEADER_FILE}" | awk '{print $2}' | tr -d '\\r\\n' | tr '[:upper:]' '[:lower:]' || true)"
+EXPECTED_SHA="$(grep -i '^x-justx-sha256:' "\${HEADER_FILE}" | tail -n 1 | awk '{print $2}' | tr -d '\\r\\n' | tr '[:upper:]' '[:lower:]' || true)"
 if [ -n "\${EXPECTED_SHA}" ]; then
   if command -v sha256sum >/dev/null 2>&1; then
-    ACTUAL_SHA="$(sha256sum "\${ENGINE_PATH}" | awk '{print $1}')"
+    ACTUAL_SHA="$(sha256sum "\${ENGINE_PATH}" | awk '{print $1}' | tr '[:upper:]' '[:lower:]')"
   else
-    ACTUAL_SHA="$(shasum -a 256 "\${ENGINE_PATH}" | awk '{print $1}')"
+    ACTUAL_SHA="$(shasum -a 256 "\${ENGINE_PATH}" | awk '{print $1}' | tr '[:upper:]' '[:lower:]')"
   fi
   if [ "\${ACTUAL_SHA}" != "\${EXPECTED_SHA}" ]; then
     echo "ERROR: SHA-256 verification failed for installer engine!" >&2
@@ -178,7 +180,7 @@ if [ -n "\${EXPECTED_SHA}" ]; then
 fi
 
 MODE_FLAG="--auto-start"
-if [ "$(uname -s)" = "Linux" ] && [ -z "\${DISPLAY:-}" ] && [ -z "\${WAYLAND_DISPLAY:-}" ]; then
+if [ "$(uname -s)" = "Linux" ] && { [ -z "\${DISPLAY:-}" ] && [ -z "\${WAYLAND_DISPLAY:-}" ] || [ -n "\${SSH_CONNECTION:-}" ]; }; then
   echo "[3/3] Headless Linux server detected — running automated unattended installation..."
   MODE_FLAG="--headless"
 else
@@ -186,7 +188,7 @@ else
 fi
 
 exec "\${NODE_BIN}" "\${ENGINE_PATH}" --jbt-url "\${JBT_URL}" --token "\${TOKEN}" "\${MODE_FLAG}" "$@"
-`;
+`.replace(/\r\n/g, "\n");
 }
 
 export function buildReadmeText(platform: InstallerPlatform, params: LauncherTemplateParams): string {

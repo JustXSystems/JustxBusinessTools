@@ -211,10 +211,12 @@ describe("Futuristic Local Interactive Installer Engine (Issue #80)", () => {
     const envText = await fs.readFile(path.join(installDir, ".env"), "utf8");
     expect(envText).toContain("APP_DEPLOYMENT_MODE=onprem");
     expect(envText).toContain("APP_PRODUCT=auto");
+    expect(envText).toContain("ONPREM_PUBLIC_URL=http://127.0.0.1:3100");
     expect(envText).toContain("ONPREM_ENCRYPTION_KEY=");
     expect(envText).toContain("JBT_LICENSE_PUBLIC_KEY_PEM=");
     const composeText = await fs.readFile(path.join(installDir, "docker-compose.yml"), "utf8");
     expect(composeText).toContain("APP_PRODUCT");
+    expect(composeText).toContain("127.0.0.1:${API_PORT:-4000}:4000");
 
     // Verify auto-activation submitted the one-time JBT license key & Break-Glass Admin credentials!
     expect(capturedSetupPayload).not.toBeNull();
