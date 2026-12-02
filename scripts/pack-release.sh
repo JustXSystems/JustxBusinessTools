@@ -37,6 +37,9 @@ fi
 META_DIR="$(mktemp -d)"
 trap 'rm -rf "$META_DIR"' EXIT
 
+mkdir -p "$META_DIR/installer/onprem-bundle"
+cp -a deploy/onprem/. "$META_DIR/installer/onprem-bundle/"
+
 cat >"$META_DIR/RELEASE.json" <<EOF
 {
   "sha": "$SHA",
@@ -99,7 +102,8 @@ tar -czf "$OUT_ABS" \
   mysql \
   desktop-sync-agent \
   -C "$META_DIR" \
-  RELEASE.json
+  RELEASE.json \
+  installer/onprem-bundle
 
 (
   cd "$(dirname "$OUT_ABS")"

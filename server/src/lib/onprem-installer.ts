@@ -471,20 +471,27 @@ const DEPLOY_BUNDLE_FILES = [
   "upgrade.sh",
 ] as const;
 
-/** Read the live `deploy/onprem/*` templates and compute their deterministic SHA-256 digest. */
+/** Read the live `deploy/onprem/*` templates (or packaged `installer/onprem-bundle/*` mirror) and compute their deterministic SHA-256 digest. */
 export async function buildDeployBundlePayload(): Promise<{
   version: string;
   files: Record<string, string>;
   sha256: string;
 }> {
-  const deployDir = path.join(repoRoot, "deploy", "onprem");
+  const candidates = [
+    path.join(repoRoot, "deploy", "onprem"),
+    path.join(repoRoot, "installer", "onprem-bundle"),
+  ];
   const files: Record<string, string> = {};
-  for (const name of DEPLOY_BUNDLE_FILES) {
-    try {
-      files[name] = await readFile(path.join(deployDir, name), "utf8");
-    } catch {
-      /* optional file */
+  for (const dir of candidates) {
+    for (const name of DEPLOY_BUNDLE_FILES) {
+      if (files[name] !== undefined) continue;
+      try {
+        files[name] = await readFile(path.join(dir, name), "utf8");
+      } catch {
+        /* optional file */
+      }
     }
+    if (files["docker-compose.yml"]) break;
   }
   const version = process.env.ONPREM_LATEST_VERSION?.trim() || "2026.12.0";
   const canonical = JSON.stringify({ version, files });

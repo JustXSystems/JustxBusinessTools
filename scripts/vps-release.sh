@@ -480,6 +480,9 @@ activate_release_rsync() {
     rsync_excludes+=(--exclude "$WIN_AGENT_ZIP_REL")
   fi
   rsync -a --delete "${rsync_excludes[@]}" "$src"/ "$LIVE"/
+  if [[ -d "$src/deploy/onprem" ]]; then
+    mkdir -p "$LIVE/deploy/onprem" 2>/dev/null && rsync -a --delete "$src/deploy/onprem/" "$LIVE/deploy/onprem/" 2>/dev/null || true
+  fi
   install_or_preserve_win_agent_zip "$LIVE" "$src"
   link_shared_into "$LIVE"
 }
