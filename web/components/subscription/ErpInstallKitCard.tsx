@@ -25,11 +25,10 @@ import {
 
 const JUSTX_LOGO_DEFAULT = publicAssetUrl("/icons/justx-logo.png");
 const IMS_PRODUCT_ICON = publicAssetUrl("/icons/IMS/justx-invoice-icon.svg");
-const BOS_PRODUCT_ICON = publicAssetUrl("/icons/BOS/png/mark-dark/bos-mark-dark-32.png");
+const BOS_PRODUCT_ICON = publicAssetUrl("/icons/BOS/png/mark-dark/bos-mark-dark-64.png");
 
-/** Standard Windows icon sizes (16 / 24 px). Inline style so no page CSS can enlarge them. */
-const ICON_16 = { width: 16, height: 16, maxWidth: 16, maxHeight: 16, flex: "none" } as const;
-const ICON_24 = { width: 24, height: 24, maxWidth: 24, maxHeight: 24, flex: "none" } as const;
+/** Standard desktop icon size (32 px). Inline style so no page CSS can resize it. */
+const ICON_32 = { width: 32, height: 32, maxWidth: 32, maxHeight: 32, flex: "none" } as const;
 
 function ProductLogos({ product }: { product: OnPremProduct }) {
   return (
@@ -38,9 +37,9 @@ function ProductLogos({ product }: { product: OnPremProduct }) {
         <img
           src={IMS_PRODUCT_ICON}
           alt="Justxsystems IMS"
-          width={16}
-          height={16}
-          style={ICON_16}
+          width={32}
+          height={32}
+          style={ICON_32}
           className="rounded-sm object-contain"
         />
       ) : null}
@@ -48,9 +47,9 @@ function ProductLogos({ product }: { product: OnPremProduct }) {
         <img
           src={BOS_PRODUCT_ICON}
           alt="Justxsystems BOS"
-          width={16}
-          height={16}
-          style={ICON_16}
+          width={32}
+          height={32}
+          style={ICON_32}
           className="rounded-sm object-contain"
         />
       ) : null}
@@ -63,10 +62,57 @@ type EligibilityResponse = {
   sessions: InstallerSession[];
 };
 
-const PLATFORMS: Array<{ id: InstallerPlatform; label: string; badge: string; hint: string }> = [
-  { id: "windows", label: "Windows", badge: "Win 10/11 & Server", hint: "Double-click .cmd or 1-line PowerShell" },
-  { id: "linux", label: "Linux", badge: "Ubuntu / Debian / RHEL", hint: "Desktop Wizard or Auto-Headless SSH" },
-  { id: "macos", label: "macOS", badge: "Apple Silicon & Intel", hint: "Double-click .command in Finder" },
+type PlatformInfo = {
+  id: InstallerPlatform;
+  label: string;
+  badge: string;
+  hint: string;
+  /** Exact steps for the downloaded .zip kit. */
+  zipSteps: string[];
+  /** Where the 1-line command must be pasted. */
+  oneLinerWhere: string;
+};
+
+const PLATFORMS: PlatformInfo[] = [
+  {
+    id: "windows",
+    label: "Windows",
+    badge: "Win 10/11 & Server",
+    hint: "Extract ZIP, run the .cmd — or paste 1 line in PowerShell / CMD",
+    zipSteps: [
+      "Right-click the downloaded .zip → Extract All… (do not run it from inside the zip).",
+      "Open the extracted folder and double-click Install-Justxsystems-ERP.cmd.",
+      "If Windows SmartScreen appears, click More info → Run anyway.",
+      "The setup wizard opens in your browser. Docker Desktop must be installed and running.",
+    ],
+    oneLinerWhere: "Paste into Windows PowerShell or Command Prompt (no admin needed), then press Enter.",
+  },
+  {
+    id: "linux",
+    label: "Linux",
+    badge: "Ubuntu / Debian / RHEL",
+    hint: "Extract ZIP, run with bash — or paste 1 line in a terminal / SSH",
+    zipSteps: [
+      "Extract the .zip, then open a terminal in the extracted folder.",
+      "Run: bash justxsystems-erp-setup.sh",
+      "On a desktop session the setup wizard opens in your browser; over SSH / no display it installs unattended in the terminal.",
+      "Docker Engine must be installed and your user must be allowed to run docker.",
+    ],
+    oneLinerWhere: "Paste into a terminal (works over SSH on a VPS), then press Enter. Needs curl.",
+  },
+  {
+    id: "macos",
+    label: "macOS",
+    badge: "Apple Silicon & Intel",
+    hint: "Unzip, right-click .command → Open — or paste 1 line in Terminal",
+    zipSteps: [
+      "Unzip the downloaded file (double-click the .zip in Finder).",
+      "Right-click Justxsystems-ERP-Setup.command → Open → Open. (A plain double-click is blocked by Gatekeeper because the file is downloaded.)",
+      "A Terminal window runs the installer and the setup wizard opens in your browser.",
+      "Docker Desktop must be installed and running.",
+    ],
+    oneLinerWhere: "Paste into the Terminal app, then press Enter. Needs curl (built in).",
+  },
 ];
 
 export function ErpInstallKitCard({ fullPage = false }: { fullPage?: boolean }) {
@@ -194,9 +240,9 @@ export function ErpInstallKitCard({ fullPage = false }: { fullPage?: boolean }) 
               <img
                 src={justxLogo}
                 alt="Justxsystems"
-                width={24}
-                height={24}
-                style={ICON_24}
+                width={32}
+                height={32}
+                style={ICON_32}
                 className="rounded object-contain"
               />
             </div>
@@ -221,7 +267,7 @@ export function ErpInstallKitCard({ fullPage = false }: { fullPage?: boolean }) 
             </h2>
             <p className="max-w-2xl text-xs sm:text-sm text-slate-300">
               {fullPage
-                ? "Choose your OS, download the launcher or copy the one-line VPS command. Setup verifies signatures, pulls the stack, activates the license, and opens your ERP."
+                ? "Choose your OS, then either download the kit (.zip) and follow the steps below, or copy the 1-line command. Setup verifies signatures, pulls the stack, activates the license, and opens your ERP."
                 : "Chrome-style slim online installer: download a tiny launcher, open it, and the interactive wizard automatically verifies your license, downloads components from JBT, starts the ERP server stack, and opens your live application."}
             </p>
             </div>
@@ -284,6 +330,26 @@ export function ErpInstallKitCard({ fullPage = false }: { fullPage?: boolean }) 
                 );
               })}
             </div>
+
+            {/* Exact steps for the selected OS */}
+            {(() => {
+              const info = PLATFORMS.find((p) => p.id === platform);
+              if (!info) return null;
+              return (
+                <div className="rounded-xl border border-slate-700/80 bg-slate-900/60 p-3.5 text-xs text-slate-300">
+                  <div className="mb-1.5 font-semibold text-slate-200">
+                    {info.label} — option A: download the kit (.zip)
+                  </div>
+                  <ol className="list-decimal space-y-0.5 pl-5">
+                    {info.zipSteps.map((s) => (
+                      <li key={s}>{s}</li>
+                    ))}
+                  </ol>
+                  <div className="mt-2 font-semibold text-slate-200">Option B: 1-line command</div>
+                  <p>{info.oneLinerWhere}</p>
+                </div>
+              );
+            })()}
 
             {/* Edition switcher when customer has Suite (both IMS + BOS) */}
             {eligibility.availableProducts.length > 1 ? (
@@ -370,6 +436,9 @@ export function ErpInstallKitCard({ fullPage = false }: { fullPage?: boolean }) 
                     </button>
                   </div>
                 </div>
+                <p className="text-[11px] text-slate-400">
+                  {PLATFORMS.find((p) => p.id === platform)?.oneLinerWhere}
+                </p>
                 <pre className="overflow-x-auto rounded-lg bg-black/70 px-3 py-2.5 font-mono text-[11.5px] text-emerald-300 border border-slate-800">
                   {getPlatformOneLiner(generated.downloads, platform)}
                 </pre>

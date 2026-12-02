@@ -52,7 +52,7 @@ When a customer clicks **Download Slim Kit** (or generates the 1-line command), 
 ## 3. Quick Start by Operating System
 
 ### Windows (Windows 10 / 11 / Windows Server)
-- **GUI ZIP Kit:** Extract `Justxsystems-ERP-<EDITION>-windows-Setup.zip` and double-click **`Install-Justxsystems-ERP.cmd`**.
+- **ZIP Kit:** Right-click `Justxsystems-ERP-<EDITION>-windows-Setup.zip` → **Extract All** (do not run from inside the zip), then double-click **`Install-Justxsystems-ERP.cmd`** (SmartScreen: More info → Run anyway). Docker Desktop must be running.
 - **1-Line (Command Prompt or PowerShell):**
   ```bat
   powershell -NoProfile -ExecutionPolicy Bypass -Command "irm 'https://<jbt-host>/jbt/api/installer/v1/bootstrap.ps1?token=<YOUR_TOKEN>' | iex"
@@ -63,7 +63,7 @@ When a customer clicks **Download Slim Kit** (or generates the 1-line command), 
 ### Linux (Ubuntu / Debian / RHEL — Desktop or Headless SSH)
 - **ZIP Kit:** Unzip `Justxsystems-ERP-<EDITION>-linux-Setup.zip` and run:
   ```bash
-  ./justxsystems-erp-setup.sh
+  bash justxsystems-erp-setup.sh
   ```
 - **1-Line Terminal:**
   ```bash
@@ -74,7 +74,7 @@ When a customer clicks **Download Slim Kit** (or generates the 1-line command), 
   - **Headless SSH Server:** Automatically switches to `--headless` unattended CLI installation and prints the live ERP URL & Break-Glass Admin credentials when done.
 
 ### macOS (Apple Silicon & Intel)
-- **GUI ZIP Kit:** Unzip `Justxsystems-ERP-<EDITION>-macos-Setup.zip` and double-click **`Justxsystems-ERP-Setup.command`** (or right-click → Open on first run).
+- **ZIP Kit:** Unzip `Justxsystems-ERP-<EDITION>-macos-Setup.zip`, then **right-click `Justxsystems-ERP-Setup.command` → Open → Open** (a plain double-click is blocked by Gatekeeper for downloaded files). Docker Desktop must be running.
 - **1-Line Terminal:**
   ```bash
   curl -fsSL "https://<jbt-host>/api/installer/v1/bootstrap.sh?token=<YOUR_TOKEN>" | bash

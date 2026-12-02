@@ -591,10 +591,10 @@ function renderInstallerHtml(bootstrap) {
     gap: 14px;
   }
   .orb {
-    width: 36px;
-    height: 36px;
+    width: 48px;
+    height: 48px;
     flex: none;
-    border-radius: 8px;
+    border-radius: 10px;
     background: linear-gradient(135deg, var(--indigo), var(--cyan));
     display: grid;
     place-items: center;
@@ -603,8 +603,8 @@ function renderInstallerHtml(bootstrap) {
     box-shadow: 0 0 28px rgba(99, 102, 241, 0.55);
   }
   .orb img {
-    width: 24px;
-    height: 24px;
+    width: 32px;
+    height: 32px;
     border-radius: 4px;
     object-fit: contain;
   }
@@ -619,8 +619,8 @@ function renderInstallerHtml(bootstrap) {
     gap: 8px;
   }
   .prod-logos img {
-    width: 16px;
-    height: 16px;
+    width: 32px;
+    height: 32px;
     border-radius: 3px;
     object-fit: contain;
   }
@@ -767,7 +767,7 @@ function renderInstallerHtml(bootstrap) {
   <div class="card hero">
     <div class="brand">
       <div class="orb logo-zoom">
-        <img id="justx-logo" alt="Justxsystems" width="24" height="24" onerror="this.style.display='none';this.parentNode.textContent='JX'" />
+        <img id="justx-logo" alt="Justxsystems" width="32" height="32" onerror="this.style.display='none';this.parentNode.textContent='JX'" />
       </div>
       <div>
         <h1>Justxsystems ERP Setup</h1>
@@ -866,10 +866,10 @@ function renderInstallerHtml(bootstrap) {
     const p = String(prod || "").toLowerCase();
     const icons = [];
     if (p === "ims" || p === "suite") {
-      icons.push('<span class="logo-zoom" title="Justxsystems IMS"><img src="' + originBase + '/icons/IMS/justx-invoice-icon.svg" alt="IMS" width="16" height="16" /></span>');
+      icons.push('<span class="logo-zoom" title="Justxsystems IMS"><img src="' + originBase + '/icons/IMS/justx-invoice-icon.svg" alt="IMS" width="32" height="32" /></span>');
     }
     if (p === "bos" || p === "suite") {
-      icons.push('<span class="logo-zoom" title="Justxsystems BOS"><img src="' + originBase + '/icons/BOS/png/mark-dark/bos-mark-dark-32.png" alt="BOS" width="16" height="16" /></span>');
+      icons.push('<span class="logo-zoom" title="Justxsystems BOS"><img src="' + originBase + '/icons/BOS/png/mark-dark/bos-mark-dark-64.png" alt="BOS" width="32" height="32" /></span>');
     }
     host.innerHTML = icons.join("");
   }

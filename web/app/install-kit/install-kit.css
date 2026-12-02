@@ -324,8 +324,8 @@
 }
 
 .ik-core img {
-  width: 32px;
-  height: 32px;
+  width: 48px;
+  height: 48px;
   object-fit: contain;
   border-radius: 6px;
 }
@@ -358,9 +358,9 @@
 }
 
 .ik-brand-chip img {
-  width: 24px;
-  height: 24px;
-  border-radius: 5px;
+  width: 32px;
+  height: 32px;
+  border-radius: 4px;
   object-fit: contain;
 }
 
@@ -386,9 +386,9 @@
 }
 
 .ik-product-pill img {
-  width: 16px;
-  height: 16px;
-  border-radius: 3px;
+  width: 32px;
+  height: 32px;
+  border-radius: 4px;
   object-fit: contain;
 }
 
@@ -399,9 +399,9 @@
 }
 
 .ik-edition-cell img {
-  width: 16px;
-  height: 16px;
-  border-radius: 3px;
+  width: 32px;
+  height: 32px;
+  border-radius: 4px;
   object-fit: contain;
 }
 

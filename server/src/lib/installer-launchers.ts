@@ -104,7 +104,7 @@ export function buildWindowsAutoStartCmd(): string {
   return [
     "@echo off",
     "setlocal",
-    "title Justxsystems ERP — Interactive Setup Wizard",
+    "title Justxsystems ERP - Interactive Setup Wizard",
     'powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0bootstrap.ps1"',
     "if errorlevel 1 (",
     "  echo.",
@@ -216,10 +216,10 @@ export function buildReadmeText(platform: InstallerPlatform, params: LauncherTem
   const orgLine = params.organizationName ? `Organization: ${params.organizationName}\n` : "";
   const startStep =
     platform === "windows"
-      ? "1. Extract this ZIP and double-click:  Install-Justxsystems-ERP.cmd"
+      ? "1. Right-click this ZIP -> Extract All (do not run it from inside the ZIP).\n2. Double-click:  Install-Justxsystems-ERP.cmd\n   (If SmartScreen appears: More info -> Run anyway.)"
       : platform === "macos"
-        ? "1. Double-click:  Justxsystems-ERP-Setup.command  (right-click -> Open on first run if Gatekeeper prompts)"
-        : "1. Extract this ZIP and run:  ./justxsystems-erp-setup.sh";
+        ? "1. Unzip this file.\n2. Right-click  Justxsystems-ERP-Setup.command  -> Open -> Open.\n   (A plain double-click is blocked by Gatekeeper for downloaded files.)"
+        : "1. Extract this ZIP and open a terminal in the folder.\n2. Run:  bash justxsystems-erp-setup.sh\n   (Desktop: opens the browser wizard. SSH / no display: installs unattended in the terminal.)";
 
   return `Justxsystems ERP (${productLabel}) — Slim Online Installation Kit
 ===================================================================
@@ -233,6 +233,8 @@ WHAT HAPPENS AUTOMATICALLY:
 - Downloads verified ERP deployment files & Docker containers
 - Generates cryptographic secrets & activates your license automatically
 - Starts your local ERP server and opens it directly in your browser
+
+REQUIREMENT: Docker ${platform === "linux" ? "Engine" : "Desktop"} must be installed and running.
 
 NOTE: Your personalized bootstrap token expires in 24 hours.
 If it expires, simply generate a fresh slim kit from JBT -> Subscription -> ERP Installation Kit.

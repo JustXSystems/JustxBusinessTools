@@ -18,7 +18,7 @@ import "./install-kit.css";
 
 const IMS_ICON = publicAssetUrl("/icons/IMS/justx-invoice-icon.svg");
 // 1.2 MB SVG is far too heavy for a 16-24px glyph; use the 32px PNG (~1 KB).
-const BOS_ICON = publicAssetUrl("/icons/BOS/png/mark-dark/bos-mark-dark-32.png");
+const BOS_ICON = publicAssetUrl("/icons/BOS/png/mark-dark/bos-mark-dark-64.png");
 const DEFAULT_JUSTX_LOGO = publicAssetUrl("/icons/justx-logo.png");
 
 const STEPS = [
@@ -115,7 +115,7 @@ export default function InstallKitPortalPage() {
             </h1>
             <p className="ik-headline">Slim online installation that brings your server online automatically.</p>
             <p className="ik-support">
-              One command or double-click launcher. Signed manifests, verified downloads, Docker bring-up, and
+              One command, or extract the kit and run its launcher. Signed manifests, verified downloads, Docker bring-up, and
               zero-touch license activation — so you can open the ERP immediately.
             </p>
             {showIms || showBos ? (
