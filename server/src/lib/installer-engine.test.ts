@@ -267,6 +267,14 @@ describe("Futuristic Local Interactive Installer Engine (Issue #80)", () => {
       expect(html).toContain("Justxsystems ERP Setup");
       expect(html).toContain("EventSource");
 
+      // Regression: the page script lives in a template literal, so a stray `\/` collapsed to `//`
+      // (a comment) and broke the whole script — the Start button then did nothing.
+      const script = html.slice(html.indexOf("<script>") + 8, html.indexOf("</script>"));
+      expect(() => new Function(script)).not.toThrow();
+
+      const favRes = await fetch(`${uiUrl}/favicon.ico`, { headers: { Connection: "close" } });
+      expect(favRes.status).toBe(204);
+
       const pfRes = await fetch(`${uiUrl}/api/preflight`, { headers: { Connection: "close" } });
       expect(pfRes.status).toBe(200);
       const pf = (await pfRes.json()) as { ready: boolean; checks: Array<{ id: string }> };

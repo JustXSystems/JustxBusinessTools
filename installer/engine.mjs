@@ -856,7 +856,7 @@ function renderInstallerHtml(bootstrap) {
   const STAGES = ${JSON.stringify(PIPELINE_STAGES)};
   const state = { running: false, stageStatus: {} };
 
-  const originBase = String(BOOT.jbtUrl || "").replace(/\/+$/, "");
+  const originBase = String(BOOT.jbtUrl || "").replace(/[/]+$/, ""); // no backslash: this block lives inside a template literal
   const jxLogoEl = document.getElementById("justx-logo");
   if (jxLogoEl && originBase) jxLogoEl.src = originBase + "/icons/justx-logo.png";
 
@@ -1034,6 +1034,12 @@ export function createInstallerServer(opts) {
       });
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
       res.end(html);
+      return;
+    }
+
+    if (req.method === "GET" && u.pathname === "/favicon.ico") {
+      res.writeHead(204);
+      res.end();
       return;
     }
 
