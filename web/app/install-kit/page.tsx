@@ -11,6 +11,7 @@ import {
   INSTALLER_KIT_API,
   formatProductLabel,
   formatStageLabel,
+  type InstallerEligibility,
   type InstallerSession,
 } from "@/lib/installer-kit-helpers";
 import "./install-kit.css";
@@ -51,15 +52,33 @@ function statusClass(status: string): string {
 export default function InstallKitPortalPage() {
   const { user, loading } = useAuth();
   const { branding } = usePlatformBranding();
+  const [eligibility, setEligibility] = useState<InstallerEligibility | null>(null);
   const [sessions, setSessions] = useState<InstallerSession[]>([]);
   const justxLogo = branding?.logoUrl ? publicAssetUrl(branding.logoUrl) : DEFAULT_JUSTX_LOGO;
 
   useEffect(() => {
     if (!user) return;
-    api<{ sessions: InstallerSession[] }>(INSTALLER_KIT_API.sessions)
-      .then((d) => setSessions(d.sessions ?? []))
-      .catch(() => setSessions([]));
+    api<{ eligibility: InstallerEligibility; sessions: InstallerSession[] }>(INSTALLER_KIT_API.eligibility)
+      .then((d) => {
+        setEligibility(d.eligibility ?? null);
+        setSessions(d.sessions ?? []);
+      })
+      .catch(() => {
+        setEligibility(null);
+        setSessions([]);
+      });
   }, [user]);
+
+  const showIms = Boolean(eligibility?.subscribedIms);
+  const showBos = Boolean(eligibility?.subscribedBos);
+  const manageLabel =
+    showIms && showBos
+      ? "Manage IMS & BOS licenses"
+      : showIms
+        ? "Manage IMS license"
+        : showBos
+          ? "Manage BOS license"
+          : "Manage ERP licenses";
 
   const scrollToConsole = () => {
     document.getElementById("ik-deploy-console")?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -98,20 +117,26 @@ export default function InstallKitPortalPage() {
               One command or double-click launcher. Signed manifests, verified downloads, Docker bring-up, and
               zero-touch license activation — so you can open the ERP immediately.
             </p>
-            <div className="ik-product-strip" aria-label="Supported ERP products">
-              <span className="ik-product-pill">
-                <span className="ik-logo-zoom">
-                  <img src={IMS_ICON} alt="Justxsystems IMS" />
-                </span>
-                IMS Dealer ERP
-              </span>
-              <span className="ik-product-pill">
-                <span className="ik-logo-zoom">
-                  <img src={BOS_ICON} alt="Justxsystems BOS" />
-                </span>
-                BOS Enterprise
-              </span>
-            </div>
+            {showIms || showBos ? (
+              <div className="ik-product-strip" aria-label="Subscribed ERP products">
+                {showIms ? (
+                  <span className="ik-product-pill">
+                    <span className="ik-logo-zoom">
+                      <img src={IMS_ICON} alt="Justxsystems IMS" />
+                    </span>
+                    IMS Dealer ERP
+                  </span>
+                ) : null}
+                {showBos ? (
+                  <span className="ik-product-pill">
+                    <span className="ik-logo-zoom">
+                      <img src={BOS_ICON} alt="Justxsystems BOS" />
+                    </span>
+                    BOS Enterprise
+                  </span>
+                ) : null}
+              </div>
+            ) : null}
             <div className="ik-cta-row">
               {!loading && !user ? (
                 <Link href="/login" className="ik-cta ik-cta-primary">
@@ -123,7 +148,7 @@ export default function InstallKitPortalPage() {
                 </button>
               )}
               <Link href="/subscription" className="ik-cta ik-cta-ghost">
-                Manage IMS / BOS licenses
+                {manageLabel}
               </Link>
             </div>
           </div>
@@ -134,18 +159,22 @@ export default function InstallKitPortalPage() {
             <span className="ik-node ik-node-1" aria-hidden />
             <span className="ik-node ik-node-2" aria-hidden />
             <span className="ik-node ik-node-3" aria-hidden />
-            <div className="ik-orbit-badge ik-orbit-ims" title="Justxsystems IMS">
-              <span className="ik-logo-zoom">
-                <img src={IMS_ICON} alt="IMS" />
-              </span>
-              IMS
-            </div>
-            <div className="ik-orbit-badge ik-orbit-bos" title="Justxsystems BOS">
-              <span className="ik-logo-zoom">
-                <img src={BOS_ICON} alt="BOS" />
-              </span>
-              BOS
-            </div>
+            {showIms ? (
+              <div className="ik-orbit-badge ik-orbit-ims" title="Justxsystems IMS">
+                <span className="ik-logo-zoom">
+                  <img src={IMS_ICON} alt="IMS" />
+                </span>
+                IMS
+              </div>
+            ) : null}
+            {showBos ? (
+              <div className="ik-orbit-badge ik-orbit-bos" title="Justxsystems BOS">
+                <span className="ik-logo-zoom">
+                  <img src={BOS_ICON} alt="BOS" />
+                </span>
+                BOS
+              </div>
+            ) : null}
             <div className="ik-core" title="Justxsystems On-Premise">
               <span className="ik-logo-zoom">
                 <img src={justxLogo} alt="Justxsystems" />

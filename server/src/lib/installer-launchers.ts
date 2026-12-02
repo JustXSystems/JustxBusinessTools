@@ -85,7 +85,7 @@ if ($ExpectedSha) {
 }
 
 Write-Host "[3/3] Launching futuristic ERP Setup Wizard in your browser..." -ForegroundColor Green
-& $NodeExe $EnginePath --jbt-url $JbtUrl --token $Token --auto-start
+& $NodeExe $EnginePath --jbt-url $JbtUrl --token $Token --product "${params.product.toLowerCase()}" --auto-start
 `;
 }
 
@@ -187,7 +187,7 @@ else
   echo "[3/3] Launching futuristic ERP Setup Wizard in your browser..."
 fi
 
-exec "\${NODE_BIN}" "\${ENGINE_PATH}" --jbt-url "\${JBT_URL}" --token "\${TOKEN}" "\${MODE_FLAG}" "$@"
+exec "\${NODE_BIN}" "\${ENGINE_PATH}" --jbt-url "\${JBT_URL}" --token "\${TOKEN}" --product "${params.product.toLowerCase()}" "\${MODE_FLAG}" "$@"
 `.replace(/\r\n/g, "\n");
 }
 

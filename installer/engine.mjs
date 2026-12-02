@@ -879,6 +879,7 @@ function renderInstallerHtml(bootstrap) {
 
   document.getElementById("installDir").value = BOOT.defaultInstallDir || "";
   document.getElementById("org-subtitle").textContent = "JBT Control Plane: " + BOOT.jbtUrl;
+  if (BOOT.product) renderProductLogos(BOOT.product);
 
   function renderTimeline() {
     const el = document.getElementById("timeline");
@@ -1025,6 +1026,7 @@ export function createInstallerServer(opts) {
         jbtUrl: opts.jbtUrl,
         defaultInstallDir: opts.installDir || defaultInstallDir(),
         autoStart: Boolean(opts.autoStart),
+        product: opts.product || "",
       });
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
       res.end(html);
@@ -1147,11 +1149,13 @@ async function main() {
   const args = parseCliArgs(process.argv.slice(2));
   let jbtUrl = args["jbt-url"] || process.env.JBT_INSTALLER_URL || "";
   let token = args.token || process.env.JBT_INSTALLER_TOKEN || "";
+  let product = String(args.product || process.env.JBT_INSTALLER_PRODUCT || "").toLowerCase();
 
   if (args["token-file"]) {
     const raw = JSON.parse(await fs.readFile(String(args["token-file"]), "utf8"));
     jbtUrl = jbtUrl || raw.jbtUrl || "";
     token = token || raw.token || "";
+    product = product || String(raw.product || "").toLowerCase();
   }
 
   if (!jbtUrl || !token) {
@@ -1185,6 +1189,7 @@ async function main() {
   const server = createInstallerServer({
     jbtUrl,
     token,
+    product,
     installDir: args["install-dir"] || defaultInstallDir(),
     autoStart: args["auto-start"] !== "false",
   });
