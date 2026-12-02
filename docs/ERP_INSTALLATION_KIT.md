@@ -82,6 +82,22 @@ When a customer clicks **Download Slim Kit** (or generates the 1-line command), 
 
 ---
 
+## 3b. Publishing the container images (maintainers, one-time + per release)
+
+The installer runs `docker compose pull`, so the images in the manifest must exist **and be anonymously pullable**.
+If customers see `error from registry: denied`, one of these is missing:
+
+1. **Images were never published.** Run the *Build On-Premise ERP Appliance Images* workflow
+   (`Actions → Run workflow`, `product = all`, **`push_images = true`**) or push a tag `onprem-v<version>`.
+   It publishes `ghcr.io/justxsystems/justx-onprem-api:latest` and
+   `ghcr.io/justxsystems/justx-onprem-web:<ims|bos|suite>-latest` (there is no bare `:latest` web tag).
+2. **Packages are private.** GHCR packages are private by default. For each package
+   (`justx-onprem-api`, `justx-onprem-web`): GitHub → org *Packages* → package → *Package settings* →
+   *Change visibility* → **Public**. (Alternatively keep them private and give customers a read-only token and
+   `docker login ghcr.io`.)
+
+---
+
 ## 4. Security & Integrity Model
 
 - **Short-Lived Tokens:** Bootstrap tokens (`jbt_inst_*`) expire after 24 hours; only their SHA-256 hashes are stored in `onprem_installer_tokens`.

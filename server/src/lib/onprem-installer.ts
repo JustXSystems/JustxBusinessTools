@@ -622,7 +622,11 @@ export async function exchangeBootstrapTokenForManifest(input: {
     },
     dockerImages: {
       api: process.env.ONPREM_API_IMAGE?.trim() || "ghcr.io/justxsystems/justx-onprem-api:latest",
-      web: process.env.ONPREM_WEB_IMAGE?.trim() || "ghcr.io/justxsystems/justx-onprem-web:latest",
+      // CI (onprem-build.yml) publishes one web image per SKU: justx-onprem-web:<ims|bos|suite>-latest.
+      // There is no bare ":latest" web tag, so pulling it can never succeed.
+      web:
+        process.env.ONPREM_WEB_IMAGE?.trim() ||
+        `ghcr.io/justxsystems/justx-onprem-web:${String(row.product || "ims")}-latest`,
       mysql: "mysql:8.4",
       caddy: "caddy:2-alpine",
     },

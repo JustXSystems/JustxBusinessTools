@@ -65,7 +65,7 @@ router.get("/installations", async (req, res) => {
       bundleSha256: bundle.sha256,
       engineSha256: engine?.sha256 ?? null,
       apiImage: process.env.ONPREM_API_IMAGE?.trim() || "ghcr.io/justxsystems/justx-onprem-api:latest",
-      webImage: process.env.ONPREM_WEB_IMAGE?.trim() || "ghcr.io/justxsystems/justx-onprem-web:latest",
+      webImage: process.env.ONPREM_WEB_IMAGE?.trim() || "ghcr.io/justxsystems/justx-onprem-web:<ims|bos|suite>-latest",
     },
   });
 });
