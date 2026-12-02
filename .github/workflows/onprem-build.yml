@@ -79,7 +79,7 @@ jobs:
         run: |
           export DOCKER_CONFIG="$(mktemp -d)"   # no credentials: simulates a customer machine
           if ! docker buildx imagetools inspect "$IMAGE" >/dev/null 2>&1; then
-            echo "::error title=Image is private::$IMAGE is not publicly pullable. Make the package public once: GitHub org > Packages > justx-onprem-api > Package settings > Change visibility > Public."
+            echo "::error title=Image is private::$IMAGE is not publicly pullable. One-time fix (cannot be done via API): open https://github.com/orgs/${{ github.repository_owner }}/packages/container/justx-onprem-api/settings > Danger Zone > Change visibility > Public, then re-run this job."
             exit 1
           fi
           echo "$IMAGE is publicly pullable."
@@ -134,7 +134,7 @@ jobs:
         run: |
           export DOCKER_CONFIG="$(mktemp -d)"   # no credentials: simulates a customer machine
           if ! docker buildx imagetools inspect "$IMAGE" >/dev/null 2>&1; then
-            echo "::error title=Image is private::$IMAGE is not publicly pullable. Make the package public once: GitHub org > Packages > justx-onprem-web > Package settings > Change visibility > Public."
+            echo "::error title=Image is private::$IMAGE is not publicly pullable. One-time fix (cannot be done via API): open https://github.com/orgs/${{ github.repository_owner }}/packages/container/justx-onprem-web/settings > Danger Zone > Change visibility > Public, then re-run this job."
             exit 1
           fi
           echo "$IMAGE is publicly pullable."

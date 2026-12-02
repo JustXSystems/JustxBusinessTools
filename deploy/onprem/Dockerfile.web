@@ -4,7 +4,10 @@
 #     --build-arg APP_PRODUCT=suite \
 #     -t justx-onprem-web:suite .
 
-FROM node:22-alpine AS builder
+# NOTE: Debian (glibc) base, not Alpine: package-lock.json carries glibc native bindings for
+# @tailwindcss/oxide / lightningcss / @next/swc but not the musl oxide binding, so Alpine builds fail with
+# "Cannot find native binding".
+FROM node:22-slim AS builder
 WORKDIR /app
 
 ARG APP_PRODUCT=auto
@@ -29,7 +32,7 @@ COPY web ./web
 
 RUN npm run build -w web
 
-FROM node:22-alpine AS runner
+FROM node:22-slim AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production
@@ -37,17 +40,15 @@ ENV NEXT_TELEMETRY_DISABLED=1
 ENV HOSTNAME=0.0.0.0
 ENV PORT=3000
 
-RUN addgroup -S justx && adduser -S justx -G justx
-
 # Copy Next.js standalone trace bundle + static assets
-COPY --from=builder --chown=justx:justx /app/web/.next/standalone ./
-COPY --from=builder --chown=justx:justx /app/web/.next/static ./web/.next/static
-COPY --from=builder --chown=justx:justx /app/web/public ./web/public
+COPY --from=builder --chown=node:node /app/web/.next/standalone ./
+COPY --from=builder --chown=node:node /app/web/.next/static ./web/.next/static
+COPY --from=builder --chown=node:node /app/web/public ./web/public
 
-USER justx
+USER node
 EXPOSE 3000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-  CMD wget -qO- http://127.0.0.1:3000/login > /dev/null || exit 1
+  CMD node -e "fetch('http://127.0.0.1:3000/login').then(r=>process.exit(r.status<500?0:1)).catch(()=>process.exit(1))"
 
 CMD ["node", "web/server.js"]
