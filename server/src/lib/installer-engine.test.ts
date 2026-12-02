@@ -9,7 +9,7 @@ import { generateEd25519KeyPair } from "./onprem-license-crypto.js";
 import { generateInstallerKitToken, readInstallerEngineAsset } from "./onprem-installer.js";
 import { createPublicInstallerRouter } from "../routes/public-installer.js";
 // @ts-expect-error ESM zero-dependency installer engine outside server/src
-import { createInstallerServer, generateEnvFile, runInstallationPipeline, verifyManifestEd25519 } from "../../../installer/engine.mjs";
+import { createDockerPullFilter, createInstallerServer, generateEnvFile, runInstallationPipeline, verifyManifestEd25519 } from "../../../installer/engine.mjs";
 
 function makeMinimalDb() {
   const tokens: Array<Record<string, unknown>> = [];
@@ -226,6 +226,48 @@ describe("Futuristic Local Interactive Installer Engine (Issue #80)", () => {
 
     // Verify completion telemetry reached JBT Online
     expect(telemetryLog.some((t) => t.stage === "completed" && t.pct === 100)).toBe(true);
+  });
+
+  it("collapses docker pull firehose into readable milestones + one progress stream", () => {
+    const logs: Array<{ line: string; level?: string }> = [];
+    const progress: Array<{ layersDone: number; layersTotal: number; bytesLabel: string }> = [];
+    let clock = 0;
+    const f = createDockerPullFilter({
+      log: (line: string, level?: string) => logs.push({ line, level }),
+      progress: (p: { layersDone: number; layersTotal: number; bytesLabel: string }) => progress.push(p),
+      now: () => (clock += 500),
+    });
+    const input = [
+      "Image ghcr.io/justxsystems/justx-onprem-web:latest Pulling",
+      "Image mysql:8.4 Pulling",
+      "d820fba75e28 Pulling fs layer 0B",
+      "33862e5ceb08 Pulling fs layer 0B",
+      "33862e5ceb08 Downloading 2.097MB",
+      "33862e5ceb08 Downloading 4.194MB",
+      "33862e5ceb08 Download complete 0B",
+      "33862e5ceb08 Pull complete 0B",
+      "d820fba75e28 Pull complete 0B",
+      "Image ghcr.io/justxsystems/justx-onprem-web:latest error from registry: denied",
+      "denied",
+      "Image ghcr.io/justxsystems/justx-onprem-web:latest error from registry: denied",
+      "denied",
+      "Image mysql:8.4 Pulled",
+      'time="2026-12-02T13:38:29+05:30" level=warning msg="Some service image(s) must be built from source"',
+      "Error response from daemon: error from registry: denied",
+    ];
+    for (let i = 0; i < 40; i++) input.push(`33862e5ceb08 Downloading ${i}MB`);
+    input.forEach((l) => f.push(l));
+    f.flush();
+
+    // No per-layer spam in the log; only milestones, a single denied line, and the summary.
+    expect(logs.length).toBeLessThanOrEqual(6);
+    expect(logs.some((l) => l.line.includes("33862e5ceb08"))).toBe(false);
+    expect(logs.filter((l) => l.level === "error")).toHaveLength(1);
+    expect(logs.some((l) => l.line === "Image ready: mysql:8.4" && l.level === "ok")).toBe(true);
+    expect([...f.deniedImages]).toEqual(["ghcr.io/justxsystems/justx-onprem-web:latest"]);
+    const last = progress[progress.length - 1];
+    expect(last.layersTotal).toBe(2);
+    expect(last.layersDone).toBe(2);
   });
 
   it("aborts immediately if a manifest signature is tampered with", () => {

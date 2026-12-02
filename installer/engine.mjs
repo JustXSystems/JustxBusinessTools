@@ -60,6 +60,109 @@ export function verifyManifestEd25519(manifest) {
   }
 }
 
+function parseDockerSize(text) {
+  const m = /^([\d.]+)\s*(B|kB|KB|MB|GB)$/.exec(String(text || "").trim());
+  if (!m) return 0;
+  const mult = { B: 1, kB: 1e3, KB: 1e3, MB: 1e6, GB: 1e9 }[m[2]] || 1;
+  return Math.round(Number(m[1]) * mult);
+}
+
+export function formatBytes(n) {
+  if (!Number.isFinite(n) || n <= 0) return "0 B";
+  if (n >= 1e9) return `${(n / 1e9).toFixed(2)} GB`;
+  if (n >= 1e6) return `${(n / 1e6).toFixed(1)} MB`;
+  if (n >= 1e3) return `${(n / 1e3).toFixed(0)} kB`;
+  return `${n} B`;
+}
+
+/**
+ * Turns the firehose of `docker compose pull` output (hundreds of per-layer progress lines) into a
+ * readable log: image-level milestones + one throttled live "layers / bytes" progress event, and
+ * collapses registry "denied" noise into a single actionable error.
+ *
+ * @param {{ log: (line: string, level?: string) => void, progress: (p: object) => void, now?: () => number }} sink
+ */
+export function createDockerPullFilter(sink) {
+  const now = sink.now || (() => Date.now());
+  const layers = new Map(); // id -> { status, bytes }
+  const seenLines = new Set();
+  const deniedImages = new Set();
+  let lastProgressAt = 0;
+
+  const snapshot = () => {
+    let done = 0;
+    let bytes = 0;
+    for (const l of layers.values()) {
+      if (l.status === "Pull complete" || l.status === "Already exists") done++;
+      bytes += l.bytes;
+    }
+    return { layersDone: done, layersTotal: layers.size, bytes, bytesLabel: formatBytes(bytes) };
+  };
+
+  const emitProgress = (force = false) => {
+    const t = now();
+    if (!force && t - lastProgressAt < 400) return;
+    lastProgressAt = t;
+    sink.progress(snapshot());
+  };
+
+  const logOnce = (line, level) => {
+    if (seenLines.has(line)) return;
+    seenLines.add(line);
+    sink.log(line, level);
+  };
+
+  return {
+    deniedImages,
+    push(rawLine) {
+      const line = String(rawLine).replace(/\u001b\[[0-9;]*[A-Za-z]/g, "").trim();
+      if (!line) return;
+
+      // Per-layer progress: "33862e5ceb08 Downloading 2.097MB"
+      const layer = /^([0-9a-f]{12})\s+(Pulling fs layer|Waiting|Downloading|Download complete|Verifying Checksum|Extracting|Pull complete|Already exists)(?:\s+([\d.]+\s?[kKMG]?B))?$/.exec(line);
+      if (layer) {
+        const [, id, status, size] = layer;
+        const prev = layers.get(id) || { status, bytes: 0 };
+        if (prev.status === "Pull complete" || prev.status === "Already exists") return; // never regress
+        const bytes = size ? Math.max(prev.bytes, parseDockerSize(size)) : prev.bytes;
+        layers.set(id, { status, bytes });
+        emitProgress(status === "Pull complete");
+        return;
+      }
+
+      // Image-level: "Image ghcr.io/x/y:latest Pulling | Pulled | error from registry: denied"
+      const image = /^Image\s+(\S+)\s+(.*)$/.exec(line);
+      if (image) {
+        const [, name, state] = image;
+        if (/^Pulling$/.test(state)) return logOnce(`Pulling image ${name}`, "info");
+        if (/^Pulled$/.test(state)) return logOnce(`Image ready: ${name}`, "ok");
+        if (/denied|unauthorized|forbidden/i.test(state)) {
+          deniedImages.add(name);
+          return logOnce(`Registry denied access to ${name}`, "error");
+        }
+        if (/error/i.test(state)) return logOnce(`Image ${name}: ${state}`, "error");
+        return;
+      }
+
+      if (/^(Error response from daemon: )?(error from registry: )?denied$/i.test(line) || /^denied$/i.test(line)) return;
+      if (/Error response from daemon: error from registry: denied/i.test(line)) return;
+
+      const warn = /level=warning msg="(.*)"$/.exec(line);
+      if (warn) return logOnce(`Notice: ${warn[1].replace(/[\\]n/g, " ")}`, "warn");
+
+      if (/error|failed|unauthorized/i.test(line)) return logOnce(line, "error");
+      logOnce(line, "info");
+    },
+    flush() {
+      emitProgress(true);
+      const s = snapshot();
+      if (s.layersTotal > 0) {
+        sink.log(`Image layers: ${s.layersDone}/${s.layersTotal} ready - ${s.bytesLabel} downloaded`, s.layersDone === s.layersTotal ? "ok" : "warn");
+      }
+    },
+  };
+}
+
 export async function isPortFree(port, host = "127.0.0.1") {
   return new Promise((resolve) => {
     const srv = net.createServer();
@@ -398,11 +501,22 @@ export async function runInstallationPipeline(params) {
 
     if (!skipDocker) {
       await stage("pull", "running", 58, "Pulling Justxsystems ERP & MySQL 8.4 container images...");
+      const pullFilter = createDockerPullFilter({
+        log: (line, level) => log(`[docker pull] ${line}`, level),
+        progress: (p) => emit("pull", { progress: p }),
+      });
       const pullRes = await execCommand("docker", [...composeArgsBase, "pull"], {
         cwd: installDir,
-        onLine: (l) => log(`[docker pull] ${l}`),
+        onLine: (l) => pullFilter.push(l),
       });
+      pullFilter.flush();
       if (pullRes.code !== 0) {
+        if (pullFilter.deniedImages.size > 0) {
+          throw new Error(
+            `Container registry denied access to: ${[...pullFilter.deniedImages].join(", ")}. ` +
+              "These images are private or not published yet - contact Justxsystems support to get registry access, then retry.",
+          );
+        }
         throw new Error(`docker compose pull failed (exit ${pullRes.code}): ${pullRes.stderr.slice(0, 260)}`);
       }
       await stage("pull", "done", 70, "Container images pulled & ready");
@@ -565,7 +679,7 @@ function renderInstallerHtml(bootstrap) {
   }
   .shell {
     width: 100%;
-    max-width: 980px;
+    max-width: 1180px;
     display: flex;
     flex-direction: column;
     gap: 18px;
@@ -731,19 +845,112 @@ function renderInstallerHtml(bootstrap) {
   .step.running { border-color: rgba(34, 211, 238, 0.55); background: rgba(34, 211, 238, 0.08); }
   .step.done { border-color: rgba(16, 185, 129, 0.4); }
   .step.error { border-color: rgba(244, 63, 94, 0.55); background: rgba(244, 63, 94, 0.09); }
-  .console {
-    margin-top: 14px;
-    background: #020617;
-    border: 1px solid rgba(148, 163, 184, 0.16);
-    border-radius: 12px;
-    padding: 12px 14px;
+  /* ── Live installation log: terminal-style, full width ─────────────────────── */
+  .log-card { padding: 0; overflow: hidden; border-color: rgba(34, 211, 238, 0.28); }
+  .log-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px 14px;
+    padding: 12px 18px;
+    background: linear-gradient(180deg, rgba(8, 20, 38, 0.95), rgba(4, 12, 26, 0.95));
+    border-bottom: 1px solid rgba(34, 211, 238, 0.2);
+  }
+  .log-dots { display: inline-flex; gap: 6px; }
+  .log-dots i { width: 10px; height: 10px; border-radius: 50%; display: block; }
+  .log-dots i:nth-child(1) { background: #f43f5e; }
+  .log-dots i:nth-child(2) { background: #f59e0b; }
+  .log-dots i:nth-child(3) { background: #10b981; }
+  .log-title {
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12.5px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #a5f3fc;
+    font-weight: 700;
+  }
+  .log-live {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 11px; font-weight: 700; letter-spacing: 0.1em; color: #6ee7b7;
+  }
+  .log-live::before {
+    content: ""; width: 7px; height: 7px; border-radius: 50%;
+    background: #10b981; box-shadow: 0 0 10px #10b981; animation: logpulse 1.4s ease-in-out infinite;
+  }
+  .log-live.idle { color: var(--muted); }
+  .log-live.idle::before { background: #64748b; box-shadow: none; animation: none; }
+  @keyframes logpulse { 50% { opacity: 0.25; } }
+  .log-spacer { flex: 1; }
+  .log-count { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11.5px; color: var(--muted); }
+  .log-count b { font-weight: 700; }
+  .log-count .e { color: #fb7185; }
+  .log-count .w { color: #fcd34d; }
+  .log-tool {
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    background: rgba(15, 23, 42, 0.7);
+    color: #e2e8f0;
+    border-radius: 8px;
+    padding: 5px 11px;
     font-size: 11.5px;
-    line-height: 1.55;
-    max-height: 200px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .log-tool:hover { border-color: var(--cyan); color: #fff; }
+  .log-tool.on { border-color: var(--cyan); background: rgba(34, 211, 238, 0.14); color: #a5f3fc; }
+  .console {
+    position: relative;
+    background:
+      repeating-linear-gradient(0deg, rgba(34, 211, 238, 0.025) 0, rgba(34, 211, 238, 0.025) 1px, transparent 1px, transparent 3px),
+      #030712;
+    padding: 12px 6px 14px;
+    font-family: "JetBrains Mono", "Cascadia Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 13px;
+    line-height: 1.65;
+    height: 440px;
+    min-height: 260px;
+    max-height: 85vh;
+    resize: vertical;
     overflow-y: auto;
     color: #cbd5e1;
   }
+  .console::-webkit-scrollbar { width: 10px; }
+  .console::-webkit-scrollbar-thumb { background: rgba(34, 211, 238, 0.25); border-radius: 8px; }
+  .ll {
+    display: grid;
+    grid-template-columns: 74px 66px 1fr;
+    gap: 10px;
+    align-items: baseline;
+    padding: 1px 14px 1px 12px;
+    border-left: 3px solid transparent;
+    word-break: break-word;
+  }
+  .ll:hover { background: rgba(148, 163, 184, 0.06); }
+  .ll .t { color: #475569; font-size: 11.5px; }
+  .ll .tag {
+    font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+    text-align: center; border-radius: 5px; padding: 1px 0;
+    color: #94a3b8; background: rgba(148, 163, 184, 0.12);
+  }
+  .ll .m { color: #cbd5e1; white-space: pre-wrap; }
+  .ll.ok { border-left-color: #10b981; }
+  .ll.ok .m { color: #86efac; }
+  .ll.ok .tag { color: #6ee7b7; background: rgba(16, 185, 129, 0.16); }
+  .ll.warn { border-left-color: #f59e0b; background: rgba(245, 158, 11, 0.06); }
+  .ll.warn .m { color: #fde68a; }
+  .ll.warn .tag { color: #fcd34d; background: rgba(245, 158, 11, 0.18); }
+  .ll.error { border-left-color: #f43f5e; background: rgba(244, 63, 94, 0.09); }
+  .ll.error .m { color: #fecdd3; font-weight: 600; }
+  .ll.error .tag { color: #fb7185; background: rgba(244, 63, 94, 0.2); }
+  .ll.docker .tag { color: #67e8f9; background: rgba(34, 211, 238, 0.14); }
+  .ll.sys .tag { color: #c4b5fd; background: rgba(139, 92, 246, 0.16); }
+  .ll.stage { margin-top: 8px; border-left-color: var(--cyan); background: rgba(34, 211, 238, 0.07); }
+  .ll.stage .m { color: #a5f3fc; font-weight: 700; }
+  .ll.stage .tag { color: #a5f3fc; background: rgba(34, 211, 238, 0.18); }
+  .ll.live { border-left-color: var(--cyan); background: rgba(34, 211, 238, 0.05); }
+  .pull-bar { height: 6px; border-radius: 6px; background: rgba(148, 163, 184, 0.18); margin-top: 5px; overflow: hidden; }
+  .pull-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--indigo), var(--cyan)); transition: width 0.35s ease; }
+  .console.errors-only .ll:not(.error):not(.warn):not(.stage) { display: none; }
+  @media (max-width: 700px) { .ll { grid-template-columns: 60px 1fr; } .ll .tag { display: none; } }
   .ok-banner {
     display: none;
     flex-direction: column;
@@ -847,8 +1054,21 @@ function renderInstallerHtml(bootstrap) {
       </div>
 
       <div class="timeline" id="timeline"></div>
-      <div class="console" id="console">[installer] Waiting to start...</div>
     </div>
+  </div>
+
+  <div class="card log-card">
+    <div class="log-bar">
+      <span class="log-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span class="log-title">Live Installation Log</span>
+      <span class="log-live idle" id="log-live">IDLE</span>
+      <span class="log-spacer"></span>
+      <span class="log-count" id="log-count"><b>0</b> lines</span>
+      <button type="button" class="log-tool" id="log-errors">Errors only</button>
+      <button type="button" class="log-tool on" id="log-follow">Auto-scroll</button>
+      <button type="button" class="log-tool" id="log-copy">Copy log</button>
+    </div>
+    <div class="console" id="console" role="log" aria-live="polite"></div>
   </div>
 </div>
 
@@ -896,14 +1116,90 @@ function renderInstallerHtml(bootstrap) {
     if (msg) document.getElementById("status-msg").textContent = msg;
   }
 
-  function appendLog(line, level) {
-    const c = document.getElementById("console");
-    const div = document.createElement("div");
-    div.style.color = level === "error" ? "#fb7185" : level === "ok" ? "#6ee7b7" : level === "warn" ? "#fcd34d" : "#cbd5e1";
-    div.textContent = line;
-    c.appendChild(div);
-    c.scrollTop = c.scrollHeight;
+  // ── Live log (terminal style) ──────────────────────────────────────────────
+  const logState = { lines: [], errors: 0, warns: 0, follow: true, pullEl: null };
+  const consoleEl = document.getElementById("console");
+
+  function fmtTime(ts) {
+    const d = ts ? new Date(ts) : new Date();
+    return isNaN(d.getTime()) ? "--:--:--" : d.toTimeString().slice(0, 8);
   }
+
+  function updateLogCount() {
+    let html = "<b>" + logState.lines.length + "</b> lines";
+    if (logState.warns) html += " &middot; <b class='w'>" + logState.warns + "</b> warn";
+    if (logState.errors) html += " &middot; <b class='e'>" + logState.errors + "</b> error";
+    document.getElementById("log-count").innerHTML = html;
+  }
+
+  function setLogLive(on) {
+    const el = document.getElementById("log-live");
+    el.textContent = on ? "LIVE" : "IDLE";
+    el.className = "log-live" + (on ? "" : " idle");
+  }
+
+  function scrollLog() {
+    if (logState.follow) consoleEl.scrollTop = consoleEl.scrollHeight;
+  }
+
+  function appendLog(line, level, ts, kind) {
+    let text = String(line || "");
+    let tag = "INFO";
+    let cls = "";
+    const dockerPrefix = ["[docker pull] ", "[docker up] "].find((p) => text.indexOf(p) === 0);
+    if (dockerPrefix) { tag = "DOCKER"; cls = "docker"; text = text.slice(dockerPrefix.length); }
+    else if (kind === "stage") { tag = "STAGE"; cls = "stage"; }
+    else if (/^(Verified|Preflight|Extracted|Provisioned|Health|ERP API)/.test(text)) { tag = "SYS"; cls = "sys"; }
+    if (level === "ok") { cls = (cls ? cls + " " : "") + "ok"; if (tag === "INFO") tag = "OK"; }
+    else if (level === "warn") { cls = (cls ? cls + " " : "") + "warn"; logState.warns++; tag = "WARN"; }
+    else if (level === "error") { cls = (cls ? cls + " " : "") + "error"; logState.errors++; tag = "ERROR"; }
+
+    const row = document.createElement("div");
+    row.className = "ll " + cls;
+    const t = document.createElement("span"); t.className = "t"; t.textContent = fmtTime(ts);
+    const g = document.createElement("span"); g.className = "tag"; g.textContent = tag;
+    const msg = document.createElement("span"); msg.className = "m"; msg.textContent = text;
+    row.appendChild(t); row.appendChild(g); row.appendChild(msg);
+    consoleEl.appendChild(row);
+    logState.lines.push(fmtTime(ts) + "  " + tag.padEnd(6) + "  " + text);
+    updateLogCount();
+    scrollLog();
+  }
+
+  function updatePullLive(p) {
+    if (!p) return;
+    if (!logState.pullEl) {
+      const row = document.createElement("div");
+      row.className = "ll live";
+      row.innerHTML = "<span class='t'></span><span class='tag' style='color:#67e8f9;background:rgba(34,211,238,0.14)'>PULL</span>" +
+        "<span class='m'><span class='pull-txt'></span><div class='pull-bar'><i></i></div></span>";
+      consoleEl.appendChild(row);
+      logState.pullEl = row;
+    }
+    const pct = p.layersTotal ? Math.round((p.layersDone / p.layersTotal) * 100) : 0;
+    logState.pullEl.querySelector(".t").textContent = fmtTime();
+    logState.pullEl.querySelector(".pull-txt").textContent =
+      "Pulling image layers  " + p.layersDone + "/" + p.layersTotal + " ready  -  " + p.bytesLabel + " downloaded  (" + pct + "%)";
+    logState.pullEl.querySelector(".pull-bar i").style.width = pct + "%";
+    scrollLog();
+  }
+
+  document.getElementById("log-follow").addEventListener("click", (e) => {
+    logState.follow = !logState.follow;
+    e.currentTarget.classList.toggle("on", logState.follow);
+    if (logState.follow) scrollLog();
+  });
+  document.getElementById("log-errors").addEventListener("click", (e) => {
+    consoleEl.classList.toggle("errors-only");
+    e.currentTarget.classList.toggle("on", consoleEl.classList.contains("errors-only"));
+  });
+  document.getElementById("log-copy").addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    try { await navigator.clipboard.writeText(logState.lines.join(String.fromCharCode(10))); btn.textContent = "Copied!"; }
+    catch { btn.textContent = "Copy failed"; }
+    setTimeout(() => { btn.textContent = "Copy log"; }, 1500);
+  });
+  appendLog("Installer ready. Review the settings above, then start the installation.", "info");
 
   function renderPreflight(pf) {
     const el = document.getElementById("preflight-list");
@@ -923,6 +1219,11 @@ function renderInstallerHtml(bootstrap) {
     const msg = JSON.parse(ev.data);
     if (msg.type === "stage") {
       state.stageStatus[msg.stage] = msg.status;
+      if (msg.status === "running") { setLogLive(true); appendLog(msg.message, "info", msg.ts, "stage"); }
+      if (msg.stage === "pull" && msg.status === "done" && logState.pullEl) {
+        logState.pullEl.classList.remove("live");
+        logState.pullEl = null;
+      }
       renderTimeline();
       setProgress(msg.progressPct, msg.status === "done" && msg.progressPct === 100 ? "Installation Complete" : "Installing ERP…", msg.message);
     } else if (msg.type === "manifest" && msg.manifest) {
@@ -936,8 +1237,11 @@ function renderInstallerHtml(bootstrap) {
     } else if (msg.type === "preflight" && msg.preflight) {
       renderPreflight(msg.preflight);
     } else if (msg.type === "log") {
-      appendLog(msg.line, msg.level);
+      appendLog(msg.line, msg.level, msg.ts);
+    } else if (msg.type === "pull") {
+      updatePullLive(msg.progress);
     } else if (msg.type === "completed" && msg.summary) {
+      setLogLive(false);
       const s = msg.summary;
       setProgress(100, "ERP Ready!", "Live at " + s.appUrl);
       const card = document.getElementById("complete-card");
@@ -952,6 +1256,7 @@ function renderInstallerHtml(bootstrap) {
       document.getElementById("start-btn").disabled = false;
       document.getElementById("start-btn").textContent = "Re-run Setup";
     } else if (msg.type === "failed") {
+      setLogLive(false);
       setProgress(0, "Setup Failed", msg.error || "Check logs below");
       document.getElementById("start-btn").disabled = false;
       document.getElementById("start-btn").textContent = "Retry Automated Installation";
@@ -963,7 +1268,10 @@ function renderInstallerHtml(bootstrap) {
     state.running = true;
     document.getElementById("start-btn").disabled = true;
     document.getElementById("start-btn").textContent = "Installing… Please keep this tab open";
-    document.getElementById("console").innerHTML = "";
+    consoleEl.innerHTML = "";
+    logState.lines = []; logState.errors = 0; logState.warns = 0; logState.pullEl = null;
+    updateLogCount();
+    setLogLive(true);
     const body = {
       installDir: document.getElementById("installDir").value,
       webPort: Number(document.getElementById("webPort").value || 3000),
