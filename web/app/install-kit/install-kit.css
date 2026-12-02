@@ -324,11 +324,10 @@
 }
 
 .ik-core img {
-  width: 64px;
-  height: 64px;
+  width: 32px;
+  height: 32px;
   object-fit: contain;
-  border-radius: 14px;
-  filter: drop-shadow(0 6px 16px rgba(45, 212, 191, 0.35));
+  border-radius: 6px;
 }
 
 .ik-core small {
@@ -345,15 +344,6 @@
   align-items: center;
   justify-content: center;
   position: relative;
-  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), filter 0.22s ease;
-  will-change: transform;
-  cursor: pointer;
-}
-
-.ik-logo-zoom:hover {
-  transform: scale(1.5);
-  z-index: 30;
-  filter: drop-shadow(0 8px 20px rgba(45, 212, 191, 0.45));
 }
 
 .ik-brand-chip {
@@ -368,40 +358,11 @@
 }
 
 .ik-brand-chip img {
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-  object-fit: contain;
-}
-
-.ik-orbit-badge {
-  position: absolute;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 10px 6px 7px;
-  border-radius: 999px;
-  border: 1px solid rgba(94, 234, 212, 0.32);
-  background: rgba(4, 22, 30, 0.88);
-  backdrop-filter: blur(8px);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
-  font-family: var(--ik-mono);
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  color: var(--ik-text);
-  z-index: 3;
-}
-
-.ik-orbit-badge img {
   width: 24px;
   height: 24px;
-  border-radius: 6px;
+  border-radius: 5px;
   object-fit: contain;
 }
-
-.ik-orbit-ims { top: 10%; right: 6%; }
-.ik-orbit-bos { bottom: 10%; left: 4%; }
 
 .ik-product-strip {
   display: flex;
@@ -425,9 +386,9 @@
 }
 
 .ik-product-pill img {
-  width: 22px;
-  height: 22px;
-  border-radius: 6px;
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
   object-fit: contain;
 }
 
@@ -438,9 +399,9 @@
 }
 
 .ik-edition-cell img {
-  width: 20px;
-  height: 20px;
-  border-radius: 5px;
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
   object-fit: contain;
 }
 

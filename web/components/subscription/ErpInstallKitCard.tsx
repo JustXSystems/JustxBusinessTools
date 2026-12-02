@@ -25,23 +25,23 @@ import {
 
 const JUSTX_LOGO_DEFAULT = publicAssetUrl("/icons/justx-logo.png");
 const IMS_PRODUCT_ICON = publicAssetUrl("/icons/IMS/justx-invoice-icon.svg");
-const BOS_PRODUCT_ICON = publicAssetUrl("/icons/BOS/svg/bos-mark-dark.svg");
+const BOS_PRODUCT_ICON = publicAssetUrl("/icons/BOS/png/mark-dark/bos-mark-dark-32.png");
 
-function ProductLogos({ product, size = "h-5 w-5" }: { product: OnPremProduct; size?: string }) {
+function ProductLogos({ product, size = "h-4 w-4" }: { product: OnPremProduct; size?: string }) {
   return (
     <span className="inline-flex items-center gap-1">
       {product === "ims" || product === "suite" ? (
         <img
           src={IMS_PRODUCT_ICON}
           alt="Justxsystems IMS"
-          className={`${size} rounded object-contain transition-transform duration-200 hover:scale-150 hover:z-20`}
+          className={`${size} rounded object-contain`}
         />
       ) : null}
       {product === "bos" || product === "suite" ? (
         <img
           src={BOS_PRODUCT_ICON}
           alt="Justxsystems BOS"
-          className={`${size} rounded object-contain transition-transform duration-200 hover:scale-150 hover:z-20`}
+          className={`${size} rounded object-contain`}
         />
       ) : null}
     </span>
@@ -180,12 +180,8 @@ export function ErpInstallKitCard({ fullPage = false }: { fullPage?: boolean }) 
         {/* Header */}
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-start gap-3.5">
-            <div className="shrink-0 rounded-xl border border-teal-400/30 bg-slate-900/80 p-2 shadow-lg">
-              <img
-                src={justxLogo}
-                alt="Justxsystems"
-                className="h-9 w-9 rounded-lg object-contain transition-transform duration-200 hover:scale-150 hover:z-20"
-              />
+            <div className="shrink-0 rounded-lg border border-teal-400/30 bg-slate-900/80 p-1.5 shadow-lg">
+              <img src={justxLogo} alt="Justxsystems" className="h-6 w-6 rounded object-contain" />
             </div>
             <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">

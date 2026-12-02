@@ -17,7 +17,8 @@ import {
 import "./install-kit.css";
 
 const IMS_ICON = publicAssetUrl("/icons/IMS/justx-invoice-icon.svg");
-const BOS_ICON = publicAssetUrl("/icons/BOS/svg/bos-mark-dark.svg");
+// 1.2 MB SVG is far too heavy for a 16-24px glyph; use the 32px PNG (~1 KB).
+const BOS_ICON = publicAssetUrl("/icons/BOS/png/mark-dark/bos-mark-dark-32.png");
 const DEFAULT_JUSTX_LOGO = publicAssetUrl("/icons/justx-logo.png");
 
 const STEPS = [
@@ -159,22 +160,6 @@ export default function InstallKitPortalPage() {
             <span className="ik-node ik-node-1" aria-hidden />
             <span className="ik-node ik-node-2" aria-hidden />
             <span className="ik-node ik-node-3" aria-hidden />
-            {showIms ? (
-              <div className="ik-orbit-badge ik-orbit-ims" title="Justxsystems IMS">
-                <span className="ik-logo-zoom">
-                  <img src={IMS_ICON} alt="IMS" />
-                </span>
-                IMS
-              </div>
-            ) : null}
-            {showBos ? (
-              <div className="ik-orbit-badge ik-orbit-bos" title="Justxsystems BOS">
-                <span className="ik-logo-zoom">
-                  <img src={BOS_ICON} alt="BOS" />
-                </span>
-                BOS
-              </div>
-            ) : null}
             <div className="ik-core" title="Justxsystems On-Premise">
               <span className="ik-logo-zoom">
                 <img src={justxLogo} alt="Justxsystems" />
