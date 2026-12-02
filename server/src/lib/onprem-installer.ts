@@ -84,6 +84,12 @@ export type InstallerReleaseManifest = {
     mysql: string;
     caddy: string;
   };
+  /**
+   * Optional read-only registry credentials, present only when the container images are private
+   * (ONPREM_REGISTRY_USER + ONPREM_REGISTRY_TOKEN set on the JBT server). The installer runs
+   * `docker login` for the pull and logs out right after. Never log or display `token`.
+   */
+  registry?: { server: string; username: string; token: string };
   artifacts: {
     bundleUrl: string;
     bundleSha256: string;
@@ -510,6 +516,16 @@ export async function readInstallerEngineAsset(): Promise<{ content: string; sha
   }
 }
 
+/** Read-only pull credentials for private GHCR images (optional — not needed when packages are public). */
+export function registryCredentialsFromEnv(
+  env: NodeJS.ProcessEnv = process.env,
+): { server: string; username: string; token: string } | null {
+  const username = env.ONPREM_REGISTRY_USER?.trim();
+  const token = env.ONPREM_REGISTRY_TOKEN?.trim();
+  if (!username || !token) return null;
+  return { server: env.ONPREM_REGISTRY_SERVER?.trim() || "ghcr.io", username, token };
+}
+
 export function signManifestPayload(payloadWithoutSig: Omit<InstallerReleaseManifest, "signature">, keyPair: LicenseKeyPair): string {
   const priv = crypto.createPrivateKey(keyPair.privateKeyPem);
   return crypto.sign(null, Buffer.from(JSON.stringify(payloadWithoutSig), "utf8"), priv).toString("base64url");
@@ -630,6 +646,7 @@ export async function exchangeBootstrapTokenForManifest(input: {
       mysql: "mysql:8.4",
       caddy: "caddy:2-alpine",
     },
+    ...(registryCredentialsFromEnv() ? { registry: registryCredentialsFromEnv()! } : {}),
     artifacts: {
       bundleUrl: `${origin}/api/installer/v1/bundle`,
       bundleSha256: bundle.sha256,

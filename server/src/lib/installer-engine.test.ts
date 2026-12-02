@@ -228,6 +228,57 @@ describe("Futuristic Local Interactive Installer Engine (Issue #80)", () => {
     expect(telemetryLog.some((t) => t.stage === "completed" && t.pct === 100)).toBe(true);
   });
 
+  it("logs in to a private registry with the signed manifest credentials, never leaks the token, and logs out", async () => {
+    process.env.ONPREM_REGISTRY_USER = "ci-reader";
+    process.env.ONPREM_REGISTRY_TOKEN = "ghp_supersecretreadtoken";
+    try {
+      const issued = await generateInstallerKitToken({
+        organizationId: 5,
+        businessProfileId: 10,
+        actorUserId: 1,
+        product: "ims",
+        db,
+        encryptionKey: encKey,
+      });
+      const calls: Array<{ cmd: string; args: string[]; input?: string }> = [];
+      const events: string[] = [];
+      const mockExec = async (cmd: string, args: string[], opts?: { input?: string }) => {
+        calls.push({ cmd, args, input: opts?.input });
+        return { code: 0, stdout: "Docker version 27.0.0", stderr: "" };
+      };
+      const summary = await runInstallationPipeline({
+        jbtUrl: jbtBaseUrl,
+        token: issued.token,
+        installDir: path.join(tmpDir, "erp-private-registry"),
+        webPort: 3101,
+        apiPort: erpPort,
+        dbPort: 3308,
+        adminEmail: "ops@vertex.test",
+        adminPassword: "StrongPassword#2026",
+        execCommand: mockExec,
+        healthPollIntervalMs: 20,
+        healthMaxAttempts: 5,
+        onEvent: (ev: unknown) => events.push(JSON.stringify(ev)),
+      });
+      expect(summary.ok).toBe(true);
+
+      const login = calls.find((c) => c.cmd === "docker" && c.args[0] === "login");
+      expect(login?.args).toEqual(["login", "ghcr.io", "-u", "ci-reader", "--password-stdin"]);
+      expect(login?.input).toBe("ghp_supersecretreadtoken"); // passed via stdin, never argv
+      expect(calls.some((c) => c.args.join(" ").includes("ghp_supersecretreadtoken"))).toBe(false);
+
+      const order = calls.map((c) => c.args.find((a) => ["login", "pull", "logout", "up"].includes(a)) ?? "");
+      expect(order.indexOf("login")).toBeLessThan(order.indexOf("pull"));
+      expect(order.indexOf("pull")).toBeLessThan(order.indexOf("logout"));
+
+      // Token must never reach the browser UI event stream or logs.
+      expect(events.some((e) => e.includes("ghp_supersecretreadtoken"))).toBe(false);
+    } finally {
+      delete process.env.ONPREM_REGISTRY_USER;
+      delete process.env.ONPREM_REGISTRY_TOKEN;
+    }
+  });
+
   it("collapses docker pull firehose into readable milestones + one progress stream", () => {
     const logs: Array<{ line: string; level?: string }> = [];
     const progress: Array<{ layersDone: number; layersTotal: number; bytesLabel: string }> = [];

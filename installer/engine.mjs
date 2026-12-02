@@ -182,6 +182,10 @@ export async function runCommand(cmd, args, opts = {}) {
       shell: false,
       windowsHide: true,
     });
+    if (opts.input !== undefined) {
+      child.stdin?.on("error", () => {});
+      child.stdin?.end(String(opts.input));
+    }
     let stdout = "";
     let stderr = "";
     child.stdout?.on("data", (chunk) => {
@@ -450,7 +454,13 @@ export async function runInstallationPipeline(params) {
       throw new Error("Ed25519 signature verification failed on JBT Release Manifest. Aborting for security.");
     }
     log(`Verified Ed25519 Release Manifest v${manifest.appVersion} for ${String(manifest.product).toUpperCase()}`, "ok");
-    emit("manifest", { manifest: { ...manifest, activation: { ...manifest.activation, licenseKey: manifest.activation?.licenseKey ? "[AUTO-PROVISIONED]" : null } } });
+    emit("manifest", {
+      manifest: {
+        ...manifest,
+        activation: { ...manifest.activation, licenseKey: manifest.activation?.licenseKey ? "[AUTO-PROVISIONED]" : null },
+        ...(manifest.registry ? { registry: { server: manifest.registry.server, username: manifest.registry.username, token: "[REDACTED]" } } : {}),
+      },
+    });
     await stage("manifest", "done", 12, `Verified ${String(manifest.product).toUpperCase()} subscription for ${manifest.organization?.businessName || "Organization"}`);
 
     // ── Stage 2: Preflight checks ────────────────────────────────────────────────
@@ -501,6 +511,18 @@ export async function runInstallationPipeline(params) {
 
     if (!skipDocker) {
       await stage("pull", "running", 58, "Pulling Justxsystems ERP & MySQL 8.4 container images...");
+      // Private images: log in with the read-only credentials from the signed manifest, log out right after.
+      const reg = manifest.registry;
+      let loggedIn = false;
+      if (reg && reg.server && reg.username && reg.token) {
+        const loginRes = await execCommand("docker", ["login", reg.server, "-u", reg.username, "--password-stdin"], { input: reg.token });
+        if (loginRes.code !== 0) {
+          throw new Error(`Registry login to ${reg.server} failed - the read-only token on the JBT server is invalid or expired. Contact Justxsystems support.`);
+        }
+        loggedIn = true;
+        log(`Authenticated to container registry ${reg.server} (read-only)`, "ok");
+      }
+
       const pullFilter = createDockerPullFilter({
         log: (line, level) => log(`[docker pull] ${line}`, level),
         progress: (p) => emit("pull", { progress: p }),
@@ -510,11 +532,12 @@ export async function runInstallationPipeline(params) {
         onLine: (l) => pullFilter.push(l),
       });
       pullFilter.flush();
+      if (loggedIn) await execCommand("docker", ["logout", reg.server]).catch(() => undefined);
       if (pullRes.code !== 0) {
         if (pullFilter.deniedImages.size > 0) {
           throw new Error(
             `Container registry denied access to: ${[...pullFilter.deniedImages].join(", ")}. ` +
-              "These images are private or not published yet - contact Justxsystems support to get registry access, then retry.",
+              "The images are private (or not published yet) and this installer has no registry credentials - contact Justxsystems support, then retry.",
           );
         }
         throw new Error(`docker compose pull failed (exit ${pullRes.code}): ${pullRes.stderr.slice(0, 260)}`);

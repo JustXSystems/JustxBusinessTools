@@ -72,15 +72,15 @@ jobs:
             org.opencontainers.image.description=Justxsystems On-Premise ERP API
           cache-from: type=gha
           cache-to: type=gha,mode=max
-      - name: Verify image is anonymously pullable
+      - name: Check image visibility (warns if private)
         if: startsWith(github.ref, 'refs/tags/onprem-v') || inputs.push_images == true
         env:
           IMAGE: ghcr.io/${{ steps.own.outputs.owner }}/justx-onprem-api:latest
         run: |
           export DOCKER_CONFIG="$(mktemp -d)"   # no credentials: simulates a customer machine
           if ! docker buildx imagetools inspect "$IMAGE" >/dev/null 2>&1; then
-            echo "::error title=Image is private::$IMAGE is not publicly pullable. One-time fix (cannot be done via API): open https://github.com/orgs/${{ github.repository_owner }}/packages/container/justx-onprem-api/settings > Danger Zone > Change visibility > Public, then re-run this job."
-            exit 1
+            echo "::warning title=Image published but private::$IMAGE is not anonymously pullable. Installs still work if the JBT server has ONPREM_REGISTRY_USER + ONPREM_REGISTRY_TOKEN (read:packages) set; or make it public: https://github.com/orgs/${{ github.repository_owner }}/packages/container/justx-onprem-api/settings (Danger Zone > Change visibility)."
+            exit 0
           fi
           echo "$IMAGE is publicly pullable."
 
@@ -127,14 +127,14 @@ jobs:
             org.opencontainers.image.description=Justxsystems On-Premise ERP Web (${{ matrix.product }})
           cache-from: type=gha
           cache-to: type=gha,mode=max
-      - name: Verify image is anonymously pullable
+      - name: Check image visibility (warns if private)
         if: (startsWith(github.ref, 'refs/tags/onprem-v') || inputs.push_images == true) && (github.event_name != 'workflow_dispatch' || inputs.product == 'all' || inputs.product == matrix.product)
         env:
           IMAGE: ghcr.io/${{ steps.own.outputs.owner }}/justx-onprem-web:${{ matrix.product }}-latest
         run: |
           export DOCKER_CONFIG="$(mktemp -d)"   # no credentials: simulates a customer machine
           if ! docker buildx imagetools inspect "$IMAGE" >/dev/null 2>&1; then
-            echo "::error title=Image is private::$IMAGE is not publicly pullable. One-time fix (cannot be done via API): open https://github.com/orgs/${{ github.repository_owner }}/packages/container/justx-onprem-web/settings > Danger Zone > Change visibility > Public, then re-run this job."
-            exit 1
+            echo "::warning title=Image published but private::$IMAGE is not anonymously pullable. Installs still work if the JBT server has ONPREM_REGISTRY_USER + ONPREM_REGISTRY_TOKEN (read:packages) set; or make it public: https://github.com/orgs/${{ github.repository_owner }}/packages/container/justx-onprem-web/settings (Danger Zone > Change visibility)."
+            exit 0
           fi
           echo "$IMAGE is publicly pullable."
