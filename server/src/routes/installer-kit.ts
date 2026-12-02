@@ -88,7 +88,8 @@ export function createInstallerKitRouter(deps?: InstallerKitRouterDeps): Router 
           windowsZip: `${origin}/api/installer/v1/download?platform=windows&token=${q}`,
           linuxZip: `${origin}/api/installer/v1/download?platform=linux&token=${q}`,
           macosZip: `${origin}/api/installer/v1/download?platform=macos&token=${q}`,
-          windowsCmd: `irm "${origin}/api/installer/v1/bootstrap.ps1?token=${q}" | iex`,
+          // Wrapped in powershell.exe so it also runs from cmd.exe (where `irm` is not a command).
+          windowsCmd: `powershell -NoProfile -ExecutionPolicy Bypass -Command "irm '${origin}/api/installer/v1/bootstrap.ps1?token=${q}' | iex"`,
           linuxCmd: `curl -fsSL "${origin}/api/installer/v1/bootstrap.sh?token=${q}" | bash`,
           macosCmd: `curl -fsSL "${origin}/api/installer/v1/bootstrap.sh?token=${q}" | bash`,
         },

@@ -53,10 +53,11 @@ When a customer clicks **Download Slim Kit** (or generates the 1-line command), 
 
 ### Windows (Windows 10 / 11 / Windows Server)
 - **GUI ZIP Kit:** Extract `Justxsystems-ERP-<EDITION>-windows-Setup.zip` and double-click **`Install-Justxsystems-ERP.cmd`**.
-- **1-Line PowerShell:**
-  ```powershell
-  irm "https://<jbt-host>/api/installer/v1/bootstrap.ps1?token=<YOUR_TOKEN>" | iex
+- **1-Line (Command Prompt or PowerShell):**
+  ```bat
+  powershell -NoProfile -ExecutionPolicy Bypass -Command "irm 'https://<jbt-host>/jbt/api/installer/v1/bootstrap.ps1?token=<YOUR_TOKEN>' | iex"
   ```
+  (`irm` is a PowerShell command, so it must be invoked through `powershell`; typing `irm ...` directly in `cmd.exe` fails.)
 - Automatically downloads portable Node.js LTS into `%LOCALAPPDATA%\Justxsystems\installer-runtime` if Node is not installed, verifies `engine.mjs` SHA-256, opens the interactive browser wizard, and creates a Desktop shortcut upon completion.
 
 ### Linux (Ubuntu / Debian / RHEL — Desktop or Headless SSH)
