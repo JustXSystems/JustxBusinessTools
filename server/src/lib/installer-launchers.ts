@@ -85,7 +85,18 @@ if ($ExpectedSha) {
 }
 
 Write-Host "[3/3] Launching futuristic ERP Setup Wizard in your browser..." -ForegroundColor Green
-& $NodeExe $EnginePath --jbt-url $JbtUrl --token $Token --product "${params.product.toLowerCase()}" --auto-start
+$ExitCode = 0
+try {
+  & $NodeExe $EnginePath --jbt-url $JbtUrl --token $Token --product "${params.product.toLowerCase()}" --auto-start
+  if ($LASTEXITCODE -ne $null) { $ExitCode = $LASTEXITCODE }
+} finally {
+  Remove-Item $EnginePath -Force -ErrorAction SilentlyContinue
+  if ($ExitCode -eq 0) {
+    Remove-Item $RuntimeDir -Recurse -Force -ErrorAction SilentlyContinue
+    Write-Host "      Cleaned up temporary installer runtime." -ForegroundColor DarkGray
+  }
+}
+if ($ExitCode -ne 0) { exit $ExitCode }
 `;
 }
 
@@ -178,6 +189,7 @@ if [ -n "\${EXPECTED_SHA}" ]; then
   fi
   echo "      SHA-256 verified (\${ACTUAL_SHA:0:16}...)"
 fi
+rm -f "\${HEADER_FILE}"
 
 MODE_FLAG="--auto-start"
 if [ "$(uname -s)" = "Linux" ] && { [ -z "\${DISPLAY:-}" ] && [ -z "\${WAYLAND_DISPLAY:-}" ] || [ -n "\${SSH_CONNECTION:-}" ]; }; then
@@ -187,7 +199,15 @@ else
   echo "[3/3] Launching futuristic ERP Setup Wizard in your browser..."
 fi
 
-exec "\${NODE_BIN}" "\${ENGINE_PATH}" --jbt-url "\${JBT_URL}" --token "\${TOKEN}" --product "${params.product.toLowerCase()}" "\${MODE_FLAG}" "$@"
+EXIT_CODE=0
+"\${NODE_BIN}" "\${ENGINE_PATH}" --jbt-url "\${JBT_URL}" --token "\${TOKEN}" --product "${params.product.toLowerCase()}" "\${MODE_FLAG}" "$@" || EXIT_CODE=$?
+
+rm -f "\${ENGINE_PATH}" "\${HEADER_FILE}"
+if [ "\${EXIT_CODE}" -eq 0 ]; then
+  rm -rf "\${RUNTIME_DIR}"
+  echo "      Cleaned up temporary installer runtime."
+fi
+exit "\${EXIT_CODE}"
 `.replace(/\r\n/g, "\n");
 }
 

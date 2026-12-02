@@ -793,7 +793,10 @@ function renderInstallerHtml(bootstrap) {
         <h2 style="margin:0;font-size:20px;color:#6ee7b7">Your Justxsystems ERP is Live!</h2>
         <p class="sub" id="complete-sub">All services are healthy and your license has been activated automatically.</p>
       </div>
-      <a class="btn-launch" id="launch-link" href="#" target="_blank" rel="noopener">Launch ERP Application &rarr;</a>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+        <a class="btn-launch" id="launch-link" href="#" target="_blank" rel="noopener">Launch ERP Application &rarr;</a>
+        <button type="button" id="finish-btn" style="padding:11px 16px;border-radius:11px;border:1px solid rgba(148,163,184,0.3);background:rgba(15,23,42,0.7);color:#e2e8f0;font-weight:600;font-size:13px;cursor:pointer">Finish &amp; Clean Up</button>
+      </div>
     </div>
     <div class="cred-box" id="cred-box"></div>
   </div>
@@ -988,6 +991,13 @@ function renderInstallerHtml(bootstrap) {
   }
 
   document.getElementById("start-btn").addEventListener("click", startInstall);
+  document.getElementById("finish-btn").addEventListener("click", async () => {
+    const btn = document.getElementById("finish-btn");
+    btn.disabled = true;
+    btn.textContent = "Cleaning up…";
+    try { await fetch("/api/shutdown", { method: "POST" }); } catch {}
+    btn.textContent = "Installer closed — you can close this tab";
+  });
   renderTimeline();
   loadPreflight().then(() => {
     if (BOOT.autoStart) setTimeout(startInstall, 900);
@@ -1103,6 +1113,17 @@ export function createInstallerServer(opts) {
       return;
     }
 
+    if (req.method === "POST" && u.pathname === "/api/shutdown") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ ok: true }));
+      setTimeout(() => {
+        server.close(() => {
+          if (opts.onShutdown) opts.onShutdown();
+        });
+      }, 150);
+      return;
+    }
+
     res.writeHead(404, { "Content-Type": "application/json" });
     res.end(JSON.stringify({ error: "Not found" }));
   });
@@ -1183,6 +1204,7 @@ async function main() {
     console.log(`\n✅ Justxsystems ${summary.productLabel} is live at: ${summary.appUrl}`);
     console.log(`   Break-Glass Admin: ${summary.adminEmail}`);
     console.log(`   Admin Password:    ${summary.adminPassword}\n`);
+    if (args["token-file"]) await fs.unlink(String(args["token-file"])).catch(() => {});
     return;
   }
 
@@ -1192,6 +1214,10 @@ async function main() {
     product,
     installDir: args["install-dir"] || defaultInstallDir(),
     autoStart: args["auto-start"] !== "false",
+    onShutdown: async () => {
+      if (args["token-file"]) await fs.unlink(String(args["token-file"])).catch(() => {});
+      process.exit(0);
+    },
   });
 
   await new Promise((resolve) => server.listen(Number(args.port || 0), "127.0.0.1", resolve));

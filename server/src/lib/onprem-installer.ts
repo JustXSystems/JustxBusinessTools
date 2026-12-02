@@ -712,6 +712,7 @@ export async function recordInstallerTelemetry(input: {
          target_hostname = COALESCE(:hostname, target_hostname),
          installed_url = COALESCE(:installedUrl, installed_url),
          last_error = :lastError,
+         license_key_enc = CASE WHEN :isCompleted = 1 THEN NULL ELSE license_key_enc END,
          completed_at = CASE WHEN :isCompleted = 1 THEN CURRENT_TIMESTAMP ELSE completed_at END
      WHERE id = :tokenId`,
     {
