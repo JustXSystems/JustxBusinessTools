@@ -505,17 +505,17 @@ export async function ensureAllPaidLicenses(orgId: number, periodEnd: Date): Pro
   const profileIds = await profileIdsForOrg(orgId);
   const missing = new Set<string>();
   for (const profileId of profileIds) {
-    const have = await licensedToolIdSet(profileId);
+    // Only fill in licences that were never granted (new SKU, new branch). A row that already exists is the
+    // owner's / admin's decision: a cancelled licence must stay cancelled, and an expired one stays expired.
+    // (This heal runs on every subscription read, so reviving existing rows silently undid every cancellation.)
+    const existing = await everLicensedToolIdSet(profileId);
     for (const toolId of paid) {
-      if (have.has(toolId)) continue;
+      if (existing.has(toolId)) continue;
       missing.add(toolId);
       await pool.query(
-        `INSERT INTO profile_tool_licenses
+        `INSERT IGNORE INTO profile_tool_licenses
            (business_profile_id, tool_id, status, source_claim_id, current_period_end)
-         VALUES (:profileId, :toolId, 'active', NULL, :periodEnd)
-         ON DUPLICATE KEY UPDATE
-           status = 'active',
-           current_period_end = COALESCE(current_period_end, :periodEnd)`,
+         VALUES (:profileId, :toolId, 'active', NULL, :periodEnd)`,
         { profileId, toolId, periodEnd },
       );
     }
