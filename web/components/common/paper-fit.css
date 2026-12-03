@@ -1,0 +1,40 @@
+/* PaperFit: the page keeps its PDF layout width and is scaled to the full width of the preview column.
+   Until measured, and on columns too narrow to scale into, the page keeps its own responsive width. */
+.paper-fit {
+  width: 100%;
+  min-width: 0;
+}
+.paper-fit[data-fit="scale"] {
+  height: var(--paper-fit-h, auto);
+  overflow: hidden;
+  overflow: clip;
+  overflow-clip-margin: 16px;
+}
+.paper-fit[data-fit="scale"] > * {
+  width: var(--paper-w, 794px) !important;
+  max-width: none !important;
+  margin: 0 !important;
+  flex: none;
+  transform: scale(var(--paper-scale, 1));
+  transform-origin: top left;
+}
+/* Capture always happens at the true page width, unscaled. */
+.paper-fit.is-exporting {
+  height: auto;
+  overflow: visible;
+}
+.paper-fit.is-exporting > * {
+  width: var(--paper-w, 794px) !important;
+  max-width: none !important;
+  transform: none;
+}
+@media print {
+  .paper-fit[data-fit="scale"] {
+    height: auto !important;
+    overflow: visible !important;
+  }
+  .paper-fit[data-fit="scale"] > * {
+    width: auto !important;
+    transform: none !important;
+  }
+}

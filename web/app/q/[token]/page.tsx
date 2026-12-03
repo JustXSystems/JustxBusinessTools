@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { QuoteSheet } from "@/components/quotation-v1/QuoteSheet";
+import { PaperFit } from "@/components/common/PaperFit";
 import "@/components/quotation-v1/quotation-v1.css";
 import { apiUrl } from "@/lib/api-base";
 import { DEFAULT_COMPANY, type CompanyProfileV1, type QuotationV1 } from "@/lib/quotation-v1";
@@ -132,7 +133,9 @@ export default function PublicQuoteApprovePage() {
                 </div>
               </div>
               <div className="preview-pane-scroll qgv1-sheet-scroll">
-                <QuoteSheet quote={quote} company={company} />
+                <PaperFit>
+                  <QuoteSheet quote={quote} company={company} />
+                </PaperFit>
               </div>
             </div>
             {canDecide ? (

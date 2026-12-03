@@ -439,7 +439,6 @@ html:root[data-page-width] .qgv1-tab-panel { --pw-cap: 1200px; }
   margin: 0 auto;
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.16);
 }
-
 .admin-page:has(.preview-workspace),
 .admin-content:has(.preview-workspace) {
   min-height: 0;

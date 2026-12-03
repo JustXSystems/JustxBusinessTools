@@ -19,6 +19,7 @@ import {
 import { CustomerNameSuggest } from "@/components/quotation-v1/CustomerNameSuggest";
 import { LineAmountReverseModal } from "@/components/quotation-v1/LineAmountReverseModal";
 import { QuoteSheet } from "@/components/quotation-v1/QuoteSheet";
+import { PaperFit } from "@/components/common/PaperFit";
 import { SendViaEmailComposeModal } from "@/components/send-via/SendViaEmailComposeModal";
 import { deliverToolArtifact, pdfBase64ToBytes } from "@/lib/artifact-delivery";
 import { withBasePath } from "@/lib/base-path";
@@ -1079,7 +1080,9 @@ export function QuoteComposer({
         {/* Right: Exact V1 Live Preview Sheet */}
         <div className="ims-q-preview-sticky">
           <div ref={sheetRef}>
-            <QuoteSheet quote={quote} company={company} />
+            <PaperFit>
+              <QuoteSheet quote={quote} company={company} />
+            </PaperFit>
           </div>
         </div>
       </div>

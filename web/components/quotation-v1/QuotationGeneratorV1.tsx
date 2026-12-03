@@ -87,6 +87,7 @@ import { deliverToolArtifact, pdfBase64ToBytes } from "@/lib/artifact-delivery";
 import { buildMailtoHref } from "@/lib/mailto";
 import { SendViaEmailComposeModal } from "@/components/send-via/SendViaEmailComposeModal";
 import { ToolPageHero } from "@/components/shell/ToolPageHero";
+import { PaperFit } from "@/components/common/PaperFit";
 import { CustomerNameSuggest } from "./CustomerNameSuggest";
 import { LineAmountReverseModal } from "./LineAmountReverseModal";
 import { QuoteSheet } from "./QuoteSheet";
@@ -485,7 +486,7 @@ export function QuotationGeneratorV1() {
     await new Promise((r) => setTimeout(r, 40));
     const node = document.getElementById("quote-sheet");
     if (!node) throw new Error("Preview not ready");
-    const fit = node.closest(".qgv1-preview-fit");
+    const fit = node.closest(".paper-fit, .qgv1-preview-fit");
     fit?.classList.add("is-exporting");
     try {
       // Refresh markers after forced export width so geometry matches the PDF.
@@ -1834,9 +1835,9 @@ export function QuotationGeneratorV1() {
                 </div>
               </div>
               <div className="qgv1-preview-scroll preview-pane-scroll" ref={sheetRef}>
-                <div className="qgv1-preview-fit">
+                <PaperFit>
                   <QuoteSheet quote={current} company={company} />
-                </div>
+                </PaperFit>
               </div>
             </aside>
           </div>

@@ -154,7 +154,9 @@ export function renderPageBreakMarkers(node: HTMLElement, q: QuotationV1) {
   node.querySelectorAll(".page-break-marker").forEach((m) => m.remove());
   const geo = pdfPageGeometry(node);
   const totalPx = node.scrollHeight;
-  const blocks = collectAtomicBlocks(node, 1);
+  // Block rects are on-screen (after any preview scaling); markers are placed in the sheet's own layout px.
+  const visualScale = node.offsetWidth > 0 ? node.getBoundingClientRect().width / node.offsetWidth : 1;
+  const blocks = collectAtomicBlocks(node, visualScale > 0 ? 1 / visualScale : 1);
 
   const positions: number[] = [];
   let used = 0;
@@ -406,6 +408,18 @@ export async function buildQuotationPdf(
 }> {
   const node = document.getElementById("quote-sheet");
   if (!node) throw new Error("Preview not ready");
+
+  // A scaled preview must be captured at its true width.
+  const fit = node.closest(".paper-fit");
+  if (fit && !fit.classList.contains("is-exporting")) {
+    fit.classList.add("is-exporting");
+    try {
+      await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 30)));
+      return await buildQuotationPdf(q, _company);
+    } finally {
+      fit.classList.remove("is-exporting");
+    }
+  }
 
   const html2canvas = (await import("html2canvas")).default;
   const { jsPDF } = await import("jspdf");

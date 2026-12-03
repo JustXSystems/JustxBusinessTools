@@ -9,6 +9,7 @@ import { ToolIconMark } from "@/components/common/ToolIconMark";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { DocumentEditor } from "@/components/documents/DocumentEditor";
 import { DocumentPreview } from "@/components/documents/DocumentPreview";
+import { PaperFit } from "@/components/common/PaperFit";
 import { DocumentSavedList } from "@/components/documents/DocumentSavedList";
 import { ExportActions } from "@/components/export/ExportActions";
 import {
@@ -315,7 +316,9 @@ export function DocumentTool({ tool }: Props) {
               </button>
             </div>
             <div className="preview-pane-scroll">
-              <DocumentPreview config={config} state={state} profile={profile} />
+              <PaperFit>
+                <DocumentPreview config={config} state={state} profile={profile} />
+              </PaperFit>
             </div>
             <div className="preview-pane-actions no-print">
               {canWrite ? (
