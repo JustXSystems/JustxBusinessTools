@@ -3,6 +3,7 @@ import { Router } from "express";
 import { z } from "zod";
 import {
   getLicenseAuthorityKeyPair,
+  releaseOnPremLicenseBinding,
   verifyOnPremLicenseRequest,
   type VerifyLicenseRequest,
 } from "../lib/onprem-licenses.js";
@@ -21,6 +22,11 @@ const VerifyBodySchema = z.object({
   appVersion: z.string().trim().max(48).optional().nullable(),
   currentLogoSha256: z.string().trim().max(128).optional().nullable(),
   nonce: z.string().trim().min(8).max(128),
+});
+
+const ReleaseBodySchema = z.object({
+  licenseKey: z.string().trim().min(8).max(128),
+  installationId: z.string().trim().min(8).max(64),
 });
 
 export type PublicLicenseRouterDeps = {
@@ -87,6 +93,25 @@ export function createPublicLicenseRouter(deps?: PublicLicenseRouterDeps): Route
 
     res.json(result);
   };
+
+  /** Uninstaller hook: frees the hardware binding so the license can be activated on a fresh install. */
+  router.post("/release", async (req, res) => {
+    const parsed = ReleaseBodySchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      res.status(400).json({ ok: false, code: "INVALID_REQUEST", error: "licenseKey and installationId are required" });
+      return;
+    }
+    try {
+      const result = await releaseOnPremLicenseBinding({ ...parsed.data, ip: req.ip ?? null }, deps?.db);
+      if (!result.ok) {
+        res.status(result.code === "LICENSE_NOT_FOUND" ? 404 : 409).json(result);
+        return;
+      }
+      res.json(result);
+    } catch (err) {
+      res.status(500).json({ ok: false, error: err instanceof Error ? err.message : "Release failed" });
+    }
+  });
 
   router.post("/activate", handleVerify("activate"));
   router.post("/verify", handleVerify("login"));

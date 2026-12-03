@@ -17,7 +17,10 @@
 
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
+import { createWriteStream } from "node:fs";
 import http from "node:http";
+import readline from "node:readline/promises";
+import zlib from "node:zlib";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -188,7 +191,24 @@ export async function runCommand(cmd, args, opts = {}) {
     }
     let stdout = "";
     let stderr = "";
+    // Optional: stream stdout straight to a file (optionally gzipped) instead of buffering it (DB dumps).
+    let fileOut = null;
+    let sink = null;
+    if (opts.stdoutFile) {
+      fileOut = createWriteStream(opts.stdoutFile);
+      fileOut.on("error", () => {});
+      if (opts.gzip) {
+        sink = zlib.createGzip();
+        sink.pipe(fileOut);
+      } else {
+        sink = fileOut;
+      }
+    }
     child.stdout?.on("data", (chunk) => {
+      if (sink) {
+        sink.write(chunk);
+        return;
+      }
       const text = chunk.toString("utf8");
       stdout += text;
       if (opts.onLine) {
@@ -206,11 +226,18 @@ export async function runCommand(cmd, args, opts = {}) {
         }
       }
     });
+    const closeSink = () =>
+      new Promise((done) => {
+        if (!sink) return done();
+        fileOut.once("close", done);
+        fileOut.once("error", done);
+        sink.end();
+      });
     child.on("error", (err) => {
-      resolve({ code: -1, stdout, stderr: err.message });
+      closeSink().then(() => resolve({ code: -1, stdout, stderr: err.message }));
     });
     child.on("close", (code) => {
-      resolve({ code: code ?? 1, stdout, stderr });
+      closeSink().then(() => resolve({ code: code ?? 1, stdout, stderr }));
     });
   });
 }
@@ -416,6 +443,388 @@ export async function waitForErpHealth(apiBaseUrl, opts = {}) {
     await new Promise((r) => setTimeout(r, intervalMs));
   }
   return { ok: false, attempts: maxAttempts };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────────────────────────
+// Uninstaller
+// ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+export const UNINSTALL_STEPS = [
+  "detect",
+  "license",
+  "backup",
+  "stop",
+  "sweep",
+  "images",
+  "shortcuts",
+  "files",
+];
+
+/** Docker Compose project name derived from the install folder (what `docker compose` uses by default). */
+export function resolveComposeProject(installDir) {
+  return path.basename(path.resolve(installDir)).toLowerCase().replace(/[^a-z0-9_-]/g, "");
+}
+
+/** Never allow the uninstaller to delete a drive root, the home directory, or its parent. */
+export function assertSafeUninstallDir(installDir, homeDir = os.homedir()) {
+  const resolved = path.resolve(installDir);
+  const home = path.resolve(homeDir);
+  const root = path.parse(resolved).root;
+  if (resolved === root || resolved === home || resolved === path.dirname(home)) {
+    throw new Error(`Refusing to uninstall from unsafe directory: ${resolved}`);
+  }
+  return resolved;
+}
+
+function isInsideDir(child, parent) {
+  const rel = path.relative(path.resolve(parent), path.resolve(child));
+  return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
+}
+
+async function pathExists(p) {
+  return fs.access(p).then(() => true, () => false);
+}
+
+function defaultRuntimeDirs(homeDir = os.homedir()) {
+  if (process.platform === "win32") {
+    const local = process.env.LOCALAPPDATA || path.join(homeDir, "AppData", "Local");
+    return [path.join(local, "Justxsystems", "installer-runtime")];
+  }
+  return [path.join(homeDir, ".local", "share", "justxsystems-installer")];
+}
+
+/**
+ * Complete, idempotent uninstall of an On-Premise ERP install so the next install starts clean.
+ *
+ * mode "keep-data": removes containers/network/images/shortcuts but KEEPS the database & upload volumes and the
+ *                   install folder's `.env` (its secrets match the volumes), so a re-install picks everything up.
+ * mode "purge":     removes everything, including the database volume (after a backup) and the install folder.
+ *
+ * In both modes the license's hardware binding on JBT Online is released so the next install can activate it.
+ * Safety invariant: `.env` is only deleted once the MySQL volume is verified gone; otherwise a later install
+ * would generate new passwords that cannot open the leftover volume.
+ */
+export async function runUninstall(params = {}) {
+  const {
+    installDir: rawInstallDir = defaultInstallDir(),
+    mode = "keep-data",
+    backup = true,
+    backupDir = path.join(os.homedir(), "Justxsystems-ERP-backups"),
+    releaseLicense = true,
+    homeDir = os.homedir(),
+    runtimeDirs = defaultRuntimeDirs(homeDir),
+    onEvent = () => {},
+    execCommand = runCommand,
+    licenseRetryMs = 3000,
+    licenseMaxAttempts = 15,
+  } = params;
+  if (mode !== "keep-data" && mode !== "purge") throw new Error(`Unknown uninstall mode: ${mode}`);
+  const purge = mode === "purge";
+  const installDir = assertSafeUninstallDir(rawInstallDir, homeDir);
+  const project = resolveComposeProject(installDir);
+  const emit = (type, data) => onEvent({ type, ts: new Date().toISOString(), ...data });
+  const log = (line, level = "info") => emit("log", { line, level });
+  const step = (id, status, message) => emit("step", { step: id, status, message });
+  const warnings = [];
+  const warn = (msg) => {
+    warnings.push(msg);
+    log(msg, "warn");
+  };
+  const docker = (args, opts) => execCommand("docker", args, opts).catch((e) => ({ code: -1, stdout: "", stderr: String(e?.message || e) }));
+  const lines = (r) => String(r?.stdout || "").split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+
+  const envPath = path.join(installDir, ".env");
+  const composePath = path.join(installDir, "docker-compose.yml");
+  const envText = await fs.readFile(envPath, "utf8").catch(() => "");
+  const env = parseEnvText(envText);
+  const hasCompose = await pathExists(composePath);
+  const looksLikeInstall = hasCompose || Boolean(env.ONPREM_HOST_ID);
+
+  step("detect", "running", "Detecting installation...");
+  const dockerInfo = await docker(["version", "--format", "{{.Server.Version}}"]);
+  const dockerUp = dockerInfo.code === 0;
+  if (!dockerUp) warn("Docker is not running or not installed - containers/volumes cannot be removed. Start Docker Desktop and run the uninstaller again for a complete cleanup.");
+  if (!looksLikeInstall) warn(`No Justxsystems ERP files found in ${installDir}; cleaning up any Docker leftovers for project "${project}".`);
+  log(`Install folder: ${installDir} | compose project: ${project} | mode: ${mode}`, "info");
+  step("detect", "done", "Installation detected");
+
+  const composeBase = ["compose", ...(hasCompose ? ["-f", composePath] : []), "-p", project, ...(env.DB_PASSWORD ? ["--env-file", envPath] : []), "--profile", "caddy"];
+  const mysqlVolume = `${project}_mysql_data`;
+  const uploadsVolume = `${project}_uploads_data`;
+  const volumeExists = async (name) => {
+    const r = await docker(["volume", "inspect", "--format", "{{.Name}}", name]);
+    return r.code === 0 && String(r.stdout || "").trim() === name;
+  };
+  const hadDatabase = dockerUp && (await volumeExists(mysqlVolume));
+  const apiRunning = async () => {
+    const r = await docker([...composeBase, "ps", "--status", "running", "-q", "api"], { cwd: installDir });
+    return r.code === 0 && lines(r).length > 0;
+  };
+
+  // ── Release license binding on JBT Online ──────────────────────────────────────────────────────
+  let licenseReleased = null;
+  if (releaseLicense && dockerUp && hadDatabase && hasCompose) {
+    step("license", "running", "Releasing license binding on JBT Online...");
+    if (!(await apiRunning())) {
+      log("API container is stopped - starting it briefly to release the license...", "info");
+      await docker([...composeBase, "up", "-d", "api"], { cwd: installDir });
+    }
+    let outcome = null;
+    for (let i = 1; i <= licenseMaxAttempts && !outcome; i++) {
+      const r = await docker([...composeBase, "exec", "-T", "api", "npx", "tsx", "scripts/onprem-release-license.ts"], { cwd: installDir });
+      const jsonLine = lines(r).reverse().find((l) => l.startsWith("{") && l.endsWith("}"));
+      if (jsonLine) {
+        try {
+          outcome = JSON.parse(jsonLine);
+        } catch {
+          /* retry */
+        }
+      }
+      if (!outcome && i < licenseMaxAttempts) await new Promise((res) => setTimeout(res, licenseRetryMs));
+    }
+    if (outcome?.ok) {
+      licenseReleased = Boolean(outcome.released);
+      log(outcome.skipped ? `License release skipped (${outcome.skipped}).` : outcome.released ? "License binding released on JBT Online." : "License was not bound (nothing to release).", "ok");
+    } else {
+      warn(`Could not release the license binding (${outcome?.error || "API not reachable"}). If the next activation says the license is "bound to a different installation", ask a JBT Platform Admin to reset the hardware binding.`);
+    }
+    step("license", "done", "License step finished");
+  } else {
+    step("license", "skipped", "No activated database found");
+  }
+
+  // ── Backup (purge only) ────────────────────────────────────────────────────────────────────────
+  let backupPath = null;
+  if (purge && backup && dockerUp && hadDatabase) {
+    step("backup", "running", "Backing up database, uploads and secrets...");
+    const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\..+/, "").replace("T", "-");
+    await fs.mkdir(backupDir, { recursive: true });
+    const dbFile = path.join(backupDir, `justx_erp-${stamp}.sql.gz`);
+    const mysqlRunning = async () => {
+      const r = await docker([...composeBase, "ps", "--status", "running", "-q", "mysql"], { cwd: installDir });
+      return r.code === 0 && lines(r).length > 0;
+    };
+    if (!(await mysqlRunning())) await docker([...composeBase, "up", "-d", "mysql"], { cwd: installDir });
+    let dumped = false;
+    for (let i = 0; i < 20 && !dumped; i++) {
+      const r = await docker(
+        [...composeBase, "exec", "-T", "mysql", "sh", "-c", 'mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --single-transaction --routines --triggers --all-databases'],
+        { cwd: installDir, stdoutFile: dbFile, gzip: true },
+      );
+      const size = (await fs.stat(dbFile).catch(() => null))?.size ?? 0;
+      if (r.code === 0 && size > 100) dumped = true;
+      else if (i < 19) await new Promise((res) => setTimeout(res, licenseRetryMs));
+    }
+    if (!dumped) {
+      await fs.rm(dbFile, { force: true }).catch(() => {});
+      throw new Error(
+        `Database backup failed, so nothing was deleted. Fix the problem or re-run with --no-backup to delete without a backup. (Docker volume "${mysqlVolume}" is untouched.)`,
+      );
+    }
+    backupPath = dbFile;
+    log(`Database backup saved: ${dbFile}`, "ok");
+    if (envText) {
+      await fs.writeFile(path.join(backupDir, `env-${stamp}.backup`), envText, { mode: 0o600 });
+      log("Saved .env secrets next to the backup (needed to read encrypted settings after a restore).", "ok");
+    }
+    if (await volumeExists(uploadsVolume)) {
+      const image = env.ONPREM_API_IMAGE || "alpine";
+      const t = await docker(["run", "--rm", "-v", `${uploadsVolume}:/data:ro`, "-v", `${backupDir}:/backup`, "--entrypoint", "tar", image, "czf", `/backup/uploads-${stamp}.tar.gz`, "-C", "/data", "."]);
+      if (t.code === 0) log(`Uploads backup saved: ${path.join(backupDir, `uploads-${stamp}.tar.gz`)}`, "ok");
+      else warn("Uploads backup could not be created (continuing).");
+    }
+    step("backup", "done", "Backup complete");
+  } else {
+    step("backup", "skipped", purge ? "No backup requested or no database present" : "Data is being kept");
+  }
+
+  // ── Stop & remove containers / network (/ volumes) ─────────────────────────────────────────────
+  step("stop", "running", "Stopping and removing containers...");
+  if (dockerUp) {
+    if (hasCompose) {
+      const down = await docker([...composeBase, "down", "--remove-orphans", ...(purge ? ["-v"] : [])], { cwd: installDir, onLine: (l) => log(`[docker down] ${l}`) });
+      if (down.code !== 0) warn(`docker compose down reported an error (exit ${down.code}); falling back to label cleanup.`);
+    }
+  }
+  step("stop", "done", "Containers stopped");
+
+  // ── Label sweep: catches leftovers even when compose file / .env are gone ──────────────────────
+  step("sweep", "running", "Sweeping leftover Docker resources...");
+  let volumesGone = !dockerUp ? false : true;
+  if (dockerUp) {
+    const label = `label=com.docker.compose.project=${project}`;
+    const containers = lines(await docker(["ps", "-aq", "--filter", label]));
+    if (containers.length) {
+      await docker(["rm", "-f", ...containers]);
+      log(`Removed ${containers.length} leftover container(s).`, "ok");
+    }
+    if (purge) {
+      const vols = new Set(lines(await docker(["volume", "ls", "-q", "--filter", label])));
+      for (const v of [mysqlVolume, uploadsVolume, `${project}_caddy_data`]) if (await volumeExists(v)) vols.add(v);
+      for (const v of vols) {
+        const r = await docker(["volume", "rm", "-f", v]);
+        if (r.code !== 0) warn(`Could not remove volume ${v}: ${String(r.stderr).trim().slice(0, 160)}`);
+        else log(`Removed volume ${v}`, "ok");
+      }
+      volumesGone = !(await volumeExists(mysqlVolume)) && !(await volumeExists(uploadsVolume));
+    }
+    const nets = lines(await docker(["network", "ls", "-q", "--filter", label]));
+    for (const n of nets) await docker(["network", "rm", n]);
+    if (nets.length) log(`Removed ${nets.length} leftover network(s).`, "ok");
+  }
+  step("sweep", "done", "Docker resources cleaned");
+
+  // ── Images ────────────────────────────────────────────────────────────────────────────────────
+  step("images", "running", "Removing Justxsystems images...");
+  if (dockerUp && purge) {
+    const refs = new Set(
+      lines(await docker(["image", "ls", "--format", "{{.Repository}}:{{.Tag}}", "--filter", "reference=ghcr.io/justxsystems/*"])).filter((r) => !r.includes("<none>")),
+    );
+    for (const r of [env.ONPREM_API_IMAGE, env.ONPREM_WEB_IMAGE]) if (r && /justx/i.test(r)) refs.add(r);
+    for (const ref of refs) {
+      const r = await docker(["rmi", ref]);
+      if (r.code === 0) log(`Removed image ${ref}`, "ok");
+    }
+    step("images", "done", `${refs.size} image reference(s) processed`);
+  } else {
+    step("images", "skipped", purge ? "Docker unavailable" : "Images kept for a faster re-install");
+  }
+
+  // ── Shortcuts & installer runtime ─────────────────────────────────────────────────────────────
+  step("shortcuts", "running", "Removing shortcuts and temporary installer files...");
+  for (const desktop of [path.join(homeDir, "Desktop"), path.join(homeDir, "OneDrive", "Desktop")]) {
+    for (const name of await fs.readdir(desktop).catch(() => [])) {
+      if (!/^Justxsystems .+\.url$/i.test(name)) continue;
+      const file = path.join(desktop, name);
+      const txt = await fs.readFile(file, "utf8").catch(() => "");
+      if (/URL=https?:\/\/(127\.0\.0\.1|localhost)/i.test(txt) || (env.ONPREM_PUBLIC_URL && txt.includes(env.ONPREM_PUBLIC_URL))) {
+        await fs.rm(file, { force: true }).catch(() => {});
+        log(`Removed shortcut ${file}`, "ok");
+      }
+    }
+  }
+  if (purge) {
+    for (const dir of runtimeDirs) {
+      if (isInsideDir(process.argv[1] || "", dir) || isInsideDir(process.execPath, dir)) {
+        log(`Skipped ${dir} (currently in use); it is safe to delete manually.`, "info");
+        continue;
+      }
+      if (await pathExists(dir)) {
+        await fs.rm(dir, { recursive: true, force: true }).catch(() => warn(`Could not remove ${dir}`));
+        await fs.rmdir(path.dirname(dir)).catch(() => {});
+        log(`Removed installer runtime ${dir}`, "ok");
+      }
+    }
+  }
+  step("shortcuts", "done", "Shortcuts cleaned");
+
+  // ── Files ─────────────────────────────────────────────────────────────────────────────────────
+  step("files", "running", purge ? "Removing install folder..." : "Cleaning install folder (keeping .env & backups)...");
+  let installDirRemoved = false;
+  if (!looksLikeInstall) {
+    log("Install folder not removed (it does not look like a Justxsystems install).", "info");
+  } else if (purge) {
+    if (!volumesGone) {
+      warn("Database volume could not be removed, so the install folder (.env with its passwords) was KEPT to keep a future install consistent. Start Docker and run the uninstaller again.");
+    } else {
+      const entries = await fs.readdir(installDir).catch(() => []);
+      for (const e of entries) {
+        await fs.rm(path.join(installDir, e), { recursive: true, force: true }).catch(() => warn(`Could not remove ${path.join(installDir, e)} (in use?). Delete it manually.`));
+      }
+      installDirRemoved = await fs.rmdir(installDir).then(() => true, () => false);
+    }
+  } else {
+    for (const name of await fs.readdir(installDir).catch(() => [])) {
+      if (name === ".env" || name === "backups" || name === ".installer" || name.startsWith("Uninstall") || name.startsWith("uninstall")) continue;
+      if (/^Launch Justxsystems .+\.url$/i.test(name) || name === "launch-erp.sh") await fs.rm(path.join(installDir, name), { force: true }).catch(() => {});
+    }
+  }
+  step("files", "done", "Files cleaned");
+
+  const summary = { ok: true, mode, installDir, project, installDirRemoved, backupPath, licenseReleased, dataKept: !purge, warnings };
+  emit("completed", { summary });
+  return summary;
+}
+
+/**
+ * Writes an offline-capable uninstaller into the install folder: a copy of this engine plus tiny OS launchers.
+ * (Launchers copy the engine to a temp folder first so the install folder itself can be deleted while it runs.)
+ */
+export async function writeUninstallLaunchers(installDir, engineSourcePath = fileURLToPath(import.meta.url)) {
+  const written = [];
+  try {
+    const engineDir = path.join(installDir, ".installer");
+    await fs.mkdir(engineDir, { recursive: true });
+    await fs.copyFile(engineSourcePath, path.join(engineDir, "engine.mjs"));
+    if (process.platform === "win32") {
+      const psText = `param([string]$InstallDir)
+$ErrorActionPreference = "Stop"
+$Work = Join-Path $env:TEMP ("justx-uninstall-" + [guid]::NewGuid().ToString("N"))
+New-Item -ItemType Directory -Force -Path $Work | Out-Null
+Copy-Item -Path (Join-Path $InstallDir ".installer\\engine.mjs") -Destination (Join-Path $Work "engine.mjs") -Force
+
+function Get-NodePath {
+  $cmd = Get-Command node -ErrorAction SilentlyContinue
+  if ($cmd) {
+    try { if ([int]((& $cmd.Source -v).Trim().TrimStart("v").Split(".")[0]) -ge 18) { return $cmd.Source } } catch {}
+  }
+  Write-Host "Downloading portable Node.js (one-time, temporary)..." -ForegroundColor Yellow
+  [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+  $arch = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "x64" }
+  $pkg = "node-v22.14.0-win-$arch"
+  $zip = Join-Path $Work "node.zip"
+  Invoke-WebRequest -Uri "https://nodejs.org/dist/v22.14.0/$pkg.zip" -OutFile $zip -UseBasicParsing
+  Expand-Archive -Path $zip -DestinationPath $Work -Force
+  return (Join-Path $Work "$pkg\\node.exe")
+}
+
+$ExitCode = 0
+try {
+  $Node = Get-NodePath
+  & $Node (Join-Path $Work "engine.mjs") --uninstall --install-dir $InstallDir
+  if ($LASTEXITCODE -ne $null) { $ExitCode = $LASTEXITCODE }
+} finally {
+  Set-Location $env:TEMP
+  Remove-Item $Work -Recurse -Force -ErrorAction SilentlyContinue
+}
+Write-Host ""
+Read-Host "Press Enter to close"
+exit $ExitCode
+`;
+      await fs.writeFile(path.join(engineDir, "uninstall.ps1"), psText, "utf8");
+      const cmdText = [
+        "@echo off",
+        "title Justxsystems ERP - Uninstall",
+        'copy /y "%~dp0.installer\\uninstall.ps1" "%TEMP%\\justx-uninstall.ps1" >nul',
+        'start "Justxsystems ERP - Uninstall" powershell -NoProfile -ExecutionPolicy Bypass -File "%TEMP%\\justx-uninstall.ps1" -InstallDir "%~dp0."',
+        "exit",
+        "",
+      ].join("\r\n");
+      const cmdPath = path.join(installDir, "Uninstall-Justxsystems-ERP.cmd");
+      await fs.writeFile(cmdPath, cmdText, "utf8");
+      written.push(cmdPath);
+    } else {
+      const sh = `#!/usr/bin/env bash
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+WORK="$(mktemp -d)"
+cp "$HERE/.installer/engine.mjs" "$WORK/engine.mjs"
+if ! command -v node >/dev/null 2>&1 || [ "$(node -v | sed 's/^v//' | cut -d. -f1)" -lt 18 ]; then
+  echo "Node.js 18+ is required to run the uninstaller (https://nodejs.org)." >&2
+  exit 1
+fi
+cd "$WORK"
+trap 'cd /; rm -rf "$WORK"' EXIT
+node "$WORK/engine.mjs" --uninstall --install-dir "$HERE" "$@"
+`;
+      const shPath = path.join(installDir, "uninstall.sh");
+      await fs.writeFile(shPath, sh, { mode: 0o755 });
+      written.push(shPath);
+    }
+  } catch {
+    /* non-fatal: uninstaller launchers are a convenience */
+  }
+  return written;
 }
 
 /**
@@ -668,6 +1077,8 @@ export async function runInstallationPipeline(params) {
       manifest.product === "suite" ? "IMS + BOS Suite" : String(manifest.product || "ERP").toUpperCase();
     const shortcutPath = await createOsLaunchShortcut(installDir, appUrl, productLabel);
     if (shortcutPath) log(`Created desktop launch shortcut: ${shortcutPath}`, "ok");
+    const uninstallers = await writeUninstallLaunchers(installDir);
+    if (uninstallers.length) log(`Uninstaller available: ${uninstallers[0]}`, "ok");
 
     await sendTelemetry(
       telemetryUrl,
@@ -1597,6 +2008,62 @@ function parseCliArgs(argv) {
   return out;
 }
 
+async function runUninstallCli(args) {
+  const installDir = String(args["install-dir"] || defaultInstallDir());
+  const yes = Boolean(args.yes);
+  let mode = args.purge ? "purge" : args["keep-data"] ? "keep-data" : "";
+  console.log(`\n🧹 Justxsystems ERP Uninstaller v${INSTALLER_ENGINE_VERSION}`);
+  console.log(`   Install folder: ${installDir}\n`);
+
+  if (!mode && !yes && process.stdin.isTTY) {
+    const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+    try {
+      console.log("  1) Uninstall the app but KEEP my data (database & files). Re-installing later restores everything.");
+      console.log("  2) Remove EVERYTHING, including the database (a backup is saved first).\n");
+      const choice = (await rl.question("Choose 1 or 2 [1]: ")).trim();
+      mode = choice === "2" ? "purge" : "keep-data";
+      if (mode === "purge" && !args["no-backup"]) {
+        console.log(`\n  A database backup will be saved to: ${args["backup-dir"] || path.join(os.homedir(), "Justxsystems-ERP-backups")}`);
+      }
+      if (mode === "purge") {
+        const typed = (await rl.question('\nThis permanently deletes the ERP data. Type DELETE to continue: ')).trim();
+        if (typed !== "DELETE") {
+          console.log("Cancelled. Nothing was changed.");
+          return;
+        }
+      }
+    } finally {
+      rl.close();
+    }
+  }
+  if (!mode) mode = "keep-data";
+  if (mode === "purge" && !yes && !process.stdin.isTTY) {
+    console.error("Refusing to purge data non-interactively without --yes.");
+    process.exit(2);
+  }
+
+  try {
+    const summary = await runUninstall({
+      installDir,
+      mode,
+      backup: !args["no-backup"],
+      ...(args["backup-dir"] ? { backupDir: String(args["backup-dir"]) } : {}),
+      releaseLicense: !args["no-license-release"],
+      onEvent: (ev) => {
+        if (ev.type === "step" && ev.status === "running") console.log(`• ${ev.message}`);
+        if (ev.type === "log") console.log(`    ${ev.level === "warn" ? "⚠ " : ""}${ev.line}`);
+      },
+    });
+    console.log(`\n✅ Uninstall complete (${summary.dataKept ? "data kept" : "everything removed"}).`);
+    if (summary.backupPath) console.log(`   Backup: ${summary.backupPath}`);
+    if (summary.warnings.length) console.log(`   ${summary.warnings.length} warning(s) - see above.`);
+    console.log("   You can run a fresh install any time.\n");
+  } catch (err) {
+    console.error("\n❌ Uninstall stopped:", err?.message || err);
+    process.exit(1);
+  }
+}
+
 async function main() {
   const args = parseCliArgs(process.argv.slice(2));
   let jbtUrl = args["jbt-url"] || process.env.JBT_INSTALLER_URL || "";
@@ -1608,6 +2075,11 @@ async function main() {
     jbtUrl = jbtUrl || raw.jbtUrl || "";
     token = token || raw.token || "";
     product = product || String(raw.product || "").toLowerCase();
+  }
+
+  if (args.uninstall) {
+    await runUninstallCli(args);
+    return;
   }
 
   if (!jbtUrl || !token) {

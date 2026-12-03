@@ -354,6 +354,32 @@ export class OnPremLicenseClient {
   }
 
   /**
+   * Uninstall hook: asks JBT Online to free this license's hardware binding so a fresh install can activate it.
+   * Never throws; returns a machine-readable outcome for the uninstaller.
+   */
+  async releaseBinding(): Promise<{ ok: boolean; released?: boolean; skipped?: string; error?: string }> {
+    try {
+      const inst = await this.ensureInstance();
+      const [instRows] = await this.db.query<RowDataPacket[]>(
+        `SELECT license_key_enc, license_server_url FROM onprem_instance WHERE id = 1 LIMIT 1`,
+      );
+      const row = Array.isArray(instRows) ? instRows[0] : null;
+      if (!row?.license_key_enc) return { ok: true, skipped: "not activated" };
+      const licenseKey = decryptOnPremSecret(String(row.license_key_enc), this.encryptionKey);
+      const serverUrl = String(row.license_server_url || this.defaultServerUrl).replace(/\/+$/, "");
+      const res = await this.callJbtOnline(serverUrl, "release", {
+        licenseKey,
+        installationId: inst.installationId,
+      });
+      if (!res.reachable) return { ok: false, error: `Cannot reach license server: ${res.networkError}` };
+      if (res.status >= 200 && res.status < 300 && res.body.ok) return { ok: true, released: Boolean(res.body.released) };
+      return { ok: false, error: String(res.body.error ?? `License server returned HTTP ${res.status}`) };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    }
+  }
+
+  /**
    * Mandatory live license check called on EVERY user login (SSO or local) and periodic heartbeat.
    * - Online valid → updates signed lease + advances anti-rollback clock.
    * - Online explicit denial (revoked/suspended/expired/seats/binding) → IMMEDIATE HARD-BLOCK (never grace).
@@ -821,7 +847,7 @@ export class OnPremLicenseClient {
 
   private async callJbtOnline(
     serverUrl: string,
-    action: "activate" | "verify" | "heartbeat",
+    action: "activate" | "verify" | "heartbeat" | "release",
     payload: Record<string, unknown>,
   ): Promise<
     | { reachable: true; status: number; body: Record<string, unknown> }

@@ -100,6 +100,88 @@ if ($ExitCode -ne 0) { exit $ExitCode }
 `;
 }
 
+/**
+ * Windows uninstaller launcher shipped in the kit: downloads the verified engine from JBT Online and runs
+ * `engine.mjs --uninstall` (no token needed). Offline-capable copies are also written into the install folder.
+ */
+export function buildWindowsUninstallPs1(params: Pick<LauncherTemplateParams, "jbtUrl">): string {
+  const jbtUrl = sanitizeUrl(params.jbtUrl);
+  return `param([string]$InstallDir = (Join-Path $env:USERPROFILE "Justxsystems-ERP"))
+$ErrorActionPreference = "Stop"
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$JbtUrl = "${jbtUrl}"
+$Work = Join-Path $env:TEMP ("justx-uninstall-" + [guid]::NewGuid().ToString("N"))
+New-Item -ItemType Directory -Force -Path $Work | Out-Null
+$ExitCode = 0
+try {
+  $local = Join-Path $InstallDir ".installer\\engine.mjs"
+  $Engine = Join-Path $Work "engine.mjs"
+  if (Test-Path $local) {
+    Copy-Item $local $Engine -Force
+  } else {
+    $Resp = Invoke-WebRequest -Uri "$JbtUrl/api/installer/v1/engine.mjs" -OutFile $Engine -PassThru -UseBasicParsing
+    $Expected = $Resp.Headers["X-Justx-SHA256"]
+    if ($Expected -and ((Get-FileHash $Engine -Algorithm SHA256).Hash.ToLower() -ne ("$Expected").Trim().ToLower())) {
+      throw "Installer engine SHA-256 verification failed."
+    }
+  }
+  $Node = $null
+  $cmd = Get-Command node -ErrorAction SilentlyContinue
+  if ($cmd) { try { if ([int]((& $cmd.Source -v).Trim().TrimStart("v").Split(".")[0]) -ge 18) { $Node = $cmd.Source } } catch {} }
+  if (-not $Node) {
+    Write-Host "Downloading portable Node.js (temporary)..." -ForegroundColor Yellow
+    $arch = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "x64" }
+    $pkg = "node-v${NODE_PORTABLE_VERSION}-win-$arch"
+    $zip = Join-Path $Work "node.zip"
+    Invoke-WebRequest -Uri "https://nodejs.org/dist/v${NODE_PORTABLE_VERSION}/$pkg.zip" -OutFile $zip -UseBasicParsing
+    Expand-Archive -Path $zip -DestinationPath $Work -Force
+    $Node = Join-Path $Work "$pkg\\node.exe"
+  }
+  & $Node $Engine --uninstall --install-dir $InstallDir
+  if ($LASTEXITCODE -ne $null) { $ExitCode = $LASTEXITCODE }
+} finally {
+  Set-Location $env:TEMP
+  Remove-Item $Work -Recurse -Force -ErrorAction SilentlyContinue
+}
+Write-Host ""
+Read-Host "Press Enter to close"
+exit $ExitCode
+`;
+}
+
+export function buildWindowsUninstallCmd(): string {
+  return [
+    "@echo off",
+    "title Justxsystems ERP - Uninstall",
+    'copy /y "%~dp0uninstall.ps1" "%TEMP%\\justx-uninstall-kit.ps1" >nul',
+    'start "Justxsystems ERP - Uninstall" powershell -NoProfile -ExecutionPolicy Bypass -File "%TEMP%\\justx-uninstall-kit.ps1"',
+    "exit",
+    "",
+  ].join("\r\n");
+}
+
+export function buildUnixUninstallSh(params: Pick<LauncherTemplateParams, "jbtUrl">): string {
+  const jbtUrl = sanitizeUrl(params.jbtUrl);
+  return `#!/usr/bin/env bash
+set -euo pipefail
+JBT_URL="${jbtUrl}"
+INSTALL_DIR="\${1:-\${HOME}/justxsystems-erp}"
+WORK="$(mktemp -d)"
+trap 'cd /; rm -rf "\${WORK}"' EXIT
+if [ -f "\${INSTALL_DIR}/.installer/engine.mjs" ]; then
+  cp "\${INSTALL_DIR}/.installer/engine.mjs" "\${WORK}/engine.mjs"
+else
+  curl -fsSL "\${JBT_URL}/api/installer/v1/engine.mjs" -o "\${WORK}/engine.mjs"
+fi
+if ! command -v node >/dev/null 2>&1 || [ "$(node -v | sed 's/^v//' | cut -d. -f1)" -lt 18 ]; then
+  echo "Node.js 18+ is required to run the uninstaller (https://nodejs.org)." >&2
+  exit 1
+fi
+cd "\${WORK}"
+node "\${WORK}/engine.mjs" --uninstall --install-dir "\${INSTALL_DIR}"
+`.replace(/\r\n/g, "\n");
+}
+
 export function buildWindowsAutoStartCmd(): string {
   return [
     "@echo off",
@@ -234,6 +316,9 @@ WHAT HAPPENS AUTOMATICALLY:
 - Generates cryptographic secrets & activates your license automatically
 - Starts your local ERP server and opens it directly in your browser
 
+TO UNINSTALL: run the Uninstall launcher in this kit (or the one inside your install folder). It can keep your
+data, or remove everything (database backed up first) and releases your license so a re-install activates cleanly.
+
 REQUIREMENT: Docker ${platform === "linux" ? "Engine" : "Desktop"} must be installed and running.
 
 NOTE: Your personalized bootstrap token expires in 24 hours.
@@ -270,19 +355,19 @@ export function buildSlimInstallerKitZip(
     entries.unshift(
       { name: "Install-Justxsystems-ERP.cmd", content: buildWindowsAutoStartCmd(), mode: 0o755 },
       { name: "bootstrap.ps1", content: buildWindowsBootstrapPs1(params), mode: 0o644 },
+      { name: "Uninstall-Justxsystems-ERP.cmd", content: buildWindowsUninstallCmd(), mode: 0o755 },
+      { name: "uninstall.ps1", content: buildWindowsUninstallPs1(params), mode: 0o644 },
     );
   } else if (platform === "macos") {
-    entries.unshift({
-      name: "Justxsystems-ERP-Setup.command",
-      content: buildUnixBootstrapSh(params),
-      mode: 0o755,
-    });
+    entries.unshift(
+      { name: "Justxsystems-ERP-Setup.command", content: buildUnixBootstrapSh(params), mode: 0o755 },
+      { name: "Justxsystems-ERP-Uninstall.command", content: buildUnixUninstallSh(params), mode: 0o755 },
+    );
   } else {
-    entries.unshift({
-      name: "justxsystems-erp-setup.sh",
-      content: buildUnixBootstrapSh(params),
-      mode: 0o755,
-    });
+    entries.unshift(
+      { name: "justxsystems-erp-setup.sh", content: buildUnixBootstrapSh(params), mode: 0o755 },
+      { name: "justxsystems-erp-uninstall.sh", content: buildUnixUninstallSh(params), mode: 0o755 },
+    );
   }
 
   const fileName = `Justxsystems-ERP-${productSlug}-${platform}-Setup.zip`;

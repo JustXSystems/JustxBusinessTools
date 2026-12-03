@@ -105,6 +105,8 @@ describe("Cross-Platform Slim Auto-Start Launchers & Zero-Dep ZIP Packager (Issu
     expect(winEntries.map((e) => e.name)).toEqual([
       "Install-Justxsystems-ERP.cmd",
       "bootstrap.ps1",
+      "Uninstall-Justxsystems-ERP.cmd",
+      "uninstall.ps1",
       "install-token.json",
       "START-HERE.txt",
     ]);

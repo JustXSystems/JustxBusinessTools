@@ -130,6 +130,19 @@ The build workflow prints a warning (not a failure) when the images are private.
 
 ---
 
+## 5b. Uninstalling
+
+Every install writes an offline uninstaller into the install folder (`Uninstall-Justxsystems-ERP.cmd` on Windows, `uninstall.sh` on Linux/macOS); the kit ZIP also ships one. It runs `engine.mjs --uninstall`:
+
+| Mode | What it does |
+| --- | --- |
+| **Keep my data** (`--keep-data`, default) | Removes containers, network, shortcuts. Keeps the MySQL/uploads volumes and `.env`, so a re-install restores everything. |
+| **Remove everything** (`--purge`) | Backs up the database (+ uploads and `.env`) to `~/Justxsystems-ERP-backups`, removes volumes, images, shortcuts, the installer runtime and the install folder. Requires typing `DELETE` (or `--yes`). |
+
+Both modes first **release the license's hardware binding** on JBT Online (`POST /api/license/v1/release`), so the next install can activate the same license. Flags: `--install-dir`, `--no-backup`, `--backup-dir`, `--no-license-release`, `--yes`. `.env` is never deleted unless the MySQL volume is verified gone (otherwise a re-install would generate passwords that cannot open the leftover volume).
+
+---
+
 ## 6. Troubleshooting
 
 - **"Docker Engine / Docker Desktop not detected":** Install and start [Docker Desktop](https://www.docker.com/products/docker-desktop/) (Windows/macOS) or Docker Engine (`curl -fsSL https://get.docker.com | sh` on Linux), then click **Retry Automated Installation** in the wizard.

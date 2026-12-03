@@ -870,6 +870,55 @@ export async function resolveCompanyLogoForPush(
   return { logoSha256: null, logoMime: null };
 }
 
+export type ReleaseLicenseBindingResult =
+  | { ok: true; released: boolean }
+  | { ok: false; code: "LICENSE_NOT_FOUND" | "INSTALLATION_MISMATCH"; error: string };
+
+/**
+ * Called by the on-prem uninstaller: frees the license's hardware binding so the next fresh install
+ * can activate it. Authenticated by possession of the license key + the bound installation id.
+ * Idempotent: an already-unbound license returns `released: false`.
+ */
+export async function releaseOnPremLicenseBinding(
+  req: { licenseKey: string; installationId: string; ip?: string | null },
+  db: Pool = pool,
+): Promise<ReleaseLicenseBindingResult> {
+  await ensureOnPremLicenseSchema(db);
+  const [rows] = await db.query<RowDataPacket[]>(
+    `SELECT id, bound_installation_id FROM onprem_licenses WHERE license_key_hash = :hash LIMIT 1`,
+    { hash: hashLicenseKey(req.licenseKey) },
+  );
+  const row = Array.isArray(rows) ? rows[0] : null;
+  if (!row) {
+    return { ok: false, code: "LICENSE_NOT_FOUND", error: "Invalid license key." };
+  }
+  const licenseId = Number(row.id);
+  const bound = row.bound_installation_id ? String(row.bound_installation_id) : null;
+  if (!bound) return { ok: true, released: false };
+  if (bound !== req.installationId) {
+    return {
+      ok: false,
+      code: "INSTALLATION_MISMATCH",
+      error: "This license is bound to a different server installation; it cannot be released from here.",
+    };
+  }
+  await db.query(
+    `UPDATE onprem_licenses
+     SET bound_installation_id = NULL, bound_fingerprint_hash = NULL, bound_hostname = NULL, bound_at = NULL
+     WHERE id = :id`,
+    { id: licenseId },
+  );
+  await writeLicenseAudit(db, {
+    licenseId,
+    eventType: "binding_released",
+    outcome: "ok",
+    installationId: req.installationId,
+    ip: req.ip ?? null,
+    detail: { reason: "uninstaller" },
+  });
+  return { ok: true, released: true };
+}
+
 /**
  * Core live verification engine executed on activation, every customer login, and periodic heartbeats.
  */

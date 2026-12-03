@@ -55,6 +55,18 @@ function makeLicenseDb(row: MockLicenseRow): Pool {
       if (params?.hash === row.license_key_hash) return [[{ ...row }], []];
       return [[], []];
     }
+    if (sql.includes("SELECT id, bound_installation_id")) {
+      if (params?.hash === row.license_key_hash) {
+        return [[{ id: row.id, bound_installation_id: row.bound_installation_id }], []];
+      }
+      return [[], []];
+    }
+    if (sql.includes("SET bound_installation_id = NULL")) {
+      row.bound_installation_id = null;
+      row.bound_fingerprint_hash = null;
+      row.bound_hostname = null;
+      return [{ affectedRows: 1 }, []];
+    }
     if (sql.includes("SET bound_installation_id = :inst")) {
       row.bound_installation_id = String(params?.inst ?? "");
       row.bound_fingerprint_hash = String(params?.fp ?? "");
@@ -107,6 +119,33 @@ describe("JBT Online License Authority API (/api/license/v1)", () => {
     );
     return { app, row, key: gen.plaintext };
   }
+
+  it("release frees the hardware binding so a fresh install can re-activate (uninstaller flow)", async () => {
+    const { app, row, key } = setup();
+    const base = { licenseKey: key, fingerprintHash: "a".repeat(64), product: "ims" };
+    const act = await httpJson(app, "POST", "/api/license/v1/activate", { ...base, installationId: "inst-old-0001", nonce: "nonce-aaaaaaaa" });
+    expect(act.status).toBe(200);
+    expect(row.bound_installation_id).toBe("inst-old-0001");
+
+    // A different installation cannot release someone else's binding.
+    const other = await httpJson(app, "POST", "/api/license/v1/release", { licenseKey: key, installationId: "inst-rogue-0002" });
+    expect(other.status).toBe(409);
+    expect(row.bound_installation_id).toBe("inst-old-0001");
+
+    const rel = await httpJson(app, "POST", "/api/license/v1/release", { licenseKey: key, installationId: "inst-old-0001" });
+    expect(rel.status).toBe(200);
+    expect(rel.json).toMatchObject({ ok: true, released: true });
+    expect(row.bound_installation_id).toBeNull();
+
+    // Idempotent, and a brand new installation can now activate.
+    const again = await httpJson(app, "POST", "/api/license/v1/release", { licenseKey: key, installationId: "inst-old-0001" });
+    expect(again.json).toMatchObject({ ok: true, released: false });
+    const reAct = await httpJson(app, "POST", "/api/license/v1/activate", { ...base, installationId: "inst-new-0003", nonce: "nonce-bbbbbbbb" });
+    expect(reAct.status).toBe(200);
+
+    const bad = await httpJson(app, "POST", "/api/license/v1/release", { licenseKey: "JBT-WRONG-KEY-00000", installationId: "inst-old-0001" });
+    expect(bad.status).toBe(404);
+  });
 
   it("activates, binds installation, and verifies every login with signed Ed25519 lease", async () => {
     const { app, key } = setup();
