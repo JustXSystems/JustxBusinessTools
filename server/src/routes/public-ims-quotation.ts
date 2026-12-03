@@ -174,8 +174,9 @@ export function createPublicImsQuotationRouter(opts: { db?: Pool; host: ImsHost 
       res.status(404).json({ error: "Quotation not found" });
       return;
     }
-    if (String(imsRow.status) !== "sent") {
-      res.status(400).json({ error: `Quotation is already ${imsRow.status}` });
+    const curStatus = String(imsRow.status ?? "");
+    if (curStatus !== "sent" && curStatus !== "submitted") {
+      res.status(400).json({ error: `Quotation is already ${curStatus}` });
       return;
     }
 
