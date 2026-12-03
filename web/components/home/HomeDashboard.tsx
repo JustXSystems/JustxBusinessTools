@@ -12,6 +12,7 @@ import {
   homeToolsByCategory,
   filterHomeToolsBySelection,
   filterHomeToolsByCatalog,
+  filterHomeToolsByLicense,
   filterHomeToolsByPersonalAccount,
   applyPersonalUsageOverrides,
   catalogEnabledOptInTools,
@@ -20,6 +21,7 @@ import type { ToolDefinition } from "@/config/tools.config";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { isPersonalAccount } from "@/lib/personal-account";
+import { useToolEntitlement } from "@/hooks/useToolEntitlement";
 
 function filterMergedTools(query: string, tools: ToolDefinition[]): ToolDefinition[] {
   const q = query.trim().toLowerCase();
@@ -35,6 +37,7 @@ function filterMergedTools(query: string, tools: ToolDefinition[]): ToolDefiniti
 export function HomeDashboard() {
   const { user } = useAuth();
   const { config } = usePlatformConfig();
+  const isEntitled = useToolEntitlement();
   const platformTools = config?.tools ?? [];
   const catalog = config?.catalog ?? [];
   const personalUsage = config?.toolPersonalUsage ?? {};
@@ -69,8 +72,12 @@ export function HomeDashboard() {
       ...filterHomeToolsBySelection(byCatalog, homeToolIds),
       ...applyPersonalUsageOverrides(catalogEnabledOptInTools(catalog, toolNames), personalUsage),
     ];
-    return filterHomeToolsByPersonalAccount(selected, personal, personalUsage);
-  }, [platformTools, catalog, homeToolIds, personal, personalUsage, toolNames]);
+    // Home = the profile's selected tools, limited to what this organization is licensed for.
+    return filterHomeToolsByLicense(
+      filterHomeToolsByPersonalAccount(selected, personal, personalUsage),
+      isEntitled,
+    );
+  }, [platformTools, catalog, homeToolIds, personal, personalUsage, toolNames, isEntitled]);
   const groupTools = config?.toolGrouping?.enabled !== false;
   const filtered = useMemo(() => filterMergedTools(debouncedSearch, allTools), [debouncedSearch, allTools]);
   const categorized = useMemo(

@@ -253,6 +253,38 @@ export function filterHomeToolsByCatalog(
   });
 }
 
+/** The slice of the subscription payload needed to decide whether a tool is usable by the active profile. */
+export type ToolEntitlementSource = {
+  catalog?: Array<{ toolId: string; licensed: boolean; includedFree: boolean; priceInr: number }> | null;
+  licensedToolIds?: string[] | null;
+};
+
+/**
+ * True when the business profile may use `toolId`: actively licensed (incl. a live trial), free / included in every
+ * plan, or not a commercial tool at all (no priced SKU, e.g. calculators). Only a priced SKU that is not licensed is
+ * "unlicensed". `configLicensedToolIds` is `config.licensedToolIds` (server-computed; platform admins get every tool).
+ */
+export function isToolEntitled(
+  toolId: string,
+  subscription: ToolEntitlementSource | null | undefined,
+  configLicensedToolIds?: ReadonlyArray<string> | null,
+): boolean {
+  if (configLicensedToolIds?.includes(toolId)) return true;
+  if (subscription?.licensedToolIds?.includes(toolId)) return true;
+  const sku = subscription?.catalog?.find((s) => s.toolId === toolId);
+  // Unknown to the commercial catalog (or catalog not loaded yet) → not gated.
+  if (!sku) return true;
+  return Boolean(sku.licensed || sku.includedFree || sku.priceInr <= 0);
+}
+
+/** Keep only tools the business profile is licensed for (see `isToolEntitled`). */
+export function filterHomeToolsByLicense(
+  tools: ToolDefinition[],
+  isEntitled: (toolId: string) => boolean,
+): ToolDefinition[] {
+  return tools.filter((t) => isEntitled(t.id));
+}
+
 /** Opt-in tools an admin has explicitly enabled; missing catalog rows never qualify. */
 export function catalogEnabledOptInTools(
   catalog: Array<{ id: string; available: boolean }> | null | undefined,

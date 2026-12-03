@@ -5130,7 +5130,7 @@ body:has(.mobile-menu) .float-dock {
   font-weight: 600;
 }
 
-.home-tool-chip:hover:not(:disabled) {
+.home-tool-chip:hover:not(:disabled):not([aria-disabled="true"]) {
   border-color: rgba(var(--accent-rgb), 0.45);
   background: var(--glass-hover);
 }
@@ -5140,7 +5140,8 @@ body:has(.mobile-menu) .float-dock {
   background: rgba(var(--accent-rgb), 0.12);
 }
 
-.home-tool-chip:disabled {
+.home-tool-chip:disabled,
+.home-tool-chip[aria-disabled="true"] {
   opacity: 0.65;
   cursor: not-allowed;
 }

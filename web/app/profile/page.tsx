@@ -29,7 +29,10 @@ import { applyThemeTokens, type ThemeTokens } from "@/lib/theme";
 import { invalidateLiveData } from "@/hooks/useLiveRefresh";
 import { fetchProfile, saveProfile } from "@/lib/api";
 import { flashAppError, flashAppOk } from "@/lib/app-flash";
-import { publicAssetUrl } from "@/lib/base-path";
+import { publicAssetUrl, withBasePath } from "@/lib/base-path";
+import { openStandaloneAppWindow, resolveToolLaunch } from "@/lib/tool-launch";
+import { useToolEntitlement } from "@/hooks/useToolEntitlement";
+import type { ToolDefinition } from "@/config/tools.config";
 import { mergedHomeTools } from "@/lib/dynamic-tools";
 import { countCustomQuoteTerms, QuoteTermsPanel } from "@/components/profile/QuoteTermsPanel";
 import { DownloadFolderPanel } from "@/components/profile/DownloadFolderPanel";
@@ -93,6 +96,7 @@ export default function ProfilePage() {
     () => mergedHomeTools(platformTools).map((t) => t.id),
     [platformTools],
   );
+  const isEntitled = useToolEntitlement();
   const [profile, setProfile] = useState<BusinessProfile>(EMPTY_PROFILE);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -121,6 +125,24 @@ export default function ProfilePage() {
       setActiveTab(visibleTabs[0]?.id ?? (hasBusinessGstin ? "company" : "personal"));
     }
   }, [loading, visibleTabs, activeTab, hasBusinessGstin]);
+
+  /**
+   * Double-click on a tool in the picker. Opens in its own window/tab (never this one) so unsaved
+   * selections on this page are not lost.
+   */
+  function openTool(tool: ToolDefinition) {
+    const launch = resolveToolLaunch(
+      tool.id,
+      config?.catalog?.find((c) => c.id === tool.id),
+      tool.route,
+    );
+    const href = withBasePath(launch.href);
+    if (launch.openInNewWindow) {
+      if (!openStandaloneAppWindow(launch.href, tool.id, href)) window.open(href, "_blank");
+      return;
+    }
+    window.open(href, "_blank");
+  }
 
   function sectionProps(id: string) {
     return {
@@ -789,8 +811,9 @@ export default function ProfilePage() {
       <div className="panel">
         <h3 className="panel-title">Tools on home</h3>
         <p className="section-note">
-          Only selected tools appear on Home after login. Subscription / billing always shows the full
-          catalog
+          Only the tools you select here appear on Home after login, and only tools this organization is
+          licensed for can be selected. Click a tool to select it; double-click to open it. Subscription /
+          billing always shows the full catalog
           {hasBusinessGstin
             ? ". Justxsystems admins assign commercial licenses in Admin → Access Fabric."
             : "."}
@@ -799,6 +822,8 @@ export default function ProfilePage() {
           selectedIds={profile.homeToolIds ?? []}
           platformTools={platformTools}
           personalOnly={!hasBusinessGstin}
+          isLicensed={isEntitled}
+          onOpenTool={openTool}
           onChange={(ids) => {
             if (!canEdit) return;
             setProfile({ ...profile, homeToolIds: ids });

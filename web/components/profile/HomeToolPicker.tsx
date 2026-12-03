@@ -1,10 +1,13 @@
 "use client";
 
 import { useMemo } from "react";
+import Link from "next/link";
 import type { PlatformToolDefinition } from "@/components/config/ConfigProvider";
 import { useOptionalPlatformConfig } from "@/components/config/ConfigProvider";
+import type { ToolDefinition } from "@/config/tools.config";
 import {
   applyPersonalUsageOverrides,
+  filterHomeToolsByLicense,
   filterHomeToolsByPersonalAccount,
   homeToolsByCategory,
   mergedHomeTools,
@@ -22,6 +25,13 @@ type Props = {
    * used for individual registration and personal /profile tool selection.
    */
   personalOnly?: boolean;
+  /**
+   * Limit the list to tools this organization is licensed for. Omit to list every tool
+   * (public register, admin editing another profile).
+   */
+  isLicensed?: (toolId: string) => boolean;
+  /** Double-click a tool to open it. Omit to disable. A double-click never changes the selection. */
+  onOpenTool?: (tool: ToolDefinition) => void;
 };
 
 export function HomeToolPicker({
@@ -30,6 +40,8 @@ export function HomeToolPicker({
   disabled,
   platformTools = [],
   personalOnly = false,
+  isLicensed,
+  onOpenTool,
 }: Props) {
   const configCtx = useOptionalPlatformConfig();
   const groupTools = configCtx?.config?.toolGrouping?.enabled !== false;
@@ -37,13 +49,19 @@ export function HomeToolPicker({
   const toolNames = configCtx?.config?.toolNames ?? {};
   const allTools = useMemo(() => {
     const merged = applyPersonalUsageOverrides(mergedHomeTools(platformTools, toolNames), personalUsage);
-    return filterHomeToolsByPersonalAccount(merged, personalOnly, personalUsage);
-  }, [platformTools, personalOnly, personalUsage, toolNames]);
+    const byAccount = filterHomeToolsByPersonalAccount(merged, personalOnly, personalUsage);
+    return isLicensed ? filterHomeToolsByLicense(byAccount, isLicensed) : byAccount;
+  }, [platformTools, personalOnly, personalUsage, toolNames, isLicensed]);
   const groups = useMemo(
     () => homeToolsByCategory(allTools, { group: groupTools }),
     [allTools, groupTools],
   );
   const selected = useMemo(() => new Set(selectedIds), [selectedIds]);
+  const visibleIds = useMemo(() => new Set(allTools.map((t) => t.id)), [allTools]);
+  const selectedVisibleCount = useMemo(
+    () => allTools.filter((t) => selected.has(t.id)).length,
+    [allTools, selected],
+  );
 
   function toggle(id: string) {
     if (disabled) return;
@@ -62,9 +80,15 @@ export function HomeToolPicker({
             key={tool.id}
             type="button"
             className={`home-tool-chip ${on ? "is-selected" : ""}`}
-            disabled={disabled}
+            // Read-only viewers can still double-click to open, so keep the chip enabled and just ignore toggles.
+            disabled={disabled && !onOpenTool}
+            aria-disabled={disabled ? true : undefined}
             aria-pressed={on}
+            title={onOpenTool ? "Click to select · double-click to open" : undefined}
             onClick={() => toggle(tool.id)}
+            // The two clicks of a double-click toggle the tool on and straight back off, so the selection is
+            // unchanged by the time this fires.
+            onDoubleClick={onOpenTool ? () => onOpenTool(tool) : undefined}
           >
             <span className="home-tool-chip-icon" aria-hidden>
               <ToolIconMark toolId={tool.id} fallback={tool.icon} size={22} sizeHint="sm" className="home-tool-chip-icon-img" />
@@ -81,14 +105,21 @@ export function HomeToolPicker({
     <div className="home-tool-picker">
       <div className="home-tool-picker-toolbar">
         <span className="home-tool-picker-meta">
-          {selectedIds.length} of {allTools.length} tools selected for home
+          {selectedVisibleCount} of {allTools.length} tools selected for home
+          {isLicensed ? " · licensed tools only" : ""}
           {personalOnly ? " · personal tools only" : ""}
         </span>
         <button
           type="button"
           className="home-tool-picker-action"
           disabled={disabled}
-          onClick={() => onChange(allTools.map((t) => t.id))}
+          onClick={() =>
+            onChange(
+              isLicensed
+                ? [...new Set([...selectedIds, ...allTools.map((t) => t.id)])]
+                : allTools.map((t) => t.id),
+            )
+          }
         >
           Select all
         </button>
@@ -96,11 +127,17 @@ export function HomeToolPicker({
           type="button"
           className="home-tool-picker-action"
           disabled={disabled}
-          onClick={() => onChange([])}
+          // Only clears what is listed; selections for tools hidden from this list (e.g. a lapsed licence) are kept.
+          onClick={() => onChange(isLicensed ? selectedIds.filter((id) => !visibleIds.has(id)) : [])}
         >
           Clear
         </button>
       </div>
+      {allTools.length === 0 ? (
+        <p className="section-note">
+          No licensed tools yet. Add tools under <Link href="/subscription">Subscription</Link> to choose them for Home.
+        </p>
+      ) : null}
       {groupTools
         ? groups.map((group) => (
             <div key={group.category} className="home-tool-picker-group">

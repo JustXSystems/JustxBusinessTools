@@ -3,9 +3,11 @@ import { getToolDefinition, toolsByCategory } from "@/config/tools.config";
 import {
   catalogEnabledOptInTools,
   filterHomeToolsByCatalog,
+  filterHomeToolsByLicense,
   filterHomeToolsByPersonalAccount,
   filterHomeToolsBySelection,
   isPersonalUsageTool,
+  isToolEntitled,
   mergedHomeTools,
   resolveToolDefinition,
   resolveToolName,
@@ -91,3 +93,43 @@ describe("toolNames overrides", () => {
     ).toBe("Justx Invoice Pro");
   });
 });
+
+describe("license entitlement", () => {
+  const sub = {
+    catalog: [
+      { toolId: "invoice", licensed: true, includedFree: false, priceInr: 199 },
+      { toolId: "quotationv1", licensed: false, includedFree: false, priceInr: 299 },
+      { toolId: "gstcalc", licensed: false, includedFree: true, priceInr: 0 },
+      { toolId: "amc", licensed: false, includedFree: false, priceInr: 0 },
+    ],
+    licensedToolIds: ["invoice"],
+  };
+
+  it("is true for licensed, free and included tools", () => {
+    expect(isToolEntitled("invoice", sub)).toBe(true);
+    expect(isToolEntitled("gstcalc", sub)).toBe(true);
+    expect(isToolEntitled("amc", sub)).toBe(true);
+  });
+
+  it("is false for a priced tool that is not licensed", () => {
+    expect(isToolEntitled("quotationv1", sub)).toBe(false);
+  });
+
+  it("does not gate tools unknown to the commercial catalog, or while the subscription is loading", () => {
+    expect(isToolEntitled("somecustomtool", sub)).toBe(true);
+    expect(isToolEntitled("quotationv1", null)).toBe(true);
+  });
+
+  it("honours the server's config.licensedToolIds (e.g. platform admins)", () => {
+    expect(isToolEntitled("quotationv1", sub, ["quotationv1"])).toBe(true);
+    expect(isToolEntitled("quotationv1", sub, [])).toBe(false);
+  });
+
+  it("filters home tools down to the licensed ones", () => {
+    const ids = filterHomeToolsByLicense(mergedHomeTools([]), (id) => isToolEntitled(id, sub)).map((t) => t.id);
+    expect(ids).toContain("invoice");
+    expect(ids).toContain("gstcalc");
+    expect(ids).not.toContain("quotationv1");
+  });
+});
+
