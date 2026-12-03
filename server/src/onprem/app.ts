@@ -66,6 +66,8 @@ import {
 } from "./whatsapp-client.js";
 import { createOnPremSsoRouters, getSsoOnlyFlag } from "./sso/router.js";
 import { generateTotpSecret, totpOtpauthUrl, verifyTotp } from "../lib/auth/totp.js";
+import { normalizePageLayoutSettings, type PageLayoutSettings } from "../lib/page-layout.js";
+import { normalizeNavLauncherSettings, type NavLauncherSettings } from "../lib/nav-launcher.js";
 
 export type OnPremAppOptions = {
   db?: Pool;
@@ -1490,20 +1492,81 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
     try {
       const [rows] = tenantId
         ? await db.query<RowDataPacket[]>(
-            `SELECT business_name, logo_url FROM onprem_tenants WHERE id = :id LIMIT 1`,
+            `SELECT id, business_name, logo_url FROM onprem_tenants WHERE id = :id LIMIT 1`,
             { id: tenantId },
           )
         : await db.query<RowDataPacket[]>(
-            `SELECT business_name, logo_url FROM onprem_tenants WHERE active = 1 ORDER BY is_default DESC, id ASC LIMIT 1`,
+            `SELECT id, business_name, logo_url FROM onprem_tenants WHERE active = 1 ORDER BY is_default DESC, id ASC LIMIT 1`,
           );
       const r = Array.isArray(rows) ? rows[0] : null;
       return {
+        tenantId: r?.id == null ? null : Number(r.id),
         businessName: r?.business_name ? String(r.business_name) : null,
         companyLogo: r?.logo_url ? signOnPremFileUrl(String(r.logo_url)) : null,
       };
     } catch {
-      return { businessName: null, companyLogo: null };
+      return { tenantId: null, businessName: null, companyLogo: null };
     }
+  };
+
+  const readOnPremUiPrefs = async (
+    tenantId?: number | null,
+  ): Promise<{ pageLayout: PageLayoutSettings; navLauncher: NavLauncherSettings }> => {
+    try {
+      const [rows] = await db.query<RowDataPacket[]>(`SELECT branding_json FROM onprem_instance WHERE id = 1 LIMIT 1`);
+      const raw = Array.isArray(rows) ? rows[0]?.branding_json : null;
+      const root =
+        raw && typeof raw === "string"
+          ? (JSON.parse(raw) as Record<string, unknown>)
+          : raw && typeof raw === "object"
+            ? (raw as Record<string, unknown>)
+            : {};
+      const byTenant = (root.uiPrefsByTenant && typeof root.uiPrefsByTenant === "object"
+        ? root.uiPrefsByTenant
+        : {}) as Record<string, Record<string, unknown> | undefined>;
+      const fallback = (root.uiPrefs && typeof root.uiPrefs === "object" ? root.uiPrefs : {}) as Record<string, unknown>;
+      const entry = (tenantId != null ? byTenant[String(tenantId)] : undefined) ?? fallback;
+      return {
+        pageLayout: normalizePageLayoutSettings(entry?.pageLayout),
+        navLauncher: normalizeNavLauncherSettings(entry?.navLauncher),
+      };
+    } catch {
+      return {
+        pageLayout: normalizePageLayoutSettings(undefined),
+        navLauncher: normalizeNavLauncherSettings(undefined),
+      };
+    }
+  };
+
+  const writeOnPremUiPrefs = async (
+    tenantId: number,
+    patch: { pageLayout?: PageLayoutSettings; navLauncher?: NavLauncherSettings },
+  ): Promise<{ pageLayout: PageLayoutSettings; navLauncher: NavLauncherSettings }> => {
+    const [rows] = await db.query<RowDataPacket[]>(`SELECT branding_json FROM onprem_instance WHERE id = 1 LIMIT 1`);
+    const raw = Array.isArray(rows) ? rows[0]?.branding_json : null;
+    const root =
+      raw && typeof raw === "string"
+        ? (JSON.parse(raw) as Record<string, unknown>)
+        : raw && typeof raw === "object"
+          ? { ...(raw as Record<string, unknown>) }
+          : {};
+    const byTenant = {
+      ...(root.uiPrefsByTenant && typeof root.uiPrefsByTenant === "object"
+        ? (root.uiPrefsByTenant as Record<string, Record<string, unknown>>)
+        : {}),
+    };
+    const prev = byTenant[String(tenantId)] ?? (root.uiPrefs as Record<string, unknown> | undefined) ?? {};
+    const merged = {
+      pageLayout: patch.pageLayout ?? normalizePageLayoutSettings(prev.pageLayout),
+      navLauncher: patch.navLauncher ?? normalizeNavLauncherSettings(prev.navLauncher),
+    };
+    byTenant[String(tenantId)] = merged;
+    root.uiPrefsByTenant = byTenant;
+    root.uiPrefs = merged;
+    await db.query(`UPDATE onprem_instance SET branding_json = CAST(:json AS JSON) WHERE id = 1`, {
+      json: JSON.stringify(root),
+    });
+    return merged;
   };
 
   app.get("/api/config/branding", async (req, res) => {
@@ -1545,6 +1608,7 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
       licenseClient.getStatus(),
       loadOnPremCompanyBrand(req.onpremSession?.activeTenantId ?? null),
     ]);
+    const uiPrefs = await readOnPremUiPrefs(req.onpremSession?.activeTenantId ?? brand.tenantId);
     const activeProduct = resolveActiveProduct(lic.effectiveProduct ?? lic.lease?.product ?? null);
     const orgName = inst.organizationName || brand.businessName || "Justxsystems ERP";
     const logoUrl = brand.companyLogo || "/icons/justx-logo.png";
@@ -1554,6 +1618,8 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
       configuredProduct: product,
       enabledProducts: resolveEnabledProducts(lic.effectiveProduct ?? lic.lease?.product ?? null),
       companyLogo: brand.companyLogo,
+      pageLayout: uiPrefs.pageLayout,
+      navLauncher: uiPrefs.navLauncher,
       branding: {
         logoUrl,
         installIconUrl: logoUrl,
@@ -1593,7 +1659,10 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
       res.status(404).json({ error: "Branch profile not found" });
       return;
     }
-    const signedLogo = r.logo_url ? signOnPremFileUrl(String(r.logo_url)) : null;
+    const [signedLogo, uiPrefs] = [
+      r.logo_url ? signOnPremFileUrl(String(r.logo_url)) : null,
+      await readOnPremUiPrefs(sess.activeTenantId),
+    ];
     res.json({
       profile: {
         id: Number(r.id),
@@ -1608,6 +1677,8 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
         phone: r.phone ?? null,
         logo: signedLogo,
         logoDataUrl: signedLogo,
+        pageLayout: uiPrefs.pageLayout,
+        navLauncher: uiPrefs.navLauncher,
         documentAccentColor: r.accent ?? null,
         bankName: r.bank_name ?? null,
         bankBranch: r.bank_branch ?? null,
@@ -1654,6 +1725,40 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
     const r = Array.isArray(rows) ? rows[0] : null;
     const signedLogo = r?.logo_url ? signOnPremFileUrl(String(r.logo_url)) : null;
     res.json({ ok: true, logo: signedLogo, logoDataUrl: signedLogo });
+  });
+
+  app.patch("/api/profile/page-layout", requireOnPremWrite, async (req, res) => {
+    const sess = req.onpremSession!;
+    const next = normalizePageLayoutSettings(req.body ?? {});
+    const saved = await writeOnPremUiPrefs(sess.activeTenantId, { pageLayout: next });
+    await writeOnPremAudit(db, {
+      tenantId: sess.activeTenantId,
+      userId: sess.userId,
+      actorEmail: sess.email,
+      action: "profile.page_layout_update",
+      entityType: "onprem_tenants",
+      entityId: String(sess.activeTenantId),
+      diff: { widthPct: saved.pageLayout.widthPct },
+      ip: req.ip ?? null,
+    });
+    res.json({ pageLayout: saved.pageLayout });
+  });
+
+  app.patch("/api/profile/nav-launcher", requireOnPremWrite, async (req, res) => {
+    const sess = req.onpremSession!;
+    const next = normalizeNavLauncherSettings(req.body ?? {});
+    const saved = await writeOnPremUiPrefs(sess.activeTenantId, { navLauncher: next });
+    await writeOnPremAudit(db, {
+      tenantId: sess.activeTenantId,
+      userId: sess.userId,
+      actorEmail: sess.email,
+      action: "profile.nav_launcher_update",
+      entityType: "onprem_tenants",
+      entityId: String(sess.activeTenantId),
+      diff: { style: saved.navLauncher.style },
+      ip: req.ip ?? null,
+    });
+    res.json({ navLauncher: saved.navLauncher });
   });
 
   app.get("/api/notifications", async (req, res) => {

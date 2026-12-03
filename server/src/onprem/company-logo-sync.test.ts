@@ -430,6 +430,30 @@ describe("End-to-end Company Logo push from JBT Online to On-Premise Server", ()
       expect(branchesRes.status).toBe(200);
       const branchesJson = (await branchesRes.json()) as { branches: Array<{ logoUrl: string | null }> };
       expect(branchesJson.branches[0]?.logoUrl).toMatch(/^\/api\/files\/1\/.*company-logo\.png\?exp=\d+&sig=/);
+
+      // 8. Layout & navigation preferences (Page width + Navigation launcher style) persist across /api/config/effective & /api/profile
+      const widthRes = await fetch(`${baseUrl}/api/profile/page-layout`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Cookie: cookie },
+        body: JSON.stringify({ widthPct: 100 }),
+      });
+      expect(widthRes.status).toBe(200);
+      expect(await widthRes.json()).toEqual({ pageLayout: { widthPct: 100 } });
+
+      const navRes = await fetch(`${baseUrl}/api/profile/nav-launcher`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Cookie: cookie },
+        body: JSON.stringify({ style: "logo" }),
+      });
+      expect(navRes.status).toBe(200);
+      expect(await navRes.json()).toEqual({ navLauncher: { style: "logo" } });
+
+      const effAfter = (await (await fetch(`${baseUrl}/api/config/effective`, { headers: { Cookie: cookie } })).json()) as {
+        pageLayout: { widthPct: number };
+        navLauncher: { style: string };
+      };
+      expect(effAfter.pageLayout).toEqual({ widthPct: 100 });
+      expect(effAfter.navLauncher).toEqual({ style: "logo" });
     } finally {
       onpremServer.closeAllConnections?.();
       authorityServer.closeAllConnections?.();
