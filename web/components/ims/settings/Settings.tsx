@@ -4,6 +4,7 @@ import "./settings.css";
 import { useState } from "react";
 import { Alert, Button, useToast } from "@/components/bos";
 import { FooterClockSettingsCard } from "@/components/layout/FooterClockSettingsCard";
+import { NavLauncherSettingsCard } from "@/components/layout/NavLauncherSettingsCard";
 import type { ImsSettings, ImsSettingsMeta } from "@/lib/ims/api";
 import { withBomPaperSettingsDefaults } from "@/lib/ims/bom-paper";
 import { PREFIX_FIELDS, PREFIX_RE, diffSettings, isValidGstin, settingsApi, unknownPlaceholders, withOpsSettingsDefaults, type SettingsPatch } from "@/lib/ims/settings";
@@ -34,6 +35,7 @@ type Tab =
   | "permissions"
   | "catalog"
   | "map"
+  | "navigation"
   | "footer"
   | "data";
 
@@ -50,6 +52,7 @@ const TABS: ReadonlyArray<{ value: Tab; label: string }> = [
   { value: "permissions", label: "Role permissions" },
   { value: "catalog", label: "Catalog lists" },
   { value: "map", label: "Field map" },
+  { value: "navigation", label: "Navigation" },
   { value: "footer", label: "Footer & Clock" },
   { value: "data", label: "Data" },
 ];
@@ -320,7 +323,7 @@ export function SettingsModule() {
 }
 
 function SettingsEditor({ meta, initialTab }: { meta: ImsSettingsMeta; initialTab: Tab }) {
-  const { can, setSettings } = useIms();
+  const { session, can, setSettings } = useIms();
   const { run, busy } = useImsAction();
   const { show } = useToast();
   const readOnly = !can("settings");
@@ -361,7 +364,7 @@ function SettingsEditor({ meta, initialTab }: { meta: ImsSettingsMeta; initialTa
   };
 
   const tabProps = { draft, set, errors: visibleErrors, readOnly };
-  const editsTab = tab !== "team" && tab !== "data" && tab !== "map";
+  const editsTab = tab !== "team" && tab !== "data" && tab !== "map" && tab !== "navigation" && tab !== "footer";
 
   return (
     <Stack>
@@ -399,6 +402,12 @@ function SettingsEditor({ meta, initialTab }: { meta: ImsSettingsMeta; initialTa
           <RemindersTab {...tabProps} />
         ) : tab === "map" ? (
           <MapTab />
+        ) : tab === "navigation" ? (
+          <NavLauncherSettingsCard
+            disabled={readOnly}
+            logoUrl={session.brand?.logoUrl ?? null}
+            companyName={session.brand?.name || draft.businessName}
+          />
         ) : tab === "footer" ? (
           <FooterClockSettingsCard disabled={readOnly} />
         ) : (

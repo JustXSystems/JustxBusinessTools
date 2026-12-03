@@ -40,6 +40,23 @@ import { getToolDefinition } from "@/config/tools.config";
 
 export const BOS_LOGO = "/icons/BOS/svg/bos-app-light.svg";
 const WS_KEYS = new Set<string>(WORKSPACES.map((w) => w.value));
+const BOS_NAV_COLLAPSE_KEY = "bos.nav.collapsed";
+
+function readBosNavCollapsed(): boolean {
+  try {
+    return typeof window !== "undefined" && window.localStorage.getItem(BOS_NAV_COLLAPSE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function writeBosNavCollapsed(collapsed: boolean) {
+  try {
+    window.localStorage.setItem(BOS_NAV_COLLAPSE_KEY, collapsed ? "1" : "0");
+  } catch {
+    // ignore storage errors
+  }
+}
 
 export type BosAppMode = "tool" | "standalone";
 
@@ -86,6 +103,11 @@ function Shell({ session: initial, mode, onSignOut }: { session: BosSession; mod
   /** Nav / chrome: company logo when set, else Justxsystems product mark. */
   const logoSrc = companyLogo || productLogo;
   const [nav, setNav] = useState<NavState>(navFromUrl);
+  const [navCollapsed, setNavCollapsedState] = useState<boolean>(readBosNavCollapsed);
+  const setNavCollapsed = useCallback((next: boolean) => {
+    setNavCollapsedState(next);
+    writeBosNavCollapsed(next);
+  }, []);
   const [version, setVersion] = useState(0);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const synced = useRef(false);
@@ -137,7 +159,10 @@ function Shell({ session: initial, mode, onSignOut }: { session: BosSession; mod
       session,
       mode,
       logoSrc,
+      companyLogo,
       canManage: session.actor.canManage,
+      navCollapsed,
+      setNavCollapsed,
       version,
       invalidate,
       navigate,
@@ -148,7 +173,7 @@ function Shell({ session: initial, mode, onSignOut }: { session: BosSession; mod
       setSettings: (settings: BosSettings) => setSession((s) => ({ ...s, settings })),
       openPalette: () => setPaletteOpen(true),
     }),
-    [session, mode, logoSrc, version, invalidate, navigate, nav, selectModule],
+    [session, mode, logoSrc, companyLogo, navCollapsed, setNavCollapsed, version, invalidate, navigate, nav, selectModule],
   );
 
   const go = (ws: WorkspaceKey, module?: string, intent?: string) => () => navigate(ws, module, intent);

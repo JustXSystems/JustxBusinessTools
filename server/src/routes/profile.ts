@@ -637,4 +637,22 @@ router.patch("/clock-display", async (req, res) => {
   res.json({ clockDisplay: next });
 });
 
+router.patch("/nav-launcher", async (req, res) => {
+  const profileId = getActiveProfileId();
+  await ensureNavLauncherColumn();
+  const next = normalizeNavLauncherSettings(req.body ?? {});
+  await pool.query(
+    `UPDATE business_profiles
+     SET nav_launcher_style = :style,
+         config_version = config_version + 1
+     WHERE id = :id`,
+    {
+      id: profileId,
+      style: next.style,
+    },
+  );
+  await logAudit("profile.nav_launcher_update", "business_profile", String(profileId), undefined, req.ip);
+  res.json({ navLauncher: next });
+});
+
 export default router;

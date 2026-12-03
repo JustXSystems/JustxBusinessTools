@@ -33,3 +33,27 @@ export function companyMonogram(name: string | null | undefined): string {
   if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
   return (words[0][0] + words[1][0]).toUpperCase();
 }
+
+export const NAV_LAUNCHER_LOCAL_KEY = "jbt.nav-launcher-style";
+export const NAV_LAUNCHER_CHANGE_EVENT = "jbt:nav-launcher-change";
+
+export function readLocalNavLauncherStyle(): NavLauncherStyle | null {
+  try {
+    if (typeof window === "undefined") return null;
+    const raw = window.localStorage.getItem(NAV_LAUNCHER_LOCAL_KEY);
+    if (!raw) return null;
+    return normalizeNavLauncherStyle(raw);
+  } catch {
+    return null;
+  }
+}
+
+export function writeLocalNavLauncherStyle(style: NavLauncherStyle): void {
+  try {
+    if (typeof window === "undefined") return;
+    window.localStorage.setItem(NAV_LAUNCHER_LOCAL_KEY, style);
+    window.dispatchEvent(new CustomEvent(NAV_LAUNCHER_CHANGE_EVENT, { detail: style }));
+  } catch {
+    // ignore storage quota / private mode
+  }
+}

@@ -1098,5 +1098,390 @@ html.jbt-force-phone .bos:not(.admin-bos) .bos-shell.has-bos-mnav .bos-shell-mai
 
 @media print {
   .bos .bos-mnav { display: none !important; }
+  .bos .bos-orb,
+  .bos .bos-orb-panel { display: none !important; }
+}
+
+/* ---------- Futuristic Corporate Glass Sidebar & Floating Launcher (IMS & BOS) ---------- */
+.bos .bos-shell.is-nav-orb {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.bos .bos-nav.bos-nav-nx {
+  --bos-nx-rgb: 59, 130, 246;
+  --bos-nx-accent: var(--bos-blue);
+  background:
+    radial-gradient(280px 180px at 0% 0%, color-mix(in srgb, var(--bos-nx-accent) 14%, transparent), transparent 72%),
+    radial-gradient(240px 200px at 100% 100%, color-mix(in srgb, var(--bos-nx-accent) 7%, transparent), transparent 72%),
+    color-mix(in srgb, var(--bos-surface-2) 86%, var(--bos-surface));
+  border-right: 1px solid color-mix(in srgb, var(--bos-nx-accent) 18%, var(--bos-border-soft));
+  box-shadow: inset -1px 0 0 color-mix(in srgb, #fff 18%, transparent);
+  backdrop-filter: blur(18px) saturate(1.15);
+  padding: 16px 12px 14px;
+  gap: 3px;
+}
+
+.bos[data-bos-skin="ims"] .bos-nav.bos-nav-nx {
+  --bos-nx-rgb: 72, 84, 235;
+}
+
+.bos .bos-nav.bos-nav-nx.bos-nav-emerald {
+  --bos-nx-rgb: 16, 185, 129;
+  --bos-nx-accent: var(--bos-emerald);
+}
+
+.bos .bos-nav.bos-nav-nx .bos-nav-head {
+  align-items: center;
+  padding: 2px 2px 10px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid color-mix(in srgb, var(--bos-nx-accent) 14%, var(--bos-border-soft));
+}
+
+.bos .bos-nav.bos-nav-nx .bos-nav-brand {
+  padding: 2px 4px 2px 6px;
+}
+
+.bos .bos-nav.bos-nav-nx .bos-nav-collapse {
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--bos-nx-accent) 22%, var(--bos-border-soft));
+  background: color-mix(in srgb, var(--bos-surface) 75%, transparent);
+  transition: border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease;
+}
+
+.bos .bos-nav.bos-nav-nx .bos-nav-collapse:hover {
+  color: var(--bos-nx-accent);
+  border-color: color-mix(in srgb, var(--bos-nx-accent) 60%, transparent);
+  box-shadow: 0 0 14px -3px color-mix(in srgb, var(--bos-nx-accent) 45%, transparent);
+}
+
+.bos .bos-nav.bos-nav-nx .bos-nav-search {
+  border-radius: 12px;
+  padding: 9px 12px;
+  margin-bottom: 10px;
+  background: color-mix(in srgb, var(--bos-surface) 78%, transparent);
+  border: 1px solid color-mix(in srgb, var(--bos-nx-accent) 18%, var(--bos-border-soft));
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, color 0.16s ease;
+}
+
+.bos .bos-nav.bos-nav-nx .bos-nav-search:hover {
+  color: var(--bos-text);
+  border-color: color-mix(in srgb, var(--bos-nx-accent) 48%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--bos-nx-accent) 12%, transparent);
+}
+
+.bos .bos-nav.bos-nav-nx .bos-nav-label {
+  padding: 12px 10px 5px;
+  font-size: 9.5px;
+  letter-spacing: 0.12em;
+  color: var(--bos-text-faint);
+}
+
+.bos .bos-nav.bos-nav-nx .bos-nav-item {
+  position: relative;
+  padding: 9px 12px;
+  border-radius: 12px;
+  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.bos .bos-nav.bos-nav-nx .bos-nav-item:hover {
+  background: color-mix(in srgb, var(--bos-surface) 84%, transparent);
+  border-color: color-mix(in srgb, var(--bos-nx-accent) 16%, transparent);
+}
+
+.bos .bos-nav.bos-nav-nx .bos-nav-item.is-active {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--bos-nx-accent) 18%, var(--bos-surface)) 0%,
+    color-mix(in srgb, var(--bos-nx-accent) 6%, var(--bos-surface)) 100%
+  );
+  border-color: color-mix(in srgb, var(--bos-nx-accent) 38%, transparent);
+  box-shadow: 0 6px 18px -12px color-mix(in srgb, var(--bos-nx-accent) 55%, transparent);
+}
+
+.bos .bos-nav.bos-nav-nx .bos-nav-item.is-active::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 7px;
+  bottom: 7px;
+  width: 3px;
+  border-radius: 999px;
+  background: var(--bos-nx-accent);
+  box-shadow: 0 0 10px var(--bos-nx-accent);
+}
+
+/* Bridge BOS/IMS theme tokens to NavOrbMark + NavLauncherSettingsPanel variables. */
+.bos .bos-orb-scope,
+.bos .nx-launcher-options {
+  --accent: var(--bos-blue);
+  --accent-rgb: 59, 130, 246;
+  --bg-0: var(--bos-bg);
+  --bg-1: var(--bos-surface);
+  --bg-2: var(--bos-surface-2);
+  --text-hi: var(--bos-text);
+  --text-mid: var(--bos-text-muted);
+  --text-low: var(--bos-text-faint);
+  --border-hair: var(--bos-border-soft);
+  --glass-1: color-mix(in srgb, var(--bos-surface) 72%, transparent);
+}
+
+.bos[data-bos-skin="ims"] .bos-orb-scope,
+.bos[data-bos-skin="ims"] .nx-launcher-options {
+  --accent: var(--bos-blue);
+  --accent-rgb: 72, 84, 235;
+}
+
+.bos .bos-orb-scope.is-emerald {
+  --accent: var(--bos-emerald);
+  --accent-rgb: 16, 185, 129;
+}
+
+.bos .bos-orb {
+  z-index: 1210;
+}
+
+.bos .bos-orb-panel {
+  position: fixed;
+  z-index: 1215;
+  max-width: calc(100vw - 24px);
+  max-height: min(560px, calc(100dvh - 24px));
+  display: flex;
+  flex-direction: column;
+  border-radius: 20px;
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--bos-border));
+  background:
+    radial-gradient(320px 180px at 0% 0%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 72%),
+    color-mix(in srgb, var(--bos-surface) 92%, var(--bos-bg));
+  box-shadow:
+    0 24px 64px -16px rgba(15, 23, 42, 0.42),
+    0 0 36px -8px color-mix(in srgb, var(--accent) 26%, transparent),
+    inset 0 1px 0 color-mix(in srgb, #fff 24%, transparent);
+  backdrop-filter: blur(24px) saturate(1.25);
+  overflow: hidden;
+  animation: nx-pop 0.18s cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+
+.bos .bos-orb-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 14px 10px;
+  border-bottom: 1px solid var(--bos-border-soft);
+}
+
+.bos .bos-orb-panel-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--bos-text);
+}
+
+.bos .bos-orb-icon-btn {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  border: 1px solid var(--bos-border-soft);
+  background: color-mix(in srgb, var(--bos-surface-2) 80%, transparent);
+  color: var(--bos-text-muted);
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.bos .bos-orb-icon-btn:hover {
+  color: var(--bos-text);
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+.bos .bos-orb-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 12px 8px;
+  padding: 8px 11px;
+  border-radius: 12px;
+  border: 1px solid var(--bos-border-soft);
+  background: color-mix(in srgb, var(--bos-surface-2) 78%, transparent);
+  color: var(--bos-text-faint);
+}
+
+.bos .bos-orb-search:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.bos .bos-orb-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  outline: none;
+  color: var(--bos-text);
+  font-size: 12.5px;
+  font-family: inherit;
+}
+
+.bos .bos-orb-search kbd {
+  flex-shrink: 0;
+  padding: 2px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--bos-border-soft);
+  font-size: 10px;
+  font-family: var(--bos-font-mono);
+  color: var(--bos-text-faint);
+}
+
+.bos .bos-orb-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 10px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  scrollbar-width: thin;
+}
+
+.bos .bos-orb-section {
+  font-family: var(--bos-font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--bos-text-faint);
+  padding: 10px 10px 4px;
+}
+
+.bos .bos-orb-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 11px;
+  border-radius: 11px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--bos-text-muted);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.bos .bos-orb-item:hover {
+  background: color-mix(in srgb, var(--bos-surface-2) 88%, transparent);
+  color: var(--bos-text);
+}
+
+.bos .bos-orb-item.is-active {
+  color: var(--accent);
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--accent) 16%, transparent) 0%,
+    color-mix(in srgb, var(--accent) 4%, transparent) 100%
+  );
+  border-color: color-mix(in srgb, var(--accent) 34%, transparent);
+}
+
+.bos .bos-orb-item.is-active::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 6px;
+  bottom: 6px;
+  width: 3px;
+  border-radius: 999px;
+  background: var(--accent);
+  box-shadow: 0 0 10px var(--accent);
+}
+
+.bos .bos-orb-ic {
+  width: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  font-size: 13px;
+}
+
+.bos .bos-orb-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bos .bos-orb-empty {
+  padding: 20px 12px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--bos-text-faint);
+}
+
+.bos .bos-orb-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--bos-border-soft);
+  background: color-mix(in srgb, var(--bos-surface-2) 65%, transparent);
+}
+
+.bos .bos-orb-foot-btn {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--bos-border-soft);
+  background: var(--bos-surface);
+  color: var(--bos-text-muted);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+
+.bos .bos-orb-foot-btn:hover {
+  color: var(--bos-text);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.bos .bos-orb-foot-btn.is-primary {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 34%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--bos-surface));
+}
+
+.bos .bos-orb-foot-btn.is-primary:hover {
+  background: color-mix(in srgb, var(--accent) 16%, var(--bos-surface));
+}
+
+/* Phones use the bottom module dock instead of the floating orb. */
+@media (max-width: 900px) {
+  .bos .bos-orb,
+  .bos .bos-orb-panel {
+    display: none !important;
+  }
+}
+
+html.jbt-force-phone .bos .bos-orb,
+html.jbt-force-phone .bos .bos-orb-panel {
+  display: none !important;
 }
 

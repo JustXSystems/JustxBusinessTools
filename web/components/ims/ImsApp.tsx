@@ -518,8 +518,12 @@ function Shell({ session: initial, mode, onSignOut }: { session: ImsSession; mod
             searchLabel="Jump to… ⌘K"
             footer={<TimePill />}
             collapsible
+            collapseToOrb
             collapsed={navCollapsed}
             onCollapsedChange={setCollapsed}
+            orbBrandName={businessName}
+            orbLogoUrl={companyLogoSrc}
+            orbStorageKey="ims.nav-orb.pos"
             mobileNav={false}
             aria-label="IMS modules"
           >

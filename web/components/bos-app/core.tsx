@@ -49,7 +49,12 @@ export type BosAppContextValue = {
   session: BosSession;
   mode: "tool" | "standalone";
   logoSrc: string;
+  /** Customer company logo URL (null when none uploaded — used for breathing logo launcher). */
+  companyLogo: string | null;
   canManage: boolean;
+  /** Shared sidebar minimized-to-orb state across BOS workspaces. */
+  navCollapsed: boolean;
+  setNavCollapsed: (collapsed: boolean) => void;
   /** Bumps after every mutation so every mounted view refetches. */
   version: number;
   invalidate: () => void;
@@ -337,6 +342,7 @@ export function LiveWorkspace({
   /** Changes when a navigation carries an intent, so the target view remounts and reads it. */
   navSeq?: number;
 }) {
+  const { navCollapsed, setNavCollapsed, companyLogo } = useBosApp();
   const current = modules.find((m) => m.key === active) ?? modules[0];
   return (
     <AppShell
@@ -347,6 +353,13 @@ export function LiveWorkspace({
       accent={accent}
       onSearch={onSearch}
       footer={<TimePill />}
+      collapsible
+      collapseToOrb
+      collapsed={navCollapsed}
+      onCollapsedChange={setNavCollapsed}
+      orbBrandName={brandName}
+      orbLogoUrl={companyLogo}
+      orbStorageKey="bos.nav-orb.pos"
       aria-label={label}
     >
       <ModuleHeader title={current.title} sub={current.sub} brand={current.render ? "Justxsystems BOS" : <Badge tone="blue" auto>COMING NEXT</Badge>} />

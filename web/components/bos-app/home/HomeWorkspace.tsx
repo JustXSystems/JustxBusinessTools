@@ -323,15 +323,23 @@ function HomeDashboard({ goHome }: { goHome: () => void }) {
 }
 
 export function HomeWorkspace() {
-  const { navigate, session, logoSrc, openPalette } = useBosApp();
+  const { navigate, session, logoSrc, companyLogo, navCollapsed, setNavCollapsed, openPalette } = useBosApp();
   const nav = useWorkspaceModule("home", "myprofile");
   const active: HomeKey = nav.active === "dashboard" ? "dashboard" : "myprofile";
+  const brandName = session.brand?.name || session.settings.companyName || "Justxsystems BOS";
   return (
     <AppShell
       aria-label="Workspace navigation"
-      brand={<NavBrand name={session.brand?.name || session.settings.companyName || "Justxsystems BOS"} logoSrc={logoSrc} />}
+      brand={<NavBrand name={brandName} logoSrc={logoSrc} />}
       onSearch={openPalette}
       footer={<TimePill />}
+      collapsible
+      collapseToOrb
+      collapsed={navCollapsed}
+      onCollapsedChange={setNavCollapsed}
+      orbBrandName={brandName}
+      orbLogoUrl={companyLogo}
+      orbStorageKey="bos.nav-orb.pos"
       items={NAV.filter((n) => n.key !== "connect" || session.connectors.length > 0).map((n) => ({ key: n.key, label: n.label, section: n.section, icon: <BosIcon name={n.icon} /> }))}
       active={active}
       onSelect={(key) => (key === "myprofile" || key === "dashboard" ? nav.onSelect(key) : navigate(key as WorkspaceKey))}
