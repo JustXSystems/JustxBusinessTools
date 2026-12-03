@@ -1,6 +1,7 @@
 import type { Pool } from "mysql2/promise";
 import { describe, expect, it, vi } from "vitest";
 import { isReleaseNewer } from "../lib/onprem-release.js";
+import { checkGhcrLatestRelease, parseOciImageRef } from "./ghcr-release-check.js";
 import type { OnPremLicenseClient } from "./license-client.js";
 import {
   DEFAULT_UPDATE_POLICY,
@@ -425,5 +426,129 @@ describe("onprem-updater.mjs pure security & progress helpers", () => {
       "jbt-pre-update-2026-01-02.sql.gz",
       "jbt-pre-update-2026-01-01.sql.gz",
     ]);
+  });
+});
+
+describe("Direct GHCR / OCI Registry update check (works even when Docker Agent is offline)", () => {
+  it("parses OCI image references accurately", () => {
+    expect(parseOciImageRef("ghcr.io/justxsystems/justx-onprem-api:latest")).toEqual({
+      registry: "ghcr.io",
+      repository: "justxsystems/justx-onprem-api",
+      tag: "latest",
+      raw: "ghcr.io/justxsystems/justx-onprem-api:latest",
+    });
+    expect(parseOciImageRef("ghcr.io/justxsystems/justx-onprem-api:2026.12.03")).toEqual({
+      registry: "ghcr.io",
+      repository: "justxsystems/justx-onprem-api",
+      tag: "2026.12.03",
+      raw: "ghcr.io/justxsystems/justx-onprem-api:2026.12.03",
+    });
+  });
+
+  it("extracts baked JBT_IMAGE_VERSION & JBT_IMAGE_SHA from GHCR multi-arch manifest + config blob", async () => {
+    const fetchMock = vi.fn(async (input: string | URL | Request) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.startsWith("https://ghcr.io/token")) {
+        return new Response(JSON.stringify({ token: "anon-ghcr-token" }), { status: 200 });
+      }
+      if (url.endsWith("/manifests/latest")) {
+        return new Response(
+          JSON.stringify({
+            manifests: [
+              { digest: "sha256:amd64manifest", platform: { os: "linux", architecture: "amd64" } },
+              { digest: "sha256:arm64manifest", platform: { os: "linux", architecture: "arm64" } },
+            ],
+          }),
+          { status: 200, headers: { "docker-content-digest": "sha256:indexdigest1234567890" } },
+        );
+      }
+      if (url.endsWith("/manifests/sha256%3Aamd64manifest") || url.endsWith("/manifests/sha256%3Aarm64manifest")) {
+        return new Response(JSON.stringify({ config: { digest: "sha256:cfgblob123" } }), { status: 200 });
+      }
+      if (url.endsWith("/blobs/sha256%3Acfgblob123")) {
+        return new Response(
+          JSON.stringify({
+            created: "2026-12-03T11:30:00Z",
+            config: {
+              Env: [
+                "NODE_ENV=production",
+                "JBT_IMAGE_VERSION=2026.12.03-073c093",
+                "JBT_IMAGE_SHA=073c093abcdef1234567890",
+                "JBT_IMAGE_BUILT_AT=2026-12-03T11:30:00Z",
+              ],
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response("not found", { status: 404 });
+    });
+
+    const res = await checkGhcrLatestRelease({
+      imageRef: "ghcr.io/justxsystems/justx-onprem-api:latest",
+      fetchImpl: fetchMock as unknown as typeof fetch,
+    });
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.release.version).toBe("2026.12.03-073c093");
+      expect(res.release.buildSha).toBe("073c093abcdef1234567890");
+    }
+  });
+
+  it("falls back to GHCR in OnPremUpdateManager.checkForUpdates() even when JBT Online has no release and Docker Agent is offline", async () => {
+    const db = createFakeUpdateDb();
+    const fetchMock = vi.fn(async (input: string | URL | Request) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      // Updater sidecar is offline
+      if (url.includes(":4090/health")) {
+        throw Object.assign(new Error("fetch failed"), { cause: { code: "ENOTFOUND" } });
+      }
+      // JBT Online has no release announced yet
+      if (url.endsWith("/api/license/v1/release")) {
+        return new Response(JSON.stringify({ ok: true, release: null }), { status: 200 });
+      }
+      // GHCR responds with a newer build!
+      if (url.startsWith("https://ghcr.io/token")) {
+        return new Response(JSON.stringify({ token: "tok" }), { status: 200 });
+      }
+      if (url.endsWith("/manifests/latest")) {
+        return new Response(JSON.stringify({ config: { digest: "sha256:cfg999" } }), {
+          status: 200,
+          headers: { "docker-content-digest": "sha256:9999999999999999" },
+        });
+      }
+      if (url.endsWith("/blobs/sha256%3Acfg999")) {
+        return new Response(
+          JSON.stringify({
+            config: { Env: ["JBT_IMAGE_VERSION=2026.12.04-deadbee", "JBT_IMAGE_SHA=deadbeef1234567890"] },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response("not found", { status: 404 });
+    });
+
+    const fakeLicenseClient = {
+      ensureInstance: vi.fn(async () => ({ licenseServerUrl: "https://justxsystems.com", hasLicenseKey: false })),
+      verifyForLogin: vi.fn(async () => ({ ok: true })),
+      lastRegistryCredentials: null,
+    } as unknown as OnPremLicenseClient;
+
+    const mgr = new OnPremUpdateManager({
+      db: db.pool,
+      licenseClient: fakeLicenseClient,
+      updaterToken: "tok",
+      updaterUrl: "http://updater:4090",
+      fetchImpl: fetchMock as unknown as typeof fetch,
+      runningBuild: { version: "2026.12.01-1111111", buildSha: "1111111222222", builtAt: null },
+    });
+
+    const status = await mgr.checkForUpdates();
+    expect(status.updater.reachable).toBe(false);
+    expect(status.updater.error).toContain("ENOTFOUND");
+    expect(status.updateAvailable).toBe(true);
+    expect(status.lastCheckSource).toBe("ghcr");
+    expect(status.latest?.version).toBe("2026.12.04-deadbee");
+    expect(status.phase).toBe("available");
   });
 });

@@ -135,12 +135,29 @@ export function OnPremUpdatesAdminTab({
       );
       setStatus(res.status);
       setHistory(res.history || []);
-      onNotice({
-        tone: "emerald",
-        title: res.status.updateAvailable
-          ? `Update available: v${res.status.latest?.version}`
-          : "You are running the latest Justxsystems release.",
-      });
+      const srcLabel =
+        res.status.lastCheckSource === "ghcr"
+          ? "GHCR Docker Registry"
+          : res.status.lastCheckSource === "jbt_online"
+            ? "JBT Online"
+            : null;
+      if (res.status.lastCheckError && !res.status.latest) {
+        onNotice({
+          tone: "coral",
+          title: "Could not reach online release servers",
+          text: res.status.lastCheckError,
+        });
+      } else {
+        onNotice({
+          tone: "emerald",
+          title: res.status.updateAvailable
+            ? `Update available: v${res.status.latest?.version}${srcLabel ? ` (via ${srcLabel})` : ""}`
+            : `Up to date — running v${res.status.current.version}${srcLabel ? ` (verified via ${srcLabel})` : ""}`,
+          text: res.status.updateAvailable && !res.status.updater.reachable
+            ? "Docker Agent is offline — enable the updater sidecar for 1-click restarts, or run `docker compose pull && docker compose up -d` on the host."
+            : undefined,
+        });
+      }
     } catch (err) {
       onNotice({
         tone: "coral",
@@ -291,8 +308,9 @@ export function OnPremUpdatesAdminTab({
             className="jbt-upd-btn"
             disabled={busy !== null}
             onClick={() => void checkNow()}
+            title="Check JBT Online and GHCR Docker Registry for newer releases (works even if Docker Agent is offline)"
           >
-            {busy === "check" ? "Checking…" : "Check JBT Online"}
+            {busy === "check" ? "Checking…" : "Check for Updates Now"}
           </button>
           {status.phase === "countdown" ? (
             <button
@@ -326,11 +344,19 @@ export function OnPremUpdatesAdminTab({
       </div>
 
       {!status.updater.reachable ? (
-        <Alert tone="amber" title="Enable the Isolated Docker Updater Agent for 1-Click & Daily Auto-Updates">
-          The <code>updater</code> sidecar container is not currently reachable
-          {status.updater.error ? ` (${status.updater.error})` : ""}. Update your <code>deploy/onprem/docker-compose.yml</code>{" "}
-          to include the <code>updater</code> service and run <code>docker compose up -d updater</code> on the host. Until
-          then, you can still run <code>./upgrade.sh</code> manually on the server.
+        <Alert tone="amber" title="Docker Agent Offline — Checking Updates Still Works; Enable Sidecar for 1-Click Auto-Restart">
+          <div style={{ display: "grid", gap: 8 }}>
+            <div>
+              You can click <strong>Check for Updates Now</strong> anytime to detect new releases directly from JBT Online
+              and GHCR (no Docker Agent needed). To enable 1-click &amp; daily automatic container restarts from this
+              dashboard, start the <code>updater</code> sidecar container from the latest{" "}
+              <code>deploy/onprem/docker-compose.yml</code>
+              {status.updater.error ? ` (Current probe: ${status.updater.error})` : ""}.
+            </div>
+            <div style={{ fontFamily: "monospace", fontSize: 12, padding: "8px 10px", borderRadius: 8, background: "rgba(15,23,42,0.08)" }}>
+              docker compose pull &amp;&amp; docker compose up -d
+            </div>
+          </div>
         </Alert>
       ) : null}
 
@@ -341,9 +367,15 @@ export function OnPremUpdatesAdminTab({
           delta={curSha ? `SHA ${curSha}` : "Local / dev build"}
         />
         <KpiCard
-          label="Latest in JBT Online"
-          value={status.latest ? `v${status.latest.version}` : "Not announced"}
-          delta={latSha ? `SHA ${latSha}` : status.lastCheckedAt ? `Checked ${new Date(status.lastCheckedAt).toLocaleTimeString()}` : "Never checked"}
+          label={status.lastCheckSource === "ghcr" ? "Latest on GHCR" : "Latest Online"}
+          value={status.latest ? `v${status.latest.version}` : "Click Check Now"}
+          delta={
+            latSha
+              ? `SHA ${latSha}${status.lastCheckSource === "ghcr" ? " · GHCR" : status.lastCheckSource === "jbt_online" ? " · JBT" : ""}`
+              : status.lastCheckedAt
+                ? `Checked ${new Date(status.lastCheckedAt).toLocaleTimeString()}`
+                : "Never checked"
+          }
         />
         <KpiCard
           label="Daily Force Window"

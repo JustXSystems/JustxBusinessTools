@@ -8,6 +8,7 @@ import {
   type OnPremReleaseInfo,
   type RunningBuildInfo,
 } from "../lib/onprem-release.js";
+import { checkGhcrLatestRelease } from "./ghcr-release-check.js";
 import type { OnPremLicenseClient, RegistryPullCredentials } from "./license-client.js";
 
 export type UpdatePhase = "idle" | "available" | "countdown" | "updating" | "succeeded" | "failed" | "rolled_back";
@@ -87,6 +88,9 @@ export type OnPremUpdateStatusSnapshot = {
   countdownReason: CountdownReason | null;
   postponedUntil: string | null;
   lastCheckedAt: string | null;
+  lastCheckSource?: "jbt_online" | "ghcr" | null;
+  lastCheckError?: string | null;
+  checkedImageRef?: string | null;
   lastAutoAttemptDate: string | null;
   nextDailyForceLabel: string | null;
   policy: OnPremUpdatePolicy;
@@ -294,12 +298,16 @@ type StateMemory = {
 export class OnPremUpdateManager {
   private readonly db: Pool;
   private readonly licenseClient: OnPremLicenseClient;
-  private readonly updaterUrl: string;
+  private updaterUrl: string;
+  private readonly explicitUpdaterUrl: boolean;
   private readonly updaterToken: string;
   private readonly runningBuild: RunningBuildInfo;
   private readonly fetchImpl: typeof fetch;
   private readonly now: () => number;
   private registryCreds: RegistryPullCredentials | null = null;
+  private lastCheckSource: "jbt_online" | "ghcr" | null = null;
+  private lastCheckError: string | null = null;
+  private checkedImageRef: string | null = null;
   private state: StateMemory;
   private tickTimer: NodeJS.Timeout | null = null;
   private lastOnlineCheckMs = 0;
@@ -309,6 +317,7 @@ export class OnPremUpdateManager {
   constructor(opts: OnPremUpdateManagerOptions) {
     this.db = opts.db ?? pool;
     this.licenseClient = opts.licenseClient;
+    this.explicitUpdaterUrl = Boolean(opts.updaterUrl || process.env.ONPREM_UPDATER_URL?.trim());
     this.updaterUrl = (opts.updaterUrl ?? process.env.ONPREM_UPDATER_URL ?? "http://updater:4090").replace(/\/+$/, "");
     this.updaterToken = opts.updaterToken ?? deriveUpdaterAuthToken();
     this.runningBuild = opts.runningBuild ?? readRunningBuildInfo();
@@ -512,35 +521,50 @@ export class OnPremUpdateManager {
       };
       return this.state.updater;
     }
-    try {
-      const res = await this.fetchImpl(`${this.updaterUrl}/health`, {
-        headers: { Authorization: `Bearer ${this.updaterToken}` },
-        signal: AbortSignal.timeout(3500),
-      });
-      if (!res.ok) {
-        throw new Error(`HTTP ${res.status}`);
-      }
-      const data = (await res.json()) as Record<string, unknown>;
-      this.state.updater = {
-        reachable: Boolean(data.ok),
-        dockerReachable: Boolean(data.dockerReachable),
-        dockerVersion: typeof data.dockerVersion === "string" ? data.dockerVersion : null,
-        composeFilePresent: Boolean(data.composeFilePresent),
-        project: typeof data.project === "string" ? data.project : null,
-        checkedAt,
-        error: data.ok ? null : "Docker daemon or compose file unavailable on updater sidecar",
-      };
-    } catch (err) {
-      this.state.updater = {
-        reachable: false,
-        dockerReachable: false,
-        dockerVersion: null,
-        composeFilePresent: false,
-        project: null,
-        checkedAt,
-        error: err instanceof Error ? err.message : "Updater sidecar unreachable",
-      };
+
+    const candidates = [this.updaterUrl];
+    if (!this.explicitUpdaterUrl && this.updaterUrl === "http://updater:4090") {
+      candidates.push("http://127.0.0.1:4090");
     }
+
+    let lastErrMsg = "Updater sidecar unreachable";
+    for (const candidateUrl of candidates) {
+      try {
+        const res = await this.fetchImpl(`${candidateUrl}/health`, {
+          headers: { Authorization: `Bearer ${this.updaterToken}` },
+          signal: AbortSignal.timeout(3000),
+        });
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+        const data = (await res.json()) as Record<string, unknown>;
+        this.updaterUrl = candidateUrl;
+        this.state.updater = {
+          reachable: Boolean(data.ok),
+          dockerReachable: Boolean(data.dockerReachable),
+          dockerVersion: typeof data.dockerVersion === "string" ? data.dockerVersion : null,
+          composeFilePresent: Boolean(data.composeFilePresent),
+          project: typeof data.project === "string" ? data.project : null,
+          checkedAt,
+          error: data.ok ? null : "Docker daemon or compose file unavailable on updater sidecar",
+        };
+        return this.state.updater;
+      } catch (err) {
+        const cause = (err as { cause?: { code?: string; message?: string } })?.cause;
+        const code = cause?.code ? ` (${cause.code})` : "";
+        lastErrMsg = `${err instanceof Error ? err.message : "Updater sidecar unreachable"}${code}`;
+      }
+    }
+
+    this.state.updater = {
+      reachable: false,
+      dockerReachable: false,
+      dockerVersion: null,
+      composeFilePresent: false,
+      project: null,
+      checkedAt,
+      error: lastErrMsg,
+    };
     return this.state.updater;
   }
 
@@ -559,7 +583,10 @@ export class OnPremUpdateManager {
     }
   }
 
-  /** Actively query JBT Online for latest release metadata + probe local Docker updater sidecar. */
+  /**
+   * Actively query JBT Online (and automatically fall back to live GHCR OCI registry inspection)
+   * to detect whether a newer On-Premise Docker image is available — works even when Docker Agent is offline.
+   */
   async checkForUpdates(): Promise<OnPremUpdateStatusSnapshot> {
     await this.ensureLoaded();
     await this.probeUpdaterHealth();
@@ -570,11 +597,13 @@ export class OnPremUpdateManager {
       await this.licenseClient.verifyForLogin("heartbeat").catch(() => undefined);
     }
 
-    // 2. Also fetch `/api/license/v1/release` directly so even non-activated or fast checks see the latest release
+    // 2. Fetch `/api/license/v1/release` from JBT Online
     const serverUrl = (inst?.licenseServerUrl || process.env.JBT_LICENSE_SERVER_URL || "https://justxsystems.com").replace(
       /\/+$/,
       "",
     );
+    let jbtRelease: OnPremReleaseInfo | null = null;
+    let jbtError: string | null = null;
     try {
       const res = await this.fetchImpl(`${serverUrl}/api/license/v1/release`, {
         headers: { Accept: "application/json", "User-Agent": `JBT-OnPrem/${this.runningBuild.version}` },
@@ -582,13 +611,32 @@ export class OnPremUpdateManager {
       });
       if (res.ok) {
         const body = (await res.json().catch(() => ({}))) as { release?: unknown };
-        const rel = normalizeOnPremRelease(body.release);
-        if (rel) {
-          await this.ingestOnlineRelease(rel, this.licenseClient.lastRegistryCredentials);
-        }
+        jbtRelease = normalizeOnPremRelease(body.release);
+      } else {
+        jbtError = `JBT Online returned HTTP ${res.status}`;
       }
-    } catch {
-      /* offline or unreachable — keep cached release */
+    } catch (err) {
+      jbtError = err instanceof Error ? err.message : "JBT Online unreachable";
+    }
+
+    if (jbtRelease) {
+      this.lastCheckSource = "jbt_online";
+      this.lastCheckError = null;
+      await this.ingestOnlineRelease(jbtRelease, this.licenseClient.lastRegistryCredentials);
+    } else {
+      // 3. Automatic Fallback: Inspect live GHCR / OCI image manifest directly over HTTPS (no Docker socket needed!)
+      const ghcrRes = await checkGhcrLatestRelease({
+        registryCreds: this.licenseClient.lastRegistryCredentials ?? this.registryCreds,
+        fetchImpl: this.fetchImpl,
+      });
+      this.checkedImageRef = ghcrRes.imageRef;
+      if (ghcrRes.ok) {
+        this.lastCheckSource = "ghcr";
+        this.lastCheckError = null;
+        await this.ingestOnlineRelease(ghcrRes.release, this.licenseClient.lastRegistryCredentials);
+      } else {
+        this.lastCheckError = jbtError ? `${jbtError}; GHCR: ${ghcrRes.error}` : ghcrRes.error;
+      }
     }
 
     this.state.lastCheckedAt = new Date(this.now()).toISOString();
@@ -870,6 +918,9 @@ export class OnPremUpdateManager {
       countdownReason: this.state.countdownReason,
       postponedUntil: this.state.postponedUntil,
       lastCheckedAt: this.state.lastCheckedAt,
+      lastCheckSource: this.lastCheckSource,
+      lastCheckError: this.lastCheckError,
+      checkedImageRef: this.checkedImageRef,
       lastAutoAttemptDate: this.state.lastAutoAttemptDate,
       nextDailyForceLabel: updateAvailable
         ? formatNextDailyForceLabel({

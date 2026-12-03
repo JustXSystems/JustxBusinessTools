@@ -65,6 +65,9 @@ export type OnPremUpdateStatus = {
   countdownReason: CountdownReason | null;
   postponedUntil: string | null;
   lastCheckedAt: string | null;
+  lastCheckSource?: "jbt_online" | "ghcr" | null;
+  lastCheckError?: string | null;
+  checkedImageRef?: string | null;
   lastAutoAttemptDate: string | null;
   nextDailyForceLabel: string | null;
   policy: OnPremUpdatePolicy;
