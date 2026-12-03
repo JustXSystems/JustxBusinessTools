@@ -168,7 +168,8 @@
 
 .bos .bos-wrap { max-width: 1180px; margin: 0 auto; padding: 0 var(--bos-s-8) var(--bos-s-20); }
 /* Settings → Layout slider (--bos-width-pct, 0-100): inside JBT the 1180px column grows towards its full container. */
-.bos.bos-wide.bos-bleed .bos-wrap {
+.bos.bos-wide.bos-bleed .bos-wrap,
+.bos.bos-wide.bos-bleed .bos-topbar-inner {
   max-width: max(1180px, calc(1180px + (100% - 1180px) * var(--bos-width-pct, 0) / 100));
 }
 

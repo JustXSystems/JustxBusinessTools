@@ -1103,8 +1103,20 @@ html.jbt-force-phone .bos:not(.admin-bos) .bos-shell.has-bos-mnav .bos-shell-mai
 }
 
 /* ---------- Futuristic Corporate Glass Sidebar & Floating Launcher (IMS & BOS) ---------- */
-.bos .bos-shell.is-nav-orb {
+/*
+ * Minimized: the sidebar is not rendered, so <main> must own the whole shell (= the configured content width).
+ * The IMS skin sets its own 256px rail at equal specificity and loads later, hence the extra [data-bos-skin] selector,
+ * and <main> spans every column so it can never be left in a leftover rail track.
+ */
+.bos .bos-shell.is-nav-orb,
+.bos[data-bos-skin] .bos-shell.is-nav-orb {
   grid-template-columns: minmax(0, 1fr);
+}
+.bos .bos-shell.is-nav-orb > .bos-shell-main {
+  grid-column: 1 / -1;
+  width: 100%;
+  max-width: none;
+  min-width: 0;
 }
 
 .bos .bos-nav.bos-nav-nx {
