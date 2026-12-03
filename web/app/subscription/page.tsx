@@ -382,12 +382,13 @@ export default function SubscriptionPage() {
       return;
     }
     const seats = subscription?.billingItems?.find((i) => i.toolId === toolId)?.quantity ?? 1;
-    if (seats > 1) {
-      const ok = window.confirm(
-        `Cancel ${toolName} on this Business Profile only?\n\nOther branches may still keep their seats (${seats} org seats billed).`,
-      );
-      if (!ok) return;
-    }
+    const isTrial = catalog.find((s) => s.toolId === toolId)?.usage?.isTrial;
+    const ok = window.confirm(
+      `${isTrial ? "End the trial of" : "Cancel"} ${toolName} on this Business Profile?\n\n` +
+        `Access ends immediately and the tool leaves My Tools and Home.` +
+        (seats > 1 ? `\nOther branches may still keep their seats (${seats} org seats billed).` : ""),
+    );
+    if (!ok) return;
     setCancelingToolId(toolId);
     try {
       await cancelProSubscription([toolId]);

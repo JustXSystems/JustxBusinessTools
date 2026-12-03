@@ -35,31 +35,42 @@ async function tryAlter(sql: string): Promise<void> {
   }
 }
 
+const ORG_LICENSE_MIGRATION_ID = "app_org_tool_licenses_to_profiles_v2";
+
+/**
+ * One-time copy of the legacy org-level `org_tool_licenses` into per-profile rows. It must never overwrite a
+ * profile row that already exists: this used to run on every server start with an UPDATE-on-duplicate, which
+ * silently turned a licence the owner had cancelled (or that had lapsed) back to `active` after any restart or
+ * deploy. Existing profile rows are now authoritative; the marker keeps the copy from ever running again.
+ */
 async function migrateOrgLicensesToProfiles(): Promise<void> {
   if (migrated) return;
   try {
     await pool.query(`
-      INSERT INTO profile_tool_licenses
-        (business_profile_id, tool_id, status, source_claim_id, current_period_end)
-      SELECT bp.id, otl.tool_id, otl.status, otl.source_claim_id, otl.current_period_end
-      FROM org_tool_licenses otl
-      INNER JOIN business_profiles bp ON bp.organization_id = otl.organization_id
-      ON DUPLICATE KEY UPDATE
-        status = IF(
-          profile_tool_licenses.status = 'active'
-            AND (profile_tool_licenses.current_period_end IS NULL
-                 OR profile_tool_licenses.current_period_end > NOW()),
-          profile_tool_licenses.status,
-          VALUES(status)
-        ),
-        source_claim_id = COALESCE(profile_tool_licenses.source_claim_id, VALUES(source_claim_id)),
-        current_period_end = COALESCE(
-          profile_tool_licenses.current_period_end,
-          VALUES(current_period_end)
-        )
+      CREATE TABLE IF NOT EXISTS schema_migrations (
+        id VARCHAR(128) NOT NULL,
+        applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (id)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     `);
-  } catch {
-    /* org_tool_licenses may not exist on fresh installs */
+    const [res] = await pool.query(`INSERT IGNORE INTO schema_migrations (id) VALUES (:id)`, {
+      id: ORG_LICENSE_MIGRATION_ID,
+    });
+    if (Number((res as { affectedRows?: number }).affectedRows ?? 0)) {
+      try {
+        await pool.query(`
+          INSERT IGNORE INTO profile_tool_licenses
+            (business_profile_id, tool_id, status, source_claim_id, current_period_end)
+          SELECT bp.id, otl.tool_id, otl.status, otl.source_claim_id, otl.current_period_end
+          FROM org_tool_licenses otl
+          INNER JOIN business_profiles bp ON bp.organization_id = otl.organization_id
+        `);
+      } catch {
+        /* org_tool_licenses may not exist on fresh installs */
+      }
+    }
+  } catch (err) {
+    console.warn("[tool-licenses] legacy org licence copy skipped:", err);
   }
   migrated = true;
 }
@@ -418,6 +429,26 @@ export async function setRecordLimitOverride(
   return row;
 }
 
+/**
+ * "Cancel everything" cancels what the org pays for. Free licences carry no payment and are removed one by one
+ * (Remove on the tool), so a blanket cancel / plan downgrade must not strip them from Home.
+ */
+async function cancelPaidLicensesForProfile(profileId: number): Promise<void> {
+  const free = (await listToolSkus()).filter(isFreeSku).map((s) => s.toolId);
+  if (free.length === 0) {
+    await pool.query(
+      `UPDATE profile_tool_licenses SET status = 'cancelled' WHERE business_profile_id = :profileId`,
+      { profileId },
+    );
+    return;
+  }
+  await pool.query(
+    `UPDATE profile_tool_licenses SET status = 'cancelled'
+     WHERE business_profile_id = :profileId AND tool_id NOT IN (:free)`,
+    { profileId, free },
+  );
+}
+
 export async function revokeToolLicenses(profileId: number, toolIds?: string[]): Promise<void> {
   await ensureLicenseSchema();
   if (toolIds && toolIds.length > 0) {
@@ -429,10 +460,7 @@ export async function revokeToolLicenses(profileId: number, toolIds?: string[]):
       );
     }
   } else {
-    await pool.query(
-      `UPDATE profile_tool_licenses SET status = 'cancelled' WHERE business_profile_id = :profileId`,
-      { profileId },
-    );
+    await cancelPaidLicensesForProfile(profileId);
   }
   const orgId = await orgIdForProfile(profileId);
   if (orgId) {
@@ -454,10 +482,7 @@ export async function revokeToolLicensesForOrg(orgId: number, toolIds?: string[]
         );
       }
     } else {
-      await pool.query(
-        `UPDATE profile_tool_licenses SET status = 'cancelled' WHERE business_profile_id = :profileId`,
-        { profileId },
-      );
+      await cancelPaidLicensesForProfile(profileId);
     }
   }
   await refreshOrgMrr(orgId);
