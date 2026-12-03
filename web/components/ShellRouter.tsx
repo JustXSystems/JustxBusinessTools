@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { ConfigProvider } from "@/components/config/ConfigProvider";
+import { OnPremUpdateGuard } from "@/components/onprem/OnPremUpdateGuard";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { isPublicHomePreview } from "@/lib/auth-access";
 import { apiUrl } from "@/lib/api-base";
@@ -62,8 +63,19 @@ export function ShellRouter({ children }: { children: ReactNode }) {
     return null;
   }
 
+  const showUpdateGuard = onPrem && !pathname.startsWith("/setup") && !pathname.startsWith("/login");
+  const wrapOnPrem = (node: ReactNode) =>
+    showUpdateGuard ? (
+      <>
+        <OnPremUpdateGuard />
+        {node}
+      </>
+    ) : (
+      node
+    );
+
   if (pathname.startsWith("/setup") || pathname.startsWith("/onprem-admin")) {
-    return <ConfigProvider>{children}</ConfigProvider>;
+    return wrapOnPrem(<ConfigProvider>{children}</ConfigProvider>);
   }
 
   if (pathname.startsWith("/admin")) {
@@ -73,7 +85,7 @@ export function ShellRouter({ children }: { children: ReactNode }) {
   // Public marketing home at `/` — guests, platform `?preview=public`, or On-Premise Suite Launcher.
   if (pathname === "/" || pathname === "") {
     if (onPrem || loading || !user || isPublicHomePreview(pathname, searchParams)) {
-      return <ConfigProvider>{children}</ConfigProvider>;
+      return wrapOnPrem(<ConfigProvider>{children}</ConfigProvider>);
     }
     return <AppShell>{children}</AppShell>;
   }
@@ -96,8 +108,8 @@ export function ShellRouter({ children }: { children: ReactNode }) {
     pathname === "/pinway" ||
     pathname.startsWith("/pinway/")
   ) {
-    return <ConfigProvider>{children}</ConfigProvider>;
+    return wrapOnPrem(<ConfigProvider>{children}</ConfigProvider>);
   }
 
-  return <AppShell>{children}</AppShell>;
+  return wrapOnPrem(<AppShell>{children}</AppShell>);
 }

@@ -170,17 +170,36 @@ export default function AdminOnPremLicensesPage() {
   const [editGraceHours, setEditGraceHours] = useState("");
   const [editLabel, setEditLabel] = useState("");
 
+  // Online Release Announcement (pushed to all On-Premise installations)
+  const [relVersion, setRelVersion] = useState("");
+  const [relSha, setRelSha] = useState("");
+  const [relNotes, setRelNotes] = useState("");
+  const [relNotesUrl, setRelNotesUrl] = useState("");
+  const [relMandatory, setRelMandatory] = useState(false);
+  const [relPublishedAt, setRelPublishedAt] = useState<string | null>(null);
+  const [relSaving, setRelSaving] = useState(false);
+
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
-      const [licRes, profRes, keyRes, instRes] = await Promise.all([
+      const [licRes, profRes, keyRes, instRes, relRes] = await Promise.all([
         api<{ licenses: LicenseRow[] }>("/admin/onprem-licenses"),
         api<{ profiles: ProfileOption[] }>("/admin/profiles").catch(() => ({ profiles: [] })),
         api<{ kid: string; publicKeyPem: string }>("/admin/onprem-licenses/public-key").catch(() => null),
         api<{ sessions: AdminInstallSession[]; release: ReleaseManifestMeta }>("/admin/onprem-licenses/installations").catch(
           () => null,
         ),
+        api<{
+          release: {
+            version: string;
+            buildSha: string | null;
+            publishedAt: string | null;
+            releaseNotes: string | null;
+            releaseNotesUrl: string | null;
+            mandatory: boolean;
+          } | null;
+        }>("/admin/onprem-licenses/release").catch(() => null),
       ]);
       setLicenses(licRes.licenses ?? []);
       setProfiles(
@@ -191,12 +210,47 @@ export default function AdminOnPremLicensesPage() {
         setInstallSessions(instRes.sessions ?? []);
         setReleaseMeta(instRes.release ?? null);
       }
+      if (relRes?.release) {
+        setRelVersion(relRes.release.version || "");
+        setRelSha(relRes.release.buildSha || "");
+        setRelNotes(relRes.release.releaseNotes || "");
+        setRelNotesUrl(relRes.release.releaseNotesUrl || "");
+        setRelMandatory(Boolean(relRes.release.mandatory));
+        setRelPublishedAt(relRes.release.publishedAt || null);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load on-premise licenses");
     } finally {
       setLoading(false);
     }
   }, []);
+
+  const handlePublishRelease = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!relVersion.trim()) return;
+    setRelSaving(true);
+    try {
+      const res = await api<{ release: { version: string; publishedAt: string | null } }>(
+        "/admin/onprem-licenses/release",
+        {
+          method: "PUT",
+          body: JSON.stringify({
+            version: relVersion.trim(),
+            buildSha: relSha.trim() || null,
+            releaseNotes: relNotes.trim() || null,
+            releaseNotesUrl: relNotesUrl.trim() || null,
+            mandatory: relMandatory,
+          }),
+        },
+      );
+      setRelPublishedAt(res.release.publishedAt);
+      notify(`Announced On-Premise release v${res.release.version} to all customer servers`);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Failed to publish release", "error");
+    } finally {
+      setRelSaving(false);
+    }
+  };
 
   useEffect(() => {
     void load();
@@ -362,6 +416,77 @@ export default function AdminOnPremLicensesPage() {
         <KpiCard label="Activated Servers" value={String(boundCount)} />
         <KpiCard label="Expired / Suspended" value={String(issueAlertCount)} />
       </Grid>
+
+      <Card style={{ display: "grid", gap: 12 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+          <div>
+            <h2 style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>On-Premise Release Control (Auto-Update Broadcast)</h2>
+            <p style={{ margin: "3px 0 0", opacity: 0.72, fontSize: 12 }}>
+              Announce the latest GHCR Docker image release here (or automatically from CI). Every On-Premise server checks this and offers 1-click &amp; daily automatic updates.
+              {relPublishedAt ? ` Last published: ${fmtDate(relPublishedAt)}` : ""}
+            </p>
+          </div>
+          {relVersion ? <Badge tone="blue">Active: v{relVersion}</Badge> : null}
+        </div>
+        <form onSubmit={handlePublishRelease} style={{ display: "grid", gap: 10 }}>
+          <FormGrid>
+            <Field label="Latest Version (e.g. 2026.12.03-abc1234)">
+              {({ id }) => (
+                <Input
+                  id={id}
+                  value={relVersion}
+                  onChange={(e) => setRelVersion(e.target.value)}
+                  placeholder="2026.12.03"
+                  required
+                />
+              )}
+            </Field>
+            <Field label="Git Build SHA (optional)">
+              {({ id }) => (
+                <Input
+                  id={id}
+                  value={relSha}
+                  onChange={(e) => setRelSha(e.target.value)}
+                  placeholder="40-char or 7-char commit SHA"
+                />
+              )}
+            </Field>
+            <Field label="Release Summary / Changelog">
+              {({ id }) => (
+                <Input
+                  id={id}
+                  value={relNotes}
+                  onChange={(e) => setRelNotes(e.target.value)}
+                  placeholder="New IMS home command center, automated updates & fixes"
+                />
+              )}
+            </Field>
+            <Field label="Release Notes URL (optional)">
+              {({ id }) => (
+                <Input
+                  id={id}
+                  value={relNotesUrl}
+                  onChange={(e) => setRelNotesUrl(e.target.value)}
+                  placeholder="https://github.com/..."
+                />
+              )}
+            </Field>
+          </FormGrid>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
+            <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 12.5 }}>
+              <input
+                type="checkbox"
+                checked={relMandatory}
+                onChange={(e) => setRelMandatory(e.target.checked)}
+              />
+              Mark as mandatory security/critical release (non-dismissible banner)
+            </label>
+            <Button type="submit" variant="primary" size="sm" disabled={relSaving}>
+              {relSaving ? "Publishing…" : "Publish Release to On-Premise Fleet"}
+            </Button>
+          </div>
+        </form>
+      </Card>
 
       <Card>
         <h2 style={{ margin: "0 0 12px", fontSize: 15, fontWeight: 600 }}>Issued On-Premise Licenses</h2>

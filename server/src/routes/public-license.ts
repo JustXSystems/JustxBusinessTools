@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { Router } from "express";
 import { z } from "zod";
 import {
@@ -5,6 +6,7 @@ import {
   verifyOnPremLicenseRequest,
   type VerifyLicenseRequest,
 } from "../lib/onprem-licenses.js";
+import { getLatestOnPremRelease, publishOnPremRelease } from "../lib/onprem-release.js";
 import type { LicenseKeyPair, OnPremProductMode } from "../lib/onprem-license-crypto.js";
 import type { Pool } from "mysql2/promise";
 
@@ -88,6 +90,60 @@ export function createPublicLicenseRouter(deps?: PublicLicenseRouterDeps): Route
   router.post("/activate", handleVerify("activate"));
   router.post("/verify", handleVerify("login"));
   router.post("/heartbeat", handleVerify("heartbeat"));
+
+  /** Public metadata for the latest published On-Premise Docker release (no credentials). */
+  router.get("/release", async (_req, res) => {
+    try {
+      const release = await getLatestOnPremRelease(deps?.db);
+      res.setHeader("Cache-Control", "no-store");
+      res.json({ release });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : "Failed to load release info" });
+    }
+  });
+
+  /**
+   * CI release announcement webhook (`onprem-build.yml` calls this after pushing new GHCR images).
+   * Protected by `ONPREM_RELEASE_PUBLISH_SECRET` via `X-Release-Secret` or `Authorization: Bearer`.
+   */
+  const PublishReleaseSchema = z.object({
+    version: z.string().trim().min(1).max(64),
+    buildSha: z.string().trim().max(64).optional().nullable(),
+    publishedAt: z.string().trim().max(64).optional().nullable(),
+    releaseNotes: z.string().trim().max(2000).optional().nullable(),
+    releaseNotesUrl: z.string().trim().max(500).optional().nullable(),
+    mandatory: z.boolean().optional(),
+  });
+
+  router.post("/releases/publish", async (req, res) => {
+    const expected = process.env.ONPREM_RELEASE_PUBLISH_SECRET?.trim();
+    if (!expected) {
+      res.status(503).json({ error: "ONPREM_RELEASE_PUBLISH_SECRET is not configured on this JBT server" });
+      return;
+    }
+    const headerSecret =
+      (typeof req.headers["x-release-secret"] === "string" ? req.headers["x-release-secret"].trim() : "") ||
+      (typeof req.headers.authorization === "string" && req.headers.authorization.startsWith("Bearer ")
+        ? req.headers.authorization.slice(7).trim()
+        : "");
+    const expectedBuf = Buffer.from(expected, "utf8");
+    const providedBuf = Buffer.from(headerSecret, "utf8");
+    if (expectedBuf.length !== providedBuf.length || !crypto.timingSafeEqual(expectedBuf, providedBuf)) {
+      res.status(401).json({ error: "Invalid release publish secret" });
+      return;
+    }
+    const parsed = PublishReleaseSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ") });
+      return;
+    }
+    try {
+      const release = await publishOnPremRelease(parsed.data, deps?.db);
+      res.json({ ok: true, release });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : "Failed to publish release" });
+    }
+  });
 
   return router;
 }

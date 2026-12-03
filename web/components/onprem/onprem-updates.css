@@ -1,0 +1,561 @@
+/* ============================================================================
+   Justxsystems On-Premise Automated Docker Update — Futuristic Corporate UI
+   Self-contained (.jbt-upd-*) so it renders consistently across IMS, BOS,
+   Suite Home, and On-Premise IT Admin Console regardless of active theme.
+   ============================================================================ */
+
+/* ---------- 1. Top Update Available HUD Bar ---------- */
+.jbt-upd-bar {
+  position: relative;
+  z-index: 950;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 9px 16px;
+  background:
+    radial-gradient(520px 140px at 0% 50%, rgba(0, 223, 255, 0.2), transparent 70%),
+    radial-gradient(420px 140px at 100% 50%, rgba(72, 84, 235, 0.24), transparent 70%),
+    linear-gradient(90deg, #091326 0%, #0f1f3d 55%, #0c1730 100%);
+  border-bottom: 1px solid rgba(0, 223, 255, 0.28);
+  color: #f0f6ff;
+  font-family: var(--font-inter, system-ui, -apple-system, sans-serif);
+  font-size: 12.5px;
+  box-shadow: 0 8px 28px -12px rgba(4, 12, 34, 0.65);
+}
+
+.jbt-upd-bar.is-countdown {
+  background:
+    radial-gradient(460px 140px at 0% 50%, rgba(245, 158, 11, 0.28), transparent 70%),
+    linear-gradient(90deg, #241406 0%, #3a1d06 55%, #241108 100%);
+  border-bottom-color: rgba(251, 191, 36, 0.55);
+}
+
+.jbt-upd-bar.is-urgent {
+  background:
+    radial-gradient(460px 140px at 0% 50%, rgba(239, 68, 68, 0.34), transparent 70%),
+    linear-gradient(90deg, #2a0a0e 0%, #450d15 55%, #2a0a0e 100%);
+  border-bottom-color: rgba(248, 113, 113, 0.65);
+}
+
+.jbt-upd-bar-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+  flex: 1 1 320px;
+}
+
+.jbt-upd-beacon {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  flex: none;
+  background: #00dfff;
+  box-shadow: 0 0 0 0 rgba(0, 223, 255, 0.75);
+  animation: jbt-upd-pulse 2s ease-out infinite;
+}
+
+.jbt-upd-bar.is-countdown .jbt-upd-beacon {
+  background: #fbbf24;
+  box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.75);
+}
+
+.jbt-upd-bar.is-urgent .jbt-upd-beacon {
+  background: #f87171;
+  box-shadow: 0 0 0 0 rgba(248, 113, 113, 0.8);
+}
+
+@keyframes jbt-upd-pulse {
+  to {
+    box-shadow: 0 0 0 10px rgba(0, 223, 255, 0);
+  }
+}
+
+.jbt-upd-ver-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(0, 223, 255, 0.14);
+  border: 1px solid rgba(0, 223, 255, 0.35);
+  color: #7eefff;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.jbt-upd-schedule-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: rgba(240, 246, 255, 0.85);
+  font-size: 11.5px;
+}
+
+.jbt-upd-notes {
+  color: rgba(226, 236, 255, 0.78);
+  max-width: 420px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.jbt-upd-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.jbt-upd-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f8fbff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform 0.14s ease, box-shadow 0.14s ease, background 0.14s ease, border-color 0.14s ease;
+}
+
+.jbt-upd-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.16);
+  transform: translateY(-1px);
+}
+
+.jbt-upd-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.jbt-upd-btn-primary {
+  background: linear-gradient(135deg, #2563eb 0%, #00c8ff 100%);
+  border-color: rgba(125, 240, 255, 0.5);
+  color: #041224;
+  box-shadow: 0 6px 20px -6px rgba(0, 200, 255, 0.65);
+}
+
+.jbt-upd-btn-primary:hover:not(:disabled) {
+  background: linear-gradient(135deg, #3b82f6 0%, #38e2ff 100%);
+  box-shadow: 0 8px 24px -5px rgba(0, 223, 255, 0.8);
+}
+
+.jbt-upd-btn-warn {
+  background: linear-gradient(135deg, #f59e0b 0%, #fbbf24 100%);
+  border-color: rgba(254, 240, 138, 0.6);
+  color: #271300;
+}
+
+.jbt-upd-btn-danger {
+  background: linear-gradient(135deg, #dc2626 0%, #f43f5e 100%);
+  border-color: rgba(253, 164, 175, 0.5);
+  color: #fff;
+}
+
+.jbt-upd-dismiss {
+  border: 0;
+  background: transparent;
+  color: rgba(240, 246, 255, 0.65);
+  font-size: 16px;
+  line-height: 1;
+  padding: 4px 6px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.jbt-upd-dismiss:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+/* ---------- 2. Full-Screen Modals (Save-Your-Work Countdown / Admin Confirm / Live Upgrading) ---------- */
+.jbt-upd-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(4, 10, 24, 0.78);
+  backdrop-filter: blur(14px) saturate(135%);
+  -webkit-backdrop-filter: blur(14px) saturate(135%);
+  font-family: var(--font-inter, system-ui, -apple-system, sans-serif);
+}
+
+.jbt-upd-card {
+  position: relative;
+  overflow: hidden;
+  width: min(620px, 100%);
+  max-height: 92vh;
+  overflow-y: auto;
+  padding: 28px;
+  border-radius: 24px;
+  color: #f3f7ff;
+  background:
+    radial-gradient(460px 220px at 0% 0%, rgba(0, 223, 255, 0.18), transparent 72%),
+    radial-gradient(420px 240px at 100% 100%, rgba(72, 84, 235, 0.22), transparent 72%),
+    linear-gradient(160deg, #0b162c 0%, #0f1d3a 60%, #0a1224 100%);
+  border: 1px solid rgba(0, 223, 255, 0.32);
+  box-shadow:
+    0 32px 80px -20px rgba(0, 0, 0, 0.78),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.jbt-upd-card.is-countdown {
+  border-color: rgba(251, 191, 36, 0.5);
+  background:
+    radial-gradient(460px 220px at 0% 0%, rgba(245, 158, 11, 0.22), transparent 72%),
+    radial-gradient(420px 240px at 100% 100%, rgba(239, 68, 68, 0.16), transparent 72%),
+    linear-gradient(160deg, #161210 0%, #1d1614 60%, #110d12 100%);
+}
+
+.jbt-upd-card.is-urgent {
+  border-color: rgba(248, 113, 113, 0.65);
+}
+
+.jbt-upd-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  background: rgba(0, 223, 255, 0.14);
+  border: 1px solid rgba(0, 223, 255, 0.35);
+  color: #7eefff;
+}
+
+.jbt-upd-card.is-countdown .jbt-upd-kicker {
+  background: rgba(251, 191, 36, 0.16);
+  border-color: rgba(251, 191, 36, 0.48);
+  color: #fde68a;
+}
+
+.jbt-upd-card.is-urgent .jbt-upd-kicker {
+  background: rgba(239, 68, 68, 0.2);
+  border-color: rgba(248, 113, 113, 0.55);
+  color: #fecaca;
+}
+
+.jbt-upd-title {
+  margin: 14px 0 6px;
+  font-size: 23px;
+  font-weight: 780;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.jbt-upd-sub {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: rgba(226, 236, 255, 0.8);
+}
+
+/* Radial countdown ring */
+.jbt-upd-ring-wrap {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  margin: 22px 0;
+  padding: 18px 20px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.jbt-upd-ring {
+  position: relative;
+  width: 112px;
+  height: 112px;
+  flex: none;
+}
+
+.jbt-upd-ring svg {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+.jbt-upd-ring-track {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.14);
+  stroke-width: 8;
+}
+
+.jbt-upd-ring-fill {
+  fill: none;
+  stroke: #fbbf24;
+  stroke-width: 8;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 8px rgba(251, 191, 36, 0.6));
+  transition: stroke-dashoffset 0.9s linear, stroke 0.3s ease;
+}
+
+.jbt-upd-card.is-urgent .jbt-upd-ring-fill {
+  stroke: #f87171;
+  filter: drop-shadow(0 0 10px rgba(248, 113, 113, 0.75));
+}
+
+.jbt-upd-ring-text {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  text-align: center;
+}
+
+.jbt-upd-ring-text b {
+  font-size: 25px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.jbt-upd-ring-text small {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  opacity: 0.75;
+}
+
+.jbt-upd-checklist {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+  font-size: 13px;
+  color: rgba(240, 246, 255, 0.88);
+}
+
+.jbt-upd-checklist li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+/* Live Upgrade Mission-Control Pipeline */
+.jbt-upd-orb-head {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin-bottom: 18px;
+}
+
+.jbt-upd-spinner {
+  position: relative;
+  width: 58px;
+  height: 58px;
+  flex: none;
+}
+
+.jbt-upd-spinner::before,
+.jbt-upd-spinner::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2.5px solid transparent;
+}
+
+.jbt-upd-spinner::before {
+  border-top-color: #00dfff;
+  border-right-color: #3b82f6;
+  animation: jbt-upd-spin 1.1s linear infinite;
+}
+
+.jbt-upd-spinner::after {
+  inset: 8px;
+  border-bottom-color: #818cf8;
+  border-left-color: #34d399;
+  animation: jbt-upd-spin 1.8s linear infinite reverse;
+}
+
+@keyframes jbt-upd-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.jbt-upd-progress-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+  margin: 14px 0 18px;
+}
+
+.jbt-upd-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #2563eb 0%, #00dfff 60%, #34d399 100%);
+  box-shadow: 0 0 14px rgba(0, 223, 255, 0.65);
+  transition: width 0.5s ease;
+}
+
+.jbt-upd-stages {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.jbt-upd-stage {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  font-size: 13px;
+  color: rgba(226, 236, 255, 0.6);
+}
+
+.jbt-upd-stage.is-done {
+  color: #a7f3d0;
+  border-color: rgba(52, 211, 153, 0.28);
+  background: rgba(16, 185, 129, 0.08);
+}
+
+.jbt-upd-stage.is-active {
+  color: #fff;
+  border-color: rgba(0, 223, 255, 0.45);
+  background: rgba(0, 223, 255, 0.11);
+  font-weight: 650;
+}
+
+.jbt-upd-stage-dot {
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 800;
+  background: rgba(255, 255, 255, 0.08);
+  flex: none;
+}
+
+.jbt-upd-stage.is-done .jbt-upd-stage-dot {
+  background: #10b981;
+  color: #032217;
+}
+
+.jbt-upd-stage.is-active .jbt-upd-stage-dot {
+  background: #00dfff;
+  color: #041422;
+}
+
+.jbt-upd-logs {
+  max-height: 150px;
+  overflow-y: auto;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(2, 6, 16, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: #cbd5e1;
+}
+
+.jbt-upd-modal-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 20px;
+}
+
+.jbt-upd-choice-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.jbt-upd-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.05);
+  color: #f3f7ff;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, transform 0.15s ease;
+}
+
+.jbt-upd-choice:hover:not(:disabled) {
+  border-color: rgba(0, 223, 255, 0.55);
+  background: rgba(0, 223, 255, 0.1);
+  transform: translateY(-1px);
+}
+
+.jbt-upd-choice strong {
+  font-size: 14px;
+}
+
+.jbt-upd-choice span {
+  font-size: 12px;
+  color: rgba(226, 236, 255, 0.72);
+  line-height: 1.45;
+}
+
+/* ---------- 3. Admin Console Updates Deck ---------- */
+.jbt-upd-deck {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 18px;
+  align-items: center;
+  padding: 20px 22px;
+  border-radius: 18px;
+  color: #f3f7ff;
+  background:
+    radial-gradient(460px 200px at 0% 0%, rgba(0, 223, 255, 0.2), transparent 72%),
+    radial-gradient(400px 200px at 100% 100%, rgba(72, 84, 235, 0.25), transparent 72%),
+    linear-gradient(145deg, #0b162c 0%, #112244 100%);
+  border: 1px solid rgba(0, 223, 255, 0.28);
+}
+
+@media (max-width: 720px) {
+  .jbt-upd-ring-wrap {
+    flex-direction: column;
+    text-align: center;
+  }
+  .jbt-upd-choice-grid,
+  .jbt-upd-deck {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jbt-upd-beacon,
+  .jbt-upd-spinner::before,
+  .jbt-upd-spinner::after {
+    animation: none;
+  }
+}

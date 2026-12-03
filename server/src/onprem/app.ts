@@ -45,6 +45,7 @@ import {
   verifyLocalPassword,
 } from "./auth.js";
 import { OnPremLicenseClient } from "./license-client.js";
+import { OnPremUpdateManager } from "./update-manager.js";
 import { decryptOnPremSecret, encryptOnPremSecret } from "./secrets.js";
 import {
   getOnPremSmtpConfig,
@@ -68,6 +69,7 @@ export type OnPremAppOptions = {
   db?: Pool;
   product?: OnPremProductMode;
   licenseClient?: OnPremLicenseClient;
+  updateManager?: OnPremUpdateManager;
   corsOrigin?: string | string[] | boolean;
   fetchImpl?: typeof fetch;
   encryptionKey?: string;
@@ -144,11 +146,22 @@ function resolveProduct(opt?: OnPremProductMode): OnPremProductMode {
 export function createOnPremApp(opts: OnPremAppOptions = {}): {
   app: express.Express;
   licenseClient: OnPremLicenseClient;
+  updateManager: OnPremUpdateManager;
   product: OnPremProductMode;
 } {
   const db = opts.db ?? pool;
   const product = resolveProduct(opts.product);
   const licenseClient = opts.licenseClient ?? new OnPremLicenseClient({ db, product });
+  const updateManager =
+    opts.updateManager ??
+    new OnPremUpdateManager({
+      db,
+      licenseClient,
+      fetchImpl: opts.fetchImpl,
+    });
+  licenseClient.setOnReleaseDetected(async ({ release, registry }) => {
+    await updateManager.ingestOnlineRelease(release, registry);
+  });
   const app = express();
 
   const resolveActiveProduct = (leaseProduct?: OnPremProduct | null): OnPremProductMode => {
@@ -203,6 +216,9 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
       ok,
       service: "justx-onprem-api",
       mode: "onprem",
+      appVersion: updateManager.buildInfo.version,
+      buildSha: updateManager.buildInfo.buildSha,
+      builtAt: updateManager.buildInfo.builtAt,
       product: activeProduct,
       configuredProduct: product,
       enabledProducts: resolveEnabledProducts(lic?.effectiveProduct ?? lic?.lease?.product ?? null),
@@ -1239,6 +1255,144 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
     res.json({ entries: Array.isArray(rows) ? rows : [] });
   });
 
+  // ── 4b. Automated Docker Updates & Daily Force-Restart Orchestration ───────────────────
+  app.get("/api/onprem/updates/status", async (req, res) => {
+    if (!req.onpremSession) {
+      res.status(401).json({ error: "Sign in required" });
+      return;
+    }
+    const status = await updateManager.getStatus();
+    const s = req.onpremSession;
+    res.json({
+      ...status,
+      canManage: s.role === "owner" || s.role === "admin" || s.isLocalAdmin,
+    });
+  });
+
+  onPremAdminRouter.get("/updates", async (_req, res) => {
+    const [status, history] = await Promise.all([updateManager.getStatus(), updateManager.listHistory(25)]);
+    res.json({ status, history });
+  });
+
+  onPremAdminRouter.post("/updates/check", async (req, res) => {
+    const status = await updateManager.checkForUpdates();
+    const history = await updateManager.listHistory(25);
+    await writeOnPremAudit(db, {
+      tenantId: req.onpremSession!.activeTenantId,
+      userId: req.onpremSession!.userId,
+      actorEmail: req.onpremSession!.email,
+      action: "onprem.updates.checked",
+      entityType: "onprem_update_state",
+      entityId: "1",
+      diff: { updateAvailable: status.updateAvailable, latest: status.latest?.version ?? null },
+      ip: req.ip ?? null,
+    });
+    res.json({ ok: true, status, history });
+  });
+
+  const UpdatePolicyPatchSchema = z.object({
+    autoCheckEnabled: z.boolean().optional(),
+    checkIntervalMinutes: z.coerce.number().int().min(5).max(1440).optional(),
+    autoForceDailyEnabled: z.boolean().optional(),
+    dailyForceTime: z
+      .string()
+      .trim()
+      .regex(/^([01]?\d|2[0-3]):([0-5]\d)$/, "Use 24-hour HH:MM format (e.g. 23:00)")
+      .optional(),
+    timezone: z.string().trim().min(2).max(64).optional(),
+    countdownMinutes: z.coerce.number().int().min(1).max(30).optional(),
+    allowAdminPostponeMinutes: z.coerce.number().int().min(15).max(240).optional(),
+    autoBackupBeforeUpdate: z.boolean().optional(),
+  });
+
+  onPremAdminRouter.put("/updates/policy", async (req, res) => {
+    const parsed = UpdatePolicyPatchSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ") });
+      return;
+    }
+    const policy = await updateManager.updatePolicy(parsed.data);
+    await writeOnPremAudit(db, {
+      tenantId: req.onpremSession!.activeTenantId,
+      userId: req.onpremSession!.userId,
+      actorEmail: req.onpremSession!.email,
+      action: "onprem.updates.policy_updated",
+      entityType: "onprem_update_state",
+      entityId: "1",
+      diff: policy as unknown as Record<string, unknown>,
+      ip: req.ip ?? null,
+    });
+    res.json({ ok: true, policy, status: await updateManager.getStatus() });
+  });
+
+  const TriggerUpdateSchema = z.object({
+    mode: z.enum(["countdown", "immediate"]).default("countdown"),
+    countdownMinutes: z.coerce.number().int().min(1).max(30).optional(),
+  });
+
+  onPremAdminRouter.post("/updates/apply", async (req, res) => {
+    const parsed = TriggerUpdateSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      res.status(400).json({ error: "Invalid update trigger payload" });
+      return;
+    }
+    try {
+      const status = await updateManager.triggerUpdate({
+        mode: parsed.data.mode,
+        countdownMinutes: parsed.data.countdownMinutes,
+        actorEmail: req.onpremSession!.email,
+        triggerType: parsed.data.mode === "countdown" ? "admin_scheduled" : "manual",
+      });
+      await writeOnPremAudit(db, {
+        tenantId: req.onpremSession!.activeTenantId,
+        userId: req.onpremSession!.userId,
+        actorEmail: req.onpremSession!.email,
+        action: parsed.data.mode === "immediate" ? "onprem.updates.apply_immediate" : "onprem.updates.countdown_started",
+        entityType: "onprem_update_state",
+        entityId: "1",
+        diff: { mode: parsed.data.mode, target: status.latest?.version ?? null },
+        ip: req.ip ?? null,
+      });
+      res.json({ ok: true, status });
+    } catch (err) {
+      const e = err as { status?: number; message?: string };
+      res.status(e.status ?? 500).json({ error: e.message || "Failed to start update" });
+    }
+  });
+
+  onPremAdminRouter.post("/updates/postpone", async (req, res) => {
+    const minutes = req.body?.minutes == null ? undefined : Number(req.body.minutes);
+    const status = await updateManager.postponeCountdown({
+      minutes: Number.isFinite(minutes) ? minutes : undefined,
+      actorEmail: req.onpremSession!.email,
+    });
+    await writeOnPremAudit(db, {
+      tenantId: req.onpremSession!.activeTenantId,
+      userId: req.onpremSession!.userId,
+      actorEmail: req.onpremSession!.email,
+      action: "onprem.updates.postponed",
+      entityType: "onprem_update_state",
+      entityId: "1",
+      diff: { postponedUntil: status.postponedUntil },
+      ip: req.ip ?? null,
+    });
+    res.json({ ok: true, status });
+  });
+
+  onPremAdminRouter.post("/updates/cancel", async (req, res) => {
+    const status = await updateManager.cancelCountdown();
+    await writeOnPremAudit(db, {
+      tenantId: req.onpremSession!.activeTenantId,
+      userId: req.onpremSession!.userId,
+      actorEmail: req.onpremSession!.email,
+      action: "onprem.updates.countdown_cancelled",
+      entityType: "onprem_update_state",
+      entityId: "1",
+      ip: req.ip ?? null,
+    });
+    res.json({ ok: true, status });
+  });
+
   onPremAdminRouter.use("/sso", adminSsoRouter);
   app.use("/api/onprem/admin", onPremAdminRouter);
 
@@ -1538,5 +1692,5 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
     },
   );
 
-  return { app, licenseClient, product };
+  return { app, licenseClient, updateManager, product };
 }

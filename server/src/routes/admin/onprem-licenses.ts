@@ -16,6 +16,7 @@ import {
   listAllInstallerSessions,
   readInstallerEngineAsset,
 } from "../../lib/onprem-installer.js";
+import { getLatestOnPremRelease, publishOnPremRelease } from "../../lib/onprem-release.js";
 import { getActiveUserId } from "../../lib/request-context.js";
 
 const router = Router();
@@ -49,6 +50,36 @@ const StatusSchema = z.object({
 router.get("/public-key", async (_req, res) => {
   const kp = await getLicenseAuthorityKeyPair();
   res.json({ kid: kp.kid, algorithm: "Ed25519", publicKeyPem: kp.publicKeyPem });
+});
+
+const AdminReleaseSchema = z.object({
+  version: z.string().trim().min(1).max(64),
+  buildSha: z.string().trim().max(64).optional().nullable(),
+  releaseNotes: z.string().trim().max(2000).optional().nullable(),
+  releaseNotesUrl: z.string().trim().max(500).optional().nullable(),
+  mandatory: z.boolean().optional(),
+});
+
+router.get("/release", async (_req, res) => {
+  const release = await getLatestOnPremRelease();
+  res.json({ release });
+});
+
+router.put("/release", async (req, res) => {
+  const parsed = AdminReleaseSchema.safeParse(req.body ?? {});
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ") });
+    return;
+  }
+  const release = await publishOnPremRelease(parsed.data);
+  await logAudit(
+    "admin.onprem_release.publish",
+    "onprem_release",
+    release.version,
+    { version: release.version, buildSha: release.buildSha, mandatory: release.mandatory },
+    req.ip,
+  ).catch(() => undefined);
+  res.json({ ok: true, release });
 });
 
 router.get("/installations", async (req, res) => {

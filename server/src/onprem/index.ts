@@ -20,8 +20,9 @@ async function main(): Promise<void> {
   const tracks = tracksForOnPremProduct(product);
   await runPendingMigrations({ tracks, db: pool });
 
-  const { app, licenseClient } = createOnPremApp({ db: pool, product });
+  const { app, licenseClient, updateManager } = createOnPremApp({ db: pool, product });
   await licenseClient.ensureInstance();
+  await updateManager.ensureLoaded();
 
   const migratedProducts = new Set<string>(product === "auto" ? [] : [product]);
   let tallyStarted = false;
@@ -53,9 +54,10 @@ async function main(): Promise<void> {
 
   app.listen(port, () => {
     console.log(
-      `[onprem] listening on port ${port} (configured=${product}, active=${existingEffective ?? "pending-activation"})`,
+      `[onprem] listening on port ${port} (configured=${product}, active=${existingEffective ?? "pending-activation"}, v=${updateManager.buildInfo.version}, sha=${updateManager.buildInfo.buildSha?.slice(0, 7) ?? "dev"})`,
     );
     licenseClient.startHeartbeatScheduler();
+    updateManager.startScheduler();
   });
 }
 

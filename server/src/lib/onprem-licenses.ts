@@ -3,6 +3,7 @@ import { pool } from "../db.js";
 import { getOrgFeatureSwitches } from "./feature-switches.js";
 import { getProfileImsModules } from "./ims-profile-modules.js";
 import { INNODB_UTF8MB4_UNICODE } from "./mysql-charset.js";
+import { getLatestOnPremRelease, type OnPremReleaseInfo } from "./onprem-release.js";
 import {
   decodePemEnv,
   derivePublicKeyPem,
@@ -87,6 +88,8 @@ export type VerifyLicenseResponse =
       serverTime: string;
       latestAppVersion?: string | null;
       releaseNotesUrl?: string | null;
+      latestRelease?: OnPremReleaseInfo | null;
+      registry?: { server: string; username: string; token: string } | null;
     }
   | {
       valid: false;
@@ -947,6 +950,14 @@ export async function verifyOnPremLicenseRequest(
     detail: { mode: req.mode, requestedProduct: req.product },
   });
 
+  const latestRelease = await getLatestOnPremRelease(db).catch(() => null);
+  const regUser = process.env.ONPREM_REGISTRY_USER?.trim();
+  const regToken = process.env.ONPREM_REGISTRY_TOKEN?.trim();
+  const registry =
+    regUser && regToken
+      ? { server: process.env.ONPREM_REGISTRY_SERVER?.trim() || "ghcr.io", username: regUser, token: regToken }
+      : null;
+
   return {
     valid: true,
     leaseToken: token,
@@ -954,7 +965,9 @@ export async function verifyOnPremLicenseRequest(
     publicKeyPem: keyPair.publicKeyPem,
     kid: keyPair.kid,
     serverTime: lease.serverTime,
-    latestAppVersion: process.env.ONPREM_LATEST_VERSION?.trim() || null,
-    releaseNotesUrl: process.env.ONPREM_RELEASE_NOTES_URL?.trim() || null,
+    latestAppVersion: latestRelease?.version ?? process.env.ONPREM_LATEST_VERSION?.trim() ?? null,
+    releaseNotesUrl: latestRelease?.releaseNotesUrl ?? process.env.ONPREM_RELEASE_NOTES_URL?.trim() ?? null,
+    latestRelease,
+    ...(registry ? { registry } : {}),
   };
 }

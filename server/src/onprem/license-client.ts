@@ -10,7 +10,10 @@ import {
   type OnPremProduct,
   type OnPremProductMode,
 } from "../lib/onprem-license-crypto.js";
+import { normalizeOnPremRelease, type OnPremReleaseInfo } from "../lib/onprem-release.js";
 import { decryptOnPremSecret, encryptOnPremSecret } from "./secrets.js";
+
+export type RegistryPullCredentials = { server: string; username: string; token: string };
 
 export type LicenseVerificationMode = "online" | "grace";
 
@@ -99,6 +102,8 @@ export type LicenseClientOptions = {
   encryptionKey?: string;
   /** Optional hook fired whenever a fresh signed lease is persisted (e.g., to run pending product DB migrations on upgrade). */
   onLeaseUpdated?: (lease: OnPremLicenseLease) => Promise<void> | void;
+  /** Optional hook fired whenever JBT Online returns release / registry metadata on activate/verify/heartbeat. */
+  onReleaseDetected?: (info: { release: OnPremReleaseInfo | null; registry: RegistryPullCredentials | null }) => Promise<void> | void;
 };
 
 export class OnPremLicenseClient {
@@ -112,8 +117,11 @@ export class OnPremLicenseClient {
   private readonly now: () => number;
   private readonly encryptionKey?: string;
   private onLeaseUpdated?: (lease: OnPremLicenseLease) => Promise<void> | void;
+  private onReleaseDetected?: (info: { release: OnPremReleaseInfo | null; registry: RegistryPullCredentials | null }) => Promise<void> | void;
   private latestAppVersion: string | null = null;
   private releaseNotesUrl: string | null = null;
+  private latestRelease: OnPremReleaseInfo | null = null;
+  private latestRegistry: RegistryPullCredentials | null = null;
   private memoryCache: { lease: OnPremLicenseLease; expiresAtMs: number; mode: LicenseVerificationMode; graceUntilMs: number } | null = null;
 
   constructor(opts: LicenseClientOptions = {}) {
@@ -124,12 +132,13 @@ export class OnPremLicenseClient {
       opts.pinnedPublicKeyPem !== undefined
         ? opts.pinnedPublicKeyPem
         : decodePemEnv(process.env.JBT_LICENSE_PUBLIC_KEY_PEM);
-    this.appVersion = opts.appVersion ?? process.env.APP_VERSION ?? "2026.12.0";
+    this.appVersion = opts.appVersion ?? process.env.JBT_IMAGE_VERSION ?? process.env.APP_VERSION ?? "2026.12.0";
     this.timeoutMs = opts.timeoutMs ?? Number(process.env.JBT_LICENSE_TIMEOUT_MS ?? DEFAULT_VERIFY_TIMEOUT_MS);
     this.fetchImpl = opts.fetchImpl ?? fetch;
     this.now = opts.now ?? (() => Date.now());
     this.encryptionKey = opts.encryptionKey;
     this.onLeaseUpdated = opts.onLeaseUpdated;
+    this.onReleaseDetected = opts.onReleaseDetected;
   }
 
   get configuredProduct(): OnPremProductMode {
@@ -140,8 +149,22 @@ export class OnPremLicenseClient {
     return this.appVersion;
   }
 
+  get lastRegistryCredentials(): RegistryPullCredentials | null {
+    return this.latestRegistry;
+  }
+
+  get lastDetectedRelease(): OnPremReleaseInfo | null {
+    return this.latestRelease;
+  }
+
   setOnLeaseUpdated(cb: ((lease: OnPremLicenseLease) => Promise<void> | void) | undefined): void {
     this.onLeaseUpdated = cb;
+  }
+
+  setOnReleaseDetected(
+    cb: ((info: { release: OnPremReleaseInfo | null; registry: RegistryPullCredentials | null }) => Promise<void> | void) | undefined,
+  ): void {
+    this.onReleaseDetected = cb;
   }
 
   /**
@@ -310,10 +333,7 @@ export class OnPremLicenseClient {
       },
     );
 
-    await this.persistVerifiedLease(leaseToken, verified.lease, {
-      latestAppVersion: typeof response.body.latestAppVersion === "string" ? response.body.latestAppVersion : null,
-      releaseNotesUrl: typeof response.body.releaseNotesUrl === "string" ? response.body.releaseNotesUrl : null,
-    });
+    await this.persistVerifiedLease(leaseToken, verified.lease, this.extractReleaseMeta(response.body));
     return {
       allowed: true,
       mode: "online",
@@ -387,10 +407,7 @@ export class OnPremLicenseClient {
         return { allowed: false, code: verified.code, error, status: "invalid_signature" };
       }
 
-      await this.persistVerifiedLease(leaseToken, verified.lease, {
-        latestAppVersion: typeof response.body.latestAppVersion === "string" ? response.body.latestAppVersion : null,
-        releaseNotesUrl: typeof response.body.releaseNotesUrl === "string" ? response.body.releaseNotesUrl : null,
-      });
+      await this.persistVerifiedLease(leaseToken, verified.lease, this.extractReleaseMeta(response.body));
       return {
         allowed: true,
         mode: "online",
@@ -514,10 +531,39 @@ export class OnPremLicenseClient {
     };
   }
 
+  private extractReleaseMeta(body: Record<string, unknown>): {
+    latestAppVersion?: string | null;
+    releaseNotesUrl?: string | null;
+    latestRelease?: OnPremReleaseInfo | null;
+    registry?: RegistryPullCredentials | null;
+  } {
+    const latestAppVersion = typeof body.latestAppVersion === "string" ? body.latestAppVersion : null;
+    const releaseNotesUrl = typeof body.releaseNotesUrl === "string" ? body.releaseNotesUrl : null;
+    const latestRelease =
+      normalizeOnPremRelease(body.latestRelease) ??
+      (latestAppVersion
+        ? normalizeOnPremRelease({ version: latestAppVersion, releaseNotesUrl })
+        : null);
+    const rawReg = body.registry as Record<string, unknown> | null | undefined;
+    const registry =
+      rawReg &&
+      typeof rawReg.server === "string" &&
+      typeof rawReg.username === "string" &&
+      typeof rawReg.token === "string"
+        ? { server: rawReg.server, username: rawReg.username, token: rawReg.token }
+        : null;
+    return { latestAppVersion, releaseNotesUrl, latestRelease, registry };
+  }
+
   private async persistVerifiedLease(
     leaseToken: string,
     lease: OnPremLicenseLease,
-    meta?: { latestAppVersion?: string | null; releaseNotesUrl?: string | null },
+    meta?: {
+      latestAppVersion?: string | null;
+      releaseNotesUrl?: string | null;
+      latestRelease?: OnPremReleaseInfo | null;
+      registry?: RegistryPullCredentials | null;
+    },
   ): Promise<void> {
     const serverTimeDate = new Date(lease.serverTime);
     const validUntilDate = new Date(lease.validUntil);
@@ -525,6 +571,8 @@ export class OnPremLicenseClient {
 
     if (meta?.latestAppVersion !== undefined) this.latestAppVersion = meta.latestAppVersion;
     if (meta?.releaseNotesUrl !== undefined) this.releaseNotesUrl = meta.releaseNotesUrl;
+    if (meta?.latestRelease !== undefined) this.latestRelease = meta.latestRelease;
+    if (meta?.registry) this.latestRegistry = meta.registry;
 
     await this.db.query(
       `INSERT INTO onprem_license_cache
@@ -579,6 +627,16 @@ export class OnPremLicenseClient {
     if (this.onLeaseUpdated) {
       await Promise.resolve(this.onLeaseUpdated(lease)).catch((err) => {
         console.warn("[onprem-license] onLeaseUpdated hook error:", err instanceof Error ? err.message : err);
+      });
+    }
+    if (this.onReleaseDetected && (meta?.latestRelease || meta?.registry)) {
+      await Promise.resolve(
+        this.onReleaseDetected({
+          release: meta?.latestRelease ?? null,
+          registry: meta?.registry ?? null,
+        }),
+      ).catch((err) => {
+        console.warn("[onprem-license] onReleaseDetected hook error:", err instanceof Error ? err.message : err);
       });
     }
   }

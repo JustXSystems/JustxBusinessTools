@@ -111,11 +111,26 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Compute build metadata
+        id: meta
+        shell: bash
+        run: |
+          if [[ "${GITHUB_REF_NAME}" == onprem-v* ]]; then
+            ver="${GITHUB_REF_NAME#onprem-v}"
+          else
+            ver="$(date -u +%Y.%m.%d)-${GITHUB_SHA:0:7}"
+          fi
+          echo "version=$ver" >> "$GITHUB_OUTPUT"
+          echo "built_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
       - name: Build (and optionally push) API image
         uses: docker/build-push-action@v6
         with:
           context: .
           file: deploy/onprem/Dockerfile.api
+          build-args: |
+            APP_VERSION=${{ steps.meta.outputs.version }}
+            BUILD_SHA=${{ github.sha }}
+            BUILT_AT=${{ steps.meta.outputs.built_at }}
           push: ${{ github.event_name == 'push' || inputs.push_images == true }}
           tags: |
             ghcr.io/${{ steps.own.outputs.owner }}/justx-onprem-api:latest
@@ -165,6 +180,17 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Compute build metadata
+        if: github.event_name != 'workflow_dispatch' || inputs.product == 'all' || inputs.product == matrix.product
+        id: meta
+        shell: bash
+        run: |
+          if [[ "${GITHUB_REF_NAME}" == onprem-v* ]]; then
+            ver="${GITHUB_REF_NAME#onprem-v}"
+          else
+            ver="$(date -u +%Y.%m.%d)-${GITHUB_SHA:0:7}"
+          fi
+          echo "version=$ver" >> "$GITHUB_OUTPUT"
       - name: Build (and optionally push) Web image
         if: github.event_name != 'workflow_dispatch' || inputs.product == 'all' || inputs.product == matrix.product
         uses: docker/build-push-action@v6
@@ -173,6 +199,8 @@ jobs:
           file: deploy/onprem/Dockerfile.web
           build-args: |
             APP_PRODUCT=${{ matrix.product }}
+            APP_VERSION=${{ steps.meta.outputs.version }}
+            BUILD_SHA=${{ github.sha }}
           push: ${{ github.event_name == 'push' || inputs.push_images == true }}
           tags: |
             ghcr.io/${{ steps.own.outputs.owner }}/justx-onprem-web:${{ matrix.product }}-latest
@@ -195,3 +223,37 @@ jobs:
             exit 0
           fi
           echo "$IMAGE is publicly pullable."
+
+  announce-release:
+    name: Announce Latest Release to JBT Online
+    needs: [changes, build-api, build-web]
+    if: github.event_name == 'push' || inputs.push_images == true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Publish release metadata to JBT Online
+        env:
+          JBT_RELEASE_PUBLISH_URL: ${{ secrets.JBT_RELEASE_PUBLISH_URL }}
+          ONPREM_RELEASE_PUBLISH_SECRET: ${{ secrets.ONPREM_RELEASE_PUBLISH_SECRET }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${JBT_RELEASE_PUBLISH_URL:-}" || -z "${ONPREM_RELEASE_PUBLISH_SECRET:-}" ]]; then
+            echo "Skipping JBT Online release announce (set JBT_RELEASE_PUBLISH_URL and ONPREM_RELEASE_PUBLISH_SECRET secrets to enable automatic announcements)."
+            exit 0
+          fi
+          if [[ "${GITHUB_REF_NAME}" == onprem-v* ]]; then
+            VERSION="${GITHUB_REF_NAME#onprem-v}"
+          else
+            VERSION="$(date -u +%Y.%m.%d)-${GITHUB_SHA:0:7}"
+          fi
+          NOTES="$(git log -1 --pretty=%s | head -c 500)"
+          NOTES_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA}"
+          PAYLOAD="$(node -e 'console.log(JSON.stringify({ version: process.argv[1], buildSha: process.argv[2], publishedAt: new Date().toISOString(), releaseNotes: process.argv[3], releaseNotesUrl: process.argv[4] }))' "$VERSION" "$GITHUB_SHA" "$NOTES" "$NOTES_URL")"
+          curl -fsSL -X POST "${JBT_RELEASE_PUBLISH_URL%/}/api/license/v1/releases/publish" \
+            -H "Content-Type: application/json" \
+            -H "X-Release-Secret: ${ONPREM_RELEASE_PUBLISH_SECRET}" \
+            -d "$PAYLOAD"
+          echo ""
+          echo "Announced On-Premise release v${VERSION} (${GITHUB_SHA:0:7}) to JBT Online."

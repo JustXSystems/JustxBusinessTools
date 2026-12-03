@@ -16,14 +16,26 @@ RUN npm ci --omit=dev --workspace=shared --workspace=server --include-workspace-
 FROM node:22-alpine AS runner
 WORKDIR /app
 
+ARG APP_VERSION=2026.12.0
+ARG BUILD_SHA=dev
+ARG BUILT_AT=
+
 ENV NODE_ENV=production
 ENV DEPLOYMENT_MODE=onprem
 ENV PORT=4000
 ENV ONPREM_UPLOAD_DIR=/data/uploads
+ENV JBT_IMAGE_VERSION=${APP_VERSION}
+ENV JBT_IMAGE_SHA=${BUILD_SHA}
+ENV JBT_IMAGE_BUILT_AT=${BUILT_AT}
 
-RUN addgroup -S justx && adduser -S justx -G justx \
+# docker-cli + compose plugin are used ONLY by the isolated `updater` sidecar container
+# (which overrides `command:` to run server/scripts/onprem-updater.mjs). The `api` container
+# runs unprivileged (`USER justx`) with no Docker socket mounted.
+RUN apk add --no-cache docker-cli docker-cli-compose \
+    && addgroup -S justx && adduser -S justx -G justx \
     && mkdir -p /data/uploads \
-    && chown -R justx:justx /data
+    && chown -R justx:justx /data \
+    && printf '{"version":"%s","buildSha":"%s","builtAt":"%s"}\n' "${APP_VERSION}" "${BUILD_SHA}" "${BUILT_AT}" > /app/build-info.json
 
 COPY --from=deps /app/node_modules ./node_modules
 COPY package.json ./

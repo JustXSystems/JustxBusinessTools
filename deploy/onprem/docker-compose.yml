@@ -40,7 +40,6 @@ services:
       PORT: 4000
       DEPLOYMENT_MODE: onprem
       APP_PRODUCT: ${APP_PRODUCT:-auto}
-      APP_VERSION: ${APP_VERSION:-2026.12.0}
       DB_HOST: mysql
       DB_PORT: 3306
       DB_NAME: ${DB_NAME:-justx_onprem}
@@ -53,6 +52,8 @@ services:
       ONPREM_HOST_ID: ${ONPREM_HOST_ID:-erp-primary}
       ONPREM_SESSION_TTL_HOURS: ${ONPREM_SESSION_TTL_HOURS:-12}
       ONPREM_LICENSE_HEARTBEAT_MINUTES: ${ONPREM_LICENSE_HEARTBEAT_MINUTES:-240}
+      ONPREM_UPDATER_URL: ${ONPREM_UPDATER_URL:-http://updater:4090}
+      ONPREM_UPDATER_TOKEN: ${ONPREM_UPDATER_TOKEN:-}
       JBT_LICENSE_SERVER_URL: ${JBT_LICENSE_SERVER_URL:-https://justxsystems.com/jbt}
       JBT_LICENSE_PUBLIC_KEY_PEM: ${JBT_LICENSE_PUBLIC_KEY_PEM:-}
       JBT_LICENSE_TIMEOUT_MS: ${JBT_LICENSE_TIMEOUT_MS:-8000}
@@ -89,6 +90,38 @@ services:
       NEXT_PUBLIC_APP_PRODUCT: ${APP_PRODUCT:-auto}
     ports:
       - "${WEB_BIND_HOST:-127.0.0.1}:${WEB_PORT:-3000}:3000"
+
+  # Isolated internal Docker update agent (no host ports exposed; authenticates API via derived HMAC token).
+  # Takes a verified MySQL backup, pulls latest api/web images, restarts only api/web, and auto-rolls back on health failure.
+  updater:
+    image: ${ONPREM_API_IMAGE:-justx-onprem-api:latest}
+    restart: unless-stopped
+    user: "0:0"
+    command: ["node", "/app/server/scripts/onprem-updater.mjs"]
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      UPDATER_PORT: 4090
+      ONPREM_ENCRYPTION_KEY: ${ONPREM_ENCRYPTION_KEY:?Set 32+ char ONPREM_ENCRYPTION_KEY in .env}
+      ONPREM_UPDATER_TOKEN: ${ONPREM_UPDATER_TOKEN:-}
+      COMPOSE_FILE: /workspace/docker-compose.yml
+      ENV_FILE: /workspace/.env
+      BACKUP_DIR: /workspace/backups
+      DB_NAME: ${DB_NAME:-justx_onprem}
+      DB_USER: ${DB_USER:-justx_erp}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      API_HEALTH_URL: http://api:4000/api/health
+      WEB_HEALTH_URL: http://web:3000/login
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./:/workspace
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4090/ping | grep -q '\"ok\":true'"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
 
   caddy:
     image: caddy:2-alpine

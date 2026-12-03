@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
   Alert,
@@ -22,9 +23,10 @@ import {
   type BosBadgeTone,
 } from "@/components/bos";
 import { useAuth } from "@/components/auth/AuthProvider";
+import { OnPremUpdatesAdminTab } from "@/components/onprem/OnPremUpdatesAdminTab";
 import { api } from "@/lib/api";
 
-type Tab = "license" | "sso" | "users" | "smtp";
+type Tab = "license" | "updates" | "sso" | "users" | "smtp";
 
 type LicenseInfo = {
   installationId: string;
@@ -118,7 +120,13 @@ function licenseTone(mode: string): BosBadgeTone {
 
 export default function OnPremAdminPage() {
   const { user, loading: authLoading, logout } = useAuth();
-  const [tab, setTab] = useState<Tab>("license");
+  const searchParams = useSearchParams();
+  const initialTab = (() => {
+    const q = searchParams?.get("tab");
+    if (q === "updates" || q === "sso" || q === "users" || q === "smtp" || q === "license") return q;
+    return "license";
+  })();
+  const [tab, setTab] = useState<Tab>(initialTab);
   const [notice, setNotice] = useState<{ tone: "emerald" | "coral"; title: string; text?: string } | null>(null);
 
   const [licInfo, setLicInfo] = useState<LicenseInfo | null>(null);
@@ -628,18 +636,30 @@ export default function OnPremAdminPage() {
           onChange={setTab}
           options={[
             { value: "license", label: "License & Seats" },
+            { value: "updates", label: "Updates & Auto-Restart" },
             { value: "sso", label: "Organization SSO (OIDC / SAML)" },
             { value: "users", label: "Users & Branches" },
             { value: "smtp", label: "Email & Audit Log" },
           ]}
         />
 
+        {tab === "updates" ? <OnPremUpdatesAdminTab onNotice={setNotice} /> : null}
+
         {tab === "license" && licInfo ? (
           <div style={{ display: "grid", gap: 16 }}>
             {licInfo.license.updateAvailable ? (
-              <Alert tone="blue" title={`Server Update Available: v${licInfo.license.latestAppVersion}`}>
-                You are running v{licInfo.license.currentAppVersion || "—"}. Pull the latest container images and run{" "}
-                <code>./upgrade.sh</code> to upgrade.
+              <Alert
+                tone="blue"
+                title={`Server Update Available: v${licInfo.license.latestAppVersion}`}
+                actions={
+                  <Button size="sm" variant="primary" onClick={() => setTab("updates")}>
+                    Open Automated Updates
+                  </Button>
+                }
+              >
+                You are running v{licInfo.license.currentAppVersion || "—"}. Use{" "}
+                <strong>Updates &amp; Auto-Restart</strong> for 1-click Docker update &amp; daily auto-updates, or run{" "}
+                <code>./upgrade.sh</code> on the host.
                 {licInfo.license.releaseNotesUrl ? (
                   <>
                     {" "}
