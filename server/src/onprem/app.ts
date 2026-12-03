@@ -1484,6 +1484,22 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
     res.json({ ok: true, status });
   });
 
+  onPremAdminRouter.post("/updates/agent/restart", async (req, res) => {
+    const requestRestart = req.body?.restart !== false;
+    const result = await updateManager.reconnectOrRestartUpdater({ requestRestart });
+    await writeOnPremAudit(db, {
+      tenantId: req.onpremSession!.activeTenantId,
+      userId: req.onpremSession!.userId,
+      actorEmail: req.onpremSession!.email,
+      action: "onprem.updates.agent_restart",
+      entityType: "onprem_update_state",
+      entityId: "1",
+      diff: { restarted: result.restarted, reachable: result.reachable, hostActionRequired: result.hostActionRequired },
+      ip: req.ip ?? null,
+    });
+    res.json({ ok: result.reachable, ...result });
+  });
+
   onPremAdminRouter.use("/sso", adminSsoRouter);
   app.use("/api/onprem/admin", onPremAdminRouter);
 

@@ -551,4 +551,44 @@ describe("Direct GHCR / OCI Registry update check (works even when Docker Agent 
     expect(status.latest?.version).toBe("2026.12.04-deadbee");
     expect(status.phase).toBe("available");
   });
+
+  it("restarts and reconnects the updater agent via POST /restart when reachable, or reports host action when stopped", async () => {
+    const db = createFakeUpdateDb();
+    let restartCalled = false;
+    const fetchMock = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.endsWith("/restart") && init?.method === "POST") {
+        restartCalled = true;
+        return new Response(JSON.stringify({ ok: true, restarting: true }), { status: 202 });
+      }
+      if (url.endsWith("/health")) {
+        return new Response(
+          JSON.stringify({ ok: true, dockerReachable: true, dockerVersion: "29.9.2", composeFilePresent: true, project: "jbt" }),
+          { status: 200 },
+        );
+      }
+      return new Response("not found", { status: 404 });
+    });
+
+    const fakeLicenseClient = {
+      ensureInstance: vi.fn(async () => ({ licenseServerUrl: "https://justxsystems.com", hasLicenseKey: false })),
+      verifyForLogin: vi.fn(async () => ({ ok: true })),
+      lastRegistryCredentials: null,
+    } as unknown as OnPremLicenseClient;
+
+    const mgr = new OnPremUpdateManager({
+      db: db.pool,
+      licenseClient: fakeLicenseClient,
+      updaterToken: "tok",
+      updaterUrl: "http://updater:4090",
+      fetchImpl: fetchMock as unknown as typeof fetch,
+      runningBuild: { version: "2026.12.03", buildSha: "1111111", builtAt: null },
+    });
+
+    const res = await mgr.reconnectOrRestartUpdater({ requestRestart: true });
+    expect(restartCalled).toBe(true);
+    expect(res.restarted).toBe(true);
+    expect(res.reachable).toBe(true);
+    expect(res.hostActionRequired).toBe(false);
+  });
 });

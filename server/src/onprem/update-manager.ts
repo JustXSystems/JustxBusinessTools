@@ -523,8 +523,10 @@ export class OnPremUpdateManager {
     }
 
     const candidates = [this.updaterUrl];
-    if (!this.explicitUpdaterUrl && this.updaterUrl === "http://updater:4090") {
-      candidates.push("http://127.0.0.1:4090");
+    if (!this.explicitUpdaterUrl) {
+      for (const fallback of ["http://updater:4090", "http://host.docker.internal:4090", "http://127.0.0.1:4090"]) {
+        if (!candidates.includes(fallback)) candidates.push(fallback);
+      }
     }
 
     let lastErrMsg = "Updater sidecar unreachable";
@@ -566,6 +568,87 @@ export class OnPremUpdateManager {
       error: lastErrMsg,
     };
     return this.state.updater;
+  }
+
+  /**
+   * Attempt to restart the isolated updater sidecar (if reachable on HTTP) and re-probe health.
+   * When the updater container is completely stopped or missing from `docker-compose.yml`, the unprivileged
+   * API container intentionally has no Docker socket access and returns clear host-level remediation.
+   */
+  async reconnectOrRestartUpdater(opts?: { requestRestart?: boolean }): Promise<{
+    restarted: boolean;
+    reachable: boolean;
+    hostActionRequired: boolean;
+    message: string;
+    status: OnPremUpdateStatusSnapshot;
+  }> {
+    await this.ensureLoaded();
+    let restarted = false;
+
+    if (opts?.requestRestart !== false && this.updaterToken) {
+      const candidates = [this.updaterUrl];
+      if (!this.explicitUpdaterUrl) {
+        for (const fallback of ["http://updater:4090", "http://host.docker.internal:4090", "http://127.0.0.1:4090"]) {
+          if (!candidates.includes(fallback)) candidates.push(fallback);
+        }
+      }
+      for (const candidateUrl of candidates) {
+        try {
+          const res = await this.fetchImpl(`${candidateUrl}/restart`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${this.updaterToken}` },
+            signal: AbortSignal.timeout(2500),
+          });
+          if (res.ok || res.status === 202) {
+            this.updaterUrl = candidateUrl;
+            restarted = true;
+            break;
+          }
+          if (res.status === 409) {
+            const status = await this.getStatus();
+            return {
+              restarted: false,
+              reachable: true,
+              hostActionRequired: false,
+              message: "An update job is currently running; updater cannot restart right now.",
+              status,
+            };
+          }
+        } catch {
+          /* try next candidate */
+        }
+      }
+    }
+
+    // If we triggered a container restart, give Docker ~2s and retry health probes a few times
+    const attempts = restarted ? 4 : 1;
+    let health = await this.probeUpdaterHealth();
+    for (let i = 1; i < attempts && !health.reachable; i++) {
+      await new Promise((r) => setTimeout(r, 1500));
+      health = await this.probeUpdaterHealth();
+    }
+
+    const status = await this.getStatus();
+    if (health.reachable) {
+      return {
+        restarted,
+        reachable: true,
+        hostActionRequired: false,
+        message: restarted
+          ? `Docker Agent restarted and reconnected cleanly (Docker v${health.dockerVersion || "OK"}).`
+          : `Docker Agent is online and connected (Docker v${health.dockerVersion || "OK"}).`,
+        status,
+      };
+    }
+
+    return {
+      restarted,
+      reachable: false,
+      hostActionRequired: true,
+      message:
+        "Updater container is stopped or not present in docker-compose.yml. Because the API container has no host Docker socket access (security isolation), run `docker compose up -d updater` once on the host.",
+      status,
+    };
   }
 
   private async fetchUpdaterJobStatus(): Promise<UpdaterJobSnapshot | null> {

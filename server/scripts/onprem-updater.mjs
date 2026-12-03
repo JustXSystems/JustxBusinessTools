@@ -568,6 +568,16 @@ export function createUpdaterServer(opts = {}) {
       return sendJson(202, { ok: true, accepted: true, job: currentJob });
     }
 
+    if (req.method === "POST" && url.pathname === "/restart") {
+      if (currentJob.status === "running") {
+        return sendJson(409, { error: "Cannot restart updater while an update job is running", job: currentJob });
+      }
+      sendJson(202, { ok: true, restarting: true });
+      // Docker `restart: unless-stopped` relaunches the container cleanly in ~1-2s
+      setTimeout(() => process.exit(1), 250).unref?.();
+      return;
+    }
+
     return sendJson(404, { error: "Not found" });
   });
 

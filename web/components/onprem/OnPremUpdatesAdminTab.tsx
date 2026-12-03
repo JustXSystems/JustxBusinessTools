@@ -250,6 +250,47 @@ export function OnPremUpdatesAdminTab({
     }
   };
 
+  const restartOrReconnectAgent = async () => {
+    setBusy("agent");
+    onNotice(null);
+    try {
+      const res = await api<{
+        ok: boolean;
+        restarted: boolean;
+        reachable: boolean;
+        hostActionRequired: boolean;
+        message: string;
+        status: OnPremUpdateStatus;
+      }>("/onprem/admin/updates/agent/restart", {
+        method: "POST",
+        body: JSON.stringify({ restart: true }),
+      });
+      setStatus(res.status);
+      onNotice({
+        tone: res.reachable ? "emerald" : "coral",
+        title: res.reachable ? "Docker Agent Connected" : "Host Docker Command Required",
+        text: res.message,
+      });
+    } catch (err) {
+      onNotice({
+        tone: "coral",
+        title: "Could not reach updater agent",
+        text: err instanceof Error ? err.message : undefined,
+      });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const copyCommand = async (cmd: string) => {
+    try {
+      await navigator.clipboard.writeText(cmd);
+      onNotice({ tone: "emerald", title: "Copied Docker command to clipboard" });
+    } catch {
+      onNotice({ tone: "coral", title: "Copy failed — select and copy the command manually" });
+    }
+  };
+
   if (loading && !status) {
     return (
       <Card>
@@ -312,6 +353,19 @@ export function OnPremUpdatesAdminTab({
           >
             {busy === "check" ? "Checking…" : "Check for Updates Now"}
           </button>
+          <button
+            type="button"
+            className="jbt-upd-btn"
+            disabled={busy !== null}
+            onClick={() => void restartOrReconnectAgent()}
+            title="Restart the isolated Docker updater sidecar (if reachable) and re-verify Docker connection"
+          >
+            {busy === "agent"
+              ? "Reconnecting…"
+              : status.updater.reachable
+                ? "Restart Agent"
+                : "Reconnect / Restart Agent"}
+          </button>
           {status.phase === "countdown" ? (
             <button
               type="button"
@@ -344,13 +398,26 @@ export function OnPremUpdatesAdminTab({
       </div>
 
       {!status.updater.reachable ? (
-        <Alert tone="amber" title="Docker Agent Offline — Checking Updates Still Works; Enable Sidecar for 1-Click Auto-Restart">
+        <Alert
+          tone="amber"
+          title="Docker Agent Offline — Checking Updates Still Works; Enable Sidecar for 1-Click Auto-Restart"
+          actions={
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <Button size="sm" variant="primary" disabled={busy !== null} onClick={() => void restartOrReconnectAgent()}>
+                {busy === "agent" ? "Reconnecting…" : "Retry / Restart Agent"}
+              </Button>
+              <Button size="sm" onClick={() => void copyCommand("docker compose pull && docker compose up -d")}>
+                Copy Host Command
+              </Button>
+            </div>
+          }
+        >
           <div style={{ display: "grid", gap: 8 }}>
             <div>
               You can click <strong>Check for Updates Now</strong> anytime to detect new releases directly from JBT Online
               and GHCR (no Docker Agent needed). To enable 1-click &amp; daily automatic container restarts from this
-              dashboard, start the <code>updater</code> sidecar container from the latest{" "}
-              <code>deploy/onprem/docker-compose.yml</code>
+              dashboard, ensure the <code>updater</code> service from <code>deploy/onprem/docker-compose.yml</code> is
+              started on your host
               {status.updater.error ? ` (Current probe: ${status.updater.error})` : ""}.
             </div>
             <div style={{ fontFamily: "monospace", fontSize: 12, padding: "8px 10px", borderRadius: 8, background: "rgba(15,23,42,0.08)" }}>
