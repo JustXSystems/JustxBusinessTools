@@ -99,6 +99,7 @@ export default function OnPremSetupPage() {
         code?: string;
         error?: string;
         details?: string[];
+        product?: "ims" | "bos" | "suite" | "auto";
       };
       if (!res.ok) {
         const msg = data.details?.length
@@ -107,7 +108,7 @@ export default function OnPremSetupPage() {
         setError(msg);
         return;
       }
-      window.location.assign(defaultOnPremLandingPath(status?.product));
+      window.location.assign(defaultOnPremLandingPath(data.product ?? status?.product));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not reach On-Premise API server");
     } finally {
