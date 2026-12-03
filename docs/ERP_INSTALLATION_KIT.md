@@ -132,6 +132,10 @@ The build workflow prints a warning (not a failure) when the images are private.
 
 ## 5b. Uninstalling
 
+**One click (desktop):** every install contains **`Uninstall Justxsystems ERP`** (a shortcut icon; plus `Uninstall-Justxsystems-ERP.cmd`, or `uninstall.sh` on Linux/macOS) in the install folder. Double-click, confirm once, and it runs everything automatically (`--purge --yes --force`): starts Docker if needed, releases the license, backs up the database, runs `docker compose down -v`, sweeps leftovers, removes images/shortcuts/the install folder. Each step is isolated - if one fails (Docker down, locked files, failing `down`, failed backup) it is retried or worked around, logged as a warning, and the uninstall still completes. Locked files are deleted by a detached helper after exit.
+
+**From the browser:** `/setup` (before first activation) and **On-Prem Admin → Uninstall** (signed-in admin). Type `UNINSTALL`; the `updater` sidecar starts a detached helper container that does the same thing for the Docker side. The database backup is left in the install folder's `backups/` (delete the folder by hand afterwards). Requires an ERP image that includes the uninstaller.
+
 Every install writes an offline uninstaller into the install folder (`Uninstall-Justxsystems-ERP.cmd` on Windows, `uninstall.sh` on Linux/macOS); the kit ZIP also ships one. It runs `engine.mjs --uninstall`:
 
 | Mode | What it does |
@@ -139,7 +143,7 @@ Every install writes an offline uninstaller into the install folder (`Uninstall-
 | **Keep my data** (`--keep-data`, default) | Removes containers, network, shortcuts. Keeps the MySQL/uploads volumes and `.env`, so a re-install restores everything. |
 | **Remove everything** (`--purge`) | Backs up the database (+ uploads and `.env`) to `~/Justxsystems-ERP-backups`, removes volumes, images, shortcuts, the installer runtime and the install folder. Requires typing `DELETE` (or `--yes`). |
 
-Both modes first **release the license's hardware binding** on JBT Online (`POST /api/license/v1/release`), so the next install can activate the same license. Flags: `--install-dir`, `--no-backup`, `--backup-dir`, `--no-license-release`, `--yes`. `.env` is never deleted unless the MySQL volume is verified gone (otherwise a re-install would generate passwords that cannot open the leftover volume).
+Both modes first **release the license's hardware binding** on JBT Online (`POST /api/license/v1/deactivate`), so the next install can activate the same license. Flags: `--install-dir`, `--no-backup`, `--backup-dir`, `--no-license-release`, `--yes`. `.env` is never deleted unless the MySQL volume is verified gone (otherwise a re-install would generate passwords that cannot open the leftover volume).
 
 ---
 

@@ -294,6 +294,13 @@ describe("Standalone On-Premise Server (createOnPremApp)", () => {
       expect(bosBlocked.status).toBe(404);
       expect(bosBlocked.json.code).toBe("PRODUCT_NOT_INSTALLED");
 
+      // 2b. Setup-wizard uninstall needs explicit confirmation and a reachable updater sidecar
+      const uninstallNoConfirm = await reqJson(baseUrl, "POST", "/api/onprem/setup/uninstall", {});
+      expect(uninstallNoConfirm.status).toBe(400);
+      const uninstallNoUpdater = await reqJson(baseUrl, "POST", "/api/onprem/setup/uninstall", { confirm: "UNINSTALL" });
+      expect([502, 503]).toContain(uninstallNoUpdater.status);
+      expect(String(uninstallNoUpdater.json.error)).toBeTruthy();
+
       // 3. First-run setup activates license online & creates local Owner
       const setup = await reqJson(baseUrl, "POST", "/api/onprem/setup", {
         licenseKey: gen.plaintext,
@@ -319,6 +326,14 @@ describe("Standalone On-Premise Server (createOnPremApp)", () => {
       });
       expect(setup2.status).toBe(409);
       expect(setup2.json.code).toBe("SETUP_ALREADY_COMPLETED");
+
+      // 4b. After setup the unauthenticated uninstall is closed; the admin one needs a session + confirmation
+      const uninstallClosed = await reqJson(baseUrl, "POST", "/api/onprem/setup/uninstall", { confirm: "UNINSTALL" });
+      expect(uninstallClosed.status).toBe(403);
+      const adminNoSession = await reqJson(baseUrl, "POST", "/api/onprem/admin/uninstall", { confirm: "UNINSTALL" });
+      expect(adminNoSession.status).toBe(401);
+      const adminNoConfirm = await reqJson(baseUrl, "POST", "/api/onprem/admin/uninstall", {}, cookie);
+      expect(adminNoConfirm.status).toBe(400);
 
       // 5. /api/auth/me returns Frontend-compatible SessionUser
       const me = await reqJson(baseUrl, "GET", "/api/auth/me", undefined, cookie);

@@ -72,6 +72,9 @@ describe("installer uninstaller", () => {
     backupDir: path.join(tmp, "backups"),
     licenseRetryMs: 0,
     licenseMaxAttempts: 2,
+    dockerWaitMs: 0,
+    retryDelayMs: 0,
+    scheduleCleanup: false,
   });
 
   it("refuses unsafe directories and derives the compose project", () => {
@@ -133,6 +136,72 @@ describe("installer uninstaller", () => {
     await fs.access(path.join(installDir, ".env"));
   });
 
+  it("force mode: completes the purge even when every backup attempt fails", async () => {
+    const d = makeDocker({ volumes: [`${project}_mysql_data`, `${project}_uploads_data`] });
+    const failing = async (cmd: string, args: string[], o?: { stdoutFile?: string }) =>
+      (args.includes("exec") && args.includes("mysql")) || args[0] === "run" ? { code: 1, stdout: "", stderr: "boom" } : d.exec(cmd, args, o);
+    const summary = await runUninstall({ ...base(), mode: "purge", force: true, execCommand: failing });
+    expect(summary.backupPath).toBeNull();
+    expect(summary.clean).toBe(true);
+    expect(d.volumes.size).toBe(0);
+    await expect(fs.access(installDir)).rejects.toThrow();
+    expect(summary.warnings.join(" ")).toMatch(/NOT be recoverable/);
+  });
+
+  it("recovers when `docker compose down` fails: sweeps containers, volumes and networks directly", async () => {
+    const d = makeDocker({ volumes: [`${project}_mysql_data`] });
+    let downCalls = 0;
+    const brokenDown = async (cmd: string, args: string[], o?: { stdoutFile?: string }) => {
+      if (args.includes("down")) {
+        downCalls += 1;
+        return { code: 1, stdout: "", stderr: "compose exploded" };
+      }
+      return d.exec(cmd, args, o);
+    };
+    const summary = await runUninstall({ ...base(), mode: "purge", backup: false, execCommand: brokenDown });
+    expect(summary.clean).toBe(true);
+    expect(d.volumes.size).toBe(0);
+    expect(downCalls).toBe(2); // retried once
+    expect(d.calls.some((c) => c.args[0] === "volume" && c.args[1] === "rm")).toBe(true);
+    await expect(fs.access(installDir)).rejects.toThrow();
+  });
+
+  it("starts Docker automatically when it is not running, then completes", async () => {
+    const d = makeDocker({ volumes: [`${project}_mysql_data`] });
+    let started = false;
+    const exec = async (cmd: string, args: string[], o?: { stdoutFile?: string }) =>
+      args[0] === "version" && !started ? { code: 1, stdout: "", stderr: "daemon down" } : d.exec(cmd, args, o);
+    const summary = await runUninstall({
+      ...base(),
+      mode: "purge",
+      backup: false,
+      dockerWaitMs: 30_000,
+      startDocker: async () => {
+        started = true;
+      },
+      execCommand: exec,
+    });
+    expect(started).toBe(true);
+    expect(summary.clean).toBe(true);
+    expect(d.volumes.size).toBe(0);
+  });
+
+  it("keeps a backups folder that lives inside the install folder (UI/helper mode)", async () => {
+    const d = makeDocker({ volumes: [`${project}_mysql_data`] });
+    await fs.mkdir(path.join(installDir, "backups"), { recursive: true });
+    await fs.writeFile(path.join(installDir, "backups", "old.sql.gz"), "x");
+    const summary = await runUninstall({
+      ...base(),
+      mode: "purge",
+      backupDir: path.join(installDir, "backups"),
+      keepEntries: ["backups"],
+      execCommand: d.exec,
+    });
+    expect(summary.clean).toBe(true);
+    expect(await fs.readdir(installDir)).toEqual(["backups"]);
+    expect((await fs.readdir(path.join(installDir, "backups"))).some((f) => f.startsWith("justx_erp-"))).toBe(true);
+  });
+
   it("a failed license release is only a warning, never a blocker", async () => {
     const d = makeDocker({ volumes: [`${project}_mysql_data`], releaseJson: '{"ok":false,"error":"Cannot reach license server"}' });
     const summary = await runUninstall({ ...base(), mode: "keep-data", execCommand: d.exec });
@@ -143,14 +212,21 @@ describe("installer uninstaller", () => {
   it("is safe to run twice and when Docker is not running", async () => {
     const noDocker = async () => ({ code: 1, stdout: "", stderr: "Cannot connect to the Docker daemon" });
     const summary = await runUninstall({ ...base(), mode: "purge", execCommand: noDocker });
-    expect(summary.warnings.join(" ")).toMatch(/Docker is not running/);
+    expect(summary.warnings.join(" ")).toMatch(/Docker is not available/);
     // Without Docker we cannot prove the volume is gone, so .env (with its passwords) is preserved.
     await fs.access(path.join(installDir, ".env"));
   });
 
   it("writes offline uninstall launchers next to the install", async () => {
     const written = await writeUninstallLaunchers(installDir);
-    expect(written.length).toBe(1);
+    expect(written.length).toBeGreaterThanOrEqual(1);
     await fs.access(path.join(installDir, ".installer", "engine.mjs"));
+    if (process.platform === "win32") {
+      await fs.access(path.join(installDir, "Uninstall-Justxsystems-ERP.cmd"));
+      await fs.access(path.join(installDir, "Uninstall Justxsystems ERP.lnk"));
+      const ps1 = await fs.readFile(path.join(installDir, ".installer", "uninstall.ps1"), "utf8");
+      expect(ps1).toContain("--uninstall --purge --yes --force");
+      expect(ps1).toContain("MessageBox");
+    }
   });
 });

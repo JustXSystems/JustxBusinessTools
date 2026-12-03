@@ -13,6 +13,7 @@ import {
   FormGrid,
   Input,
 } from "@/components/bos";
+import { UninstallPanel } from "@/components/onprem/UninstallPanel";
 import { apiUrl } from "@/lib/api-base";
 import { defaultOnPremLandingPath, formatLicenseErrorMessage } from "@/lib/deployment-mode";
 
@@ -271,6 +272,8 @@ export default function OnPremSetupPage() {
             </div>
           </form>
         )}
+
+        {!checking && !status?.setupCompleted ? <UninstallPanel endpoint="/api/onprem/setup/uninstall" /> : null}
 
         <Footnote>Justxsystems On-Premise ERP · Hardware-bound Ed25519 License Protection</Footnote>
       </main>

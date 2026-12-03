@@ -345,6 +345,29 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
     });
   });
 
+  // ── 2a. Uninstall from the first-run wizard (only while setup is NOT completed: nothing to protect yet) ──
+  app.post("/api/onprem/setup/uninstall", authRateLimit, async (req, res) => {
+    const inst = await licenseClient.ensureInstance();
+    if (inst.setupCompletedAt) {
+      res.status(403).json({
+        code: "SETUP_ALREADY_COMPLETED",
+        error: "Setup is already completed. Sign in as an administrator to uninstall from the admin console.",
+      });
+      return;
+    }
+    if (req.body?.confirm !== "UNINSTALL") {
+      res.status(400).json({ error: 'Type "UNINSTALL" to confirm.' });
+      return;
+    }
+    try {
+      const result = await updateManager.requestUninstall({ mode: "purge" });
+      res.status(202).json({ ...result });
+    } catch (err) {
+      const e = err as { status?: number; message?: string };
+      res.status(e.status ?? 500).json({ error: e.message || "Failed to start uninstall" });
+    }
+  });
+
   // ── 2. First-Run Setup & License Activation Wizard ─────────────────────────────────────
   app.post("/api/onprem/setup", authRateLimit, async (req, res) => {
     const inst = await licenseClient.ensureInstance();
@@ -1629,6 +1652,32 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
       ip: req.ip ?? null,
     });
     res.json({ ok: result.reachable, ...result });
+  });
+
+  /** Full uninstall from the admin console (DB backup is kept in the install folder's `backups/`). */
+  onPremAdminRouter.post("/uninstall", async (req, res) => {
+    if (req.body?.confirm !== "UNINSTALL") {
+      res.status(400).json({ error: 'Type "UNINSTALL" to confirm.' });
+      return;
+    }
+    const mode = req.body?.mode === "keep-data" ? "keep-data" : "purge";
+    await writeOnPremAudit(db, {
+      tenantId: req.onpremSession!.activeTenantId,
+      userId: req.onpremSession!.userId,
+      actorEmail: req.onpremSession!.email,
+      action: "onprem.uninstall.requested",
+      entityType: "onprem_instance",
+      entityId: "1",
+      diff: { mode },
+      ip: req.ip ?? null,
+    }).catch(() => undefined);
+    try {
+      const result = await updateManager.requestUninstall({ mode });
+      res.status(202).json({ mode, ...result });
+    } catch (err) {
+      const e = err as { status?: number; message?: string };
+      res.status(e.status ?? 500).json({ error: e.message || "Failed to start uninstall" });
+    }
   });
 
   onPremAdminRouter.use("/sso", adminSsoRouter);

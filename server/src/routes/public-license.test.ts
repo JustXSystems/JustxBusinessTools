@@ -128,22 +128,22 @@ describe("JBT Online License Authority API (/api/license/v1)", () => {
     expect(row.bound_installation_id).toBe("inst-old-0001");
 
     // A different installation cannot release someone else's binding.
-    const other = await httpJson(app, "POST", "/api/license/v1/release", { licenseKey: key, installationId: "inst-rogue-0002" });
+    const other = await httpJson(app, "POST", "/api/license/v1/deactivate", { licenseKey: key, installationId: "inst-rogue-0002" });
     expect(other.status).toBe(409);
     expect(row.bound_installation_id).toBe("inst-old-0001");
 
-    const rel = await httpJson(app, "POST", "/api/license/v1/release", { licenseKey: key, installationId: "inst-old-0001" });
+    const rel = await httpJson(app, "POST", "/api/license/v1/deactivate", { licenseKey: key, installationId: "inst-old-0001" });
     expect(rel.status).toBe(200);
     expect(rel.json).toMatchObject({ ok: true, released: true });
     expect(row.bound_installation_id).toBeNull();
 
     // Idempotent, and a brand new installation can now activate.
-    const again = await httpJson(app, "POST", "/api/license/v1/release", { licenseKey: key, installationId: "inst-old-0001" });
+    const again = await httpJson(app, "POST", "/api/license/v1/deactivate", { licenseKey: key, installationId: "inst-old-0001" });
     expect(again.json).toMatchObject({ ok: true, released: false });
     const reAct = await httpJson(app, "POST", "/api/license/v1/activate", { ...base, installationId: "inst-new-0003", nonce: "nonce-bbbbbbbb" });
     expect(reAct.status).toBe(200);
 
-    const bad = await httpJson(app, "POST", "/api/license/v1/release", { licenseKey: "JBT-WRONG-KEY-00000", installationId: "inst-old-0001" });
+    const bad = await httpJson(app, "POST", "/api/license/v1/deactivate", { licenseKey: "JBT-WRONG-KEY-00000", installationId: "inst-old-0001" });
     expect(bad.status).toBe(404);
   });
 

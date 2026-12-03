@@ -44,6 +44,7 @@ COPY server/package.json ./server/
 COPY server/tsconfig.json ./server/
 COPY server/src ./server/src
 COPY server/scripts ./server/scripts
+COPY installer/engine.mjs ./installer/engine.mjs
 COPY mysql/onprem ./mysql/onprem
 COPY mysql/migrations ./mysql/migrations
 

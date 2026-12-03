@@ -571,6 +571,46 @@ export class OnPremUpdateManager {
   }
 
   /**
+   * Ask the updater sidecar to uninstall this ERP (containers, volumes, install folder; DB backup kept in `backups/`).
+   * The sidecar starts a detached helper container because the uninstall removes the sidecar itself.
+   */
+  async requestUninstall(input: { mode: "purge" | "keep-data" }): Promise<{ ok: true; helper: string; backupFolder: string | null }> {
+    if (!this.updaterToken) {
+      throw Object.assign(new Error("Updater sidecar is not configured (ONPREM_ENCRYPTION_KEY missing)."), { status: 503 });
+    }
+    const candidates = [this.updaterUrl];
+    if (!this.explicitUpdaterUrl) {
+      for (const fallback of ["http://updater:4090", "http://host.docker.internal:4090", "http://127.0.0.1:4090"]) {
+        if (!candidates.includes(fallback)) candidates.push(fallback);
+      }
+    }
+    let lastError = "Updater sidecar unreachable";
+    for (const base of candidates) {
+      try {
+        const res = await this.fetchImpl(`${base}/uninstall`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${this.updaterToken}` },
+          body: JSON.stringify({ mode: input.mode, confirm: "UNINSTALL" }),
+          signal: AbortSignal.timeout(20_000),
+        });
+        const data = (await res.json().catch(() => ({}))) as { error?: string; helper?: string; backupFolder?: string };
+        if (!res.ok) {
+          throw Object.assign(new Error(data.error || `Updater rejected the uninstall request (HTTP ${res.status})`), { status: res.status === 501 ? 501 : 502 });
+        }
+        this.updaterUrl = base;
+        return { ok: true, helper: String(data.helper ?? ""), backupFolder: data.backupFolder ?? null };
+      } catch (err) {
+        if ((err as { status?: number }).status) throw err;
+        lastError = err instanceof Error ? err.message : lastError;
+      }
+    }
+    throw Object.assign(
+      new Error(`${lastError}. Run "Uninstall Justxsystems ERP" from your install folder instead.`),
+      { status: 502 },
+    );
+  }
+
+  /**
    * Attempt to restart the isolated updater sidecar (if reachable on HTTP) and re-probe health.
    * When the updater container is completely stopped or missing from `docker-compose.yml`, the unprivileged
    * API container intentionally has no Docker socket access and returns clear host-level remediation.

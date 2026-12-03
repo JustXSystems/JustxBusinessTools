@@ -568,6 +568,59 @@ export function createUpdaterServer(opts = {}) {
       return sendJson(202, { ok: true, accepted: true, job: currentJob });
     }
 
+    if (req.method === "POST" && url.pathname === "/uninstall") {
+      if (currentJob.status === "running") {
+        return sendJson(409, { error: "An update is in progress; try again when it has finished." });
+      }
+      let raw = "";
+      for await (const chunk of req) {
+        raw += chunk;
+        if (raw.length > 8_000) return sendJson(413, { error: "Payload too large" });
+      }
+      let body = {};
+      try {
+        body = raw ? JSON.parse(raw) : {};
+      } catch {
+        return sendJson(400, { error: "Invalid JSON" });
+      }
+      if (body.confirm !== "UNINSTALL") return sendJson(400, { error: 'Confirmation text "UNINSTALL" is required.' });
+      const mode = body.mode === "keep-data" ? "keep-data" : "purge";
+      const here = path.dirname(fileURLToPath(import.meta.url));
+      const helperPath = path.join(here, "onprem-uninstall-helper.mjs");
+      const enginePath = [path.resolve(here, "../../installer/engine.mjs"), "/app/installer/engine.mjs"].find((p) => fs.existsSync(p));
+      if (!fs.existsSync(helperPath) || !enginePath) {
+        return sendJson(501, { error: "This ERP image does not include the uninstaller yet. Update to the latest version, or run the Uninstall icon in your install folder." });
+      }
+      const project = await detectComposeProject(explicitProject);
+      const self = await execCmd("docker", [
+        "inspect",
+        "--format",
+        '{{.Config.Image}}|{{range .Mounts}}{{if eq .Destination "/workspace"}}{{.Source}}{{end}}{{end}}',
+        os.hostname(),
+      ]);
+      const [image, hostWorkspace] = self.stdout.trim().split("|");
+      if (self.code !== 0 || !image || !hostWorkspace) {
+        return sendJson(500, { error: `Could not resolve the install folder on the Docker host (${self.stderr.trim().slice(0, 160)}).` });
+      }
+      const name = `justx-uninstaller-${crypto.randomBytes(3).toString("hex")}`;
+      const run = await execCmd("docker", [
+        "run", "-d", "--rm", "--name", name, "--user", "0:0",
+        "-v", "/var/run/docker.sock:/var/run/docker.sock",
+        "-v", `${hostWorkspace}:/workspace`,
+        "-e", `UNINSTALL_MODE=${mode}`,
+        "-e", `COMPOSE_PROJECT_NAME=${project}`,
+        "-e", `HOST_WORKSPACE=${hostWorkspace}`,
+        "--entrypoint", "node",
+        image,
+        "/app/server/scripts/onprem-uninstall-helper.mjs",
+      ]);
+      if (run.code !== 0) {
+        return sendJson(500, { error: `Could not start the uninstall helper: ${run.stderr.trim().slice(0, 200)}` });
+      }
+      pushLog(`Uninstall helper ${name} started (mode=${mode}, project=${project})`, "warn");
+      return sendJson(202, { ok: true, accepted: true, mode, helper: name, backupFolder: `${hostWorkspace}/backups` });
+    }
+
     if (req.method === "POST" && url.pathname === "/restart") {
       if (currentJob.status === "running") {
         return sendJson(409, { error: "Cannot restart updater while an update job is running", job: currentJob });

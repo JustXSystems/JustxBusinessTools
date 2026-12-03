@@ -26,10 +26,11 @@ import { useAuth } from "@/components/auth/AuthProvider";
 import { invalidateBrandingCache, usePlatformBranding } from "@/components/branding/BrandingProvider";
 import { usePlatformConfig } from "@/components/config/ConfigProvider";
 import { OnPremUpdatesAdminTab } from "@/components/onprem/OnPremUpdatesAdminTab";
+import { UninstallPanel } from "@/components/onprem/UninstallPanel";
 import { api } from "@/lib/api";
 import { publicAssetUrl } from "@/lib/base-path";
 
-type Tab = "license" | "updates" | "sso" | "users" | "smtp";
+type Tab = "license" | "updates" | "sso" | "users" | "smtp" | "uninstall";
 
 type LicenseInfo = {
   installationId: string;
@@ -759,10 +760,13 @@ export default function OnPremAdminPage() {
             { value: "sso", label: "Organization SSO (OIDC / SAML)" },
             { value: "users", label: "Users & Branches" },
             { value: "smtp", label: "Email & Audit Log" },
+            { value: "uninstall", label: "Uninstall" },
           ]}
         />
 
         {tab === "updates" ? <OnPremUpdatesAdminTab onNotice={setNotice} /> : null}
+
+        {tab === "uninstall" ? <UninstallPanel endpoint="/api/onprem/admin/uninstall" allowKeepData /> : null}
 
         {tab === "license" && licInfo ? (
           <div style={{ display: "grid", gap: 16 }}>

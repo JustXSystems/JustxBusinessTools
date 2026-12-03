@@ -367,7 +367,7 @@ export class OnPremLicenseClient {
       if (!row?.license_key_enc) return { ok: true, skipped: "not activated" };
       const licenseKey = decryptOnPremSecret(String(row.license_key_enc), this.encryptionKey);
       const serverUrl = String(row.license_server_url || this.defaultServerUrl).replace(/\/+$/, "");
-      const res = await this.callJbtOnline(serverUrl, "release", {
+      const res = await this.callJbtOnline(serverUrl, "deactivate", {
         licenseKey,
         installationId: inst.installationId,
       });
@@ -847,7 +847,7 @@ export class OnPremLicenseClient {
 
   private async callJbtOnline(
     serverUrl: string,
-    action: "activate" | "verify" | "heartbeat" | "release",
+    action: "activate" | "verify" | "heartbeat" | "deactivate",
     payload: Record<string, unknown>,
   ): Promise<
     | { reachable: true; status: number; body: Record<string, unknown> }

@@ -95,7 +95,7 @@ export function createPublicLicenseRouter(deps?: PublicLicenseRouterDeps): Route
   };
 
   /** Uninstaller hook: frees the hardware binding so the license can be activated on a fresh install. */
-  router.post("/release", async (req, res) => {
+  router.post("/deactivate", async (req, res) => {
     const parsed = ReleaseBodySchema.safeParse(req.body ?? {});
     if (!parsed.success) {
       res.status(400).json({ ok: false, code: "INVALID_REQUEST", error: "licenseKey and installationId are required" });
