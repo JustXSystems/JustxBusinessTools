@@ -448,12 +448,39 @@ describe("End-to-end Company Logo push from JBT Online to On-Premise Server", ()
       expect(navRes.status).toBe(200);
       expect(await navRes.json()).toEqual({ navLauncher: { style: "logo" } });
 
+      const clockRes = await fetch(`${baseUrl}/api/profile/clock-display`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Cookie: cookie },
+        body: JSON.stringify({ visible: false, format: "dd_mm_yyyy_hm" }),
+      });
+      expect(clockRes.status).toBe(200);
+      expect(await clockRes.json()).toEqual({ clockDisplay: { visible: false, format: "dd_mm_yyyy_hm" } });
+
       const effAfter = (await (await fetch(`${baseUrl}/api/config/effective`, { headers: { Cookie: cookie } })).json()) as {
         pageLayout: { widthPct: number };
         navLauncher: { style: string };
+        clockDisplay: { visible: boolean; format: string };
+        licensedToolIds: string[];
       };
       expect(effAfter.pageLayout).toEqual({ widthPct: 100 });
       expect(effAfter.navLauncher).toEqual({ style: "logo" });
+      expect(effAfter.clockDisplay).toEqual({ visible: false, format: "dd_mm_yyyy_hm" });
+      expect(effAfter.licensedToolIds).toEqual(["imsdealer", "bos"]);
+
+      // 9. Notifications mark-all-read + standalone auth methods endpoint work cleanly
+      const readAllRes = await fetch(`${baseUrl}/api/notifications/read-all`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: cookie },
+        body: JSON.stringify({}),
+      });
+      expect(readAllRes.status).toBe(200);
+      expect(await readAllRes.json()).toEqual({ ok: true });
+
+      const methodsRes = await fetch(`${baseUrl}/api/auth/methods`);
+      expect(methodsRes.status).toBe(200);
+      const methodsJson = (await methodsRes.json()) as { password: boolean; sso: boolean };
+      expect(methodsJson.password).toBe(true);
+      expect(methodsJson.sso).toBe(true);
     } finally {
       onpremServer.closeAllConnections?.();
       authorityServer.closeAllConnections?.();

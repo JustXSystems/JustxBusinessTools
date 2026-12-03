@@ -68,6 +68,7 @@ import { createOnPremSsoRouters, getSsoOnlyFlag } from "./sso/router.js";
 import { generateTotpSecret, totpOtpauthUrl, verifyTotp } from "../lib/auth/totp.js";
 import { normalizePageLayoutSettings, type PageLayoutSettings } from "../lib/page-layout.js";
 import { normalizeNavLauncherSettings, type NavLauncherSettings } from "../lib/nav-launcher.js";
+import { normalizeClockDisplaySettings, type ClockDisplaySettings } from "../lib/clock-display.js";
 
 export type OnPremAppOptions = {
   db?: Pool;
@@ -575,6 +576,17 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
           product: issued.license.lease.product,
         },
       }),
+    });
+  });
+
+  authRouter.get("/methods", async (_req, res) => {
+    const ssoOnly = await getSsoOnlyFlag(db).catch(() => false);
+    res.json({
+      password: !ssoOnly,
+      phoneOtp: false,
+      google: false,
+      sso: true,
+      ssoOnly,
     });
   });
 
@@ -1262,6 +1274,8 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
     const sess = req.onpremSession!;
     const to = typeof req.body?.to === "string" && req.body.to.trim() ? req.body.to.trim() : sess.email;
     const result = await sendOnPremEmail(db, sess.activeTenantId, {
+      entityType: "onprem_smtp_test",
+      entityId: "1",
       to,
       subject: `[${sess.organizationName || "Justxsystems On-Premise"}] SMTP Test Email`,
       body: `This is a test email sent from your Justxsystems On-Premise ERP server at ${new Date().toISOString()}.`,
@@ -1527,7 +1541,11 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
 
   const readOnPremUiPrefs = async (
     tenantId?: number | null,
-  ): Promise<{ pageLayout: PageLayoutSettings; navLauncher: NavLauncherSettings }> => {
+  ): Promise<{
+    pageLayout: PageLayoutSettings;
+    navLauncher: NavLauncherSettings;
+    clockDisplay: ClockDisplaySettings;
+  }> => {
     try {
       const [rows] = await db.query<RowDataPacket[]>(`SELECT branding_json FROM onprem_instance WHERE id = 1 LIMIT 1`);
       const raw = Array.isArray(rows) ? rows[0]?.branding_json : null;
@@ -1543,21 +1561,33 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
       const fallback = (root.uiPrefs && typeof root.uiPrefs === "object" ? root.uiPrefs : {}) as Record<string, unknown>;
       const entry = (tenantId != null ? byTenant[String(tenantId)] : undefined) ?? fallback;
       return {
-        pageLayout: normalizePageLayoutSettings(entry?.pageLayout),
-        navLauncher: normalizeNavLauncherSettings(entry?.navLauncher),
+        pageLayout: normalizePageLayoutSettings(entry?.pageLayout as Partial<PageLayoutSettings> | undefined),
+        navLauncher: normalizeNavLauncherSettings(entry?.navLauncher as Partial<{ style: unknown }> | undefined),
+        clockDisplay: normalizeClockDisplaySettings(
+          entry?.clockDisplay as { visible?: unknown; format?: unknown } | undefined,
+        ),
       };
     } catch {
       return {
         pageLayout: normalizePageLayoutSettings(undefined),
         navLauncher: normalizeNavLauncherSettings(undefined),
+        clockDisplay: normalizeClockDisplaySettings(undefined),
       };
     }
   };
 
   const writeOnPremUiPrefs = async (
     tenantId: number,
-    patch: { pageLayout?: PageLayoutSettings; navLauncher?: NavLauncherSettings },
-  ): Promise<{ pageLayout: PageLayoutSettings; navLauncher: NavLauncherSettings }> => {
+    patch: {
+      pageLayout?: PageLayoutSettings;
+      navLauncher?: NavLauncherSettings;
+      clockDisplay?: ClockDisplaySettings;
+    },
+  ): Promise<{
+    pageLayout: PageLayoutSettings;
+    navLauncher: NavLauncherSettings;
+    clockDisplay: ClockDisplaySettings;
+  }> => {
     const [rows] = await db.query<RowDataPacket[]>(`SELECT branding_json FROM onprem_instance WHERE id = 1 LIMIT 1`);
     const raw = Array.isArray(rows) ? rows[0]?.branding_json : null;
     const root =
@@ -1573,8 +1603,11 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
     };
     const prev = byTenant[String(tenantId)] ?? (root.uiPrefs as Record<string, unknown> | undefined) ?? {};
     const merged = {
-      pageLayout: patch.pageLayout ?? normalizePageLayoutSettings(prev.pageLayout),
-      navLauncher: patch.navLauncher ?? normalizeNavLauncherSettings(prev.navLauncher),
+      pageLayout: patch.pageLayout ?? normalizePageLayoutSettings(prev.pageLayout as Partial<PageLayoutSettings> | undefined),
+      navLauncher: patch.navLauncher ?? normalizeNavLauncherSettings(prev.navLauncher as Partial<{ style: unknown }> | undefined),
+      clockDisplay:
+        patch.clockDisplay ??
+        normalizeClockDisplaySettings(prev.clockDisplay as { visible?: unknown; format?: unknown } | undefined),
     };
     byTenant[String(tenantId)] = merged;
     root.uiPrefsByTenant = byTenant;
@@ -1626,16 +1659,22 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
     ]);
     const uiPrefs = await readOnPremUiPrefs(req.onpremSession?.activeTenantId ?? brand.tenantId);
     const activeProduct = resolveActiveProduct(lic.effectiveProduct ?? lic.lease?.product ?? null);
+    const enabledProducts = resolveEnabledProducts(lic.effectiveProduct ?? lic.lease?.product ?? null);
+    const licensedToolIds: string[] = [];
+    if (enabledProducts.includes("ims")) licensedToolIds.push("imsdealer");
+    if (enabledProducts.includes("bos")) licensedToolIds.push("bos");
     const orgName = inst.organizationName || brand.businessName || "Justxsystems ERP";
     const logoUrl = brand.companyLogo || "/icons/justx-logo.png";
     res.json({
       deploymentMode: "onprem",
       product: activeProduct,
       configuredProduct: product,
-      enabledProducts: resolveEnabledProducts(lic.effectiveProduct ?? lic.lease?.product ?? null),
+      enabledProducts,
+      licensedToolIds,
       companyLogo: brand.companyLogo,
       pageLayout: uiPrefs.pageLayout,
       navLauncher: uiPrefs.navLauncher,
+      clockDisplay: uiPrefs.clockDisplay,
       branding: {
         logoUrl,
         installIconUrl: logoUrl,
@@ -1695,6 +1734,7 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
         logoDataUrl: signedLogo,
         pageLayout: uiPrefs.pageLayout,
         navLauncher: uiPrefs.navLauncher,
+        clockDisplay: uiPrefs.clockDisplay,
         documentAccentColor: r.accent ?? null,
         bankName: r.bank_name ?? null,
         bankBranch: r.bank_branch ?? null,
@@ -1715,10 +1755,30 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
     const rawLogo = body.logo !== undefined ? body.logo : body.logoDataUrl;
     const updates: string[] = [];
     const params: Record<string, unknown> = { id: sess.activeTenantId };
+    const setStr = (col: string, key: string, val: unknown, maxLen = 255) => {
+      if (val === undefined) return;
+      const clean = val == null ? null : String(val).trim().slice(0, maxLen) || null;
+      updates.push(`${col} = :${key}`);
+      params[key] = clean;
+    };
     if (typeof body.businessName === "string" && body.businessName.trim()) {
       updates.push("business_name = :businessName");
       params.businessName = body.businessName.trim().slice(0, 180);
     }
+    setStr("gstin", "gstin", body.gstin, 32);
+    setStr("pan", "pan", body.pan, 24);
+    setStr("state", "state", body.state, 64);
+    setStr("state_code", "stateCode", body.stateCode, 8);
+    setStr("address_line1", "addressLine1", body.addressLine1, 255);
+    setStr("address_line2", "addressLine2", body.addressLine2, 255);
+    setStr("email", "email", body.email, 180);
+    setStr("phone", "phone", body.phone, 40);
+    setStr("accent", "accent", body.documentAccentColor ?? body.accent, 32);
+    setStr("bank_name", "bankName", body.bankName, 120);
+    setStr("bank_branch", "bankBranch", body.bankBranch, 120);
+    setStr("bank_account", "bankAccount", body.bankAccount, 64);
+    setStr("bank_ifsc", "bankIfsc", body.bankIfsc, 32);
+    setStr("bank_upi", "bankUpi", body.bankUpi, 120);
     if (rawLogo === null || rawLogo === "") {
       updates.push("logo_url = NULL");
       await licenseClient.markLocalLogoOverride(false);
@@ -1734,6 +1794,15 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
     }
     if (updates.length > 0) {
       await db.query(`UPDATE onprem_tenants SET ${updates.join(", ")} WHERE id = :id`, params);
+    }
+    if (body.pageLayout !== undefined || body.navLauncher !== undefined || body.clockDisplay !== undefined) {
+      await writeOnPremUiPrefs(sess.activeTenantId, {
+        ...(body.pageLayout !== undefined ? { pageLayout: normalizePageLayoutSettings(body.pageLayout) } : {}),
+        ...(body.navLauncher !== undefined ? { navLauncher: normalizeNavLauncherSettings(body.navLauncher) } : {}),
+        ...(body.clockDisplay !== undefined
+          ? { clockDisplay: normalizeClockDisplaySettings(body.clockDisplay as { visible?: unknown; format?: unknown }) }
+          : {}),
+      });
     }
     const [rows] = await db.query<RowDataPacket[]>(`SELECT logo_url FROM onprem_tenants WHERE id = :id LIMIT 1`, {
       id: sess.activeTenantId,
@@ -1777,6 +1846,23 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
     res.json({ navLauncher: saved.navLauncher });
   });
 
+  app.patch("/api/profile/clock-display", requireOnPremWrite, async (req, res) => {
+    const sess = req.onpremSession!;
+    const next = normalizeClockDisplaySettings((req.body ?? {}) as { visible?: unknown; format?: unknown });
+    const saved = await writeOnPremUiPrefs(sess.activeTenantId, { clockDisplay: next });
+    await writeOnPremAudit(db, {
+      tenantId: sess.activeTenantId,
+      userId: sess.userId,
+      actorEmail: sess.email,
+      action: "profile.clock_display_update",
+      entityType: "onprem_tenants",
+      entityId: String(sess.activeTenantId),
+      diff: { visible: saved.clockDisplay.visible, format: saved.clockDisplay.format },
+      ip: req.ip ?? null,
+    });
+    res.json({ clockDisplay: saved.clockDisplay });
+  });
+
   app.get("/api/notifications", async (req, res) => {
     const sess = req.onpremSession;
     if (!sess) {
@@ -1793,6 +1879,23 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
     const list = Array.isArray(rows) ? rows : [];
     const unreadCount = list.filter((n) => !n.read_at).length;
     res.json({ notifications: list, unreadCount });
+  });
+
+  app.post("/api/notifications/read-all", async (req, res) => {
+    const sess = req.onpremSession;
+    if (!sess) {
+      res.status(401).json({ error: "Not signed in" });
+      return;
+    }
+    await db.query(
+      `UPDATE onprem_notifications
+       SET read_at = CURRENT_TIMESTAMP
+       WHERE tenant_id = :tenantId
+         AND read_at IS NULL
+         AND (target_user_id IS NULL OR target_user_id = :userId)`,
+      { tenantId: sess.activeTenantId, userId: sess.userId },
+    );
+    res.json({ ok: true });
   });
 
   app.post("/api/notifications/:id/read", async (req, res) => {
