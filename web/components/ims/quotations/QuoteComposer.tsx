@@ -370,14 +370,14 @@ export function QuoteComposer({
 
   const approvalUrl = useMemo(() => {
     if (!quote.approvalToken) return "";
-    const path = withBasePath(`/quotation-v1/approve/${encodeURIComponent(quote.approvalToken)}`);
+    const path = withBasePath(`/q/${encodeURIComponent(quote.approvalToken)}`);
     return typeof window !== "undefined" ? `${window.location.origin}${path}` : path;
   }, [quote.approvalToken]);
 
   const copyApprovalLink = async () => {
     const saved = quote.quoteNo && quote.status === "sent" ? quote : await saveQuote("sent", "Approval link copied");
     if (!saved) return;
-    const url = `${window.location.origin}${withBasePath(`/quotation-v1/approve/${encodeURIComponent(saved.approvalToken)}`)}`;
+    const url = `${window.location.origin}${withBasePath(`/q/${encodeURIComponent(saved.approvalToken)}`)}`;
     await navigator.clipboard.writeText(url).catch(() => undefined);
     await imsQuotations.addAlert(saved.id, `Approval link copied for ${saved.quoteNo}`).catch(() => undefined);
     toast.show({ tone: "emerald", title: "Customer approval link copied" });

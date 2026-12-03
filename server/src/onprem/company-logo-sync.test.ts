@@ -481,6 +481,17 @@ describe("End-to-end Company Logo push from JBT Online to On-Premise Server", ()
       const methodsJson = (await methodsRes.json()) as { password: boolean; sso: boolean };
       expect(methodsJson.password).toBe(true);
       expect(methodsJson.sso).toBe(true);
+
+      // 10. Public status & public quotation approval portal routes are mounted
+      const statusRes = await fetch(`${baseUrl}/api/public/status`);
+      expect(statusRes.status).toBe(200);
+      const statusJson = (await statusRes.json()) as { ok: boolean; deploymentMode: string };
+      expect(statusJson.ok).toBe(true);
+      expect(statusJson.deploymentMode).toBe("onprem");
+
+      const quotePublicRes = await fetch(`${baseUrl}/api/public/quotation-v1/nonexistent-token`);
+      expect(quotePublicRes.status).toBe(404);
+      expect(await quotePublicRes.json()).toEqual({ error: "Quotation not found" });
     } finally {
       onpremServer.closeAllConnections?.();
       authorityServer.closeAllConnections?.();

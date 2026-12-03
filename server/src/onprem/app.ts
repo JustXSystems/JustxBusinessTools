@@ -20,6 +20,7 @@ import { createOnPremBosHost } from "../bos/hosts/onprem.js";
 import { createPublicBomProposalRouter } from "../routes/public-bom-proposal.js";
 import { createPublicInvoicePortalRouter } from "../routes/public-invoice-portal.js";
 import { createPublicImsEnquiryRouter } from "../routes/public-ims-enquiry.js";
+import { createPublicImsQuotationRouter } from "../routes/public-ims-quotation.js";
 import {
   listRegistryParties,
   loadRegistryParty,
@@ -271,6 +272,27 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
             licensedProduct: lic.lease?.product ?? null,
           }
         : null,
+    });
+  });
+
+  app.get("/api/public/status", async (_req, res) => {
+    let dbStatus: "ok" | "error" = "ok";
+    try {
+      await db.query("SELECT 1");
+    } catch {
+      dbStatus = "error";
+    }
+    const ok = dbStatus === "ok";
+    res.status(ok ? 200 : 503).json({
+      ok,
+      service: "justx-onprem-api",
+      deploymentMode: "onprem",
+      db: dbStatus,
+      checkedAt: new Date().toISOString(),
+      components: {
+        api: "ok",
+        database: dbStatus,
+      },
     });
   });
 
@@ -2167,11 +2189,13 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
       app.use("/api/public/bom-proposal", requireDynamicProduct("ims"), createPublicBomProposalRouter({ db, host: imsHost }));
       app.use("/api/public/invoice-portal", requireDynamicProduct("ims"), createPublicInvoicePortalRouter({ db, host: imsHost }));
       app.use("/api/public/ims-enquiry", requireDynamicProduct("ims"), createPublicImsEnquiryRouter({ db, host: imsHost }));
+      app.use("/api/public/quotation-v1", requireDynamicProduct("ims"), createPublicImsQuotationRouter({ db, host: imsHost }));
     } else {
       app.use("/api/ims", requireUserProductAccess("ims"), imsRouter);
       app.use("/api/public/bom-proposal", createPublicBomProposalRouter({ db, host: imsHost }));
       app.use("/api/public/invoice-portal", createPublicInvoicePortalRouter({ db, host: imsHost }));
       app.use("/api/public/ims-enquiry", createPublicImsEnquiryRouter({ db, host: imsHost }));
+      app.use("/api/public/quotation-v1", createPublicImsQuotationRouter({ db, host: imsHost }));
     }
   } else {
     app.use("/api/ims", (_req, res) => {

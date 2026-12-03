@@ -63,7 +63,15 @@ export function ShellRouter({ children }: { children: ReactNode }) {
     return null;
   }
 
-  const showUpdateGuard = onPrem && !pathname.startsWith("/setup") && !pathname.startsWith("/login");
+  const isPublicPortalPath =
+    pathname.startsWith("/setup") ||
+    pathname.startsWith("/login") ||
+    pathname.startsWith("/status") ||
+    pathname.startsWith("/q/") ||
+    pathname === "/q" ||
+    pathname.startsWith("/bom/proposal") ||
+    pathname.startsWith("/ims/portal");
+  const showUpdateGuard = onPrem && !isPublicPortalPath;
   const wrapOnPrem = (node: ReactNode) =>
     showUpdateGuard ? (
       <>
