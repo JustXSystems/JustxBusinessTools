@@ -99,6 +99,8 @@ export type VerifyLicenseRequest = {
   nonce: string;
   ip?: string | null;
   mode: "activate" | "login" | "heartbeat";
+  /** Optional active JBT installer kit token (`jbt_inst_...`) authorizing rebinding during reinstall. */
+  installerToken?: string | null;
 };
 
 export type VerifyLicenseResponse =
@@ -1021,10 +1023,63 @@ export async function verifyOnPremLicenseRequest(
       },
     );
   } else if (boundInst !== req.installationId || (boundFp && boundFp !== req.fingerprintHash)) {
-    return deny(
-      req.mode === "activate" ? "LICENSE_ALREADY_BOUND" : "INSTALLATION_MISMATCH",
-      "This license is bound to a different server installation. Ask a JBT Platform Admin to reset hardware binding for server migration.",
-    );
+    let authorizedRebindTokenId: number | null = null;
+    if (req.mode === "activate" && req.installerToken?.trim()) {
+      try {
+        const tokHash = createHash("sha256").update(req.installerToken.trim(), "utf8").digest("hex");
+        const [tokRows] = await db.query<RowDataPacket[]>(
+          `SELECT id, organization_id, business_profile_id, license_id, status, expires_at
+           FROM onprem_installer_tokens
+           WHERE token_hash = :tokHash
+           LIMIT 1`,
+          { tokHash },
+        );
+        const tok = Array.isArray(tokRows) ? tokRows[0] : null;
+        if (tok && String(tok.status) !== "revoked") {
+          const expMs = new Date(String(tok.expires_at)).getTime();
+          const matchesLicense =
+            (tok.license_id != null && Number(tok.license_id) === licenseId) ||
+            (Number(tok.organization_id) === Number(row.organization_id) &&
+              Number(tok.business_profile_id) === Number(row.business_profile_id));
+          if (!Number.isNaN(expMs) && expMs > Date.now() && matchesLicense) {
+            authorizedRebindTokenId = Number(tok.id);
+          }
+        }
+      } catch {
+        authorizedRebindTokenId = null;
+      }
+    }
+
+    if (authorizedRebindTokenId != null) {
+      await db.query(
+        `UPDATE onprem_licenses
+         SET bound_installation_id = :inst, bound_fingerprint_hash = :fp, bound_hostname = :host, bound_at = CURRENT_TIMESTAMP
+         WHERE id = :id`,
+        {
+          id: licenseId,
+          inst: req.installationId.slice(0, 64),
+          fp: req.fingerprintHash.slice(0, 64),
+          host: req.hostname ? req.hostname.slice(0, 255) : null,
+        },
+      );
+      await writeLicenseAudit(db, {
+        licenseId,
+        eventType: "binding_transferred",
+        outcome: "ok",
+        installationId: req.installationId,
+        ip: req.ip ?? null,
+        detail: {
+          reason: "installer_token_rebind",
+          previousInstallationId: boundInst,
+          installerTokenId: authorizedRebindTokenId,
+        },
+      });
+    } else {
+      return deny(
+        req.mode === "activate" ? "LICENSE_ALREADY_BOUND" : "INSTALLATION_MISMATCH",
+        "This license is bound to a different server installation. Ask a JBT Platform Admin to reset hardware binding for server migration.",
+      );
+    }
   }
 
   const maxUsers = Number(row.max_users ?? 15);

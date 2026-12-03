@@ -22,6 +22,7 @@ const VerifyBodySchema = z.object({
   appVersion: z.string().trim().max(48).optional().nullable(),
   currentLogoSha256: z.string().trim().max(128).optional().nullable(),
   nonce: z.string().trim().min(8).max(128),
+  installerToken: z.string().trim().min(16).max(160).optional().nullable(),
 });
 
 const ReleaseBodySchema = z.object({

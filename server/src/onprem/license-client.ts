@@ -271,17 +271,20 @@ export class OnPremLicenseClient {
    */
   async activate(input: {
     licenseKey: string;
+    installerToken?: string | null;
     licenseServerUrl?: string;
     organizationName?: string;
   }): Promise<LicenseCheckOutcome> {
     const inst = await this.ensureInstance();
     const serverUrl = normalizeLicenseServerUrl(input.licenseServerUrl?.trim() || inst.licenseServerUrl || this.defaultServerUrl);
     let licenseKey = input.licenseKey.trim();
+    let installerToken = input.installerToken?.trim() || null;
     if (!licenseKey) {
       return { allowed: false, code: "LICENSE_KEY_REQUIRED", error: "License key is required.", status: "unactivated" };
     }
     // Convenience: the installer's bootstrap token (jbt_inst_...) is accepted too and exchanged for the license key.
     if (/^jbt_inst_/i.test(licenseKey)) {
+      if (!installerToken) installerToken = licenseKey;
       const resolved = await this.resolveInstallerToken(serverUrl, licenseKey);
       if (!resolved.ok) {
         return { allowed: false, code: resolved.code, error: resolved.error, status: "unactivated" };
@@ -302,6 +305,7 @@ export class OnPremLicenseClient {
       branchCount: Math.max(1, counts.branchCount),
       appVersion: this.appVersion,
       ...(currentLogoSha256 ? { currentLogoSha256 } : {}),
+      ...(installerToken ? { installerToken } : {}),
       nonce,
     });
 

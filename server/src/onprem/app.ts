@@ -119,6 +119,7 @@ export type OnPremAppOptions = {
 
 const SetupBodySchema = z.object({
   licenseKey: z.string().trim().min(8).max(128),
+  installerToken: z.string().trim().min(16).max(160).optional().nullable(),
   licenseServerUrl: z.string().trim().url().optional(),
   organizationName: z.string().trim().min(2).max(200),
   businessName: z.string().trim().min(2).max(200),
@@ -392,6 +393,7 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
     const data = parsed.data;
     const activation = await licenseClient.activate({
       licenseKey: data.licenseKey,
+      installerToken: data.installerToken ?? undefined,
       licenseServerUrl: data.licenseServerUrl,
       organizationName: data.organizationName,
     });

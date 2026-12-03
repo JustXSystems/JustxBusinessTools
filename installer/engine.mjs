@@ -1055,6 +1055,7 @@ export async function activateInstalledErp(params) {
   const {
     apiBaseUrl,
     manifest,
+    installerToken = "",
     adminEmail,
     adminName = "ERP Administrator",
     adminPassword,
@@ -1075,6 +1076,7 @@ export async function activateInstalledErp(params) {
         headers: { "Content-Type": "application/json", Connection: "close" },
         body: JSON.stringify({
           licenseKey: key,
+          ...(installerToken ? { installerToken } : {}),
           organizationName: manifest.organization?.organizationName || manifest.organization?.businessName || "My Organization",
           businessName: manifest.organization?.businessName || manifest.organization?.organizationName || "My Business",
           gstin: manifest.organization?.gstin || undefined,
@@ -1145,7 +1147,7 @@ export async function runActivateExisting(params) {
 
   const email = (adminEmail || manifest.organization?.email || "admin@erp.local").trim().toLowerCase();
   const password = adminPassword && adminPassword.length >= 10 ? adminPassword : `Jbt#${crypto.randomBytes(9).toString("base64url")}`;
-  const act = await activateInstalledErp({ apiBaseUrl, manifest, adminEmail: email, adminName, adminPassword: password, fetchImpl, retryDelayMs });
+  const act = await activateInstalledErp({ apiBaseUrl, manifest, installerToken: token, adminEmail: email, adminName, adminPassword: password, fetchImpl, retryDelayMs });
   const appUrl = env.ONPREM_PUBLIC_URL || `http://127.0.0.1:${env.WEB_PORT || 3000}`;
   let loginFile = null;
   if (act.activated && !act.alreadySetUp) loginFile = await writeFirstLoginFile(installDir, { appUrl, email, password }).catch(() => null);
@@ -1378,6 +1380,7 @@ export async function runInstallationPipeline(params) {
     const act = await activateInstalledErp({
       apiBaseUrl,
       manifest,
+      installerToken: token,
       adminEmail: effectiveAdminEmail,
       adminName,
       adminPassword: effectiveAdminPassword,

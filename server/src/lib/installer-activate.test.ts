@@ -21,12 +21,17 @@ function fakeFetch(responses: Array<{ status: number; body?: unknown } | Error>)
 const base = { apiBaseUrl: "http://127.0.0.1:4000", manifest, adminEmail: "a@x.test", adminPassword: "Passw0rd!Passw0rd", retryDelayMs: 0 };
 
 describe("activateInstalledErp (zero-touch post-install activation)", () => {
-  it("activates with the subscription's license key", async () => {
+  it("activates with the subscription's license key and forwards installerToken for automatic rebind", async () => {
     const f = fakeFetch([{ status: 201, body: {} }]);
-    const r = await activateInstalledErp({ ...base, fetchImpl: f.fn });
+    const r = await activateInstalledErp({ ...base, installerToken: "jbt_inst_abc1234567890000", fetchImpl: f.fn });
     expect(r).toMatchObject({ activated: true, alreadySetUp: false });
     expect(f.calls[0].url).toBe("http://127.0.0.1:4000/api/onprem/setup");
-    expect(f.calls[0].body).toMatchObject({ licenseKey: "JBT-IMS-AAAA-BBBB-CCCC-DDDD", businessName: "Acme HQ", adminEmail: "a@x.test" });
+    expect(f.calls[0].body).toMatchObject({
+      licenseKey: "JBT-IMS-AAAA-BBBB-CCCC-DDDD",
+      installerToken: "jbt_inst_abc1234567890000",
+      businessName: "Acme HQ",
+      adminEmail: "a@x.test",
+    });
   });
 
   it("retries while the API is still warming up (network error, 503) and then succeeds", async () => {

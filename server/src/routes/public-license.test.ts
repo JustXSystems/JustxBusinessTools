@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import express from "express";
 import type { Pool } from "mysql2/promise";
 import { describe, expect, it, vi } from "vitest";
@@ -49,8 +50,22 @@ type MockLicenseRow = {
   archived_at: string | null;
 };
 
-function makeLicenseDb(row: MockLicenseRow): Pool {
+type MockInstallerTokenRow = {
+  id: number;
+  token_hash: string;
+  organization_id: number;
+  business_profile_id: number;
+  license_id: number | null;
+  status: "active" | "revoked";
+  expires_at: string;
+};
+
+function makeLicenseDb(row: MockLicenseRow, installerTokens: MockInstallerTokenRow[] = []): Pool {
   const query = vi.fn(async (sql: string, params?: Record<string, unknown>) => {
+    if (sql.includes("FROM onprem_installer_tokens")) {
+      const hit = installerTokens.find((t) => t.token_hash === params?.tokHash);
+      return [hit ? [{ ...hit }] : [], []];
+    }
     if (sql.includes("FROM onprem_licenses l")) {
       if (params?.hash === row.license_key_hash) return [[{ ...row }], []];
       return [[], []];
@@ -81,7 +96,7 @@ function makeLicenseDb(row: MockLicenseRow): Pool {
 describe("JBT Online License Authority API (/api/license/v1)", () => {
   const kp = generateEd25519KeyPair("jbt-test-v1");
 
-  function setup(overrides: Partial<MockLicenseRow> = {}) {
+  function setup(overrides: Partial<MockLicenseRow> = {}, installerTokens: MockInstallerTokenRow[] = []) {
     const gen = generateLicenseKey(overrides.product ?? "ims");
     const row: MockLicenseRow = {
       id: 101,
@@ -111,7 +126,7 @@ describe("JBT Online License Authority API (/api/license/v1)", () => {
     app.use(
       "/api/license/v1",
       createPublicLicenseRouter({
-        db: makeLicenseDb(row),
+        db: makeLicenseDb(row, installerTokens),
         keyPair: kp,
         loadImsModules: async () => ["dashboard", "sales", "bom", "settings"],
         loadFeatures: async () => ({ "ims.bom.sample_templates": true }),
@@ -145,6 +160,33 @@ describe("JBT Online License Authority API (/api/license/v1)", () => {
 
     const bad = await httpJson(app, "POST", "/api/license/v1/deactivate", { licenseKey: "JBT-WRONG-KEY-00000", installationId: "inst-old-0001" });
     expect(bad.status).toBe(404);
+  });
+
+  it("auto-rebinds an already-bound license when activation includes a valid org-scoped installerToken", async () => {
+    const goodTok = "jbt_inst_111111111111111111111111111111111111111111111111";
+    const revokedTok = "jbt_inst_222222222222222222222222222222222222222222222222";
+    const otherOrgTok = "jbt_inst_333333333333333333333333333333333333333333333333";
+    const hash = (t: string) => createHash("sha256").update(t, "utf8").digest("hex");
+    const { app, key, row } = setup(
+      { bound_installation_id: "inst-stale-0001", bound_fingerprint_hash: "a".repeat(64) },
+      [
+        { id: 1, token_hash: hash(goodTok), organization_id: 5, business_profile_id: 22, license_id: 101, status: "active", expires_at: new Date(Date.now() + 3600_000).toISOString() },
+        { id: 2, token_hash: hash(revokedTok), organization_id: 5, business_profile_id: 22, license_id: 101, status: "revoked", expires_at: new Date(Date.now() + 3600_000).toISOString() },
+        { id: 3, token_hash: hash(otherOrgTok), organization_id: 99, business_profile_id: 99, license_id: 999, status: "active", expires_at: new Date(Date.now() + 3600_000).toISOString() },
+      ],
+    );
+    const reqBase = { licenseKey: key, installationId: "inst-fresh-0002", fingerprintHash: "b".repeat(64), product: "ims", nonce: "nonce-rebind-1" };
+
+    // Revoked or wrong-org installer token must still be rejected
+    expect((await httpJson(app, "POST", "/api/license/v1/activate", { ...reqBase, installerToken: revokedTok })).status).toBe(409);
+    expect((await httpJson(app, "POST", "/api/license/v1/activate", { ...reqBase, installerToken: otherOrgTok })).status).toBe(409);
+
+    // Valid active installer token for the same org/license automatically rebinds and issues a signed lease
+    const ok = await httpJson(app, "POST", "/api/license/v1/activate", { ...reqBase, installerToken: goodTok });
+    expect(ok.status).toBe(200);
+    expect(ok.json.valid).toBe(true);
+    expect(row.bound_installation_id).toBe("inst-fresh-0002");
+    expect(row.bound_fingerprint_hash).toBe("b".repeat(64));
   });
 
   it("activates, binds installation, and verifies every login with signed Ed25519 lease", async () => {
