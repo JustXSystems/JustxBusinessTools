@@ -481,7 +481,7 @@ Filters: **Pending** = `pending` + `failed` + `opened` (UI note: “Pending / fa
 | **Admin** | Admin Console; may also use Operator Email Outbox / Sync Center with full access; login lands on `/admin` — [`ROLES.md`](ROLES.md) |
 | **Company Owner** | Profile email templates, accent; **Email webhook URL** (Path A per GSTIN); Sync Center setup if Path C / UNC; Email Outbox R/W |
 | **Staff** | Send quotations; Email Outbox actions; Outlook ready on their PC for B/C (agent installed by Owner); **no** Sync Center menu |
-| **Viewer** | No Email Outbox — Home + My Tools only |
+| **Viewer** | No Email Outbox — Home + Tool Market only |
 
 ---
 

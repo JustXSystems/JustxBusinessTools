@@ -29,7 +29,7 @@ const ROLES: Array<{ id: "owner" | "admin" | "staff" | "viewer"; label: string; 
   { id: "owner", label: "Owner", hint: "Full Business Profile, Sync Center, team" },
   { id: "admin", label: "Org Admin", hint: "Same as Owner on operator; no /admin" },
   { id: "staff", label: "Staff", hint: "Tools + Email Outbox; Profile read-only" },
-  { id: "viewer", label: "Viewer", hint: "Home + My Tools only" },
+  { id: "viewer", label: "Viewer", hint: "Home + Tool Market only" },
 ];
 
 function safeNext(raw: string | null): string {

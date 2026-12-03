@@ -72,7 +72,7 @@ describe("BAU org roles (live clients)", () => {
     expect(operatorNavForUser(u).workspace.map((i) => i.href)).not.toContain("/sync");
   });
 
-  it("viewer keeps Home + My Tools only", () => {
+  it("viewer keeps Home + Tool Market only", () => {
     const u = user({ role: "viewer", isPlatformAdmin: false });
     expect(canAccessPath(u, "/")).toBe(true);
     expect(canAccessPath(u, "/subscription")).toBe(true);
@@ -85,7 +85,7 @@ describe("BAU org roles (live clients)", () => {
     expect(mobileNavForUser(u).some((i) => i.href === "/subscription")).toBe(true);
   });
 
-  it("personal (no-GSTIN) owner keeps Home, Profile, My tools only", () => {
+  it("personal (no-GSTIN) owner keeps Home, Profile, Tool Market only", () => {
     const u = user({
       role: "owner",
       isPlatformAdmin: false,

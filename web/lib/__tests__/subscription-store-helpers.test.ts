@@ -129,6 +129,20 @@ describe("subscription-store-helpers", () => {
     });
     expect(alerts.map((s) => s.toolId)).toEqual(["invoice"]);
 
+    // "My Tools" = what the organization holds a licence for: paid, trial, or a free tool it added — not free tools it hasn't.
+    const mine = (skus: ToolCatalogSku[]) =>
+      filterStoreCatalog(skus, { query: "", chip: "active", userCategory: "business", scope: "all" }).map((s) => s.toolId);
+    const base = SKUS[0];
+    const sku = (toolId: string, over: Partial<ToolCatalogSku>): ToolCatalogSku => ({ ...base, toolId, ...over });
+    expect(
+      mine([
+        sku("paidheld", { includedFree: false, licensed: true, licenseHeld: true }),
+        sku("freeadded", { includedFree: true, licensed: true, licenseHeld: true }),
+        sku("freenotadded", { includedFree: true, licensed: true, licenseHeld: false }),
+        sku("paidnot", { includedFree: false, licensed: false, licenseHeld: false }),
+      ]),
+    ).toEqual(["paidheld", "freeadded"]);
+
     const packs: ProductPack[] = [
       {
         id: "sales_pack",

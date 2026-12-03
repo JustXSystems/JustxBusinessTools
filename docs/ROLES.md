@@ -35,7 +35,7 @@ Canonical rules for **platform super users**, **Org Admin**, **Owner**, **Staff*
 | **Sync Center** | R/W | R/W | R/W | — | — |
 | **Email Outbox** | R/W | R/W | R/W | R/W | — |
 | **Notifications** | R/W | R/W | R/W | Read | — |
-| **My Tools** | R/W | R/W | R/W | R/W | R/W |
+| **Tool Market** | R/W | R/W | R/W | R/W | R/W |
 | **Admin Console** link | Yes | — | — | — | — |
 
 Legend: **R/W** = read + write / actions · **Read** = view · **—** = menu hidden; deep links redirect away.
@@ -67,7 +67,7 @@ Legend: **R/W** = read + write / actions · **Read** = view · **—** = menu hi
 ### Owner
 
 - Operator View only — **no** Admin Console.
-- Read/write: Home, Business Profile, Sync Center, Email Outbox, Notifications, My Tools.
+- Read/write: Home, Business Profile, Sync Center, Email Outbox, Notifications, Tool Market.
 - **Business Profile → Team:** invite Staff/Viewer, approve join requests, change roles, suspend/reactivate, grant/revoke access to the active Business Profile.
 - Configures **Company document delivery** and installs the **desktop sync agent** via Sync Center.
 - Scoped to Business Profiles they belong to. Tool commercial licenses are assigned by platform super users under Admin → Access Fabric.
@@ -75,14 +75,14 @@ Legend: **R/W** = read + write / actions · **Read** = view · **—** = menu hi
 ### Staff
 
 - Operator View only — **no** Admin Console, **no** Sync Center.
-- **Home** (read), **Business Profile** (read), **Email Outbox** (read/write/action), **Notifications** (read), **My Tools** (read/write/action).
+- **Home** (read), **Business Profile** (read), **Email Outbox** (read/write/action), **Notifications** (read), **Tool Market** (read/write/action).
 - Generate quotations / surveys; send email via Outbox; do **not** configure Drive/UNC or download Sync Center setup.
 - Scoped to Business Profiles they belong to.
 
 ### Viewer
 
 - Operator View only — **no** Admin Console.
-- **Home** (read) and **My Tools** (read/write/action) only.
+- **Home** (read) and **Tool Market** (read/write/action) only.
 - No Business Profile, Sync Center, Email Outbox, or Notifications menus.
 - Scoped to Business Profiles they belong to.
 

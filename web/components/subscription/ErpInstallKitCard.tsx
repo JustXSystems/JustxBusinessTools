@@ -298,7 +298,7 @@ export function ErpInstallKitCard({ fullPage = false }: { fullPage?: boolean }) 
             Subscribe to <strong>IMS Dealer ERP</strong>, <strong>BOS Enterprise</strong>, or <strong>Both</strong>{" "}
             on your{" "}
             <Link href="/subscription" className="underline font-semibold text-white">
-              Subscription page
+              Tool Market
             </Link>{" "}
             (Cloud SaaS) to unlock the automated On-Premise ERP Installation Kit.
           </div>

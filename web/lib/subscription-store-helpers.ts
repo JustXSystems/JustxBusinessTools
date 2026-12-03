@@ -244,7 +244,8 @@ export function filterStoreCatalog(
 
     switch (opts.chip) {
       case "active":
-        return sku.licensed && !sku.includedFree;
+        // "My Tools": everything this organization holds a licence for — paid, trial, or a free tool it added.
+        return sku.licenseHeld === true || (sku.licensed && !sku.includedFree);
       case "trial_ready":
         return Boolean(sku.trialEligible);
       case "usage_alerts":

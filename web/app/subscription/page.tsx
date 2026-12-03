@@ -61,7 +61,7 @@ import { useBrandCopy } from "@/lib/use-brand-copy";
 
 const FILTER_CHIPS: Array<{ id: StoreFilterChip; label: string }> = [
   { id: "all", label: "All tools" },
-  { id: "active", label: "Active & trials" },
+  { id: "active", label: "My Tools" },
   { id: "trial_ready", label: "Free trial available" },
   { id: "usage_alerts", label: "Usage alerts" },
   { id: "paid", label: "Paid add-ons" },
@@ -525,9 +525,10 @@ export default function SubscriptionPage() {
           ←
         </Link>
         <div className="tool-header-text">
-          <div className="tool-header-title">Plans, Usage &amp; Subscriptions</div>
+          <div className="tool-header-title">Tool Market</div>
           <div className="tool-header-sub">
-            Intelligent modular pricing tailored to your workspace category — start trials with zero MRR impact.
+            Browse, try and license tools for your organization. Free tools need no payment. Once licensed, a tool
+            joins <strong>My Tools</strong> and can be shown on Home.
           </div>
         </div>
       </div>

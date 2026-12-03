@@ -63,7 +63,7 @@ const BUSINESS_PROFILE_TABS: Array<{ id: ProfileTab; label: string; hint: string
   { id: "brand", label: "Brand & UI", hint: "Theme, clock, alerts" },
   { id: "send", label: "Send Via", hint: "WhatsApp, email & follow-ups" },
   { id: "delivery", label: "Delivery", hint: "Downloads & file webhooks" },
-  { id: "tools", label: "Tools", hint: "Home screen" },
+  { id: "tools", label: "My Tools", hint: "Licensed tools on Home" },
   { id: "team", label: "Team", hint: "Roles & profile access" },
   { id: "legal", label: "Bank & terms", hint: "Banking & T&C" },
 ];
@@ -71,7 +71,7 @@ const BUSINESS_PROFILE_TABS: Array<{ id: ProfileTab; label: string; hint: string
 /** Individual / no-GSTIN accounts: personal details + home tools only. */
 const PERSONAL_PROFILE_TABS: Array<{ id: ProfileTab; label: string; hint: string }> = [
   { id: "personal", label: "Personal", hint: "Name, phone & email" },
-  { id: "tools", label: "Tools", hint: "Home screen" },
+  { id: "tools", label: "My Tools", hint: "Licensed tools on Home" },
 ];
 
 /** Tabs with more than one section render them collapsed by default. */
@@ -809,11 +809,11 @@ export default function ProfilePage() {
 
           {activeTab === "tools" ? (
       <div className="panel">
-        <h3 className="panel-title">Tools on home</h3>
+        <h3 className="panel-title">My Tools on Home</h3>
         <p className="section-note">
           Only the tools you select here appear on Home after login, and only tools this organization has a
-          licence for can be selected — free tools too (add them under Subscription; no payment needed). Click a
-          tool to select it; double-click to open it. Subscription / billing always shows the full catalog
+          licence for can be selected — free tools too (add them in the Tool Market; no payment needed). Click a
+          tool to select it; double-click to open it. The Tool Market always shows the full catalog
           {hasBusinessGstin
             ? ". Justxsystems admins assign commercial licenses in Admin → Access Fabric."
             : "."}

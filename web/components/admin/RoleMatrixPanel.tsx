@@ -122,7 +122,7 @@ export function RoleMatrixPanel() {
         <>
           Only Justxsystems platform super users open <code className="admin-cc-code">/admin</code>. Org Owner and org
           Admin manage team and settings from operator Business Profile. Tool licenses are assigned only in Access Fabric
-          (platform). Staff can view Profile and use Email Outbox / My Tools; Viewer sees Home and My Tools only. Owner
+          (platform). Staff can view Profile and use Email Outbox / Tool Market; Viewer sees Home and Tool Market only. Owner
           row, Admin Console, and Assign tool licenses are locked.
         </>
       }

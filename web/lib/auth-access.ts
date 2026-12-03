@@ -22,10 +22,10 @@ export type AccessLevel = "none" | "read" | "write";
  *   Operator menus require `actAsRole` from `/enter` (troubleshooting)
  * - Org Admin: Operator only — Business Profile settings/team like Owner; no `/admin`
  * - Owner: Operator only; R/W Home, Business Profile, Sync Center, Email Outbox,
- *   Notifications, My Tools; scoped to their Business Profile
+ *   Notifications, Tool Market; scoped to their Business Profile
  * - Staff: Operator only; Home(read), Business Profile(read), Email Outbox(write),
- *   Notifications(read), My Tools(write); no Sync Center / Admin Console
- * - Viewer: Operator only; Home(read), My Tools(write); no Admin Console
+ *   Notifications(read), Tool Market(write); no Sync Center / Admin Console
+ * - Viewer: Operator only; Home(read), Tool Market(write); no Admin Console
  */
 const ROLE_AREA_ACCESS: Record<OrgRole, Record<AccessArea, AccessLevel>> = {
   admin: {
@@ -176,7 +176,7 @@ export function canAccessPath(
 ): boolean {
   const area = accessAreaForPath(pathname);
   if (!area) return true;
-  // Personal (no-GSTIN) users: Home, Profile, My tools / personal tools only.
+  // Personal (no-GSTIN) users: Home, Profile, Tool Market / personal tools only.
   if (isPersonalAccount(user)) {
     if (area === "adminConsole") return canAccessArea(user, area);
     return area === "home" || area === "businessProfile" || area === "myTools";

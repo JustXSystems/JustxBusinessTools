@@ -91,7 +91,7 @@ export default function InstallKitPortalPage() {
         <div className="ik-topbar">
           <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
             <Link href="/subscription" className="ik-back">
-              ← Subscription
+              ← Tool Market
             </Link>
             <span className="ik-brand-chip">
               <span className="ik-logo-zoom">

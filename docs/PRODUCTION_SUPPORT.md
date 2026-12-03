@@ -84,7 +84,7 @@ Canonical detail: [`ROLES.md`](ROLES.md).
 | Owner | No (uses Profile app) | Operator Home | Yes | Yes | Yes | Yes | R/W | R/W | R/W | R/W |
 | Org Admin | No | Operator Home | Yes | Yes | Yes | Yes | R/W | R/W | R/W | R/W |
 | Staff | No | Operator Home | No | Yes | No | No | — | R/W | Read | Read |
-| Viewer | No | Operator Home | No | Yes (My Tools) | No | No | — | — | — | — |
+| Viewer | No | Operator Home | No | Yes (Tool Market) | No | No | — | — | — | — |
 
 Hard rules:
 

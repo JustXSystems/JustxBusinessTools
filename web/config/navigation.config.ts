@@ -41,7 +41,7 @@ export const navigationConfig = {
     { href: "/notifications", label: "Notifications", icon: "notifications" as const },
   ],
   account: [
-    { href: "/subscription", label: "My tools", icon: "subscription" as const },
+    { href: "/subscription", label: "Tool Market", icon: "subscription" as const },
   ],
   /** Alias for workspace — Home / Profile / Sync / Notifications */
   primary: [
@@ -55,21 +55,21 @@ export const navigationConfig = {
     { href: "/", label: "Home", icon: "home" as const },
     { href: "/sync", label: "Sync", icon: "sync" as const },
     { href: "/email-outbox", label: "Email", icon: "email" as const },
-    { href: "/subscription", label: "Tools", icon: "subscription" as const },
+    { href: "/subscription", label: "Market", icon: "subscription" as const },
     { href: "/notifications", label: "Alerts", icon: "notifications" as const },
   ],
-  /** Personal (no-GSTIN) operator chrome — Home, Profile, My tools only. */
+  /** Personal (no-GSTIN) operator chrome — Home, Profile, Tool Market only. */
   personalWorkspace: [
     { href: "/", label: "Home", icon: "home" as const },
     { href: "/profile", label: "Profile", icon: "profile" as const },
   ],
   personalAccount: [
-    { href: "/subscription", label: "My tools", icon: "subscription" as const },
+    { href: "/subscription", label: "Tool Market", icon: "subscription" as const },
   ],
   personalMobileBottom: [
     { href: "/", label: "Home", icon: "home" as const },
     { href: "/profile", label: "Profile", icon: "profile" as const },
-    { href: "/subscription", label: "Tools", icon: "subscription" as const },
+    { href: "/subscription", label: "Market", icon: "subscription" as const },
   ],
 } as const;
 
