@@ -87,10 +87,13 @@ When a customer clicks **Download Slim Kit** (or generates the 1-line command), 
 The installer runs `docker compose pull`, so the images in the manifest must exist **and be anonymously pullable**.
 If customers see `error from registry: denied`, one of these is missing:
 
-1. **Images were never published.** Run the *Build On-Premise ERP Appliance Images* workflow
-   (`Actions → Run workflow`, `product = all`, **`push_images = true`**) or push a tag `onprem-v<version>`.
+1. **Images were never published.** This is automatic: every push to `master` that touches on-prem code
+   (`web/`, `server/`, `shared/`, `mysql/`, `scripts/`, `desktop-sync-agent/`, `deploy/onprem/`, root `package*.json`)
+   rebuilds and publishes the images from that commit, after the on-prem tests pass. Docs-only and SaaS-only commits skip the build.
+   Version tags (`onprem-v<version>`) and manual runs (`Actions → Run workflow`, `push_images = true`) publish too.
    It publishes `ghcr.io/justxsystems/justx-onprem-api:latest` and
-   `ghcr.io/justxsystems/justx-onprem-web:<ims|bos|suite>-latest` (there is no bare `:latest` web tag).
+   `ghcr.io/justxsystems/justx-onprem-web:<ims|bos|suite>-latest` (there is no bare `:latest` web tag),
+   plus `sha-<commit>` tags so every on-prem build maps to one commit (the same commit SaaS deploys from `master`).
 2. **Packages are private** (GHCR default). Pick one:
    - **Public (simplest, no secrets):** GitHub -> org *Packages* -> `justx-onprem-api` / `justx-onprem-web` -> *Package settings* -> *Danger Zone* -> *Change visibility* -> **Public**. GitHub has no API for this, so it is a one-time manual click per package.
    - **Private + registry token (automatic for customers):** create a GitHub token with only `read:packages` and set these on the JBT server: `ONPREM_REGISTRY_USER` (the token owner's GitHub username) and `ONPREM_REGISTRY_TOKEN` (optional `ONPREM_REGISTRY_SERVER`, default `ghcr.io`). The signed manifest then carries the read-only credentials; the installer runs `docker login` (token via stdin, never on the command line or in logs), pulls, and logs out. The token is never shown in the setup UI.

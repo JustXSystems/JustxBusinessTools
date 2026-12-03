@@ -1,6 +1,19 @@
 name: Build On-Premise ERP Appliance Images
 
+# Keeps on-prem in sync with SaaS: every push to master that touches code the
+# images are built from (web/, server/, shared/, mysql/, scripts/,
+# desktop-sync-agent/, deploy/onprem/, root package files) rebuilds and publishes
+# :latest / :<product>-latest from that same commit. Version tags (onprem-v*),
+# manual runs and first builds always publish.
+#
+# Customers pick the update up with: docker compose pull && docker compose up -d
+# (or deploy/onprem/upgrade.sh).
+
 on:
+  push:
+    branches: [master]
+    tags:
+      - "onprem-v*"
   workflow_dispatch:
     inputs:
       product:
@@ -18,17 +31,57 @@ on:
         required: false
         default: false
         type: boolean
-  push:
-    tags:
-      - "onprem-v*"
 
 permissions:
   contents: read
   packages: write
 
+# One image build at a time, in push order, so :latest always ends on the newest commit.
+concurrency:
+  group: onprem-images
+  cancel-in-progress: false
+
 jobs:
+  changes:
+    name: Decide whether on-prem images need a rebuild
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.decide.outputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check changed paths
+        id: decide
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          build=true
+          reason="manual run, version tag or first build"
+          if [[ "$EVENT" == "push" && "$REF" == "refs/heads/master" ]]; then
+            reason="no usable base commit, rebuilding to be safe"
+            if [[ ! "$BEFORE" =~ ^0+$ ]] && git cat-file -e "$BEFORE" 2>/dev/null; then
+              CHANGED="$(git diff --name-only "$BEFORE" "$SHA")"
+              if grep -Eq '^(web|server|shared|mysql|scripts|desktop-sync-agent|deploy/onprem)/|^(package|package-lock)\.json$|^\.github/workflows/onprem-build\.yml$' <<< "$CHANGED"; then
+                reason="on-prem code changed"
+              else
+                build=false
+                reason="no on-prem code changed (docs or SaaS-only files)"
+              fi
+            fi
+          fi
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+          echo "==> build=$build - $reason"
+
   verify:
     name: Test On-Premise Core, License SDK & SSO
+    needs: changes
+    if: needs.changes.outputs.build == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -43,7 +96,7 @@ jobs:
 
   build-api:
     name: Build On-Premise API Image
-    needs: verify
+    needs: [changes, verify]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -52,7 +105,7 @@ jobs:
         id: own
         run: echo "owner=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
       - name: Log in to GHCR
-        if: startsWith(github.ref, 'refs/tags/onprem-v') || inputs.push_images == true
+        if: github.event_name == 'push' || inputs.push_images == true
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
@@ -63,17 +116,19 @@ jobs:
         with:
           context: .
           file: deploy/onprem/Dockerfile.api
-          push: ${{ startsWith(github.ref, 'refs/tags/onprem-v') || inputs.push_images == true }}
+          push: ${{ github.event_name == 'push' || inputs.push_images == true }}
           tags: |
             ghcr.io/${{ steps.own.outputs.owner }}/justx-onprem-api:latest
             ghcr.io/${{ steps.own.outputs.owner }}/justx-onprem-api:${{ github.ref_name }}
+            ghcr.io/${{ steps.own.outputs.owner }}/justx-onprem-api:sha-${{ github.sha }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.description=Justxsystems On-Premise ERP API
+            org.opencontainers.image.revision=${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Check image visibility (warns if private)
-        if: startsWith(github.ref, 'refs/tags/onprem-v') || inputs.push_images == true
+        if: github.event_name == 'push' || inputs.push_images == true
         env:
           IMAGE: ghcr.io/${{ steps.own.outputs.owner }}/justx-onprem-api:latest
         run: |
@@ -86,7 +141,7 @@ jobs:
 
   build-web:
     name: Build On-Premise Web Image (${{ matrix.product }})
-    needs: verify
+    needs: [changes, verify]
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -104,7 +159,7 @@ jobs:
         id: own
         run: echo "owner=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
       - name: Log in to GHCR
-        if: (startsWith(github.ref, 'refs/tags/onprem-v') || inputs.push_images == true) && (github.event_name != 'workflow_dispatch' || inputs.product == 'all' || inputs.product == matrix.product)
+        if: (github.event_name == 'push' || inputs.push_images == true) && (github.event_name != 'workflow_dispatch' || inputs.product == 'all' || inputs.product == matrix.product)
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
@@ -118,17 +173,19 @@ jobs:
           file: deploy/onprem/Dockerfile.web
           build-args: |
             APP_PRODUCT=${{ matrix.product }}
-          push: ${{ startsWith(github.ref, 'refs/tags/onprem-v') || inputs.push_images == true }}
+          push: ${{ github.event_name == 'push' || inputs.push_images == true }}
           tags: |
             ghcr.io/${{ steps.own.outputs.owner }}/justx-onprem-web:${{ matrix.product }}-latest
             ghcr.io/${{ steps.own.outputs.owner }}/justx-onprem-web:${{ matrix.product }}-${{ github.ref_name }}
+            ghcr.io/${{ steps.own.outputs.owner }}/justx-onprem-web:${{ matrix.product }}-sha-${{ github.sha }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.description=Justxsystems On-Premise ERP Web (${{ matrix.product }})
+            org.opencontainers.image.revision=${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Check image visibility (warns if private)
-        if: (startsWith(github.ref, 'refs/tags/onprem-v') || inputs.push_images == true) && (github.event_name != 'workflow_dispatch' || inputs.product == 'all' || inputs.product == matrix.product)
+        if: (github.event_name == 'push' || inputs.push_images == true) && (github.event_name != 'workflow_dispatch' || inputs.product == 'all' || inputs.product == matrix.product)
         env:
           IMAGE: ghcr.io/${{ steps.own.outputs.owner }}/justx-onprem-web:${{ matrix.product }}-latest
         run: |
