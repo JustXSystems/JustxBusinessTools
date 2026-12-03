@@ -21,6 +21,7 @@ import {
   useToast,
   type BosCommand,
 } from "@/components/bos";
+import { isOnPremDeployment } from "@/lib/deployment-mode";
 import { publicAssetUrl, withBasePath } from "@/lib/base-path";
 import { bos, BosApiError, type BosSession, type BosSettings } from "@/lib/bos-app/api";
 import { initialsOf } from "@/lib/bos-app/format";
@@ -221,7 +222,13 @@ function Shell({ session: initial, mode, onSignOut }: { session: BosSession; mod
     { id: "theme", section: "Quick actions", label: `Switch to ${theme === "dark" ? "light" : "dark"} mode`, icon: "◐", onSelect: toggleTheme },
     mode === "tool"
       ? { id: "fullscreen", section: "Quick actions", label: "Open BOS as a full-screen app", icon: "⤢", onSelect: () => window.open(withBasePath("/bos"), "_blank", "noopener") }
-      : { id: "jbt", section: "Quick actions", label: "Open Justxsystems Business Tools", icon: "⤺", onSelect: () => window.location.assign(withBasePath("/")) },
+      : {
+          id: "jbt",
+          section: "Quick actions",
+          label: isOnPremDeployment() ? "Open Suite Home" : "Open Justxsystems Business Tools",
+          icon: "⤺",
+          onSelect: () => window.location.assign(withBasePath("/")),
+        },
     ...(onSignOut ? [{ id: "signout", section: "Quick actions", label: "Sign out", icon: "⎋", onSelect: onSignOut }] : []),
   ];
 

@@ -467,7 +467,22 @@ describe("End-to-end Company Logo push from JBT Online to On-Premise Server", ()
       expect(effAfter.clockDisplay).toEqual({ visible: false, format: "dd_mm_yyyy_hm" });
       expect(effAfter.licensedToolIds).toEqual(["imsdealer", "bos"]);
 
-      // 9. Notifications mark-all-read + standalone auth methods endpoint work cleanly
+      // 9. Notifications list + mark-all-read + standalone auth methods endpoint work cleanly
+      const notifRes = await fetch(`${baseUrl}/api/notifications`, { headers: { Cookie: cookie } });
+      expect(notifRes.status).toBe(200);
+      const notifJson = (await notifRes.json()) as {
+        items: unknown[];
+        unreadCount: number;
+        urgentCount: number;
+        categories: unknown[];
+        role: string;
+      };
+      expect(Array.isArray(notifJson.items)).toBe(true);
+      expect(Array.isArray(notifJson.categories)).toBe(true);
+      expect(typeof notifJson.unreadCount).toBe("number");
+      expect(typeof notifJson.urgentCount).toBe("number");
+      expect(notifJson.role).toBe("owner");
+
       const readAllRes = await fetch(`${baseUrl}/api/notifications/read-all`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Cookie: cookie },

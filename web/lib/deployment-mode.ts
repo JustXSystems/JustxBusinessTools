@@ -63,7 +63,24 @@ export function defaultOnPremLandingPath(product: AppProduct = getAppProduct()):
   return "/";
 }
 
-const SAAS_ONLY_PREFIXES = ["/admin", "/subscription", "/register", "/enter", "/googlemaps2mappls", "/pinway"];
+const SAAS_ONLY_PREFIXES = [
+  "/admin",
+  "/subscription",
+  "/register",
+  "/enter",
+  "/googlemaps2mappls",
+  "/pinway",
+  "/sync",
+  "/email-outbox",
+  "/install-kit",
+  "/tools",
+  "/profile",
+  "/tasks",
+  "/invoices",
+  "/expenses",
+  "/clients",
+  "/settings",
+];
 
 /** Returns true if `pathname` should be blocked in On-Premise mode for the configured/licensed product. */
 export function isBlockedOnPremPath(

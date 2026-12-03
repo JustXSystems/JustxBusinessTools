@@ -31,6 +31,7 @@ import { workspaceContentWidthPct } from "@/lib/page-layout";
 import { PoweredByFooter } from "@/components/layout/PoweredByFooter";
 import { getToolDefinition } from "@/config/tools.config";
 import { isImageIcon, resolveIconAssetUrl, resolveToolIconSize, resolveToolIconSource } from "@/lib/tool-icons";
+import { isOnPremDeployment } from "@/lib/deployment-mode";
 import { publicAssetUrl, withBasePath } from "@/lib/base-path";
 import { errorText, ims, ImsApiError, type ImsModuleKey, type ImsNotification, type ImsSearchResult, type ImsSession, type ImsSettings } from "@/lib/ims/api";
 import { isAssistantPage } from "@/lib/ims/assistant";
@@ -425,7 +426,13 @@ function Shell({ session: initial, mode, onSignOut }: { session: ImsSession; mod
           keywords: "standalone fullscreen expand",
           onSelect: () => openFullscreen(current.key, nav.intent?.module === current.key ? nav.intent.value : null),
         }
-      : { id: "jbt", section: "Preferences", label: "Open Justxsystems Business Tools", icon: "⤺", onSelect: () => window.location.assign(withBasePath("/")) },
+      : {
+          id: "jbt",
+          section: "Preferences",
+          label: isOnPremDeployment() ? "Open Suite Home" : "Open Justxsystems Business Tools",
+          icon: "⤺",
+          onSelect: () => window.location.assign(withBasePath("/")),
+        },
     {
       id: "nav-collapse",
       section: "Preferences",

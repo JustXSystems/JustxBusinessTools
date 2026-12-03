@@ -1994,8 +1994,69 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
       { tenantId: sess.activeTenantId, userId: sess.userId },
     );
     const list = Array.isArray(rows) ? rows : [];
-    const unreadCount = list.filter((n) => !n.read_at).length;
-    res.json({ notifications: list, unreadCount });
+    const categoryMeta: Record<string, { label: string; icon: string }> = {
+      approval: { label: "Approvals", icon: "check" },
+      reminder: { label: "Reminders", icon: "clock" },
+      billing: { label: "Billing", icon: "receipt" },
+      activity: { label: "Activity", icon: "send" },
+      system: { label: "System", icon: "shield" },
+      workflow: { label: "Workflow", icon: "bell" },
+    };
+    const classify = (ev: string): string => {
+      const e = ev.toLowerCase();
+      if (e.includes("approv") || e.includes("reject")) return "approval";
+      if (e.includes("remind") || e.includes("followup")) return "reminder";
+      if (e.includes("invoice") || e.includes("payment") || e.includes("bill")) return "billing";
+      if (e.includes("outbound") || e.includes("email") || e.includes("whatsapp")) return "activity";
+      if (e.includes("onprem") || e.includes("license") || e.includes("update")) return "system";
+      return "workflow";
+    };
+    const items = list.map((n) => {
+      const eventType = String(n.event_type ?? "activity");
+      const category = classify(eventType);
+      const rawSev = String(n.severity ?? "info").toLowerCase();
+      const severity =
+        rawSev === "critical" || rawSev === "urgent" || rawSev === "attention" ? rawSev : "info";
+      const createdAt = n.created_at ? new Date(String(n.created_at)).toISOString() : new Date().toISOString();
+      return {
+        id: String(n.id),
+        source: "event" as const,
+        eventType,
+        category,
+        severity,
+        toolId: eventType.startsWith("ims.") ? "imsdealer" : eventType.startsWith("bos.") ? "bos" : null,
+        icon: categoryMeta[category]?.icon ?? "bell",
+        title: String(n.title ?? ""),
+        text: String(n.body ?? ""),
+        date: createdAt.slice(0, 10),
+        href: n.href ? String(n.href) : null,
+        entityType: n.entity_type ? String(n.entity_type) : null,
+        entityId: n.entity_id ? String(n.entity_id) : null,
+        urgent: severity === "urgent" || severity === "critical",
+        read: Boolean(n.read_at),
+        createdAt,
+        businessProfileId: sess.activeTenantId,
+      };
+    });
+    const unreadCount = items.filter((n) => !n.read).length;
+    const urgentCount = items.filter((n) => n.urgent && !n.read).length;
+    const catCounts = new Map<string, number>();
+    for (const item of items) {
+      catCounts.set(item.category, (catCounts.get(item.category) ?? 0) + 1);
+    }
+    const categories = Array.from(catCounts.entries()).map(([id, count]) => ({
+      id,
+      label: categoryMeta[id]?.label ?? id,
+      count,
+    }));
+    res.json({
+      items,
+      notifications: list,
+      unreadCount,
+      urgentCount,
+      categories,
+      role: sess.role,
+    });
   });
 
   app.post("/api/notifications/read-all", async (req, res) => {
