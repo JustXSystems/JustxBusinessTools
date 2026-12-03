@@ -2,7 +2,7 @@ import type { Router } from "express";
 import type { PoolConnection } from "mysql2/promise";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { actorOf, isoDate, optText, parse, parsePatch, recordEvent, type BosDeps } from "./context.js";
+import { actorOf, entitledConnectors, isoDate, optText, parse, parsePatch, recordEvent, type BosDeps } from "./context.js";
 import { exec, json, money, one, rows } from "./db.js";
 import { forbidden, isManager, notFound, type BosActor } from "./host.js";
 import { normalizeLeavePolicy, parseWeekendDays, type LeavePolicy } from "./logic.js";
@@ -217,16 +217,21 @@ export async function createProject(
 
 export function registerWorkspace(router: Router, deps: BosDeps): void {
   /** Bootstrap for both the JBT tool and the standalone app. */
-  router.get("/session", async (_req, res) => {
+  router.get("/session", async (req, res) => {
     const actor = actorOf(res);
-    const [settings, brand] = await Promise.all([getSettings(deps, actor.tenantId), deps.host.brand(actor.tenantId).catch(() => null)]);
+    const [settings, brand, connectors] = await Promise.all([
+      getSettings(deps, actor.tenantId),
+      deps.host.brand(actor.tenantId).catch(() => null),
+      entitledConnectors(deps, req, actor),
+    ]);
     res.json({
       host: deps.host.id,
       actor: { name: actor.name, email: actor.email, role: actor.role, canManage: isManager(actor), userId: actor.userId },
       tenantId: actor.tenantId,
       settings,
       brand,
-      connectors: deps.connectors.map((c) => ({ id: c.id, label: c.label, icon: c.icon, href: c.href })),
+      /** Only tools this business profile is licensed for — the UI hides Connected Tools when this is empty. */
+      connectors: connectors.map((c) => ({ id: c.id, label: c.label, icon: c.icon, href: c.href })),
     });
   });
 

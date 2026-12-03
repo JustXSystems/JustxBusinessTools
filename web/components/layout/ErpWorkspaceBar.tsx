@@ -4,9 +4,12 @@ import Link from "next/link";
 import { useState } from "react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { usePlatformConfig } from "@/components/config/ConfigProvider";
-import { isBosLive } from "@/lib/bos-app/handoff";
+import { BOS_TOOL_ID, isBosLive } from "@/lib/bos-app/handoff";
 import { isProductEnabled } from "@/lib/deployment-mode";
 import type { SessionUser } from "@/lib/types/auth";
+
+/** Catalog / licence id of the IMS-Dealer tool (the SKU is `imsdealer`; BOS is `bos`). */
+const IMS_TOOL_ID = "imsdealer";
 
 export type WorkspaceNavState = {
   visible: boolean;
@@ -27,9 +30,15 @@ export function computeWorkspaceNavState(input: {
   > | null;
   currentApp: "ims" | "bos";
   catalog?: ReadonlyArray<{ id: string; available: boolean }> | null;
+  /**
+   * SaaS: tool ids the active business profile is licensed for (`config.licensedToolIds`). The switcher offers the
+   * *other* app only when it is in this list — absent/empty means "not licensed". On-Premise ignores it (the signed
+   * lease and the user's `allowedProducts` decide there).
+   */
+  licensedToolIds?: ReadonlyArray<string> | null;
   env?: Record<string, string | undefined>;
 }): WorkspaceNavState {
-  const { user, currentApp, catalog, env } = input;
+  const { user, currentApp, catalog, licensedToolIds, env } = input;
   if (!user) {
     return {
       visible: false,
@@ -59,8 +68,10 @@ export function computeWorkspaceNavState(input: {
     const imsInCatalog = catalog ? catalog.some((c) => c.id === "imsdealer" && c.available) : true;
     const bosInCatalog = Boolean(user.isPlatformAdmin) || isBosLive(catalog);
     const allowed = Array.isArray(user.allowedProducts) ? user.allowedProducts : null;
-    showIms = (currentApp === "ims" || imsInCatalog || Boolean(user.isPlatformAdmin)) && (!allowed || allowed.includes("ims"));
-    showBos = (currentApp === "bos" || bosInCatalog) && (!allowed || allowed.includes("bos"));
+    // The app you are in is always yours; the *other* one is offered only when it is licensed for this profile.
+    const licensed = (toolId: string) => Boolean(user.isPlatformAdmin) || Boolean(licensedToolIds?.includes(toolId));
+    showIms = (currentApp === "ims" || ((imsInCatalog || Boolean(user.isPlatformAdmin)) && licensed(IMS_TOOL_ID))) && (!allowed || allowed.includes("ims"));
+    showBos = (currentApp === "bos" || (bosInCatalog && licensed(BOS_TOOL_ID))) && (!allowed || allowed.includes("bos"));
   }
 
   const hasBothApps = showIms && showBos;
@@ -94,6 +105,7 @@ export function ErpWorkspaceBar({ currentApp }: { currentApp: "ims" | "bos" }) {
     user,
     currentApp,
     catalog: config?.catalog ?? null,
+    licensedToolIds: config?.licensedToolIds ?? null,
   });
 
   if (!user || !nav.visible) return null;

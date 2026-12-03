@@ -1,5 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { canHandOff, HANDOFF, isBosLive } from "./handoff";
+import { canHandOff, canUseBos, HANDOFF, isBosLive } from "./handoff";
+
+describe("canUseBos", () => {
+  const live = [{ id: "bos", available: true }];
+  it("needs BOS to be Live and licensed for the business profile", () => {
+    expect(canUseBos(live, ["bos"])).toBe(true);
+    expect(canUseBos(live, ["bos", "quotationv1"])).toBe(true);
+    expect(canUseBos(live, ["quotationv1"])).toBe(false);
+    expect(canUseBos(live, [])).toBe(false);
+    expect(canUseBos([{ id: "bos", available: false }], ["bos"])).toBe(false);
+  });
+
+  it("treats missing licence info as not licensed", () => {
+    expect(canUseBos(live, undefined)).toBe(false);
+    expect(canUseBos(live, null)).toBe(false);
+    expect(canUseBos(undefined, ["bos"])).toBe(false);
+  });
+});
 
 describe("isBosLive", () => {
   it("needs a Live bos catalog row", () => {

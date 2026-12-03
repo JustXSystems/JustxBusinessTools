@@ -1,4 +1,4 @@
-import type { Response } from "express";
+import type { Request, Response } from "express";
 import { z } from "zod";
 import type { ImsDb } from "./db.js";
 import { exec } from "./db.js";
@@ -18,6 +18,37 @@ export type ImsDeps = {
   sources: ReadonlyArray<ImsDocumentSource>;
   catalogs: ReadonlyArray<ImsCatalogSource>;
 };
+
+/** Tools IMS offers its own data to (issued invoices → BOS Connected tools); licensed separately from the tools IMS reads. */
+export const IMS_OUTBOUND_TOOL_IDS: readonly string[] = ["bos"];
+
+/** The cross-tool connections this caller may use: tools that are licensed for them (see `ImsHost.entitledTools`). */
+export type ImsConnections = {
+  sources: ImsDocumentSource[];
+  catalogs: ImsCatalogSource[];
+  /** Licensed tools among `IMS_OUTBOUND_TOOL_IDS`. */
+  outbound: ReadonlySet<string>;
+};
+
+/**
+ * Resolve which other tools this caller may connect to IMS. A host without the hook allows all. Fails closed — if the
+ * licence lookup breaks, cross-tool features hide rather than leak, and the IMS bootstrap that calls this keeps working.
+ */
+export async function entitledConnections(deps: ImsDeps, req: Request, actor: ImsActor): Promise<ImsConnections> {
+  const ids = [...deps.sources.map((s) => s.id), ...deps.catalogs.map((c) => c.id), ...IMS_OUTBOUND_TOOL_IDS];
+  let ok: ReadonlySet<string>;
+  try {
+    ok = deps.host.entitledTools ? await deps.host.entitledTools(req, actor, ids) : new Set(ids);
+  } catch (err) {
+    console.warn("[ims] tool entitlement check failed", err instanceof Error ? err.message : err);
+    ok = new Set();
+  }
+  return {
+    sources: deps.sources.filter((s) => ok.has(s.id)),
+    catalogs: deps.catalogs.filter((c) => ok.has(c.id)),
+    outbound: new Set(IMS_OUTBOUND_TOOL_IDS.filter((id) => ok.has(id))),
+  };
+}
 
 /** What the caller may do in IMS, resolved once per request (see access.ts). */
 export type ImsAccess = {

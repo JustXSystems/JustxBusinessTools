@@ -2,6 +2,7 @@
 
 import { lazy, type ComponentType, type LazyExoticComponent } from "react";
 import type { ImsModuleKey, ImsPermission, ImsSession } from "@/lib/ims/api";
+import { hasConnectedTools } from "@/lib/ims/connected";
 import StockInScreen from "./inventory/StockIn";
 import StockOutScreen from "./inventory/StockOut";
 
@@ -142,7 +143,7 @@ export const IMS_MODULES: ReadonlyArray<ImsModuleDef> = [
 
   /* System */
   { key: "integrations", label: "Tally & POS", icon: "🔌", section: "System", desc: "Tally ERP sync and POS integration", keywords: "tally pos sync integration xml", anyOf: ["integrations"], component: screen("integrations", () => import("./system/Integrations")) },
-  { key: "connect", label: "Connected Tools", icon: "⧉", section: "System", desc: "Quotations, BOS catalog and other JBT tools", keywords: "quotation bos import link", component: screen("connect", () => import("./system/Connect")) },
+  { key: "connect", label: "Connected Tools", icon: "⧉", section: "System", desc: "Quotations, BOS catalog and other JBT tools", keywords: "quotation bos import link", when: hasConnectedTools, component: screen("connect", () => import("./system/Connect")) },
   { key: "helpdesk", label: "Help Desk & FAQ", icon: "🛟", section: "System", desc: "Raise a ticket or browse common questions", keywords: "support ticket help faq", component: screen("helpdesk", () => import("./system/Helpdesk")) },
   { key: "settings", label: "Settings", icon: "⚙", section: "System", desc: "Business profile, team, roles and preferences", keywords: "preferences team roles permissions prefix", component: screen("settings", () => import("./settings/Settings")) },
   { key: "more", label: "More Actions", icon: "⊞", section: "System", desc: "Every action in one place, with favourites", keywords: "all actions launcher", component: screen("more", () => import("./MoreActions")) },

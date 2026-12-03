@@ -6,7 +6,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { SendToBos } from "./SendToBos";
 
 const push = vi.fn();
-let config: { features: Record<string, boolean>; catalog: Array<{ id: string; available: boolean }> };
+let config: { features: Record<string, boolean>; catalog: Array<{ id: string; available: boolean }>; licensedToolIds?: string[] };
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 vi.mock("@/components/config/ConfigProvider", () => ({
@@ -40,7 +40,7 @@ describe("SendToBos", () => {
   beforeEach(() => {
     push.mockReset();
     calls = [];
-    config = { features: { "bos.handoff.quotationv1": true }, catalog: [{ id: "bos", available: true }] };
+    config = { features: { "bos.handoff.quotationv1": true }, catalog: [{ id: "bos", available: true }], licensedToolIds: ["bos", "quotationv1"] };
     replies = {
       "GET /links": { status: 200, body: { links: {} } },
       "POST /connect/quotationv1/q1/import": {
@@ -75,6 +75,17 @@ describe("SendToBos", () => {
 
   it("stays hidden until Justxsystems BOS itself is Live", async () => {
     config.catalog = [{ id: "bos", available: false }];
+    renderButton();
+    await flush();
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(calls).toEqual([]);
+  });
+
+  it.each([
+    ["isn't in the licensed tools", ["quotationv1"]],
+    ["licence info is missing", undefined],
+  ])("stays hidden, calling nothing, when BOS is Live but %s", async (_why, licensedToolIds) => {
+    config.licensedToolIds = licensedToolIds;
     renderButton();
     await flush();
     expect(screen.queryByRole("button")).toBeNull();

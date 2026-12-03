@@ -23,6 +23,7 @@ vi.mock("react", async (importOriginal) => {
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/tools/imsdealer",
+  useSearchParams: () => new URLSearchParams(),
   useRouter: () => ({ replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }),
 }));
 

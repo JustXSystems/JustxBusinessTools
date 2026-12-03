@@ -2,7 +2,7 @@ import type { Request } from "express";
 import type { Pool, RowDataPacket } from "mysql2/promise";
 import { pool } from "../../db.js";
 import type { OnPremLicenseClient } from "../../onprem/license-client.js";
-import { requireOnPremWrite } from "../../onprem/auth.js";
+import { isUserAllowedProduct, ONPREM_PRODUCT_FOR_TOOL, requireOnPremWrite } from "../../onprem/auth.js";
 import {
   getOnPremSmtpConfig,
   sendOnPremEmail,
@@ -78,6 +78,17 @@ export function createOnPremImsHost(opts: {
     async feature(_actor, key): Promise<boolean> {
       const lease = await licenseClient.getActiveLeaseForProduct("ims");
       return Boolean(lease?.features?.[key]);
+    },
+
+    /** A connected tool is offered when the signed lease covers its product AND this user may open that product. */
+    async entitledTools(req, _actor, toolIds): Promise<ReadonlySet<string>> {
+      const out = new Set<string>();
+      for (const id of toolIds) {
+        const product = ONPREM_PRODUCT_FOR_TOOL[id];
+        if (!product || !isUserAllowedProduct(req.onpremSession, product)) continue;
+        if (await licenseClient.getActiveLeaseForProduct(product)) out.add(id);
+      }
+      return out;
     },
 
     canClearOperationalData(actor): boolean {

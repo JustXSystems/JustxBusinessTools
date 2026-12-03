@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createImsRouter } from "./index.js";
 import { normalizeImsWhatsAppPhone, type ImsActor, type ImsHost } from "./host.js";
 import type { ImsDb } from "./db.js";
+import type { ImsCatalogSource, ImsDocumentSource } from "./sources/types.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const FORBIDDEN_JBT_IMPORTS = [
@@ -210,5 +211,82 @@ describe("IMS & BOS host adapter boundaries", () => {
     const waRes = await httpJson(app, "GET", "/api/ims/quotations/send/whatsapp/status");
     expect(waRes.status).toBe(200);
     expect(waRes.json).toEqual({ cloudConfigured: true, webhookConfigured: false, canAutoAttach: true });
+  });
+});
+
+describe("connected tools licensing", () => {
+  const source = (id: string): ImsDocumentSource => ({ id, label: `Tool ${id}`, icon: "x", description: "d", href: `/tools/${id}`, list: async () => [], get: async () => null });
+  const catalog = (id: string): ImsCatalogSource => ({ id, label: `Tool ${id}`, icon: "x", description: "d", href: `/tools/${id}`, items: async () => [], parties: async () => [] });
+  const entitled = (...tools: string[]) => vi.fn(async (_req: unknown, _actor: ImsActor, ids: readonly string[]) => new Set(ids.filter((id) => tools.includes(id))));
+  const appFor = (host: ImsHost) => {
+    const app = express();
+    app.use(express.json());
+    app.use("/api/ims", createImsRouter({ db: makeMockDb(), host, sources: [source("quotationv1"), source("sitesurveyv1")], catalogs: [catalog("bos")] }));
+    return app;
+  };
+  const idsOf = (list: unknown) => (list as Array<{ id: string }>).map((x) => x.id);
+
+  it("shows the connect overview only the sources, catalogs and BOS card the business is licensed for", async () => {
+    const res = await httpJson(appFor(makeMockHost({ entitledTools: entitled("quotationv1") })), "GET", "/api/ims/connect/overview");
+    expect(res.status).toBe(200);
+    const body = res.json as { sources: unknown; catalogs: unknown; outbound: unknown };
+    expect(idsOf(body.sources)).toEqual(["quotationv1"]);
+    expect(idsOf(body.catalogs)).toEqual([]);
+    expect(body.outbound).toEqual([]);
+  });
+
+  it("shows the BOS catalog and the outbound BOS card once BOS is licensed", async () => {
+    const res = await httpJson(appFor(makeMockHost({ entitledTools: entitled("bos") })), "GET", "/api/ims/connect/overview");
+    const body = res.json as { sources: unknown; catalogs: unknown; outbound: unknown };
+    expect(idsOf(body.sources)).toEqual([]);
+    expect(idsOf(body.catalogs)).toEqual(["bos"]);
+    expect(idsOf(body.outbound)).toEqual(["bos"]);
+  });
+
+  it("lists only licensed connections in the session", async () => {
+    const res = await httpJson(appFor(makeMockHost({ entitledTools: entitled("sitesurveyv1", "bos") })), "GET", "/api/ims/session");
+    expect(res.status).toBe(200);
+    const body = res.json as { sources: unknown; catalogs: unknown };
+    expect(idsOf(body.sources)).toEqual(["sitesurveyv1"]);
+    expect(idsOf(body.catalogs)).toEqual(["bos"]);
+  });
+
+  it("refuses records, items and parties from a tool that isn't licensed", async () => {
+    const app = appFor(makeMockHost({ entitledTools: entitled() }));
+    for (const url of ["/api/ims/connect/sources/quotationv1/records", "/api/ims/connect/catalogs/bos/items", "/api/ims/connect/catalogs/bos/parties"]) {
+      const res = await httpJson(app, "GET", url);
+      expect(res.status, url).toBe(403);
+      expect((res.json as { code?: string }).code).toBe("TOOL_NOT_LICENSED");
+    }
+    const imported = await httpJson(app, "POST", "/api/ims/connect/sources/quotationv1/import", { all: true });
+    expect(imported.status).toBe(403);
+  });
+
+  it("opens a licensed tool's records", async () => {
+    const res = await httpJson(appFor(makeMockHost({ entitledTools: entitled("quotationv1") })), "GET", "/api/ims/connect/sources/quotationv1/records");
+    expect(res.status).toBe(200);
+  });
+
+  it("still answers 404 for a tool IMS has no source for", async () => {
+    const res = await httpJson(appFor(makeMockHost({ entitledTools: entitled("quotationv1") })), "GET", "/api/ims/connect/sources/nope/records");
+    expect(res.status).toBe(404);
+  });
+
+  it("fails closed when the licence lookup throws", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const res = await httpJson(appFor(makeMockHost({ entitledTools: async () => Promise.reject(new Error("licence db down")) })), "GET", "/api/ims/session");
+    warn.mockRestore();
+    expect(res.status).toBe(200);
+    const body = res.json as { sources: unknown; catalogs: unknown };
+    expect(idsOf(body.sources)).toEqual([]);
+    expect(idsOf(body.catalogs)).toEqual([]);
+  });
+
+  it("offers every connection when the host has no licensing (standalone IMS)", async () => {
+    const res = await httpJson(appFor(makeMockHost()), "GET", "/api/ims/connect/overview");
+    const body = res.json as { sources: unknown; catalogs: unknown; outbound: unknown };
+    expect(idsOf(body.sources)).toEqual(["quotationv1", "sitesurveyv1"]);
+    expect(idsOf(body.catalogs)).toEqual(["bos"]);
+    expect(idsOf(body.outbound)).toEqual(["bos"]);
   });
 });

@@ -125,7 +125,8 @@ function MyProfile() {
           { label: "Attendance History", onClick: () => (emp ? navigate("hr", "employees", `open:${emp.id}`) : navigate("hr", "leave", "biometric")), show: Boolean(emp) || canManage },
           { label: "My Tasks", onClick: () => navigate("projects", "tasks", "mine") },
           { label: "Create Invoice", onClick: () => navigate("finance", "invoices", "new") },
-          { label: "Sync from Tools", onClick: () => navigate("connect") },
+          // Only when another licensed tool is connected (the server lists just those in session.connectors).
+          { label: "Sync from Tools", onClick: () => navigate("connect"), show: session.connectors.length > 0 },
         ];
         return (
           <>
@@ -205,7 +206,7 @@ function MyProfile() {
                 <WidgetRow label="Create GST invoice" chevron onClick={() => navigate("finance", "invoices", "new")} />
                 <WidgetRow label="Receivables & collections" chevron onClick={() => navigate("finance", "receivables")} />
                 <WidgetRow label="GST summary" chevron onClick={() => navigate("finance", "gsttax")} />
-                <WidgetRow label="Quotations & surveys" chevron onClick={() => navigate("connect")} />
+                {session.connectors.length > 0 ? <WidgetRow label="Quotations & surveys" chevron onClick={() => navigate("connect")} /> : null}
               </WidgetCard>
               <WidgetCard title="Leave & Attendance" dot="blue">
                 <WidgetRow label={LEAVE_LABEL.casual} value={emp ? balance("casual") : "—"} valueTone="blue" />
@@ -331,7 +332,7 @@ export function HomeWorkspace() {
       brand={<NavBrand name={session.brand?.name || session.settings.companyName || "Justxsystems BOS"} logoSrc={logoSrc} />}
       onSearch={openPalette}
       footer={<TimePill />}
-      items={NAV.map((n) => ({ key: n.key, label: n.label, section: n.section, icon: <BosIcon name={n.icon} /> }))}
+      items={NAV.filter((n) => n.key !== "connect" || session.connectors.length > 0).map((n) => ({ key: n.key, label: n.label, section: n.section, icon: <BosIcon name={n.icon} /> }))}
       active={active}
       onSelect={(key) => (key === "myprofile" || key === "dashboard" ? nav.onSelect(key) : navigate(key as WorkspaceKey))}
     >

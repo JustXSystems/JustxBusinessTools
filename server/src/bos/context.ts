@@ -1,4 +1,4 @@
-import type { Response } from "express";
+import type { Request, Response } from "express";
 import { z } from "zod";
 import type { BosConnector } from "./connectors/types.js";
 import type { BosDb } from "./db.js";
@@ -25,6 +25,23 @@ export function actorOf(res: Response): BosActor {
 /** An admin switch (see `BosHost.feature`); a host without switches allows everything. */
 export function featureOn(deps: BosDeps, actor: BosActor, key: string): Promise<boolean> {
   return deps.host.feature ? deps.host.feature(actor, key) : Promise.resolve(true);
+}
+
+/**
+ * The connectors this caller may use: only tools licensed for them (see `BosHost.entitledTools`). A host without the
+ * hook allows all. Fails closed — if the licence lookup breaks, cross-tool features hide rather than leak, and the
+ * rest of BOS (which bootstraps through this) keeps working.
+ */
+export async function entitledConnectors(deps: BosDeps, req: Request, actor: BosActor): Promise<BosConnector[]> {
+  const { host, connectors } = deps;
+  if (!host.entitledTools) return [...connectors];
+  try {
+    const ok = await host.entitledTools(req, actor, connectors.map((c) => c.id));
+    return connectors.filter((c) => ok.has(c.id));
+  } catch (err) {
+    console.warn("[bos] tool entitlement check failed", err instanceof Error ? err.message : err);
+    return [];
+  }
 }
 
 /** Validate a body with zod and surface field errors as a 400. */

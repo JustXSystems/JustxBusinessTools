@@ -438,6 +438,31 @@ export async function licensedOrIncluded(
   return isToolLicensed(profileId, toolId);
 }
 
+/**
+ * Pure: the tool ids usable right now. A tool counts when it is actively licensed for the profile, or is free /
+ * included in every plan (same rule as `licensedOrIncluded`). `toolIds` narrows the answer; omit it for every known tool.
+ */
+export function entitledToolIdSet(
+  skus: readonly ToolSku[],
+  licensed: ReadonlySet<string>,
+  toolIds?: readonly string[],
+): Set<string> {
+  const byId = new Map(skus.map((s) => [s.toolId, s]));
+  const candidates = toolIds ?? [...new Set([...licensed, ...skus.map((s) => s.toolId)])];
+  const out = new Set<string>();
+  for (const id of candidates) {
+    const sku = byId.get(id);
+    if (licensed.has(id) || sku?.includedFree || (sku !== undefined && sku.priceInr <= 0)) out.add(id);
+  }
+  return out;
+}
+
+/** Which of `toolIds` this business profile may use (licensed, in a live trial, or included free). One round trip. */
+export async function entitledToolIds(profileId: number, toolIds: readonly string[]): Promise<Set<string>> {
+  const [skus, licensed] = await Promise.all([listToolSkus(), licensedToolIdSet(profileId)]);
+  return entitledToolIdSet(skus, licensed, toolIds);
+}
+
 export async function hasEverLicensedTool(profileId: number, toolId: string): Promise<boolean> {
   await ensureLicenseSchema();
   const [rows] = await pool.query(

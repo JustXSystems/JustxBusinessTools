@@ -2,6 +2,7 @@ import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import express from "express";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { BosConnector } from "./connectors/types.js";
 import type { BosDb } from "./db.js";
 import type { BosActor, BosHost } from "./host.js";
 import { createBosRouter } from "./index.js";
@@ -29,10 +30,10 @@ function host(overrides: Partial<BosHost> = {}): BosHost {
 
 let server: Server | null = null;
 
-async function call(h: BosHost, path = "/session", init?: RequestInit, db = missingTablesDb()) {
+async function call(h: BosHost, path = "/session", init?: RequestInit, db = missingTablesDb(), connectors: BosConnector[] = []) {
   const app = express();
   app.use(express.json());
-  app.use("/api/bos", createBosRouter({ db: db as unknown as BosDb, host: h }));
+  app.use("/api/bos", createBosRouter({ db: db as unknown as BosDb, host: h, connectors }));
   server = app.listen(0);
   await new Promise<void>((resolve) => server!.once("listening", () => resolve()));
   const { port } = server.address() as AddressInfo;
@@ -773,5 +774,83 @@ describe("tasks", () => {
     const db = taskDb();
     await call(as(1, "owner"), "/tasks/k1", { method: "DELETE" }, db);
     expect(wrote(db, /DELETE FROM bos_project_tasks/)).toBe(true);
+  });
+});
+
+describe("connected tools licensing", () => {
+  const connector = (id: string, list = vi.fn(async () => [])): BosConnector => ({
+    id,
+    label: `Tool ${id}`,
+    icon: "x",
+    description: "d",
+    href: `/tools/${id}`,
+    targets: ["party"],
+    autoTargets: () => [],
+    list,
+    get: async () => null,
+  });
+  /** A tenant with a settings row; every other query answers with no rows. */
+  function settingsDb() {
+    const query = vi.fn(async (sql: unknown) =>
+      /FROM bos_settings/.test(String(sql))
+        ? [[{ company_name: "Acme", invoice_prefix: "INV", employee_prefix: "EMP", fiscal_year_start: 4, default_tax_rate: 18, payment_terms_days: 15, weekend_days: "0", auto_sync: 0 }], []]
+        : [[], []],
+    );
+    return { query, getConnection: vi.fn() } as unknown as ReturnType<typeof missingTablesDb>;
+  }
+  const ids = (body: unknown) => ((body as { connectors: Array<{ id: string }> }).connectors ?? []).map((c) => c.id);
+  const entitled = (...tools: string[]) => vi.fn(async () => new Set(tools));
+
+  it("offers a session only the connected tools licensed for the business", async () => {
+    const entitledTools = entitled("quotationv1");
+    const { status, body } = await call(host({ entitledTools }), "/session", undefined, settingsDb(), [connector("quotationv1"), connector("imsdealer")]);
+    expect(status).toBe(200);
+    expect(ids(body)).toEqual(["quotationv1"]);
+    expect(entitledTools).toHaveBeenCalledWith(expect.anything(), ACTOR, ["quotationv1", "imsdealer"]);
+  });
+
+  it("offers none when nothing is licensed, or when the licence lookup fails", async () => {
+    const none = await call(host({ entitledTools: entitled() }), "/session", undefined, settingsDb(), [connector("quotationv1")]);
+    expect(ids(none.body)).toEqual([]);
+    await new Promise<void>((resolve) => server!.close(() => resolve()));
+    server = null;
+    const failing = vi.fn(async () => Promise.reject(new Error("licence db down")));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const broken = await call(host({ entitledTools: failing }), "/session", undefined, settingsDb(), [connector("quotationv1")]);
+    warn.mockRestore();
+    expect(broken.status).toBe(200);
+    expect(ids(broken.body)).toEqual([]);
+  });
+
+  it("offers every connector when the host has no licensing (standalone BOS)", async () => {
+    const { body } = await call(host(), "/session", undefined, settingsDb(), [connector("quotationv1"), connector("imsdealer")]);
+    expect(ids(body)).toEqual(["quotationv1", "imsdealer"]);
+  });
+
+  it("refuses to open an unlicensed tool's records, before touching any data", async () => {
+    const { status, body, db } = await call(host({ entitledTools: entitled("quotationv1") }), "/connect/imsdealer", undefined, missingTablesDb(), [connector("quotationv1"), connector("imsdealer")]);
+    expect(status).toBe(403);
+    expect(body.error).toMatch(/isn't licensed/);
+    expect(db.query).not.toHaveBeenCalled();
+  });
+
+  it("opens a licensed tool's records", async () => {
+    const { status } = await call(host({ entitledTools: entitled("quotationv1") }), "/connect/quotationv1", undefined, settingsDb(), [connector("quotationv1")]);
+    expect(status).toBe(200);
+  });
+
+  it("still answers 404 for a tool BOS has no connector for", async () => {
+    const { status } = await call(host({ entitledTools: entitled("quotationv1") }), "/connect/nope", undefined, settingsDb(), [connector("quotationv1")]);
+    expect(status).toBe(404);
+  });
+
+  it("syncs only the licensed tools", async () => {
+    const licensed = vi.fn(async () => []);
+    const unlicensed = vi.fn(async () => []);
+    const sync: RequestInit = { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ force: true }) };
+    const { status } = await call(host({ entitledTools: entitled("quotationv1") }), "/connect/sync", sync, settingsDb(), [connector("quotationv1", licensed), connector("imsdealer", unlicensed)]);
+    expect(status).toBe(200);
+    expect(licensed).toHaveBeenCalled();
+    expect(unlicensed).not.toHaveBeenCalled();
   });
 });

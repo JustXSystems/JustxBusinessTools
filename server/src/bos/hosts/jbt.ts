@@ -6,6 +6,7 @@ import { ensureDocumentAccentColorColumn } from "../../lib/document-accent.js";
 import type { NotificationEventType } from "../../lib/notification-events.js";
 import { publishNotificationAsync } from "../../lib/notification-publish.js";
 import { getRequestContext } from "../../lib/request-context.js";
+import { entitledToolIds } from "../../lib/tool-licenses.js";
 import { withBrowserFileAccessToken } from "../../lib/storage.js";
 import { requireWriteAccess } from "../../middleware/require-write.js";
 import type { BosActor, BosBrand, BosHost, BosNoticeKind } from "../host.js";
@@ -63,6 +64,16 @@ export const jbtHost: BosHost = {
     const ctx = getRequestContext();
     if (!ctx || !isFeatureSwitchKey(key)) return false;
     return (await getOrgFeatureSwitches(ctx.organizationId))[key];
+  },
+
+  /**
+   * Cross-tool connections are offered only for tools this business profile is licensed for (active licence, live
+   * trial, or free/included) — `profile_tool_licenses` is the source of truth, same as the Subscription page.
+   * Platform admins see every connection, like `enabled()`.
+   */
+  async entitledTools(_req, actor, toolIds) {
+    if (getRequestContext()?.isPlatformAdmin) return new Set(toolIds);
+    return entitledToolIds(actor.tenantId, toolIds);
   },
 
   requireWrite: requireWriteAccess,

@@ -28,6 +28,12 @@ export function normalizeAllowedProducts(raw: unknown): OnPremAllowedProduct[] |
   return (["ims", "bos"] as const).filter((p) => out.has(p));
 }
 
+/**
+ * Cross-tool ids (as the IMS/BOS connectors know them) that are part of the on-prem suite → the product that licenses
+ * them. Anything else (Quotation V1, Site Survey V1 …) isn't shipped on-prem, so it can never be offered here.
+ */
+export const ONPREM_PRODUCT_FOR_TOOL: Readonly<Record<string, OnPremAllowedProduct>> = { imsdealer: "ims", bos: "bos" };
+
 export function isUserAllowedProduct(
   sess: Pick<OnPremSessionContext, "allowedProducts" | "isLocalAdmin"> | null | undefined,
   product: OnPremAllowedProduct,

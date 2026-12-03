@@ -12,7 +12,7 @@ type Filter = "all" | "customer" | "vendor";
 const KIND_TAG = { customer: { text: "CUSTOMER", tag: "mint" }, vendor: { text: "VENDOR", tag: "lavender" }, both: { text: "BOTH", tag: "blue" } } as const;
 
 export function Parties() {
-  const { canManage, navigate } = useBosApp();
+  const { canManage, navigate, session } = useBosApp();
   const { run, busy } = useBosAction();
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
@@ -80,9 +80,12 @@ export function Parties() {
             <ModuleToolbar>
               <SearchInput placeholder="Search name, phone, GSTIN, city…" aria-label="Search customers and vendors" value={query} onChange={(e) => setQuery(e.target.value)} />
               <span className="bos-spacer" />
-              <Button size="sm" onClick={() => navigate("connect")}>
-                Sync from tools
-              </Button>
+              {/* Only when another licensed tool is connected (the server lists just those in session.connectors). */}
+              {session.connectors.length > 0 ? (
+                <Button size="sm" onClick={() => navigate("connect")}>
+                  Sync from tools
+                </Button>
+              ) : null}
               <Button size="sm" variant="primary" icon="plus" onClick={() => setEditing("new")}>
                 New
               </Button>

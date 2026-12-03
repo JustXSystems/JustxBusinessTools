@@ -55,6 +55,12 @@ export interface BosHost {
    * Omit to allow every feature; JBT reads the admin switches and treats unknown keys as off.
    */
   feature?(actor: BosActor, key: string): Promise<boolean>;
+  /**
+   * Which of the other tools' ids (`toolIds`, e.g. `quotationv1`, `imsdealer`) this caller is licensed to use.
+   * Cross-tool connections to anything outside the returned set are hidden and refused.
+   * Omit to allow every connection (a standalone BOS has nothing to license).
+   */
+  entitledTools?(req: Request, actor: BosActor, toolIds: readonly string[]): Promise<ReadonlySet<string>>;
   /** Gate for mutating requests (role write permission). */
   requireWrite: RequestHandler;
   audit(actor: BosActor, action: string, entityType: string, entityId: string, diff?: Record<string, unknown>, ip?: string): Promise<void>;

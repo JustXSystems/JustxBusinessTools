@@ -28,6 +28,8 @@ import {
   type ToolPersonalUsageMap,
 } from "./tool-personal-usage.js";
 import { listToolSkus } from "../tool-skus.js";
+import { getRequestContext } from "../request-context.js";
+import { entitledToolIdSet, licensedToolIdSet } from "../tool-licenses.js";
 import { getToolIconsMap, type ToolIconsMap } from "./tool-icons.js";
 
 async function ensureBuiltinCatalogRows(orgId: number): Promise<void> {
@@ -92,6 +94,11 @@ export async function getEffectiveConfig(): Promise<{
   toolTaglines: Record<string, string>;
   /** Platform map of toolId → admin-configured icon variants (light/dark/favicon/sizes). */
   toolIcons: ToolIconsMap;
+  /**
+   * Tool ids the active business profile may use right now (licensed, in a live trial, or free/included).
+   * Cross-tool UI (IMS ↔ BOS switcher, "Send to BOS") shows only for tools in this list.
+   */
+  licensedToolIds: string[];
 }> {
   const orgId = getActiveOrgId();
   const profileId = getActiveProfileId();
@@ -134,13 +141,17 @@ export async function getEffectiveConfig(): Promise<{
   });
 
   await ensureBuiltinCatalogRows(orgId);
-  const [tools, catalog, features, skus, toolIcons] = await Promise.all([
+  const [tools, catalog, features, skus, toolIcons, licensed] = await Promise.all([
     listToolDefinitions(),
     listOrgCatalog(orgId),
     getOrgFeatureSwitches(orgId),
     listToolSkus().catch(() => []),
     getToolIconsMap().catch(() => ({})),
+    // A failed lookup yields an empty set → cross-tool UI hides (fails closed) instead of the whole config failing.
+    licensedToolIdSet(profileId).catch(() => new Set<string>()),
   ]);
+  // Platform admins can open every tool (the IMS/BOS hosts already allow them), so the client sees the same.
+  const licensedToolIds = getRequestContext()?.isPlatformAdmin ? skus.map((s) => s.toolId) : [...entitledToolIdSet(skus, licensed)];
   const toolNames: Record<string, string> = {};
   const toolTaglines: Record<string, string> = {};
   for (const sku of skus) {
@@ -190,6 +201,7 @@ export async function getEffectiveConfig(): Promise<{
     toolNames,
     toolTaglines,
     toolIcons,
+    licensedToolIds,
   };
 }
 

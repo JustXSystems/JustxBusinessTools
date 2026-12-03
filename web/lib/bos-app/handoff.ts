@@ -7,6 +7,17 @@ export function isBosLive(catalog: ReadonlyArray<{ id: string; available: boolea
   return Boolean(catalog?.some((c) => c.id === BOS_TOOL_ID && c.available === true));
 }
 
+/**
+ * Another tool may hand records to BOS only when BOS is Live for the org AND licensed for this business profile
+ * (`config.licensedToolIds`). Unknown / empty licence info means "not licensed" — cross-tool UI fails closed.
+ */
+export function canUseBos(
+  catalog: ReadonlyArray<{ id: string; available: boolean }> | null | undefined,
+  licensedToolIds: ReadonlyArray<string> | null | undefined,
+): boolean {
+  return isBosLive(catalog) && Boolean(licensedToolIds?.includes(BOS_TOOL_ID));
+}
+
 export type HandoffTool = "quotationv1" | "sitesurveyv1";
 
 export type HandoffSpec = {

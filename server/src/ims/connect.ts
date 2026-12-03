@@ -1,10 +1,10 @@
-import type { Router } from "express";
+import type { Request, Router } from "express";
 import type { PoolConnection } from "mysql2/promise";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { actorName, actorOf, can, parse, qint, qstr, recordEvent, requirePerm, type ImsDeps } from "./context.js";
+import { actorName, actorOf, can, entitledConnections, parse, qint, qstr, recordEvent, requirePerm, type ImsDeps } from "./context.js";
 import { exec, isoOf, money, one, rows, tsOf, tx, type Queryable } from "./db.js";
-import { badRequest, notFound, type ImsActor } from "./host.js";
+import { badRequest, notFound, ImsError, type ImsActor } from "./host.js";
 import { addDaysISO, computeTotals, isIntraState, mobileKey, nameKey, round2, todayISO, type ImsLineInput, type ImsTotals } from "./logic.js";
 import { getSettings, type ImsSettings } from "./settings.js";
 import type { CatalogItem, CatalogParty, ImsCatalogSource, ImsDocumentSource, SourceParty, SourceRecord } from "./sources/types.js";
@@ -413,15 +413,22 @@ async function importCatalogParty(deps: ImsDeps, actor: ImsActor, catalog: ImsCa
   });
 }
 
-function sourceOr404(deps: ImsDeps, id: string): ImsDocumentSource {
+const notLicensed = (label: string) =>
+  new ImsError(403, `${label} isn't licensed for this business profile. Add it under Subscription to connect it with IMS.`, undefined, "TOOL_NOT_LICENSED");
+
+/** The document source, provided the tool behind it is licensed for this caller (404 unknown, 403 not licensed). */
+async function sourceFor(deps: ImsDeps, req: Request, actor: ImsActor, id: string): Promise<ImsDocumentSource> {
   const s = deps.sources.find((x) => x.id === id);
   if (!s) throw notFound("Connected tool");
+  if (!(await entitledConnections(deps, req, actor)).sources.some((x) => x.id === id)) throw notLicensed(s.label);
   return s;
 }
 
-function catalogOr404(deps: ImsDeps, id: string): ImsCatalogSource {
+/** The catalog source, provided the tool behind it is licensed for this caller (404 unknown, 403 not licensed). */
+async function catalogFor(deps: ImsDeps, req: Request, actor: ImsActor, id: string): Promise<ImsCatalogSource> {
   const c = deps.catalogs.find((x) => x.id === id);
   if (!c) throw notFound("Connected catalog");
+  if (!(await entitledConnections(deps, req, actor)).catalogs.some((x) => x.id === id)) throw notLicensed(c.label);
   return c;
 }
 
@@ -437,11 +444,12 @@ function pickRefs<T extends { ref: string }>(list: ReadonlyArray<T>, input: z.in
 }
 
 export function registerConnect(router: Router, deps: ImsDeps): void {
-  router.get("/connect/overview", async (_req, res) => {
+  router.get("/connect/overview", async (req, res) => {
     const actor = actorOf(res);
     const t = actor.tenantId;
+    const connections = await entitledConnections(deps, req, actor);
     const sources = await Promise.all(
-      deps.sources.map(async (s) => {
+      connections.sources.map(async (s) => {
         let records: SourceRecord[] = [];
         let error: string | null = null;
         try {
@@ -465,7 +473,7 @@ export function registerConnect(router: Router, deps: ImsDeps): void {
       }),
     );
     const catalogs = await Promise.all(
-      deps.catalogs.map(async (c) => {
+      connections.catalogs.map(async (c) => {
         const [items, parties, links] = await Promise.all([c.items(t).catch(() => [] as CatalogItem[]), c.parties(t).catch(() => [] as CatalogParty[]), linksFor(deps.db, t, c.id)]);
         return {
           id: c.id,
@@ -489,7 +497,10 @@ export function registerConnect(router: Router, deps: ImsDeps): void {
     res.json({
       sources,
       catalogs,
-      outbound: [{ id: "bos", label: "Justxsystems BOS", icon: "🏢", href: "/bos", description: "Issued IMS invoices appear in BOS → Connected tools, where they become BOS customers and GST invoices.", available: Number(issued?.n ?? 0), value: round2(money(issued?.value)) }],
+      // The BOS card only exists for a business profile that is licensed for BOS.
+      outbound: connections.outbound.has("bos")
+        ? [{ id: "bos", label: "Justxsystems BOS", icon: "🏢", href: "/bos", description: "Issued IMS invoices appear in BOS → Connected tools, where they become BOS customers and GST invoices.", available: Number(issued?.n ?? 0), value: round2(money(issued?.value)) }]
+        : [],
       recent: recent.map((e) => ({ id: Number(e.id), actorName: e.actor_name, summary: e.summary, createdAt: tsOf(e.created_at) })),
       can: { importDocuments: can(res, "sales"), importItems: can(res, "items"), importParties: can(res, "suppliers") },
     });
@@ -497,7 +508,7 @@ export function registerConnect(router: Router, deps: ImsDeps): void {
 
   router.get("/connect/sources/:id/records", async (req, res) => {
     const actor = actorOf(res);
-    const s = sourceOr404(deps, req.params.id);
+    const s = await sourceFor(deps, req, actor, req.params.id);
     const [records, links] = await Promise.all([s.list(actor.tenantId).catch((err: unknown) => (isMissingTable(err) ? ([] as SourceRecord[]) : Promise.reject(err))), linksFor(deps.db, actor.tenantId, s.id)]);
     const invoiceIds = [...new Set([...links.values()].map((l) => l.invoice).filter((x): x is string => Boolean(x)))];
     const invoices = invoiceIds.length
@@ -533,7 +544,7 @@ export function registerConnect(router: Router, deps: ImsDeps): void {
   router.post("/connect/sources/:id/import", async (req, res) => {
     const actor = actorOf(res);
     requirePerm(res, "sales", "Importing documents creates draft sales invoices — your IMS role needs the Sales invoices permission.");
-    const s = sourceOr404(deps, req.params.id);
+    const s = await sourceFor(deps, req, actor, req.params.id);
     const input = parse(RefsInput, req.body);
     const settings = await getSettings(deps, actor.tenantId);
     const refs = input.all ? (await s.list(actor.tenantId)).map((r) => r.ref) : [...new Set(input.refs ?? [])];
@@ -569,7 +580,7 @@ export function registerConnect(router: Router, deps: ImsDeps): void {
 
   router.get("/connect/catalogs/:id/items", async (req, res) => {
     const actor = actorOf(res);
-    const c = catalogOr404(deps, req.params.id);
+    const c = await catalogFor(deps, req, actor, req.params.id);
     const [list, links, items] = await Promise.all([c.items(actor.tenantId), linksFor(deps.db, actor.tenantId, c.id), itemIndex(deps.db, actor.tenantId)]);
     res.json({
       catalog: { id: c.id, label: c.label, icon: c.icon, description: c.description, href: c.href },
@@ -583,7 +594,7 @@ export function registerConnect(router: Router, deps: ImsDeps): void {
 
   router.get("/connect/catalogs/:id/parties", async (req, res) => {
     const actor = actorOf(res);
-    const c = catalogOr404(deps, req.params.id);
+    const c = await catalogFor(deps, req, actor, req.params.id);
     const [list, links, parties] = await Promise.all([c.parties(actor.tenantId), linksFor(deps.db, actor.tenantId, c.id), partyIndex(deps.db, actor.tenantId)]);
     res.json({
       catalog: { id: c.id, label: c.label, icon: c.icon, description: c.description, href: c.href },
@@ -598,7 +609,7 @@ export function registerConnect(router: Router, deps: ImsDeps): void {
   router.post("/connect/catalogs/:id/import-items", async (req, res) => {
     const actor = actorOf(res);
     requirePerm(res, "items");
-    const c = catalogOr404(deps, req.params.id);
+    const c = await catalogFor(deps, req, actor, req.params.id);
     const picked = pickRefs(await c.items(actor.tenantId), parse(RefsInput, req.body));
     const settings = await getSettings(deps, actor.tenantId);
     const results: CatalogImportResult[] = [];
@@ -627,7 +638,7 @@ export function registerConnect(router: Router, deps: ImsDeps): void {
   router.post("/connect/catalogs/:id/import-parties", async (req, res) => {
     const actor = actorOf(res);
     requirePerm(res, "suppliers");
-    const c = catalogOr404(deps, req.params.id);
+    const c = await catalogFor(deps, req, actor, req.params.id);
     const picked = pickRefs(await c.parties(actor.tenantId), parse(RefsInput, req.body));
     const results: CatalogImportResult[] = [];
     for (const p of picked) {

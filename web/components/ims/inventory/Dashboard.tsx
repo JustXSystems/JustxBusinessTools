@@ -6,6 +6,7 @@ import { useState, type ReactNode } from "react";
 import { DonutChart, Grid, WidgetCard, WidgetRow, type BosKpi } from "@/components/bos";
 import type { ImsModuleKey, ImsPermission, MovementType, Period } from "@/lib/ims/api";
 import { MOVEMENT_LABEL, movementTypeLabel, dateLabel, dateRange, dayMonth, greetingFor, inr, inrCompact, pct, qtyText, signedQty, timeAgo } from "@/lib/ims/format";
+import { hasConnectedTools } from "@/lib/ims/connected";
 import { invA, type ImsDashboardPlus } from "@/lib/ims/inventory-a";
 import { Loaded, PeriodPicker, Stack, useIms, useImsData } from "../core";
 import { KpiLink, movementDelta } from "./ItemDetail";
@@ -81,11 +82,12 @@ const NOTE_ICON: Partial<Record<ImsModuleKey, string>> = { lowstock: "⚠", appr
 const MOVE_ICON: Record<MovementType, string> = { OPENING: "✦", IN: "⬇", OUT: "⬆", DAMAGE: "🔧", ADJUSTMENT: "⚖", RETURN_IN: "↩", RETURN_OUT: "↪", WRITE_OFF: "✕" };
 const MOVE_TONE: Record<MovementType, string> = { OPENING: "blue", IN: "emerald", OUT: "blue", DAMAGE: "coral", ADJUSTMENT: "amber", RETURN_IN: "amber", RETURN_OUT: "amber", WRITE_OFF: "coral" };
 
-function Onboarding({ can, navigate }: { can: (p: ImsPermission) => boolean; navigate: Nav }) {
+function Onboarding({ can, navigate, connectable }: { can: (p: ImsPermission) => boolean; navigate: Nav; connectable: boolean }) {
   const steps = [
     can("items") ? { ic: "📦", title: "Add your first item", sub: "Name, price, GST and opening stock", go: () => navigate("items", "new") } : null,
     can("items") ? { ic: "📄", title: "Import from Excel", sub: "Bring your whole catalogue in one go", go: () => navigate("items", "import") } : null,
-    { ic: "⧉", title: "Import from BOS", sub: "Reuse products from Justxsystems BOS / Quotations", go: () => navigate("connect") },
+    // Only offered when another licensed tool (BOS / Quotations) can actually be connected.
+    connectable ? { ic: "⧉", title: "Import from BOS", sub: "Reuse products from Justxsystems BOS / Quotations", go: () => navigate("connect") } : null,
     can("suppliers") ? { ic: "🚚", title: "Add suppliers", sub: "Needed for purchase orders and restock", go: () => navigate("parties", "new") } : null,
   ].filter((s): s is NonNullable<typeof s> => s !== null);
   return (
@@ -186,7 +188,7 @@ export function DashboardModule() {
 }
 
 function DashboardBody({ d, period, setPeriod, canSeeCost }: { d: ImsDashboardPlus; period: Period; setPeriod: (p: Period) => void; canSeeCost: boolean }) {
-  const { can, navigate } = useIms();
+  const { session, can, navigate } = useIms();
   // Defensive: partial API payloads must not throw during render (that blanked the
   // whole tool via route error.tsx). Every KPI / series access is null-safe.
   const k = d.kpis ?? ({} as ImsDashboardPlus["kpis"]);
@@ -293,7 +295,7 @@ function DashboardBody({ d, period, setPeriod, canSeeCost }: { d: ImsDashboardPl
 
   return (
     <Stack>
-      {empty ? <Onboarding can={can} navigate={navigate} /> : null}
+      {empty ? <Onboarding can={can} navigate={navigate} connectable={hasConnectedTools(session)} /> : null}
 
       <Grid cols={4} min={170}>
         {kpis

@@ -170,6 +170,12 @@ export interface ImsHost {
    * Omit to default to `false` (fail closed for gated beta/sample switches).
    */
   feature?(actor: ImsActor, key: string): Promise<boolean>;
+  /**
+   * Which of the other tools' ids (`toolIds`, e.g. `quotationv1`, `bos`) this caller is licensed to use.
+   * Cross-tool connections to anything outside the returned set are hidden and refused.
+   * Omit to allow every connection (a standalone IMS has nothing to license).
+   */
+  entitledTools?(req: Request, actor: ImsActor, toolIds: readonly string[]): Promise<ReadonlySet<string>>;
   /** Whether this actor may perform a full operational data wipe for the active tenant. */
   canClearOperationalData?(actor: ImsActor): Promise<boolean> | boolean;
   /** Gate for mutating requests (platform write permission). */

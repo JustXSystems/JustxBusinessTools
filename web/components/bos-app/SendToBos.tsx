@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useFeatureSwitch, useOptionalPlatformConfig } from "@/components/config/ConfigProvider";
 import { bos, errorText } from "@/lib/bos-app/api";
-import { canHandOff, HANDOFF, isBosLive, type HandoffTool } from "@/lib/bos-app/handoff";
+import { canHandOff, canUseBos, HANDOFF, type HandoffTool } from "@/lib/bos-app/handoff";
 
 type Props = {
   tool: HandoffTool;
@@ -22,13 +22,15 @@ type Lookup = { key: string; linkedId: string | null; failed: boolean };
 
 /**
  * "Send to BOS" for another JBT tool. Renders nothing unless an admin has turned on the tool's
- * switch and Justxsystems BOS is Live for the org; once sent, it becomes "Open in BOS".
+ * switch and Justxsystems BOS is Live and licensed for the business profile; once sent, it becomes "Open in BOS".
  */
 export function SendToBos({ tool, recordId, status, saved, className, onFlash }: Props) {
   const spec = HANDOFF[tool];
   const router = useRouter();
   const switchOn = useFeatureSwitch(spec.switchKey);
-  const live = isBosLive(useOptionalPlatformConfig()?.config?.catalog);
+  const platform = useOptionalPlatformConfig()?.config;
+  // BOS must be Live for the org AND licensed for this business profile — otherwise this cross-tool button never shows.
+  const live = canUseBos(platform?.catalog, platform?.licensedToolIds);
   const enabled = switchOn && live && Boolean(recordId);
   const key = `${tool}:${recordId ?? ""}`;
   const [lookup, setLookup] = useState<Lookup | null>(null);

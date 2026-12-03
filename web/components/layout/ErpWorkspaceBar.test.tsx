@@ -14,6 +14,7 @@ describe("computeWorkspaceNavState (SaaS + On-Prem App & Branch Switcher)", () =
         { id: "imsdealer", available: true },
         { id: "bos", available: true },
       ],
+      licensedToolIds: ["imsdealer", "bos"],
       user: {
         deploymentMode: "saas",
         branches: TWO_BRANCHES,
@@ -44,6 +45,38 @@ describe("computeWorkspaceNavState (SaaS + On-Prem App & Branch Switcher)", () =
     expect(nav.showBos).toBe(false);
     expect(nav.showHome).toBe(true);
     expect(nav.showBranchSwitcher).toBe(false);
+  });
+
+  describe("SaaS licensing of the other app", () => {
+    const LIVE = [
+      { id: "imsdealer", available: true },
+      { id: "bos", available: true },
+    ];
+    const saas = { deploymentMode: "saas" as const, branches: [TWO_BRANCHES[0]] };
+
+    it("hides BOS in IMS when BOS is live but not licensed for this business profile", () => {
+      const nav = computeWorkspaceNavState({ currentApp: "ims", catalog: LIVE, licensedToolIds: ["imsdealer"], user: saas });
+      expect(nav.showIms).toBe(true);
+      expect(nav.showBos).toBe(false);
+    });
+
+    it("hides IMS in BOS when IMS is live but not licensed", () => {
+      const nav = computeWorkspaceNavState({ currentApp: "bos", catalog: LIVE, licensedToolIds: ["bos"], user: saas });
+      expect(nav.showBos).toBe(true);
+      expect(nav.showIms).toBe(false);
+    });
+
+    it("treats missing licence info as not licensed (the current app always stays)", () => {
+      const nav = computeWorkspaceNavState({ currentApp: "ims", catalog: LIVE, user: saas });
+      expect(nav.showIms).toBe(true);
+      expect(nav.showBos).toBe(false);
+    });
+
+    it("lets platform admins switch regardless of licences", () => {
+      const nav = computeWorkspaceNavState({ currentApp: "ims", catalog: LIVE, licensedToolIds: [], user: { ...saas, isPlatformAdmin: true } });
+      expect(nav.showIms).toBe(true);
+      expect(nav.showBos).toBe(true);
+    });
   });
 
   it("shows IMS <-> BOS switcher + Suite Home + IT Admin in On-Prem Suite mode", () => {

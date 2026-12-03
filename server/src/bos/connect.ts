@@ -1,8 +1,8 @@
-import type { Router } from "express";
+import type { Request, Router } from "express";
 import type { PoolConnection } from "mysql2/promise";
 import { z } from "zod";
 import type { BosConnector, ConnectorRecord, ConnectorTarget } from "./connectors/types.js";
-import { actorOf, parse, recordEvent, type BosDeps } from "./context.js";
+import { actorOf, entitledConnectors, parse, recordEvent, type BosDeps } from "./context.js";
 import { exec, one, rows, tx } from "./db.js";
 import { BosError, notFound, type BosActor } from "./host.js";
 import { addDaysISO, syncSummary, todayISO } from "./logic.js";
@@ -180,18 +180,22 @@ function notifySyncSummary(deps: BosDeps, actor: BosActor, imported: ReadonlyArr
   }
 }
 
-function connectorOr404(deps: BosDeps, id: string): BosConnector {
+/** The connector, provided the tool behind it is licensed for this caller (404 unknown, 403 not licensed). */
+async function connectorFor(deps: BosDeps, req: Request, actor: BosActor, id: string): Promise<BosConnector> {
   const c = deps.connectors.find((x) => x.id === id);
   if (!c) throw notFound("Connected tool");
+  if (!(await entitledConnectors(deps, req, actor)).some((x) => x.id === id)) {
+    throw new BosError(403, `${c.label} isn't licensed for this business profile. Add it under Subscription to connect it with BOS.`);
+  }
   return c;
 }
 
 export function registerConnect(router: Router, deps: BosDeps): void {
-  router.get("/connect", async (_req, res) => {
+  router.get("/connect", async (req, res) => {
     const actor = actorOf(res);
     const settings = await getSettings(deps, actor.tenantId);
     const connectors = await Promise.all(
-      deps.connectors.map(async (c) => {
+      (await entitledConnectors(deps, req, actor)).map(async (c) => {
         const [records, links] = await Promise.all([c.list(actor.tenantId).catch(() => [] as ConnectorRecord[]), linksFor(deps, actor.tenantId, c.id)]);
         const pending = records.filter((r) => c.autoTargets(r).some((t) => !links.get(r.ref)?.[t])).length;
         return { id: c.id, label: c.label, icon: c.icon, description: c.description, href: c.href, targets: c.targets, total: records.length, linked: records.filter((r) => links.has(r.ref)).length, pending };
@@ -202,7 +206,7 @@ export function registerConnect(router: Router, deps: BosDeps): void {
 
   router.get("/connect/:tool", async (req, res) => {
     const actor = actorOf(res);
-    const c = connectorOr404(deps, req.params.tool);
+    const c = await connectorFor(deps, req, actor, req.params.tool);
     const [records, links] = await Promise.all([c.list(actor.tenantId), linksFor(deps, actor.tenantId, c.id)]);
     res.json({
       connector: { id: c.id, label: c.label, icon: c.icon, description: c.description, href: c.href, targets: c.targets },
@@ -223,7 +227,7 @@ export function registerConnect(router: Router, deps: BosDeps): void {
 
   router.post("/connect/:tool/:ref/import", async (req, res) => {
     const actor = actorOf(res);
-    const c = connectorOr404(deps, req.params.tool);
+    const c = await connectorFor(deps, req, actor, req.params.tool);
     const { target } = parse(z.object({ target: z.enum(["party", "invoice", "project"]) }), req.body);
     const record = await c.get(actor.tenantId, req.params.ref);
     if (!record) throw notFound(`${c.label} record`);
@@ -249,7 +253,7 @@ export function registerConnect(router: Router, deps: BosDeps): void {
     lastSync.set(actor.tenantId, Date.now());
     const imported: Imported[] = [];
     const errors: string[] = [];
-    for (const c of deps.connectors) {
+    for (const c of await entitledConnectors(deps, req, actor)) {
       let records: ConnectorRecord[] = [];
       try {
         records = await c.list(actor.tenantId);

@@ -90,11 +90,17 @@ function Shell({ session: initial, mode, onSignOut }: { session: BosSession; mod
   const [paletteOpen, setPaletteOpen] = useState(false);
   const synced = useRef(false);
 
+  /** The server lists only tools licensed for this business profile; with none, Connected Tools has nothing to show. */
+  const connectable = session.connectors.length > 0;
+  const workspaces = useMemo(() => WORKSPACES.filter((w) => w.value !== "connect" || connectable), [connectable]);
+  /** A stale `?ws=connect` link (or a licence that lapsed) lands on Home instead of an empty screen. */
+  const activeWs: WorkspaceKey = nav.ws === "connect" && !connectable ? "home" : nav.ws;
+
   useCommandHotkey(() => setPaletteOpen(true));
 
   useEffect(() => {
-    writeUrl(nav.ws, nav.modules[nav.ws]);
-  }, [nav.ws, nav.modules]);
+    writeUrl(activeWs, nav.modules[activeWs]);
+  }, [activeWs, nav.modules]);
 
   const invalidate = useCallback(() => setVersion((v) => v + 1), []);
 
@@ -147,7 +153,7 @@ function Shell({ session: initial, mode, onSignOut }: { session: BosSession; mod
 
   const go = (ws: WorkspaceKey, module?: string, intent?: string) => () => navigate(ws, module, intent);
   const commands: BosCommand[] = [
-    ...WORKSPACES.map((w) => ({ id: `ws-${w.value}`, section: "Navigate", label: w.label, icon: "⧉", onSelect: go(w.value) })),
+    ...workspaces.map((w) => ({ id: `ws-${w.value}`, section: "Navigate", label: w.label, icon: "⧉", onSelect: go(w.value) })),
     { id: "inv-new", section: "Finance", label: "Create GST invoice", icon: "＋", keywords: "bill tax invoice new", onSelect: go("finance", "invoices", "new") },
     { id: "inv", section: "Finance", label: "Invoices", icon: "🧾", onSelect: go("finance", "invoices") },
     { id: "ar", section: "Finance", label: "Receivables & collections", icon: "💰", keywords: "payment outstanding aging", onSelect: go("finance", "receivables") },
@@ -165,21 +171,25 @@ function Shell({ session: initial, mode, onSignOut }: { session: BosSession; mod
     { id: "tasks", section: "Projects", label: "My tasks", icon: "✅", keywords: "todo to-do assigned milestone", onSelect: go("projects", "tasks", "mine") },
     { id: "task-new", section: "Projects", label: "New task", icon: "＋", keywords: "todo assign", onSelect: go("projects", "tasks", "new") },
     ...session.connectors.map((c) => ({ id: `con-${c.id}`, section: "Connected tools", label: `${c.label} records`, icon: c.icon, onSelect: go("connect", c.id) })),
-    {
-      id: "sync",
-      section: "Connected tools",
-      label: "Sync now",
-      icon: "⟳",
-      keywords: "import quotation survey",
-      onSelect: () =>
-        bos
-          .sync(true)
-          .then((r) => {
-            show({ tone: "blue", title: r.imported.length ? `${r.imported.length} new item${r.imported.length === 1 ? "" : "s"} in BOS` : "Already up to date" });
-            invalidate();
-          })
-          .catch(() => show({ tone: "coral", title: "Sync failed" })),
-    },
+    ...(connectable
+      ? [
+          {
+            id: "sync",
+            section: "Connected tools",
+            label: "Sync now",
+            icon: "⟳",
+            keywords: "import quotation survey",
+            onSelect: () =>
+              bos
+                .sync(true)
+                .then((r) => {
+                  show({ tone: "blue", title: r.imported.length ? `${r.imported.length} new item${r.imported.length === 1 ? "" : "s"} in BOS` : "Already up to date" });
+                  invalidate();
+                })
+                .catch(() => show({ tone: "coral", title: "Sync failed" })),
+          },
+        ]
+      : []),
     { id: "audit", section: "Settings", label: "Audit log", icon: "🔍", keywords: "history activity", onSelect: go("settings", "audit") },
     { id: "settings", section: "Settings", label: "Company & GST settings", icon: "⚙", onSelect: go("settings", "company") },
     { id: "theme", section: "Quick actions", label: `Switch to ${theme === "dark" ? "light" : "dark"} mode`, icon: "◐", onSelect: toggleTheme },
@@ -227,17 +237,17 @@ function Shell({ session: initial, mode, onSignOut }: { session: BosSession; mod
 
       <div className="bos-wrap">
         <nav className="bos-subtabs" style={{ paddingTop: 24 }} aria-label="Workspaces">
-          <Segmented role="tabs" scroll aria-label="Workspaces" options={WORKSPACES} value={nav.ws} onChange={(w) => navigate(w)} />
+          <Segmented role="tabs" scroll aria-label="Workspaces" options={workspaces} value={activeWs} onChange={(w) => navigate(w)} />
         </nav>
 
-        <div key={nav.ws} className="bos-fade-in">
+        <div key={activeWs} className="bos-fade-in">
           <Suspense fallback={<LoadingBlock />}>
-            {nav.ws === "home" ? <HomeWorkspace /> : null}
-            {nav.ws === "finance" ? <FinanceWorkspace /> : null}
-            {nav.ws === "hr" ? <HrWorkspace /> : null}
-            {nav.ws === "projects" ? <ProjectsWorkspace /> : null}
-            {nav.ws === "connect" ? <ConnectWorkspace /> : null}
-            {nav.ws === "settings" ? <SettingsWorkspace /> : null}
+            {activeWs === "home" ? <HomeWorkspace /> : null}
+            {activeWs === "finance" ? <FinanceWorkspace /> : null}
+            {activeWs === "hr" ? <HrWorkspace /> : null}
+            {activeWs === "projects" ? <ProjectsWorkspace /> : null}
+            {activeWs === "connect" ? <ConnectWorkspace /> : null}
+            {activeWs === "settings" ? <SettingsWorkspace /> : null}
           </Suspense>
         </div>
 

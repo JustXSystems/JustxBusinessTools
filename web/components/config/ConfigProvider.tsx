@@ -104,6 +104,11 @@ export type EffectiveConfig = {
   toolTaglines?: Record<string, string>;
   /** Platform map of toolId → admin-configured icon variants (light/dark/favicon/sizes). */
   toolIcons?: ToolIconsMap;
+  /**
+   * Tool ids the active business profile may use right now (licensed, live trial, or free/included).
+   * Cross-tool UI (IMS ↔ BOS switcher, "Send to BOS") shows only for tools listed here; absent means "none".
+   */
+  licensedToolIds?: string[];
 };
 
 type ConfigContextValue = {
@@ -138,6 +143,7 @@ const DEFAULT_CONFIG: EffectiveConfig = {
   toolNames: {},
   toolTaglines: {},
   toolIcons: {},
+  licensedToolIds: [],
 };
 
 function normalizeEffectiveConfig(data: Partial<EffectiveConfig> | null | undefined): EffectiveConfig {
@@ -164,7 +170,13 @@ function normalizeEffectiveConfig(data: Partial<EffectiveConfig> | null | undefi
     toolNames: normalizeToolNames(data?.toolNames),
     toolTaglines: normalizeToolNames(data?.toolTaglines),
     toolIcons: normalizeToolIconsMap(data?.toolIcons),
+    licensedToolIds: normalizeToolIds(data?.licensedToolIds),
   };
+}
+
+function normalizeToolIds(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((id): id is string => typeof id === "string" && id.trim().length > 0);
 }
 
 function normalizeToolNames(raw: unknown): Record<string, string> {

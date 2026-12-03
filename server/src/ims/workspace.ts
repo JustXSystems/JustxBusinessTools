@@ -1,6 +1,6 @@
 import type { Router } from "express";
 import { moduleAllowed } from "../lib/ims-profile-modules.js";
-import { accessOf, actorOf, enabledModulesOf, qint, qstr, type ImsDeps } from "./context.js";
+import { accessOf, actorOf, enabledModulesOf, entitledConnections, qint, qstr, type ImsDeps } from "./context.js";
 import { isoOf, likeOf, money, rows, tsOf } from "./db.js";
 import { IMS_ROLE_LABELS, addDaysISO, agingBucket, buildAgingBuckets, compareRestockUrgency, daysBetween, monthStartISO, periodRange, round2, round3, stockStatus, todayISO, type AgingKey } from "./logic.js";
 import { getSettings } from "./settings.js";
@@ -259,11 +259,15 @@ async function notifications(
 }
 
 export function registerWorkspace(router: Router, deps: ImsDeps): void {
-  router.get("/session", async (_req, res) => {
+  router.get("/session", async (req, res) => {
     const actor = actorOf(res);
     const access = accessOf(res);
     const enabledModules = enabledModulesOf(res) as ImsModuleKey[] | null;
-    const [settings, brand] = await Promise.all([getSettings(deps, actor.tenantId), deps.host.brand(actor.tenantId).catch(() => null)]);
+    const [settings, brand, connections] = await Promise.all([
+      getSettings(deps, actor.tenantId),
+      deps.host.brand(actor.tenantId).catch(() => null),
+      entitledConnections(deps, req, actor),
+    ]);
     res.json({
       host: deps.host.id,
       tenantId: actor.tenantId,
@@ -273,8 +277,9 @@ export function registerWorkspace(router: Router, deps: ImsDeps): void {
       enabledModules,
       settings,
       brand: brand ? { name: brand.name, logoUrl: brand.logoUrl, gstin: brand.gstin, state: brand.state, address: brand.address, phone: brand.phone, email: brand.email } : null,
-      sources: deps.sources.map((s) => ({ id: s.id, label: s.label, icon: s.icon, href: s.href, description: s.description, kind: "documents" })),
-      catalogs: deps.catalogs.map((c) => ({ id: c.id, label: c.label, icon: c.icon, href: c.href, description: c.description, kind: "catalog" })),
+      /** Only tools this business profile is licensed for — the UI hides Connected Tools when both lists are empty. */
+      sources: connections.sources.map((s) => ({ id: s.id, label: s.label, icon: s.icon, href: s.href, description: s.description, kind: "documents" })),
+      catalogs: connections.catalogs.map((c) => ({ id: c.id, label: c.label, icon: c.icon, href: c.href, description: c.description, kind: "catalog" })),
       today: todayISO(),
     });
   });
