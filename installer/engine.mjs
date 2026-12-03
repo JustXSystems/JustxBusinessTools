@@ -300,11 +300,33 @@ export async function runPreflightChecks(opts = {}) {
   };
 }
 
-export function generateEnvFile(manifest, config) {
-  const encKey = crypto.randomBytes(32).toString("hex");
-  const dbPass = crypto.randomBytes(18).toString("base64url");
-  const rootPass = crypto.randomBytes(18).toString("base64url");
-  const hostId = `onprem-${crypto.randomBytes(8).toString("hex")}`;
+/** Parse a dotenv file into a plain key/value map (surrounding quotes stripped). */
+export function parseEnvText(text) {
+  const out = {};
+  for (const raw of String(text || "").split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line || line.startsWith("#")) continue;
+    const eq = line.indexOf("=");
+    if (eq <= 0) continue;
+    const key = line.slice(0, eq).trim();
+    let val = line.slice(eq + 1).trim();
+    if (val.length >= 2 && val.startsWith('"') && val.endsWith('"')) val = val.slice(1, -1);
+    out[key] = val;
+  }
+  return out;
+}
+
+/**
+ * Builds the install `.env`. When an existing `.env` is supplied its secrets (DB passwords, encryption key,
+ * host id) are REUSED so a retry/re-run never desynchronises them from the already-initialised MySQL volume
+ * or from data encrypted with the old ONPREM_ENCRYPTION_KEY.
+ */
+export function generateEnvFile(manifest, config, existingEnvText = "") {
+  const prev = parseEnvText(existingEnvText);
+  const encKey = prev.ONPREM_ENCRYPTION_KEY || crypto.randomBytes(32).toString("hex");
+  const dbPass = prev.DB_PASSWORD || crypto.randomBytes(18).toString("base64url");
+  const rootPass = prev.MYSQL_ROOT_PASSWORD || crypto.randomBytes(18).toString("base64url");
+  const hostId = prev.ONPREM_HOST_ID || `onprem-${crypto.randomBytes(8).toString("hex")}`;
   const pubPemOneLine = String(manifest.publicKeyPem || "").trim().replace(/\r?\n/g, "\\n");
   const webPort = Number(config.webPort || 3000);
   const apiPort = Number(config.apiPort || 4000);
@@ -500,14 +522,35 @@ export async function runInstallationPipeline(params) {
 
     // ── Stage 4: Generate cryptographic secrets & .env ───────────────────────────
     await stage("configure", "running", 44, "Generating cryptographic secrets & hardened .env...");
-    const envText = generateEnvFile(manifest, { webPort, apiPort, dbPort, domain });
-    await fs.writeFile(path.join(installDir, ".env"), envText, { mode: 0o600 });
-    log(`Provisioned ${path.join(installDir, ".env")} (APP_PRODUCT=auto, pinned Ed25519 key)`, "ok");
-    await stage("configure", "done", 50, "Configuration & encryption secrets generated");
+    const envPath = path.join(installDir, ".env");
+    const existingEnvText = await fs.readFile(envPath, "utf8").catch(() => "");
+    const reusedSecrets = Boolean(parseEnvText(existingEnvText).DB_PASSWORD);
+    const envText = generateEnvFile(manifest, { webPort, apiPort, dbPort, domain }, existingEnvText);
+    await fs.writeFile(envPath, envText, { mode: 0o600 });
+    log(
+      `Provisioned ${envPath} (APP_PRODUCT=auto, pinned Ed25519 key${reusedSecrets ? ", reused existing secrets" : ""})`,
+      "ok",
+    );
+    await stage("configure", "done", 50, reusedSecrets ? "Configuration refreshed (existing secrets kept)" : "Configuration & encryption secrets generated");
 
     // ── Stage 5: Pull Docker images ──────────────────────────────────────────────
     const composeArgsBase = ["compose", "-f", path.join(installDir, "docker-compose.yml"), "--env-file", path.join(installDir, ".env")];
     if (domain) composeArgsBase.push("--profile", "caddy");
+
+    // A leftover MySQL volume was initialised with DIFFERENT passwords than the ones just generated, so the API
+    // could never log in ("Access denied for user 'justx_erp'") and `compose up` would fail. Fail fast and clearly.
+    if (!skipDocker && !reusedSecrets) {
+      const project = path.basename(installDir).toLowerCase().replace(/[^a-z0-9_-]/g, "");
+      const volumeName = `${project}_mysql_data`;
+      const vol = await execCommand("docker", ["volume", "inspect", "--format", "{{.Name}}", volumeName]).catch(() => null);
+      if (vol && vol.code === 0 && String(vol.stdout || "").trim() === volumeName) {
+        throw new Error(
+          `A previous installation's database volume "${volumeName}" already exists but its passwords are not in this install folder. ` +
+            `To install fresh, remove the old data first: docker compose -f "${path.join(installDir, "docker-compose.yml")}" down -v ` +
+            `(this deletes the old ERP database), then run the installer again - or install into a different folder.`,
+        );
+      }
+    }
 
     if (!skipDocker) {
       await stage("pull", "running", 58, "Pulling Justxsystems ERP & MySQL 8.4 container images...");
@@ -551,7 +594,12 @@ export async function runInstallationPipeline(params) {
         onLine: (l) => log(`[docker up] ${l}`),
       });
       if (upRes.code !== 0) {
-        throw new Error(`docker compose up failed (exit ${upRes.code}): ${upRes.stderr.slice(0, 260)}`);
+        const tail = (s) => String(s || "").trim().split(/\r?\n/).slice(-8).join(" | ").slice(0, 700);
+        const apiLogs = await execCommand("docker", [...composeArgsBase, "logs", "--tail", "12", "api"]).catch(() => null);
+        throw new Error(
+          `docker compose up failed (exit ${upRes.code}): ${tail(upRes.stderr)}` +
+            (apiLogs && (apiLogs.stdout || apiLogs.stderr) ? ` -- API log: ${tail(apiLogs.stdout || apiLogs.stderr)}` : ""),
+        );
       }
       await stage("bringup", "done", 84, "ERP containers started");
     } else {

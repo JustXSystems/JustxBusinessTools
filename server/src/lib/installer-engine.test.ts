@@ -331,6 +331,19 @@ describe("Futuristic Local Interactive Installer Engine (Issue #80)", () => {
     expect(env).toContain("ONPREM_DOMAIN=erp.vertex.test");
   });
 
+  it("reuses existing secrets on re-run so they stay in sync with the initialised MySQL volume", () => {
+    const manifest = { licenseServerUrl: "https://jbt.test", publicKeyPem: keyPair.publicKeyPem, dockerImages: {} };
+    const cfg = { webPort: 3000, apiPort: 4000, dbPort: 3306 };
+    const first = generateEnvFile(manifest, cfg);
+    const second = generateEnvFile(manifest, cfg, first);
+    const pick = (text: string, key: string) => text.split("\n").find((l) => l.startsWith(`${key}=`));
+    for (const key of ["DB_PASSWORD", "MYSQL_ROOT_PASSWORD", "ONPREM_ENCRYPTION_KEY", "ONPREM_HOST_ID"]) {
+      expect(pick(second, key)).toBe(pick(first, key));
+    }
+    const fresh = generateEnvFile(manifest, cfg);
+    expect(pick(fresh, "DB_PASSWORD")).not.toBe(pick(first, "DB_PASSWORD"));
+  });
+
   it("serves the futuristic local interactive Web UI, preflight API & SSE stream", async () => {
     const issued = await generateInstallerKitToken({
       organizationId: 5,
