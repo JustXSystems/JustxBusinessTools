@@ -1,0 +1,108 @@
+"use client";
+
+import Link from "next/link";
+import { formatInr, resolveClientPackPrice } from "@/lib/subscription-store-helpers";
+import type { BillingCycle, ProductPack, ToolCatalogSku } from "@/lib/types/subscription";
+
+type Props = {
+  packs: ProductPack[];
+  catalog: ToolCatalogSku[];
+  cycle: BillingCycle;
+  activePack: string | null;
+  isIndividual: boolean;
+  billingAllowed: boolean;
+  onAddPack: (pack: ProductPack) => void;
+};
+
+/** A pack still has something to sell when it contains a paid tool that isn't licensed yet (or is up for renewal). */
+export function packRemainingToolIds(pack: ProductPack, catalog: ReadonlyArray<ToolCatalogSku>): string[] {
+  return pack.toolIds.filter((id) => {
+    const sku = catalog.find((s) => s.toolId === id);
+    return Boolean(sku && !sku.includedFree && sku.priceInr > 0 && (!sku.licensed || sku.canConvertOrRenew));
+  });
+}
+
+export function PacksTab({ packs, catalog, cycle, activePack, isIndividual, billingAllowed, onAddPack }: Props) {
+  if (packs.length === 0) {
+    return (
+      <div className="tm-empty">
+        <div className="tm-empty-icon" aria-hidden>
+          📦
+        </div>
+        <h3>No packs available right now</h3>
+        <p>Bundles that save money on several tools will appear here when they’re published for your workspace.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="tm-packs">
+      {packs.map((pack) => {
+        const remaining = packRemainingToolIds(pack, catalog);
+        const selected = activePack === pack.id;
+        const priced = resolveClientPackPrice(pack, cycle);
+        const blocked = isIndividual && !pack.personalCompatible;
+        const names = pack.toolIds.map((id) => catalog.find((s) => s.toolId === id)?.name ?? id);
+        const shown = names.slice(0, 6);
+
+        return (
+          <article
+            key={pack.id}
+            className={`tm-pack${selected ? " is-selected" : ""}${pack.highlighted ? " is-featured" : ""}`}
+          >
+            <header className="tm-pack-head">
+              <div>
+                <div className="tm-pack-title">
+                  <strong>{pack.name}</strong>
+                  {pack.highlighted ? <span className="tm-badge is-trial">Popular</span> : null}
+                </div>
+                {pack.tagline ? <p>{pack.tagline}</p> : null}
+              </div>
+              <div className="tm-pack-price">
+                <strong>
+                  {formatInr(priced.priceInr)}
+                  <small>{priced.periodSuffix}</small>
+                </strong>
+                {priced.savingsInr > 0 ? <span>You save {formatInr(priced.savingsInr)}</span> : null}
+              </div>
+            </header>
+
+            <ul className="tm-pack-tools" aria-label={`Tools in ${pack.name}`}>
+              {shown.map((n, i) => (
+                <li key={`${n}-${i}`}>{n}</li>
+              ))}
+              {names.length > shown.length ? <li className="is-more">+{names.length - shown.length} more</li> : null}
+            </ul>
+
+            <footer className="tm-pack-foot">
+              <span>
+                {remaining.length} of {pack.toolCount} tools still to add
+                {pack.discountPct > 0 ? ` · ${pack.discountPct}% pack discount` : ""}
+              </span>
+              {blocked ? (
+                <Link href="/profile" className="btn btn-secondary btn-sm">
+                  Requires Business GSTIN
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  className={selected ? "btn btn-secondary btn-sm" : "btn btn-primary btn-sm"}
+                  disabled={remaining.length === 0 || !billingAllowed}
+                  onClick={() => onAddPack(pack)}
+                >
+                  {remaining.length === 0
+                    ? "You own all of these"
+                    : !billingAllowed
+                      ? "Owner/Admin only"
+                      : selected
+                        ? "Pack in cart"
+                        : "Add pack to cart"}
+                </button>
+              )}
+            </footer>
+          </article>
+        );
+      })}
+    </div>
+  );
+}

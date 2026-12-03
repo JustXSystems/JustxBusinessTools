@@ -1,0 +1,179 @@
+"use client";
+
+import Link from "next/link";
+import { ToolIconMark } from "@/components/common/ToolIconMark";
+import { OpenToolButton } from "@/components/market/OpenToolButton";
+import { getToolDefinition } from "@/config/tools.config";
+import type { MyToolGroups } from "@/lib/market-helpers";
+import { describeToolUsage, formatInr } from "@/lib/subscription-store-helpers";
+import type { BillingItem, ToolCatalogSku } from "@/lib/types/subscription";
+
+type Props = {
+  groups: MyToolGroups;
+  billingItems: BillingItem[];
+  billingAllowed: boolean;
+  busyToolId: string | null;
+  canCancelAll: boolean;
+  cancellingAll: boolean;
+  onRenew: (sku: ToolCatalogSku) => void;
+  onCancel: (sku: ToolCatalogSku) => void;
+  onRemoveFree: (sku: ToolCatalogSku) => void;
+  onCancelAll: () => void;
+  onBrowse: () => void;
+};
+
+function statusOf(sku: ToolCatalogSku): { text: string; tone: string } {
+  const u = sku.usage;
+  if (u?.isTrial) return { text: `Trial · ${u.daysLeft ?? 0}d left`, tone: "trial" };
+  if (u?.status === "expiring_soon") return { text: `Renew in ${u.daysLeft ?? 0}d`, tone: "warn" };
+  if (u?.status === "at_limit") return { text: "Limit reached", tone: "danger" };
+  if (u?.status === "near_limit") return { text: "Near limit", tone: "warn" };
+  if (sku.includedFree) return { text: "Free", tone: "free" };
+  return { text: "Active", tone: "ok" };
+}
+
+function Row({
+  sku,
+  item,
+  props,
+}: {
+  sku: ToolCatalogSku;
+  item: BillingItem | undefined;
+  props: Props;
+}) {
+  const status = statusOf(sku);
+  const usage = describeToolUsage(sku.usage);
+  const isTrial = Boolean(sku.usage?.isTrial);
+  const busy = props.busyToolId === sku.toolId;
+  const icon = getToolDefinition(sku.toolId)?.icon ?? "🧩";
+  const seats = item?.quantity ?? 1;
+  const end = (item?.periodEnd ?? sku.usage?.periodEnd)?.slice(0, 10);
+
+  const meta = sku.includedFree
+    ? "Free licence · no payment"
+    : isTrial
+      ? `No charge during trial${end ? ` · ends ${end}` : ""}`
+      : `${formatInr(item?.unitPriceInr ?? sku.priceInr)}/mo${seats > 1 ? ` × ${seats} seats` : ""}${end ? ` · paid until ${end}` : ""}`;
+
+  return (
+    <li className="tm-row">
+      <span className="tm-card-icon" aria-hidden>
+        <ToolIconMark toolId={sku.toolId} fallback={icon} size={30} />
+      </span>
+      <div className="tm-row-main">
+        <div className="tm-row-title">
+          <strong>{sku.name}</strong>
+          <span className={`tm-badge is-${status.tone}`}>{status.text}</span>
+        </div>
+        <span className="tm-row-meta">
+          {meta}
+          {usage && (usage.urgent || sku.usage?.recordCount) ? ` · ${usage.label}` : ""}
+        </span>
+        {usage?.pct != null && sku.usage?.limit ? (
+          <div className={`tm-usage is-${usage.tone}`}>
+            <i aria-hidden>
+              <b style={{ width: `${Math.min(100, usage.pct)}%` }} />
+            </i>
+          </div>
+        ) : null}
+      </div>
+      <div className="tm-row-actions">
+        <OpenToolButton toolId={sku.toolId} />
+        {!sku.includedFree && (isTrial || sku.canConvertOrRenew) ? (
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => props.onRenew(sku)}>
+            {isTrial ? "Convert to paid" : "Renew now"}
+          </button>
+        ) : null}
+        {props.billingAllowed ? (
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            disabled={busy}
+            title="Affects this Business Profile only"
+            onClick={() => (sku.includedFree ? props.onRemoveFree(sku) : props.onCancel(sku))}
+          >
+            {busy ? "Working…" : sku.includedFree ? "Remove" : isTrial ? "End trial" : "Cancel"}
+          </button>
+        ) : null}
+      </div>
+    </li>
+  );
+}
+
+function Section({
+  title,
+  hint,
+  tone,
+  skus,
+  props,
+}: {
+  title: string;
+  hint: string;
+  tone?: string;
+  skus: ToolCatalogSku[];
+  props: Props;
+}) {
+  if (skus.length === 0) return null;
+  return (
+    <section className={`tm-group${tone ? ` is-${tone}` : ""}`}>
+      <div className="tm-group-head">
+        <h3>
+          {title} <em>{skus.length}</em>
+        </h3>
+        <p>{hint}</p>
+      </div>
+      <ul className="tm-rows">
+        {skus.map((sku) => (
+          <Row key={sku.toolId} sku={sku} item={props.billingItems.find((i) => i.toolId === sku.toolId)} props={props} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** Everything the organization holds a licence for, grouped by what the owner needs to do about it. */
+export function MyToolsTab(props: Props) {
+  const { groups } = props;
+  const total = groups.attention.length + groups.active.length + groups.free.length;
+
+  if (total === 0) {
+    return (
+      <div className="tm-empty">
+        <div className="tm-empty-icon" aria-hidden>
+          🧰
+        </div>
+        <h3>Your organization doesn’t own any tools yet</h3>
+        <p>Add a free tool or start a free trial — it takes one click, and it will show up here.</p>
+        <button type="button" className="btn btn-primary" onClick={props.onBrowse}>
+          Browse the Tool Market
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="tm-mytools">
+      <Section
+        title="Needs attention"
+        hint="Renewals due soon, trials ending, or usage limits close to reached."
+        tone="alert"
+        skus={groups.attention}
+        props={props}
+      />
+      <Section title="Active tools" hint="Licensed and trial tools running on this workspace." skus={groups.active} props={props} />
+      <Section title="Free tools" hint="Free licences your organization has added." skus={groups.free} props={props} />
+
+      <div className="tm-mytools-foot">
+        <p>
+          Only the tools listed here can be shown on Home. Choose which ones in{" "}
+          <Link href="/profile">Business Profile → My Tools</Link>.
+        </p>
+        {props.canCancelAll && props.billingAllowed ? (
+          <button type="button" className="btn btn-ghost btn-sm" disabled={props.cancellingAll} onClick={props.onCancelAll}>
+            Cancel all paid licenses on this profile
+          </button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
