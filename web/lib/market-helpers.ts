@@ -21,8 +21,24 @@ export function parseMarketTab(raw: string | null | undefined): MarketTab {
 }
 
 /** The organization holds a licence for this tool: paid, trial, or a free tool it has added. */
-export function isMyTool(sku: Pick<ToolCatalogSku, "licensed" | "includedFree" | "licenseHeld">): boolean {
+export function isMyTool(
+  sku: Pick<ToolCatalogSku, "licensed" | "includedFree" | "licenseHeld"> & { erp?: ToolCatalogSku["erp"] },
+): boolean {
+  // IMS / BOS: an On-Premise licence alone (no cloud licence row) still means the organization owns the product.
+  if (sku.erp?.onprem.held) return true;
   return sku.licenseHeld === true || (sku.licensed && !sku.includedFree);
+}
+
+/** IMS / BOS: one of the two editions (Cloud SaaS / On-Premise) is still not held, so there is more to license. */
+export function hasMissingErpEdition(sku: { erp?: ToolCatalogSku["erp"] }): boolean {
+  return Boolean(sku.erp && (!sku.erp.saas.held || !sku.erp.onprem.held));
+}
+
+/** Something is still left to add: a tool not owned yet, or an ERP product missing one of its editions. */
+export function isAvailableToAdd(
+  sku: Pick<ToolCatalogSku, "licensed" | "includedFree" | "licenseHeld"> & { erp?: ToolCatalogSku["erp"] },
+): boolean {
+  return !isMyTool(sku) || hasMissingErpEdition(sku);
 }
 
 /** Needs the owner's attention: licence/trial ending soon, or a usage cap close to / at its limit. */
@@ -58,7 +74,7 @@ export function buildMarketStats(
     paid: mine.length - freeAdded,
     trials,
     freeAdded,
-    available: rest.length,
+    available: catalog.filter(isAvailableToAdd).length,
     availableFree: rest.filter((s) => s.includedFree).length,
     trialReady: rest.filter((s) => s.trialEligible).length,
     attention: mine.filter(needsAttention).length,
@@ -115,7 +131,7 @@ export function filterDiscover(
     }
     switch (opts.filter) {
       case "available":
-        return !isMyTool(sku);
+        return isAvailableToAdd(sku);
       case "free":
         return sku.includedFree;
       case "trial":

@@ -301,6 +301,14 @@ export async function licenseFreeTools(
   });
 }
 
+/** IMS / BOS: unlock the On-Premise edition included with an active Cloud SaaS licence (no payment). */
+export async function unlockErpOnPrem(toolId: string): Promise<{ ok: boolean; created: boolean }> {
+  return api<{ ok: boolean; created: boolean }>("/subscription/erp-onprem", {
+    method: "POST",
+    body: JSON.stringify({ toolId }),
+  });
+}
+
 export async function cancelProSubscription(toolIds?: string[]): Promise<SubscriptionInfo> {
   return api<SubscriptionInfo>("/subscription/cancel", {
     method: "POST",

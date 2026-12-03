@@ -1,4 +1,4 @@
-import type { ToolCatalogSku } from "@/lib/types/subscription";
+import type { ErpEditions, ToolCatalogSku } from "@/lib/types/subscription";
 
 export type ErpDeploymentMode = "saas" | "onprem" | "both";
 
@@ -72,4 +72,54 @@ export function writeErpDeploymentMode(mode: ErpDeploymentMode): ErpDeploymentMo
     }
   }
   return mode;
+}
+
+/** Where an organization stands for one ERP product (IMS / BOS). */
+export type ErpScenario = "none" | "saas_only" | "onprem_only" | "both";
+
+export function erpScenario(erp: Pick<ErpEditions, "saas" | "onprem"> | null | undefined): ErpScenario {
+  const saas = Boolean(erp?.saas.held);
+  const onprem = Boolean(erp?.onprem.held);
+  if (saas && onprem) return "both";
+  if (saas) return "saas_only";
+  if (onprem) return "onprem_only";
+  return "none";
+}
+
+export type ErpOptionId = "buy_saas" | "buy_onprem" | "buy_both" | "unlock_onprem" | "add_saas";
+
+export type ErpOption = { id: ErpOptionId; label: string; hint: string };
+
+/**
+ * What can still be licensed, whatever the current state — the market and My Tools always offer the missing
+ * edition(s). Nothing left to add when both are held (renewal is handled by the normal renew flow).
+ */
+export function erpOptions(scenario: ErpScenario): ErpOption[] {
+  switch (scenario) {
+    case "none":
+      return [
+        { id: "buy_saas", label: "Cloud SaaS", hint: "Runs in your Justxsystems cloud workspace right away" },
+        { id: "buy_onprem", label: "On-Premise", hint: "Install on your own server; no cloud workspace seat" },
+        { id: "buy_both", label: "Cloud + On-Premise", hint: "Cloud workspace now, plus the kit for your own server" },
+      ];
+    case "saas_only":
+      return [{ id: "unlock_onprem", label: "Unlock On-Premise", hint: "Included with your Cloud SaaS licence — no extra payment" }];
+    case "onprem_only":
+      return [{ id: "add_saas", label: "Add Cloud SaaS", hint: "Adds the cloud workspace; your On-Premise licence is kept" }];
+    default:
+      return [];
+  }
+}
+
+/** Deployment mode the purchase flow should use for an option (the server grants the matching editions). */
+export function erpModeForOption(id: ErpOptionId): ErpDeploymentMode | null {
+  if (id === "buy_saas") return "saas";
+  if (id === "buy_onprem") return "onprem";
+  if (id === "buy_both" || id === "add_saas") return "both";
+  return null;
+}
+
+export function erpEditionLabel(hold: ErpEditions["saas"]): string {
+  if (!hold.held) return "Not added";
+  return hold.until ? `Active until ${hold.until.slice(0, 10)}` : "Active";
 }

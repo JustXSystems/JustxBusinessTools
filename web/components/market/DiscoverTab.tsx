@@ -1,8 +1,9 @@
 "use client";
 
 import { useMemo } from "react";
+import { ErpMarketCard } from "@/components/market/ErpMarketCard";
 import { ToolMarketCard } from "@/components/market/ToolMarketCard";
-import type { ErpDeploymentMode } from "@/lib/erp-deployment";
+import { isErpSaasToolId, type ErpDeploymentMode } from "@/lib/erp-deployment";
 import {
   DISCOVER_FILTERS,
   categoryCounts,
@@ -42,6 +43,10 @@ type Props = {
   onTrial: (sku: ToolCatalogSku) => void;
   onStartAllTrials: (skus: ToolCatalogSku[]) => void;
   onToggleCart: (sku: ToolCatalogSku) => void;
+  /** IMS / BOS: add or remove from the cart with the chosen deployment mode. */
+  onToggleErpCart: (sku: ToolCatalogSku, mode: ErpDeploymentMode) => void;
+  onUnlockOnPrem: (sku: ToolCatalogSku) => void;
+  unlockBusy: string | null;
 };
 
 export function DiscoverTab(p: Props) {
@@ -209,7 +214,23 @@ export function DiscoverTab(p: Props) {
                 </h3>
               ) : null}
               <div className="tm-grid">
-                {g.skus.map((sku) => (
+                {g.skus.map((sku) =>
+                  isErpSaasToolId(sku.toolId) ? (
+                    <ErpMarketCard
+                      key={sku.toolId}
+                      sku={sku}
+                      cycle={p.cycle}
+                      inCart={p.cart.includes(sku.toolId)}
+                      billingAllowed={p.billingAllowed}
+                      businessLocked={businessLocked(sku)}
+                      erpMode={p.erpMode}
+                      trialBusy={p.trialBusy === sku.toolId}
+                      unlockBusy={p.unlockBusy === sku.toolId}
+                      onTrial={() => p.onTrial(sku)}
+                      onToggleCart={(mode) => p.onToggleErpCart(sku, mode)}
+                      onUnlockOnPrem={() => p.onUnlockOnPrem(sku)}
+                    />
+                  ) : (
                   <ToolMarketCard
                     key={sku.toolId}
                     sku={sku}
@@ -225,7 +246,8 @@ export function DiscoverTab(p: Props) {
                     onTrial={() => p.onTrial(sku)}
                     onToggleCart={() => p.onToggleCart(sku)}
                   />
-                ))}
+                  ),
+                )}
               </div>
             </section>
           ))

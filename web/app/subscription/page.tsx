@@ -16,7 +16,7 @@ import { MarketStatusStrip } from "@/components/market/MarketStatusStrip";
 import { MyToolsTab } from "@/components/market/MyToolsTab";
 import { PacksTab } from "@/components/market/PacksTab";
 import { useSubscription } from "@/hooks/useSubscription";
-import { cancelProSubscription, fetchCartQuote, licenseFreeTools, startToolTrial } from "@/lib/api";
+import { cancelProSubscription, fetchCartQuote, licenseFreeTools, startToolTrial, unlockErpOnPrem } from "@/lib/api";
 import { canManageBilling } from "@/lib/auth-access";
 import { catalogPriceFingerprint } from "@/lib/commerce-revision";
 import {
@@ -83,6 +83,7 @@ export default function SubscriptionPage() {
   const [cancelingToolId, setCancelingToolId] = useState<string | null>(null);
   const [trialBusy, setTrialBusy] = useState<string | null>(null);
   const [freeBusy, setFreeBusy] = useState<string | null>(null);
+  const [unlockBusy, setUnlockBusy] = useState<string | null>(null);
   const [erpMode, setErpMode] = useState<ErpDeploymentMode>("both");
 
   const [tab, setTab] = useState<MarketTab>("discover");
@@ -152,6 +153,11 @@ export default function SubscriptionPage() {
         /* ignore */
       }
       showToast(`Promo code ${promoParam} ready — it will apply automatically at checkout`);
+    }
+    const erpParam = params.get("erp");
+    if (erpParam === "saas" || erpParam === "onprem" || erpParam === "both") {
+      // Deep link from the profile tab / My Tools: "Get Cloud SaaS / On-Premise / both".
+      setErpMode(writeErpDeploymentMode(erpParam));
     }
     if (addParam) {
       setCart(addToToolCart(addParam));
@@ -275,6 +281,30 @@ export default function SubscriptionPage() {
     const next = cart.includes(sku.toolId) ? removeFromToolCart(sku.toolId) : addToToolCart(sku.toolId);
     setCart(next);
     setActivePack(null);
+  }
+
+  /** IMS / BOS: remember the chosen deployment (Cloud SaaS / On-Premise / both) and add the product to the cart. */
+  function toggleErp(sku: ToolCatalogSku, mode: ErpDeploymentMode) {
+    if (!cart.includes(sku.toolId)) setErpMode(writeErpDeploymentMode(mode));
+    toggle(sku);
+  }
+
+  /** IMS / BOS: the On-Premise edition is included with an active Cloud SaaS licence — unlock it with one click. */
+  async function handleUnlockOnPrem(sku: ToolCatalogSku) {
+    if (!billingAllowed) {
+      showToast("Only Owners or Admins can unlock On-Premise");
+      return;
+    }
+    setUnlockBusy(sku.toolId);
+    try {
+      await unlockErpOnPrem(sku.toolId);
+      showToast(`${sku.name} On-Premise unlocked — open the Install kit to deploy it`);
+      await refresh();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Could not unlock On-Premise");
+    } finally {
+      setUnlockBusy(null);
+    }
   }
 
   function addPack(pack: ProductPack) {
@@ -630,6 +660,9 @@ export default function SubscriptionPage() {
                 onTrial={(sku) => void handleTrial(sku)}
                 onStartAllTrials={(skus) => void handleStartAllTrials(skus)}
                 onToggleCart={toggle}
+                onToggleErpCart={toggleErp}
+                onUnlockOnPrem={(sku) => void handleUnlockOnPrem(sku)}
+                unlockBusy={unlockBusy}
               />
             ) : null}
 
@@ -664,6 +697,14 @@ export default function SubscriptionPage() {
                 onRemoveFree={(sku) => void handleRemoveFree(sku)}
                 onCancelAll={() => void handleCancelLicenses()}
                 onBrowse={() => changeTab("discover")}
+                unlockBusyId={unlockBusy}
+                onUnlockOnPrem={(sku) => void handleUnlockOnPrem(sku)}
+                onAddCloud={(sku) => {
+                  // On-Premise already held: buying Cloud SaaS keeps it (mode "both" also extends its validity).
+                  toggleErp(sku, "both");
+                  changeTab("discover");
+                }}
+                onManageOnPrem={() => changeTab("billing")}
               />
             ) : null}
 

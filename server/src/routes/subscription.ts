@@ -4,6 +4,9 @@ import { pool } from "../db.js";
 import { getConfiguredProviderName, getPaymentProvider } from "../lib/payments/index.js";
 import { getActiveOrgId, getActiveProfileId, getActiveUserId } from "../lib/request-context.js";
 import { requireBilling } from "../middleware/require-billing.js";
+import { computeErpEditions, erpProductOfTool, type ErpEditions } from "../lib/erp-editions.js";
+import { ensureAutoOnPremLicenseForPurchase } from "../lib/onprem-installer.js";
+import { listOnPremLicenses } from "../lib/onprem-licenses.js";
 import { recordSaasTransaction } from "../lib/payments/saas.js";
 import { cancelSubscription, getSubscription } from "../lib/subscription.js";
 import { listCatalogPlans, publicPlanPayload } from "../lib/subscription-plans.js";
@@ -71,6 +74,22 @@ import {
 } from "../lib/notification-billing.js";
 
 const router = Router();
+
+/** IMS / BOS Cloud-SaaS vs On-Premise holdings for the active org. Never fails the page: falls back to SaaS-only. */
+async function loadErpEditions(
+  orgId: number | null,
+  licenses: ReadonlyArray<{ toolId: string; periodEnd?: string | Date | null }>,
+): Promise<ErpEditions[]> {
+  let onprem: Awaited<ReturnType<typeof listOnPremLicenses>> = [];
+  if (orgId) {
+    try {
+      onprem = await listOnPremLicenses({ organizationId: orgId });
+    } catch (err) {
+      console.warn("[subscription] on-prem licences unavailable:", err);
+    }
+  }
+  return computeErpEditions(licenses, onprem);
+}
 
 function isBundleQuote(quote: CartQuote | BundleCartQuote): quote is BundleCartQuote {
   return "bundleId" in quote && typeof quote.bundleId === "string" && quote.bundleId.length > 0;
@@ -282,6 +301,7 @@ router.get("/", async (_req, res) => {
     });
 
     const licensed = new Set(licenses.map((l) => l.toolId));
+    const erpEditions = await loadErpEditions(orgId, licenses);
     const pendingClaim =
       claim && (claim.status === "pending" || claim.status === "rejected")
         ? {
@@ -307,7 +327,9 @@ router.get("/", async (_req, res) => {
       catalog: catalogPayload(skus, licensed, trialConsumed, {
         personalUsageMap,
         usageByTool: usageTelemetry.byTool,
+        erpEditions,
       }),
+      erpEditions,
       packs: packs.map((p) => publicBundlePayload(p, { skus, personalUsageMap })),
       licenses,
       licensedToolIds: [...licensed],
@@ -1000,6 +1022,7 @@ router.post("/trial", requireBilling, async (req, res) => {
       freemiumRecordLimit: subscription.recordLimit ?? 28,
     });
     const licensedSet = new Set(freshLicenses.map((l) => l.toolId));
+    const erpEditions = await loadErpEditions(orgId, freshLicenses);
 
     res.json({
       granted: result.granted,
@@ -1014,7 +1037,9 @@ router.post("/trial", requireBilling, async (req, res) => {
         catalog: catalogPayload(freshSkus, licensedSet, freshConsumed, {
           personalUsageMap,
           usageByTool: usageTelemetry.byTool,
+          erpEditions,
         }),
+        erpEditions,
         packs: packs.map((p) => publicBundlePayload(p, { skus: freshSkus, personalUsageMap })),
         licenses: freshLicenses,
         licensedToolIds: [...licensedSet],
@@ -1058,6 +1083,44 @@ router.post("/free-license", requireBilling, async (req, res) => {
   } catch (err) {
     const status = Number((err as { status?: number }).status) || 400;
     res.status(status).json({ error: err instanceof Error ? err.message : "Could not license free tools" });
+  }
+});
+
+/**
+ * IMS / BOS: unlock the On-Premise edition for a product whose Cloud SaaS licence is active. It is included with the
+ * SaaS licence (no extra payment) and is valid for as long as that licence. The reverse — adding Cloud SaaS to an
+ * On-Premise-only org — is a normal purchase through checkout.
+ */
+router.post("/erp-onprem", requireBilling, async (req, res) => {
+  try {
+    const profileId = getActiveProfileId();
+    const orgId = getActiveOrgId();
+    const product = erpProductOfTool(String(req.body?.toolId ?? ""));
+    if (!product) {
+      res.status(400).json({ error: "On-Premise is available for IMS and BOS only." });
+      return;
+    }
+    const licenses = await listActiveLicenses(profileId);
+    const saas = licenses.find((l) => erpProductOfTool(l.toolId) === product);
+    if (!saas) {
+      res.status(400).json({
+        error: `Unlocking On-Premise needs an active Cloud SaaS licence for ${product.toUpperCase()}. Add it from the Tool Market (choose Both to get both editions).`,
+      });
+      return;
+    }
+    const validUntil = saas.periodEnd ? new Date(saas.periodEnd) : new Date(Date.now() + 365 * 24 * 60 * 60 * 1000);
+    const out = await ensureAutoOnPremLicenseForPurchase({
+      organizationId: orgId,
+      businessProfileId: profileId,
+      product,
+      validUntil,
+      actorUserId: getActiveUserId(),
+      ip: req.ip ?? null,
+    });
+    res.json({ ok: true, created: out.created, licenseKeyPrefix: out.licenseKeyPrefix });
+  } catch (err) {
+    const status = Number((err as { status?: number }).status) || 400;
+    res.status(status).json({ error: err instanceof Error ? err.message : "Could not unlock On-Premise" });
   }
 });
 

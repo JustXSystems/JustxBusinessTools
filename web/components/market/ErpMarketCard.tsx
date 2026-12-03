@@ -1,0 +1,229 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { ToolIconMark } from "@/components/common/ToolIconMark";
+import { OpenToolButton } from "@/components/market/OpenToolButton";
+import { getToolDefinition } from "@/config/tools.config";
+import {
+  erpDeploymentCopy,
+  erpEditionLabel,
+  erpModeForOption,
+  erpOptions,
+  erpScenario,
+  type ErpDeploymentMode,
+  type ErpOptionId,
+} from "@/lib/erp-deployment";
+import { formatInr, resolveClientSkuPrice } from "@/lib/subscription-store-helpers";
+import type { BillingCycle, ToolCatalogSku } from "@/lib/types/subscription";
+
+type Props = {
+  sku: ToolCatalogSku;
+  cycle: BillingCycle;
+  inCart: boolean;
+  billingAllowed: boolean;
+  businessLocked: boolean;
+  /** Last deployment choice (remembered across the session). */
+  erpMode: ErpDeploymentMode;
+  trialBusy: boolean;
+  unlockBusy: boolean;
+  onTrial: () => void;
+  /** Add to / remove from the cart with the chosen deployment mode. */
+  onToggleCart: (mode: ErpDeploymentMode) => void;
+  onUnlockOnPrem: () => void;
+};
+
+function EditionRow({ title, held, label }: { title: string; held: boolean; label: string }) {
+  return (
+    <li className={`tm-edition${held ? " is-held" : ""}`}>
+      <span className="tm-edition-dot" aria-hidden />
+      <strong>{title}</strong>
+      <span>{label}</span>
+    </li>
+  );
+}
+
+/**
+ * IMS / BOS can be licensed as Cloud SaaS, On-Premise or both, and an organization may hold either one already.
+ * This card shows each edition on its own and always offers whichever is still missing — in every state.
+ */
+export function ErpMarketCard({
+  sku,
+  cycle,
+  inCart,
+  billingAllowed,
+  businessLocked,
+  erpMode,
+  trialBusy,
+  unlockBusy,
+  onTrial,
+  onToggleCart,
+  onUnlockOnPrem,
+}: Props) {
+  const scenario = erpScenario(sku.erp);
+  const options = erpOptions(scenario);
+  const price = resolveClientSkuPrice(sku, cycle);
+  const icon = getToolDefinition(sku.toolId)?.icon ?? "🧩";
+  const ownerOnly = !billingAllowed;
+  const saasHeld = Boolean(sku.erp?.saas.held);
+  const onpremHeld = Boolean(sku.erp?.onprem.held);
+
+  // For a first purchase the owner picks the edition; remember the last choice as the default.
+  const buyOptions = options.filter((o) => erpModeForOption(o.id) !== null);
+  const [choice, setChoice] = useState<ErpOptionId>(
+    erpMode === "saas" ? "buy_saas" : erpMode === "onprem" ? "buy_onprem" : "buy_both",
+  );
+  const chosen = buyOptions.find((o) => o.id === choice) ?? buyOptions[0];
+  const chosenMode = chosen ? erpModeForOption(chosen.id) : null;
+
+  const purchasable = scenario === "none" || scenario === "onprem_only";
+  const canTrial = scenario === "none" && sku.trialEligible && chosenMode !== "onprem";
+
+  function addToCart() {
+    const mode = scenario === "onprem_only" ? "both" : chosenMode;
+    if (mode) onToggleCart(mode);
+  }
+
+  const badge =
+    scenario === "both"
+      ? { text: "Cloud + On-Premise", tone: "ok" }
+      : scenario === "saas_only"
+        ? { text: "Cloud SaaS", tone: "ok" }
+        : scenario === "onprem_only"
+          ? { text: "On-Premise", tone: "ok" }
+          : sku.trialEligible
+            ? { text: `${sku.trialDays ?? 14}-day trial`, tone: "trial" }
+            : null;
+
+  return (
+    <article className={`tm-card tm-erp is-${scenario}${inCart ? " is-cart" : ""}${businessLocked ? " is-locked" : ""}`}>
+      <header className="tm-card-head">
+        <span className="tm-card-icon" aria-hidden>
+          <ToolIconMark toolId={sku.toolId} fallback={icon} size={34} />
+        </span>
+        <div className="tm-card-title">
+          <strong>{sku.name}</strong>
+          <span>{sku.category || "General"} · Cloud SaaS or On-Premise</span>
+        </div>
+        {businessLocked ? (
+          <span className="tm-badge is-muted">Business</span>
+        ) : badge ? (
+          <span className={`tm-badge is-${badge.tone}`}>{badge.text}</span>
+        ) : null}
+      </header>
+
+      {sku.tagline ? <p className="tm-card-tagline">{sku.tagline}</p> : null}
+
+      <ul className="tm-editions" aria-label="Editions">
+        <EditionRow title="Cloud SaaS" held={saasHeld} label={erpEditionLabel(sku.erp?.saas ?? { held: false, until: null })} />
+        <EditionRow title="On-Premise" held={onpremHeld} label={erpEditionLabel(sku.erp?.onprem ?? { held: false, until: null })} />
+      </ul>
+
+      {businessLocked ? (
+        <div className="tm-card-actions">
+          <Link href="/profile" className="btn btn-secondary btn-sm">
+            Add GSTIN to unlock
+          </Link>
+        </div>
+      ) : (
+        <>
+          {scenario === "none" && buyOptions.length > 0 ? (
+            <div className="tm-modes" role="radiogroup" aria-label="Choose how to run it">
+              {buyOptions.map((o) => (
+                <button
+                  key={o.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={choice === o.id}
+                  className={choice === o.id ? "is-active" : ""}
+                  title={o.hint}
+                  onClick={() => setChoice(o.id)}
+                >
+                  {o.label}
+                </button>
+              ))}
+            </div>
+          ) : null}
+
+          <div className="tm-card-price">
+            {purchasable ? (
+              <>
+                <strong>
+                  {formatInr(price.priceInr)}
+                  <small>{price.periodSuffix}</small>
+                </strong>
+                <span>
+                  {scenario === "onprem_only"
+                    ? options[0]?.hint
+                    : chosenMode
+                      ? erpDeploymentCopy(chosenMode).blurb
+                      : null}
+                </span>
+              </>
+            ) : (
+              <>
+                <strong>{saasHeld && sku.usage?.isTrial ? "₹0 during trial" : `${formatInr(price.monthlyPriceInr)}/mo`}</strong>
+                <span>
+                  {scenario === "saas_only"
+                    ? options[0]?.hint
+                    : "Both editions are active. Renew from My Tools."}
+                </span>
+              </>
+            )}
+          </div>
+
+          <footer className="tm-card-actions">
+            {purchasable ? (
+              <>
+                {canTrial ? (
+                  <button type="button" className="btn btn-primary btn-sm" disabled={trialBusy || ownerOnly} onClick={onTrial}>
+                    {ownerOnly ? "Owner/Admin only" : trialBusy ? "Starting…" : `Try free for ${sku.trialDays} days`}
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  className={inCart ? "btn btn-destructive btn-sm" : canTrial ? "btn btn-secondary btn-sm" : "btn btn-primary btn-sm"}
+                  disabled={ownerOnly && !inCart}
+                  onClick={addToCart}
+                >
+                  {ownerOnly && !inCart
+                    ? "Owner/Admin only"
+                    : inCart
+                      ? "Remove from cart"
+                      : scenario === "onprem_only"
+                        ? "Add Cloud SaaS"
+                        : `Add ${chosen?.label ?? ""} to cart`}
+                </button>
+              </>
+            ) : null}
+
+            {scenario === "saas_only" ? (
+              <button type="button" className="btn btn-primary btn-sm" disabled={unlockBusy || ownerOnly} onClick={onUnlockOnPrem}>
+                {ownerOnly ? "Owner/Admin only" : unlockBusy ? "Unlocking…" : "Unlock On-Premise (included)"}
+              </button>
+            ) : null}
+
+            {saasHeld ? <OpenToolButton toolId={sku.toolId} className="btn btn-secondary btn-sm" /> : null}
+
+            {onpremHeld ? (
+              <Link href="/install-kit" className="btn btn-secondary btn-sm">
+                Install kit
+              </Link>
+            ) : null}
+
+            {sku.canConvertOrRenew && saasHeld ? (
+              <button
+                type="button"
+                className={inCart ? "btn btn-destructive btn-sm" : "btn btn-ghost btn-sm"}
+                disabled={ownerOnly && !inCart}
+                onClick={() => onToggleCart(onpremHeld ? "both" : "saas")}
+              >
+                {inCart ? "Remove from cart" : sku.usage?.isTrial ? "Convert to paid" : "Renew"}
+              </button>
+            ) : null}
+          </footer>
+        </>
+      )}
+    </article>
+  );
+}

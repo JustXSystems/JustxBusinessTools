@@ -1,3 +1,4 @@
+import type { ErpEditions } from "./erp-editions.js";
 import { pool } from "../db.js";
 import {
   ensureToolSkuSchema,
@@ -679,6 +680,8 @@ export function catalogPayload(
   opts?: {
     personalUsageMap?: Record<string, boolean>;
     usageByTool?: Record<string, ToolUsageTelemetry>;
+    /** IMS / BOS Cloud-SaaS vs On-Premise holdings, attached to those two catalog rows. */
+    erpEditions?: ErpEditions[];
   },
 ) {
   return skus
@@ -691,6 +694,7 @@ export function catalogPayload(
         ? Boolean(opts.personalUsageMap[s.toolId])
         : undefined;
       const usage = opts?.usageByTool?.[s.toolId];
+      const erp = opts?.erpEditions?.find((e) => e.toolId === s.toolId);
       const canConvertOrRenew =
         !includedFree &&
         licensed.has(s.toolId) &&
@@ -727,6 +731,7 @@ export function catalogPayload(
           !trialConsumed.has(s.toolId),
         ...(personalUsage !== undefined ? { personalUsage } : {}),
         ...(usage ? { usage } : {}),
+        ...(erp ? { erp: { product: erp.product, saas: erp.saas, onprem: erp.onprem } } : {}),
       };
     });
 }

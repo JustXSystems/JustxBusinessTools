@@ -61,6 +61,16 @@ export type SubscriptionPlan = {
   features: string[];
 };
 
+/** One deployment edition of an ERP product (IMS / BOS). */
+export type ErpEditionHold = { held: boolean; until: string | null };
+
+/** Cloud-SaaS and On-Premise holdings are independent: an org can hold either, both or neither. */
+export type ErpEditions = {
+  product: "ims" | "bos";
+  saas: ErpEditionHold;
+  onprem: ErpEditionHold;
+};
+
 export type ToolCatalogSku = {
   toolId: string;
   name: string;
@@ -90,6 +100,8 @@ export type ToolCatalogSku = {
   personalUsage?: boolean;
   /** Live usage & license telemetry for this tool on the active profile. */
   usage?: ToolUsageTelemetry;
+  /** IMS / BOS only: which editions (Cloud SaaS / On-Premise) the organization holds. */
+  erp?: ErpEditions;
 };
 
 export type ProductPack = {
@@ -289,6 +301,8 @@ export type PayGatewayOption = {
 };
 
 export type SubscriptionInfo = {
+  /** IMS / BOS edition holdings (also attached to the matching catalog rows as `erp`). */
+  erpEditions?: Array<ErpEditions & { toolId: string }>;
   businessProfileId: number;
   planId: string;
   planName?: string;

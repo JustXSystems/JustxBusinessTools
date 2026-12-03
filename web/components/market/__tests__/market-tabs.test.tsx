@@ -58,6 +58,9 @@ function renderDiscover(over: Partial<React.ComponentProps<typeof DiscoverTab>> 
     onTrial: vi.fn(),
     onStartAllTrials: vi.fn(),
     onToggleCart: vi.fn(),
+    onToggleErpCart: vi.fn(),
+    onUnlockOnPrem: vi.fn(),
+    unlockBusy: null,
     ...over,
   };
   render(<DiscoverTab {...props} />);
@@ -98,6 +101,10 @@ describe("MyToolsTab", () => {
     onCancel: vi.fn(),
     onRemoveFree: vi.fn(),
     onCancelAll: vi.fn(),
+    onUnlockOnPrem: vi.fn(),
+    onAddCloud: vi.fn(),
+    onManageOnPrem: vi.fn(),
+    unlockBusyId: null,
   };
 
   it("guides an organization with no tools to the market", () => {
@@ -116,3 +123,88 @@ describe("MyToolsTab", () => {
     expect(onRemoveFree).toHaveBeenCalled();
   });
 });
+
+// IMS / BOS can be held as Cloud SaaS, On-Premise or both — every state must offer what is still missing.
+const erpSku = (erp: ToolCatalogSku["erp"], over: Partial<ToolCatalogSku> = {}): ToolCatalogSku =>
+  sku("imsdealer", {
+    name: "Justxsystems IMS",
+    category: "Utilities",
+    priceInr: 1499,
+    licensed: Boolean(erp?.saas.held),
+    licenseHeld: Boolean(erp?.saas.held),
+    erp,
+    ...over,
+  });
+const hold = (held: boolean, until: string | null = null) => ({ held, until });
+
+describe("IMS / BOS editions in the Tool Market", () => {
+  it("nothing held: lets the owner choose Cloud SaaS, On-Premise or both, then add to cart with that mode", () => {
+    const item = erpSku({ product: "ims", saas: hold(false), onprem: hold(false) });
+    const props = renderDiscover({ catalog: [item] });
+    expect(screen.getByRole("radio", { name: "Cloud SaaS" })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "On-Premise" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: "On-Premise" }));
+    fireEvent.click(screen.getByRole("button", { name: /Add On-Premise to cart/ }));
+    expect(props.onToggleErpCart).toHaveBeenCalledWith(item, "onprem");
+  });
+
+  it("Cloud SaaS held: still offers On-Premise (included) and does not offer a second cloud purchase", () => {
+    const item = erpSku({ product: "ims", saas: hold(true, "2027-01-01T00:00:00Z"), onprem: hold(false) });
+    const props = renderDiscover({ catalog: [item] });
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.queryByRole("button", { name: /to cart/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Unlock On-Premise/ }));
+    expect(props.onUnlockOnPrem).toHaveBeenCalledWith(item);
+  });
+
+  it("On-Premise only: still offers Cloud SaaS, which buys with mode both", () => {
+    const item = erpSku({ product: "ims", saas: hold(false), onprem: hold(true, "2027-02-01T00:00:00Z") });
+    const props = renderDiscover({ catalog: [item] });
+    fireEvent.click(screen.getByRole("button", { name: "Add Cloud SaaS" }));
+    expect(props.onToggleErpCart).toHaveBeenCalledWith(item, "both");
+    expect(screen.getByText("Install kit")).toBeTruthy();
+  });
+
+  it("both held: nothing more to buy, but Open and the Install kit are there", () => {
+    const item = erpSku({ product: "ims", saas: hold(true), onprem: hold(true) });
+    renderDiscover({ catalog: [item] });
+    expect(screen.queryByRole("button", { name: /to cart|Add Cloud|Unlock/ })).toBeNull();
+    expect(screen.getByText("Install kit")).toBeTruthy();
+  });
+
+  it("My Tools lists an On-Premise-only product and offers Cloud SaaS", () => {
+    const item = erpSku({ product: "ims", saas: hold(false), onprem: hold(true, "2027-02-01T00:00:00Z") });
+    const onAddCloud = vi.fn();
+    render(<MyToolsTab {...{ ...baseToolsProps(), onAddCloud }} groups={groupMyTools([item])} onBrowse={vi.fn()} />);
+    expect(screen.getByText("Justxsystems IMS")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Add Cloud SaaS" }));
+    expect(onAddCloud).toHaveBeenCalledWith(item);
+    expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull(); // nothing cloud to cancel
+  });
+
+  it("My Tools: Cloud SaaS only offers Unlock On-Premise", () => {
+    const item = erpSku({ product: "ims", saas: hold(true, "2027-01-01T00:00:00Z"), onprem: hold(false) });
+    const onUnlockOnPrem = vi.fn();
+    render(<MyToolsTab {...{ ...baseToolsProps(), onUnlockOnPrem }} groups={groupMyTools([item])} onBrowse={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Unlock On-Premise" }));
+    expect(onUnlockOnPrem).toHaveBeenCalledWith(item);
+  });
+});
+
+function baseToolsProps() {
+  return {
+    billingItems: [],
+    billingAllowed: true,
+    busyToolId: null,
+    canCancelAll: false,
+    cancellingAll: false,
+    onRenew: vi.fn(),
+    onCancel: vi.fn(),
+    onRemoveFree: vi.fn(),
+    onCancelAll: vi.fn(),
+    onUnlockOnPrem: vi.fn(),
+    onAddCloud: vi.fn(),
+    onManageOnPrem: vi.fn(),
+    unlockBusyId: null,
+  };
+}

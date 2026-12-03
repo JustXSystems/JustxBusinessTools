@@ -5,7 +5,8 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import { HomeToolPicker } from "@/components/profile/HomeToolPicker";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { usePlatformConfig } from "@/components/config/ConfigProvider";
-import { canEditBusinessProfile, canManageBusinessTeam } from "@/lib/auth-access";
+import { ErpEditionsPanel } from "@/components/profile/ErpEditionsPanel";
+import { canEditBusinessProfile, canManageBilling, canManageBusinessTeam } from "@/lib/auth-access";
 import {
   EMPTY_PROFILE,
   INDIAN_STATES,
@@ -830,6 +831,7 @@ export default function ProfilePage() {
           }}
           disabled={!canEdit}
         />
+        {hasBusinessGstin ? <ErpEditionsPanel canManage={canManageBilling(user)} /> : null}
       </div>
           ) : null}
 

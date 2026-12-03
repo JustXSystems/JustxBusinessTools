@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ToolIconMark } from "@/components/common/ToolIconMark";
 import { OpenToolButton } from "@/components/market/OpenToolButton";
 import { getToolDefinition } from "@/config/tools.config";
+import { erpEditionLabel, erpScenario } from "@/lib/erp-deployment";
 import type { MyToolGroups } from "@/lib/market-helpers";
 import { describeToolUsage, formatInr } from "@/lib/subscription-store-helpers";
 import type { BillingItem, ToolCatalogSku } from "@/lib/types/subscription";
@@ -20,6 +21,12 @@ type Props = {
   onRemoveFree: (sku: ToolCatalogSku) => void;
   onCancelAll: () => void;
   onBrowse: () => void;
+  /** IMS / BOS: unlock On-Premise (included with Cloud SaaS), or add Cloud SaaS to an On-Premise-only org. */
+  onUnlockOnPrem: (sku: ToolCatalogSku) => void;
+  onAddCloud: (sku: ToolCatalogSku) => void;
+  /** Open Billing & deployment (On-Premise licences, install kit). */
+  onManageOnPrem: () => void;
+  unlockBusyId: string | null;
 };
 
 function statusOf(sku: ToolCatalogSku): { text: string; tone: string } {
@@ -49,7 +56,12 @@ function Row({
   const seats = item?.quantity ?? 1;
   const end = (item?.periodEnd ?? sku.usage?.periodEnd)?.slice(0, 10);
 
-  const meta = sku.includedFree
+  const scenario = erpScenario(sku.erp);
+  const isErp = Boolean(sku.erp);
+  const saasHeld = Boolean(sku.erp?.saas.held);
+  const meta = isErp && scenario === "onprem_only"
+    ? `On-Premise licence${sku.erp?.onprem.until ? ` · valid until ${sku.erp.onprem.until.slice(0, 10)}` : ""}`
+    : sku.includedFree
     ? "Free licence · no payment"
     : isTrial
       ? `No charge during trial${end ? ` · ends ${end}` : ""}`
@@ -63,8 +75,24 @@ function Row({
       <div className="tm-row-main">
         <div className="tm-row-title">
           <strong>{sku.name}</strong>
-          <span className={`tm-badge is-${status.tone}`}>{status.text}</span>
+          <span className={`tm-badge is-${isErp && scenario === "onprem_only" ? "ok" : status.tone}`}>
+            {isErp && scenario === "onprem_only" ? "On-Premise" : status.text}
+          </span>
         </div>
+        {isErp ? (
+          <ul className="tm-editions is-inline" aria-label="Editions">
+            <li className={`tm-edition${sku.erp?.saas.held ? " is-held" : ""}`}>
+              <span className="tm-edition-dot" aria-hidden />
+              <strong>Cloud SaaS</strong>
+              <span>{erpEditionLabel(sku.erp!.saas)}</span>
+            </li>
+            <li className={`tm-edition${sku.erp?.onprem.held ? " is-held" : ""}`}>
+              <span className="tm-edition-dot" aria-hidden />
+              <strong>On-Premise</strong>
+              <span>{erpEditionLabel(sku.erp!.onprem)}</span>
+            </li>
+          </ul>
+        ) : null}
         <span className="tm-row-meta">
           {meta}
           {usage && (usage.urgent || sku.usage?.recordCount) ? ` · ${usage.label}` : ""}
@@ -78,13 +106,34 @@ function Row({
         ) : null}
       </div>
       <div className="tm-row-actions">
-        <OpenToolButton toolId={sku.toolId} />
-        {!sku.includedFree && (isTrial || sku.canConvertOrRenew) ? (
+        {!isErp || saasHeld ? <OpenToolButton toolId={sku.toolId} /> : null}
+        {isErp && scenario === "saas_only" && props.billingAllowed ? (
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            disabled={props.unlockBusyId === sku.toolId}
+            title="Included with your Cloud SaaS licence — no extra payment"
+            onClick={() => props.onUnlockOnPrem(sku)}
+          >
+            {props.unlockBusyId === sku.toolId ? "Unlocking…" : "Unlock On-Premise"}
+          </button>
+        ) : null}
+        {isErp && scenario === "onprem_only" && props.billingAllowed ? (
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => props.onAddCloud(sku)}>
+            Add Cloud SaaS
+          </button>
+        ) : null}
+        {isErp && sku.erp?.onprem.held ? (
+          <button type="button" className="btn btn-ghost btn-sm" onClick={props.onManageOnPrem}>
+            Install kit &amp; licences
+          </button>
+        ) : null}
+        {!sku.includedFree && (!isErp || saasHeld) && (isTrial || sku.canConvertOrRenew) ? (
           <button type="button" className="btn btn-primary btn-sm" onClick={() => props.onRenew(sku)}>
             {isTrial ? "Convert to paid" : "Renew now"}
           </button>
         ) : null}
-        {props.billingAllowed ? (
+        {props.billingAllowed && (!isErp || saasHeld) ? (
           <button
             type="button"
             className="btn btn-ghost btn-sm"
