@@ -261,23 +261,17 @@ export type ToolEntitlementSource = {
 
 /**
  * True when the business profile holds a licence for `toolId` — a paid licence, a live trial, or the free licence
- * for a free tool (taking it is how an org shows interest in a free tool; there is just no payment). A tool in the
- * commercial catalog without a licence is NOT entitled, free or not. Tools outside the catalog can't take a licence
- * and are never gated. Platform admins see everything; while the subscription is still loading nothing is hidden.
+ * for a free tool (taking it is how an org shows interest in a free tool; there is just no payment).
+ *
+ * Strict on purpose: no licence means not shown, free or not. That includes tools that have no commercial catalog
+ * entry at all (they can't take a licence), and platform admins get no bypass — this decides which tools an
+ * organization owns, not who may open what. Only while the subscription is still loading nothing is hidden.
  */
-export function isToolEntitled(
-  toolId: string,
-  subscription: ToolEntitlementSource | null | undefined,
-  opts?: { platformAdmin?: boolean },
-): boolean {
-  if (opts?.platformAdmin) return true;
+export function isToolEntitled(toolId: string, subscription: ToolEntitlementSource | null | undefined): boolean {
   if (!subscription) return true;
   if (subscription.licensedToolIds?.includes(toolId)) return true;
-  const sku = subscription.catalog?.find((s) => s.toolId === toolId);
-  if (!sku) return true;
-  return sku.licenseHeld === true;
+  return subscription.catalog?.find((s) => s.toolId === toolId)?.licenseHeld === true;
 }
-
 /** Keep only tools the business profile is licensed for (see `isToolEntitled`). */
 export function filterHomeToolsByLicense(
   tools: ToolDefinition[],

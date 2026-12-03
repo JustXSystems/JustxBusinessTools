@@ -116,14 +116,17 @@ describe("license entitlement", () => {
     expect(isToolEntitled("qrscanner", sub)).toBe(false);
   });
 
-  it("does not gate tools outside the commercial catalog, or while the subscription is loading", () => {
-    expect(isToolEntitled("somecustomtool", sub)).toBe(true);
+  it("hides tools with no catalog entry (they can't hold a licence), and only shows everything while loading", () => {
+    expect(isToolEntitled("somecustomtool", sub)).toBe(false);
     expect(isToolEntitled("quotationv1", null)).toBe(true);
   });
 
-  it("lets platform admins see every tool", () => {
-    expect(isToolEntitled("quotationv1", sub, { platformAdmin: true })).toBe(true);
-    expect(isToolEntitled("qrscanner", sub, { platformAdmin: false })).toBe(false);
+  it("has no platform-admin bypass: the picker shows the organization's own licences", () => {
+    expect(isToolEntitled("quotationv1", sub)).toBe(false);
+  });
+
+  it("trusts the active-licence id list even if the catalog row is hidden", () => {
+    expect(isToolEntitled("hiddensku", { catalog: [], licensedToolIds: ["hiddensku"] })).toBe(true);
   });
 
   it("filters home tools down to the licensed ones", () => {
