@@ -15,6 +15,16 @@ describe("minimized nav (is-nav-orb) layout", () => {
     );
   });
 
+  it("leaves the selected nav item to the kit's filter-chip look (no nx override)", () => {
+    const patterns = css("bos.patterns.css");
+    // The glass-sidebar block must not restyle the active item (it is more specific than the IMS skin's gradient).
+    expect(patterns).not.toMatch(/\.bos-nav\.bos-nav-nx \.bos-nav-item\.is-active\s*\{/);
+    expect(patterns).toMatch(/\.bos-nav-nx \.bos-nav-item:hover:not\(\.is-active\)/);
+    // Reference look both skins share with the nav.
+    expect(css("bos.skin-ims.css")).toMatch(/\.bos-filter-chip\.is-active \{ background: var\(--bos-ims-grad\); color: #fff;/);
+    expect(css("bos.skin-ims.css")).toMatch(/\.bos-nav-item\.is-active,[^{]*\{\s*background: var\(--bos-ims-grad\);\s*color: #fff;/);
+  });
+
   it("makes <main> span every column", () => {
     expect(css("bos.patterns.css")).toMatch(/\.is-nav-orb > \.bos-shell-main \{[^}]*grid-column: 1 \/ -1;/);
   });

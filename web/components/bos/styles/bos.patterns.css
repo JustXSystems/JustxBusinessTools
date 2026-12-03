@@ -1197,28 +1197,16 @@ html.jbt-force-phone .bos:not(.admin-bos) .bos-shell.has-bos-mnav .bos-shell-mai
   transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
 }
 
-.bos .bos-nav.bos-nav-nx .bos-nav-item:hover {
+.bos .bos-nav.bos-nav-nx .bos-nav-item:hover:not(.is-active) {
   background: color-mix(in srgb, var(--bos-surface) 84%, transparent);
   border-color: color-mix(in srgb, var(--bos-nx-accent) 16%, transparent);
 }
 
-/* Selected item keeps the theme's default look (--bos-nav-accent-100 tint + -600 text, from .bos-nav-item.is-active). */
-.bos .bos-nav.bos-nav-nx .bos-nav-item.is-active {
-  background: var(--bos-nav-accent-100);
-  color: var(--bos-nav-accent-600);
-  border-color: color-mix(in srgb, var(--bos-nav-accent) 35%, transparent);
-}
-
-.bos .bos-nav.bos-nav-nx .bos-nav-item.is-active::before {
-  content: "";
-  position: absolute;
-  left: 3px;
-  top: 7px;
-  bottom: 7px;
-  width: 3px;
-  border-radius: 999px;
-  background: var(--bos-nav-accent);
-}
+/*
+ * Selected item = the kit's `.bos-filter-chip.is-active` look, untouched by this block:
+ * BOS skin → blue-100 tint + blue-600 text + soft border; IMS skin → gradient fill, white text, glow
+ * (both come from .bos-nav-item.is-active in bos.patterns / bos.skin-ims).
+ */
 
 /* Bridge BOS/IMS theme tokens to NavOrbMark + NavLauncherSettingsPanel variables. */
 .bos .bos-orb-scope,
@@ -1392,22 +1380,19 @@ html.jbt-force-phone .bos:not(.admin-bos) .bos-shell.has-bos-mnav .bos-shell-mai
   color: var(--bos-text);
 }
 
+/* Same selected look as `.bos-filter-chip.is-active` (BOS tint; IMS gradient is added by the skin below). */
 .bos .bos-orb-item.is-active {
   color: var(--bos-blue-600);
   background: var(--bos-blue-100);
   border-color: color-mix(in srgb, var(--bos-blue) 35%, transparent);
 }
-
-.bos .bos-orb-item.is-active::before {
-  content: "";
-  position: absolute;
-  left: 3px;
-  top: 6px;
-  bottom: 6px;
-  width: 3px;
-  border-radius: 999px;
-  background: var(--bos-blue);
+.bos[data-bos-skin="ims"] .bos-orb-item.is-active {
+  background: var(--bos-ims-grad);
+  color: #fff;
+  border-color: transparent;
+  box-shadow: var(--bos-ims-glow);
 }
+
 
 .bos .bos-orb-ic {
   width: 18px;
