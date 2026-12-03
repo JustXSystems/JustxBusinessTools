@@ -81,8 +81,25 @@ function defaultProduct(): OnPremProductMode {
   return "ims";
 }
 
+/**
+ * The JBT API of justxsystems.com lives under `/jbt` (the bare domain is the marketing site and answers
+ * `405`/HTML to license calls). Accept the bare domain too and map it to the real API base.
+ */
+export function normalizeLicenseServerUrl(raw: string): string {
+  const trimmed = String(raw ?? "").trim().replace(/\/+$/, "");
+  try {
+    const u = new URL(trimmed);
+    if (/^(www\.)?justxsystems\.com$/i.test(u.hostname) && (u.pathname === "" || u.pathname === "/")) {
+      return `${u.protocol}//${u.host}/jbt`;
+    }
+  } catch {
+    /* not a URL - leave as is */
+  }
+  return trimmed;
+}
+
 function defaultLicenseServerUrl(): string {
-  return (process.env.JBT_LICENSE_SERVER_URL ?? "https://justxsystems.com").replace(/\/+$/, "");
+  return normalizeLicenseServerUrl(process.env.JBT_LICENSE_SERVER_URL ?? "https://justxsystems.com/jbt");
 }
 
 function iso(v: unknown): string | null {
@@ -130,7 +147,7 @@ export class OnPremLicenseClient {
   constructor(opts: LicenseClientOptions = {}) {
     this.db = opts.db ?? pool;
     this.product = opts.product ?? defaultProduct();
-    this.defaultServerUrl = (opts.licenseServerUrl ?? defaultLicenseServerUrl()).replace(/\/+$/, "");
+    this.defaultServerUrl = normalizeLicenseServerUrl(opts.licenseServerUrl ?? defaultLicenseServerUrl());
     this.pinnedPublicKeyPem =
       opts.pinnedPublicKeyPem !== undefined
         ? opts.pinnedPublicKeyPem
@@ -258,10 +275,18 @@ export class OnPremLicenseClient {
     organizationName?: string;
   }): Promise<LicenseCheckOutcome> {
     const inst = await this.ensureInstance();
-    const serverUrl = (input.licenseServerUrl?.trim() || inst.licenseServerUrl || this.defaultServerUrl).replace(/\/+$/, "");
-    const licenseKey = input.licenseKey.trim();
+    const serverUrl = normalizeLicenseServerUrl(input.licenseServerUrl?.trim() || inst.licenseServerUrl || this.defaultServerUrl);
+    let licenseKey = input.licenseKey.trim();
     if (!licenseKey) {
       return { allowed: false, code: "LICENSE_KEY_REQUIRED", error: "License key is required.", status: "unactivated" };
+    }
+    // Convenience: the installer's bootstrap token (jbt_inst_...) is accepted too and exchanged for the license key.
+    if (/^jbt_inst_/i.test(licenseKey)) {
+      const resolved = await this.resolveInstallerToken(serverUrl, licenseKey);
+      if (!resolved.ok) {
+        return { allowed: false, code: resolved.code, error: resolved.error, status: "unactivated" };
+      }
+      licenseKey = resolved.licenseKey;
     }
 
     const counts = await this.countActiveUsersAndBranches();
@@ -290,8 +315,11 @@ export class OnPremLicenseClient {
     }
 
     if (!response.body.valid) {
-      const code = String(response.body.code ?? "LICENSE_DENIED");
-      const error = String(response.body.error ?? "License activation rejected by Justxsystems.");
+      const code = String(response.body.code ?? (response.body.error ? "LICENSE_DENIED" : "LICENSE_SERVER_BAD_RESPONSE"));
+      const error = String(
+        response.body.error ??
+          `The license server at ${serverUrl} answered HTTP ${response.status} without a license response. Check the License Server URL (should be https://justxsystems.com/jbt) and your internet/proxy settings.`,
+      );
       await this.recordDenied(code, error);
       return { allowed: false, code, error, status: "denied" };
     }
@@ -351,6 +379,45 @@ export class OnPremLicenseClient {
       graceRemainingHours: null,
       lastOnlineVerifiedAt: verified.lease.serverTime,
     };
+  }
+
+  /** Exchange an installer bootstrap token (`jbt_inst_...`) for the subscription's license key. */
+  private async resolveInstallerToken(
+    serverUrl: string,
+    token: string,
+  ): Promise<{ ok: true; licenseKey: string } | { ok: false; code: string; error: string }> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+    try {
+      const res = await this.fetchImpl(`${serverUrl}/api/installer/v1/manifest`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ token, os: os.platform(), arch: os.arch(), hostname: os.hostname() }),
+        signal: controller.signal,
+      });
+      const body = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        code?: string;
+        manifest?: { activation?: { licenseKey?: string | null } };
+      };
+      const key = body.manifest?.activation?.licenseKey;
+      if (res.ok && key) return { ok: true, licenseKey: String(key) };
+      return {
+        ok: false,
+        code: body.code ?? "INSTALLER_TOKEN_REJECTED",
+        error:
+          body.error ??
+          "That is an installer token, not a license key, and it could not be exchanged. Generate a fresh kit in JBT, or paste the license key (JBT-...).",
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        code: "LICENSE_SERVER_UNREACHABLE",
+        error: `Cannot reach the license server (${serverUrl}): ${err instanceof Error ? err.message : "network error"}`,
+      };
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   /**

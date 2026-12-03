@@ -1047,6 +1047,113 @@ node "$WORK/engine.mjs" --uninstall --install-dir "$HERE" --force "$@"
   return written;
 }
 /**
+ * Zero-touch activation of a running ERP: POSTs the subscription's license key + organization to the ERP's
+ * `/api/onprem/setup`, creating the break-glass admin. Retries transient failures (API still warming up, 5xx,
+ * rate limits); stops immediately on definitive rejections. Treats "already set up" as success.
+ */
+export async function activateInstalledErp(params) {
+  const {
+    apiBaseUrl,
+    manifest,
+    adminEmail,
+    adminName = "ERP Administrator",
+    adminPassword,
+    fetchImpl = fetch,
+    attempts = 5,
+    retryDelayMs = 3000,
+  } = params;
+  const key = manifest?.activation?.licenseKey;
+  if (!key) {
+    return { activated: false, reason: "This subscription has no license key to auto-activate yet (issue one in JBT Admin)." };
+  }
+  let reason = "unknown error";
+  for (let i = 1; i <= attempts; i++) {
+    let definitive = false;
+    try {
+      const res = await fetchImpl(`${apiBaseUrl}/api/onprem/setup`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Connection: "close" },
+        body: JSON.stringify({
+          licenseKey: key,
+          organizationName: manifest.organization?.organizationName || manifest.organization?.businessName || "My Organization",
+          businessName: manifest.organization?.businessName || manifest.organization?.organizationName || "My Business",
+          gstin: manifest.organization?.gstin || undefined,
+          adminEmail,
+          adminName,
+          adminPassword,
+        }),
+      });
+      if (res.ok) return { activated: true, alreadySetUp: false };
+      const body = await res.json().catch(() => ({}));
+      if (res.status === 409 && body.code === "SETUP_ALREADY_COMPLETED") return { activated: true, alreadySetUp: true };
+      reason = `${body.code ? `${body.code}: ` : ""}${body.error || `HTTP ${res.status}`}`;
+      definitive = res.status >= 400 && res.status < 500 && res.status !== 429;
+    } catch (err) {
+      reason = err instanceof Error ? err.message : String(err);
+    }
+    if (definitive) break;
+    if (i < attempts) await new Promise((r) => setTimeout(r, retryDelayMs));
+  }
+  return { activated: false, reason };
+}
+
+/** Persists the generated break-glass login so it is never lost when the installer window is closed. */
+export async function writeFirstLoginFile(installDir, { appUrl, email, password }) {
+  const file = path.join(installDir, "first-login.txt");
+  await fs.writeFile(
+    file,
+    `Justxsystems ERP - first login\nURL:      ${appUrl}\nEmail:    ${email}\nPassword: ${password}\n\nChange this password after signing in, then delete this file.\n`,
+    { mode: 0o600 },
+  );
+  return file;
+}
+
+/**
+ * Finish setup of an ALREADY RUNNING install using the kit token (manifest -> license key -> /api/onprem/setup).
+ * Used by `engine.mjs --activate` and safe to run repeatedly.
+ */
+export async function runActivateExisting(params) {
+  const {
+    jbtUrl,
+    token,
+    installDir = defaultInstallDir(),
+    adminEmail = "",
+    adminName = "ERP Administrator",
+    adminPassword = "",
+    fetchImpl = fetch,
+    onEvent = () => {},
+    retryDelayMs = 3000,
+  } = params;
+  const origin = String(jbtUrl || "").replace(/\/+$/, "");
+  const env = parseEnvText(await fs.readFile(path.join(installDir, ".env"), "utf8").catch(() => ""));
+  const apiPort = Number(params.apiPort || env.API_PORT || 4000);
+  const apiBaseUrl = `http://127.0.0.1:${apiPort}`;
+  const log = (line, level = "info") => onEvent({ type: "log", line, level });
+
+  const manRes = await fetchImpl(`${origin}/api/installer/v1/manifest`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Connection: "close" },
+    body: JSON.stringify({ token, os: os.platform(), arch: os.arch(), hostname: os.hostname() }),
+  });
+  const manJson = await manRes.json().catch(() => ({}));
+  if (!manRes.ok || !manJson.manifest) throw new Error(manJson.error || `JBT manifest fetch failed (HTTP ${manRes.status})`);
+  const manifest = manJson.manifest;
+  if (!verifyManifestEd25519(manifest)) throw new Error("Ed25519 signature verification failed on the JBT manifest.");
+
+  const health = await waitForErpHealth(apiBaseUrl, { fetchImpl, maxAttempts: Number(params.healthMaxAttempts ?? 30), intervalMs: retryDelayMs });
+  if (!health.ok) throw new Error(`The ERP is not running at ${apiBaseUrl}. Start it first (docker compose up -d in ${installDir}).`);
+
+  const email = (adminEmail || manifest.organization?.email || "admin@erp.local").trim().toLowerCase();
+  const password = adminPassword && adminPassword.length >= 10 ? adminPassword : `Jbt#${crypto.randomBytes(9).toString("base64url")}`;
+  const act = await activateInstalledErp({ apiBaseUrl, manifest, adminEmail: email, adminName, adminPassword: password, fetchImpl, retryDelayMs });
+  const appUrl = env.ONPREM_PUBLIC_URL || `http://127.0.0.1:${env.WEB_PORT || 3000}`;
+  let loginFile = null;
+  if (act.activated && !act.alreadySetUp) loginFile = await writeFirstLoginFile(installDir, { appUrl, email, password }).catch(() => null);
+  if (act.activated) log("ERP activated.", "ok");
+  return { ok: act.activated, activated: act.activated, alreadySetUp: Boolean(act.alreadySetUp), reason: act.reason ?? null, appUrl, adminEmail: email, adminPassword: act.alreadySetUp ? null : password, loginFile };
+}
+
+/**
  * Execute the full automated 8-stage ERP installation pipeline.
  * Supports dependency injection (`fetchImpl`, `execCommand`, `healthPollIntervalMs`)
  * for deterministic automated testing and dry runs.
@@ -1268,28 +1375,24 @@ export async function runInstallationPipeline(params) {
         ? adminPassword
         : `Jbt#${crypto.randomBytes(9).toString("base64url")}`;
 
-    let activated = false;
-    if (manifest.activation?.licenseKey) {
-      const setupRes = await fetchImpl(`${apiBaseUrl}/api/onprem/setup`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Connection: "close" },
-        body: JSON.stringify({
-          licenseKey: manifest.activation.licenseKey,
-          organizationName: manifest.organization?.organizationName || manifest.organization?.businessName || "My Organization",
-          businessName: manifest.organization?.businessName || manifest.organization?.organizationName || "My Business",
-          gstin: manifest.organization?.gstin || undefined,
-          adminEmail: effectiveAdminEmail,
-          adminName: adminName || "ERP Administrator",
-          adminPassword: effectiveAdminPassword,
-        }),
-      });
-      if (setupRes.ok) {
-        activated = true;
-        log("Auto-activated ERP license & created Break-Glass Admin account!", "ok");
-      } else {
-        const errBody = await setupRes.json().catch(() => ({}));
-        log(`Auto-activation notice (HTTP ${setupRes.status}): ${errBody.error || "Complete setup in browser"}`, "warn");
-      }
+    const act = await activateInstalledErp({
+      apiBaseUrl,
+      manifest,
+      adminEmail: effectiveAdminEmail,
+      adminName,
+      adminPassword: effectiveAdminPassword,
+      fetchImpl,
+      retryDelayMs: Math.min(3000, healthPollIntervalMs * 2 || 3000),
+    });
+    const activated = act.activated;
+    if (activated) {
+      log(act.alreadySetUp ? "ERP was already activated - nothing to do." : "Auto-activated ERP license & created Break-Glass Admin account!", "ok");
+    } else {
+      log(`Auto-activation did not complete: ${act.reason}`, "warn");
+      log(`Finish it with one command (no manual form): node engine.mjs --activate --jbt-url ${origin} --token <your kit token> --install-dir "${installDir}"`, "warn");
+    }
+    if (activated && !act.alreadySetUp) {
+      await writeFirstLoginFile(installDir, { appUrl, email: effectiveAdminEmail, password: effectiveAdminPassword }).catch(() => undefined);
     }
 
     const productLabel =
@@ -1321,8 +1424,9 @@ export async function runInstallationPipeline(params) {
       appUrl,
       apiBaseUrl,
       activated,
+      activationError: activated ? null : act.reason,
       adminEmail: effectiveAdminEmail,
-      adminPassword: effectiveAdminPassword,
+      adminPassword: act.alreadySetUp ? null : effectiveAdminPassword,
       shortcutPath,
     };
     emit("stage", { stage: "activate", status: "done", progressPct: 100, message: "Installation complete! Your ERP is live." });
@@ -1948,12 +2052,17 @@ function renderInstallerHtml(bootstrap) {
       const card = document.getElementById("complete-card");
       card.style.display = "flex";
       document.getElementById("launch-link").href = s.appUrl;
-      document.getElementById("complete-sub").textContent = s.productLabel + " v" + s.appVersion + " is running locally and activated.";
+      var esc = function (v) { return String(v == null ? "" : v).replace(/[&<>]/g, function (c) { return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]; }); };
+      document.getElementById("complete-sub").textContent = s.activated
+        ? s.productLabel + " v" + s.appVersion + " is running locally and activated."
+        : s.productLabel + " v" + s.appVersion + " is running, but automatic activation did not finish: " + (s.activationError || "unknown reason") + " - open the app URL and complete /setup.";
       document.getElementById("cred-box").innerHTML =
-        '<div><div style="color:#94a3b8;font-size:11px">APPLICATION URL</div><div style="font-weight:700">' + s.appUrl + '</div></div>' +
-        '<div><div style="color:#94a3b8;font-size:11px">BREAK-GLASS ADMIN</div><div style="font-weight:700">' + s.adminEmail + '</div></div>' +
-        '<div><div style="color:#94a3b8;font-size:11px">ADMIN PASSWORD</div><div style="font-weight:700;font-family:monospace">' + s.adminPassword + '</div></div>' +
-        '<div><div style="color:#94a3b8;font-size:11px">INSTALL FOLDER</div><div style="font-weight:700">' + s.installDir + '</div></div>';
+        '<div><div style="color:#94a3b8;font-size:11px">APPLICATION URL</div><div style="font-weight:700">' + esc(s.appUrl) + '</div></div>' +
+        (s.activated && s.adminPassword
+          ? '<div><div style="color:#94a3b8;font-size:11px">BREAK-GLASS ADMIN</div><div style="font-weight:700">' + esc(s.adminEmail) + '</div></div>' +
+            '<div><div style="color:#94a3b8;font-size:11px">ADMIN PASSWORD (also saved in first-login.txt)</div><div style="font-weight:700;font-family:monospace">' + esc(s.adminPassword) + '</div></div>'
+          : '') +
+        '<div><div style="color:#94a3b8;font-size:11px">INSTALL FOLDER</div><div style="font-weight:700">' + esc(s.installDir) + '</div></div>';
       document.getElementById("start-btn").disabled = false;
       document.getElementById("start-btn").textContent = "Re-run Setup";
     } else if (msg.type === "failed") {
@@ -2309,6 +2418,35 @@ async function main() {
     process.exit(1);
   }
 
+  if (args.activate) {
+    console.log("\n🔑 Activating your running Justxsystems ERP...\n");
+    try {
+      const r = await runActivateExisting({
+        jbtUrl,
+        token,
+        installDir: args["install-dir"] || defaultInstallDir(),
+        adminEmail: String(args["admin-email"] || ""),
+        adminPassword: String(args["admin-password"] || ""),
+        onEvent: (ev) => ev.type === "log" && console.log(`   ${ev.line}`),
+      });
+      if (!r.ok) {
+        console.error(`\n❌ Activation did not complete: ${r.reason}`);
+        process.exit(1);
+      }
+      console.log(`\n✅ ${r.alreadySetUp ? "ERP was already activated." : "ERP is activated."} Open: ${r.appUrl}`);
+      if (r.adminPassword) {
+        console.log(`   Admin email:    ${r.adminEmail}`);
+        console.log(`   Admin password: ${r.adminPassword}`);
+        if (r.loginFile) console.log(`   (also saved to ${r.loginFile})`);
+      }
+      console.log("");
+    } catch (err) {
+      console.error("\n❌ Activation failed:", err?.message || err);
+      process.exit(1);
+    }
+    return;
+  }
+
   if (args.headless) {
     console.log(`\n🚀 Justxsystems ERP Slim Installer v${INSTALLER_ENGINE_VERSION} (Headless Mode)\n`);
     const summary = await runInstallationPipeline({
@@ -2327,8 +2465,11 @@ async function main() {
       },
     });
     console.log(`\n✅ Justxsystems ${summary.productLabel} is live at: ${summary.appUrl}`);
-    console.log(`   Break-Glass Admin: ${summary.adminEmail}`);
-    console.log(`   Admin Password:    ${summary.adminPassword}\n`);
+    if (!summary.activated) console.log(`   ⚠ Not activated yet: ${summary.activationError}`);
+    else if (summary.adminPassword) {
+      console.log(`   Break-Glass Admin: ${summary.adminEmail}`);
+      console.log(`   Admin Password:    ${summary.adminPassword}   (also saved in ${path.join(summary.installDir, "first-login.txt")})\n`);
+    }
     if (args["token-file"]) await fs.unlink(String(args["token-file"])).catch(() => {});
     return;
   }

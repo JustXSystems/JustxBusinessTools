@@ -22,6 +22,7 @@ type StatusPayload = {
   product: "ims" | "bos" | "suite";
   setupCompleted: boolean;
   installationId: string;
+  licenseServerUrl?: string;
 };
 
 export default function OnPremSetupPage() {
@@ -33,7 +34,7 @@ export default function OnPremSetupPage() {
 
   // License step
   const [licenseKey, setLicenseKey] = useState("");
-  const [licenseServerUrl, setLicenseServerUrl] = useState("https://justxsystems.com");
+  const [licenseServerUrl, setLicenseServerUrl] = useState("");
 
   // Organization & primary branch
   const [organizationName, setOrganizationName] = useState("");
@@ -59,6 +60,8 @@ export default function OnPremSetupPage() {
           return;
         }
         setStatus(data);
+        // Pre-fill with the server this install was configured for (the installer sets it in .env).
+        if (data?.licenseServerUrl) setLicenseServerUrl((prev) => prev || data.licenseServerUrl || "");
       })
       .catch(() => undefined)
       .finally(() => setChecking(false));
@@ -164,7 +167,7 @@ export default function OnPremSetupPage() {
                       id={id}
                       value={licenseKey}
                       onChange={(e) => setLicenseKey(e.target.value)}
-                      placeholder="JBT-IMS-XXXX-XXXX-XXXX-XXXX"
+                      placeholder="JBT-IMS-XXXX-XXXX-XXXX-XXXX (or the installer token jbt_inst_...)"
                       required
                     />
                   )}
@@ -176,7 +179,7 @@ export default function OnPremSetupPage() {
                       type="url"
                       value={licenseServerUrl}
                       onChange={(e) => setLicenseServerUrl(e.target.value)}
-                      required
+                      placeholder="https://justxsystems.com/jbt"
                     />
                   )}
                 </Field>

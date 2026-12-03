@@ -327,6 +327,7 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
       setupCompleted: Boolean(inst.setupCompletedAt),
       organizationName: inst.organizationName || lic.lease?.organizationName || lic.lease?.businessName || "",
       installationId: inst.installationId,
+      licenseServerUrl: inst.licenseServerUrl,
       ssoOnly,
       license: {
         activated: lic.activated,

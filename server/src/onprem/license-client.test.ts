@@ -6,7 +6,7 @@ import {
   generateLicenseKey,
 } from "../lib/onprem-license-crypto.js";
 import { createPublicLicenseRouter } from "../routes/public-license.js";
-import { OnPremLicenseClient } from "./license-client.js";
+import { OnPremLicenseClient, normalizeLicenseServerUrl } from "./license-client.js";
 import { decryptOnPremSecret, encryptOnPremSecret } from "./secrets.js";
 
 type InMemoryOnPremState = {
@@ -172,6 +172,72 @@ function startMockLicenseAuthority(opts?: { graceHours?: number; status?: "activ
     },
   };
 }
+
+describe("setup-wizard activation robustness", () => {
+  it("maps the bare marketing domain to the real /jbt API base", () => {
+    expect(normalizeLicenseServerUrl("https://justxsystems.com")).toBe("https://justxsystems.com/jbt");
+    expect(normalizeLicenseServerUrl("https://justxsystems.com/")).toBe("https://justxsystems.com/jbt");
+    expect(normalizeLicenseServerUrl("https://justxsystems.com/jbt/")).toBe("https://justxsystems.com/jbt");
+    expect(normalizeLicenseServerUrl("https://license.corp.example/")).toBe("https://license.corp.example");
+  });
+
+  it("calls the /jbt API even when the form sends the bare domain, and explains non-license answers", async () => {
+    const urls: string[] = [];
+    const state: InMemoryOnPremState = { instance: null, cache: null, activeUsers: 0, activeBranches: 0 };
+    const client = new OnPremLicenseClient({
+      db: makeOnPremDb(state),
+      product: "auto",
+      licenseServerUrl: "https://justxsystems.com",
+      fetchImpl: async (input) => {
+        urls.push(String(input));
+        return new Response("<html>Method Not Allowed</html>", { status: 405 });
+      },
+    });
+    const r = await client.activate({ licenseKey: "JBT-IMS-AAAA-BBBB-CCCC-DDDD", licenseServerUrl: "https://justxsystems.com" });
+    expect(urls[0]).toBe("https://justxsystems.com/jbt/api/license/v1/activate");
+    expect(r.allowed).toBe(false);
+    if (!r.allowed) {
+      expect(r.code).toBe("LICENSE_SERVER_BAD_RESPONSE");
+      expect(r.error).toMatch(/HTTP 405/);
+    }
+  });
+
+  it("accepts the installer token (jbt_inst_...) in the license key field by exchanging it for the real key", async () => {
+    const authority = startMockLicenseAuthority();
+    const state: InMemoryOnPremState = { instance: null, cache: null, activeUsers: 1, activeBranches: 1 };
+    const client = new OnPremLicenseClient({
+      db: makeOnPremDb(state),
+      product: "ims",
+      licenseServerUrl: authority.url,
+      pinnedPublicKeyPem: authority.publicKeyPem,
+      fetchImpl: async (input, init) => {
+        if (String(input).endsWith("/api/installer/v1/manifest")) {
+          return Response.json({ ok: true, manifest: { activation: { licenseKey: authority.key } } });
+        }
+        return fetch(input, { ...init, headers: { ...(init?.headers as Record<string, string>), Connection: "close" } });
+      },
+    });
+    try {
+      const r = await client.activate({ licenseKey: "jbt_inst_45a9e935d522a68c4c8b62f660ca1baf66915b0b2de09258" });
+      expect(r.allowed).toBe(true);
+    } finally {
+      await authority.close();
+    }
+  });
+
+  it("reports a clear error when an installer token cannot be exchanged", async () => {
+    const state: InMemoryOnPremState = { instance: null, cache: null, activeUsers: 0, activeBranches: 0 };
+    const client = new OnPremLicenseClient({
+      db: makeOnPremDb(state),
+      product: "ims",
+      licenseServerUrl: "https://license.example.test",
+      fetchImpl: async () => Response.json({ code: "INSTALLER_TOKEN_EXPIRED", error: "Token expired." }, { status: 410 }),
+    });
+    const r = await client.activate({ licenseKey: "jbt_inst_0000000000000000000000000000000000000000" });
+    expect(r.allowed).toBe(false);
+    if (!r.allowed) expect(r.code).toBe("INSTALLER_TOKEN_EXPIRED");
+  });
+});
 
 describe("OnPremSecrets & OnPremLicenseClient SDK", () => {
   it("encrypts and decrypts secrets with AES-256-GCM", () => {
