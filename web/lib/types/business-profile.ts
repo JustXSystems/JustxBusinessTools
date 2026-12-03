@@ -20,6 +20,7 @@ import {
   type FlashDisplaySettings,
 } from "@/lib/flash-display";
 import { DEFAULT_PAGE_WIDTH_PCT, type PageLayoutSettings } from "@/lib/page-layout";
+import { DEFAULT_NAV_LAUNCHER_STYLE, type NavLauncherSettings } from "@/lib/nav-launcher";
 import { DEFAULT_DOCUMENT_FOOTER, type DocumentFooterSettings } from "@/lib/document-footer";
 
 export type BusinessProfileSendSettings = {
@@ -292,6 +293,8 @@ export type BusinessProfile = {
   flashDisplay: FlashDisplaySettings;
   /** How much of the free side margin the Home page may use (0 = standard column, 100 = full width). */
   pageLayout: PageLayoutSettings;
+  /** Look of the floating nav launcher when the sidebar is minimized. */
+  navLauncher: NavLauncherSettings;
   /** Tools shown on home. null = all tools (legacy profiles). */
   homeToolIds: string[] | null;
   /** Profile-level WhatsApp / Email / Google Drive defaults for all tools. */
@@ -366,6 +369,7 @@ export const EMPTY_PROFILE: BusinessProfile = {
     okSeconds: DEFAULT_FLASH_OK_SECONDS,
   },
   pageLayout: { widthPct: DEFAULT_PAGE_WIDTH_PCT },
+  navLauncher: { style: DEFAULT_NAV_LAUNCHER_STYLE },
   homeToolIds: null,
   sendSettings: {
     ...DEFAULT_SEND_SETTINGS,

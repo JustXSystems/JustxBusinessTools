@@ -49,6 +49,8 @@ import { normalizeClockDisplaySettings } from "@/lib/clock-display";
 import { normalizeFlashDisplaySettings } from "@/lib/flash-display";
 import { PageLayoutSettingsPanel } from "@/components/profile/PageLayoutSettingsPanel";
 import { pageWidthLabel, normalizePageLayoutSettings } from "@/lib/page-layout";
+import { NavLauncherSettingsPanel } from "@/components/profile/NavLauncherSettingsPanel";
+import { NAV_LAUNCHER_OPTIONS, normalizeNavLauncherSettings } from "@/lib/nav-launcher";
 import { hasValidGstin } from "@/lib/personal-account";
 
 type ProfileTab =
@@ -81,7 +83,7 @@ const PERSONAL_PROFILE_TABS: Array<{ id: ProfileTab; label: string; hint: string
 const TAB_SECTIONS: Record<ProfileTab, string[]> = {
   personal: ["personal"],
   company: ["identity", "address", "footer"],
-  brand: ["theme", "clock", "flash", "pageWidth"],
+  brand: ["theme", "clock", "flash", "pageWidth", "navLauncher"],
   send: ["sendDefaults", "followUp"],
   delivery: ["delivery"],
   tools: ["homeTools"],
@@ -184,6 +186,7 @@ export default function ProfilePage() {
           clockDisplay: normalizeClockDisplaySettings(p.clockDisplay),
           flashDisplay: normalizeFlashDisplaySettings(p.flashDisplay),
           pageLayout: normalizePageLayoutSettings(p.pageLayout),
+          navLauncher: normalizeNavLauncherSettings(p.navLauncher),
           sendSettings: normalizeSendSettings(p.sendSettings),
           homeToolIds: p.homeToolIds ?? catalogIds,
         });
@@ -249,6 +252,7 @@ export default function ProfilePage() {
         clockDisplay: normalizeClockDisplaySettings(profile.clockDisplay),
         flashDisplay: normalizeFlashDisplaySettings(profile.flashDisplay),
         pageLayout: normalizePageLayoutSettings(profile.pageLayout),
+        navLauncher: normalizeNavLauncherSettings(profile.navLauncher),
         sendSettings: {
           ...normalized,
           whatsappNumbers: normalized.whatsappNumbers.filter((n) => n.phone.trim()),
@@ -271,6 +275,7 @@ export default function ProfilePage() {
         clockDisplay: normalizeClockDisplaySettings(saved.clockDisplay),
         flashDisplay: normalizeFlashDisplaySettings(saved.flashDisplay),
         pageLayout: normalizePageLayoutSettings(saved.pageLayout),
+        navLauncher: normalizeNavLauncherSettings(saved.navLauncher),
         sendSettings: normalizeSendSettings(saved.sendSettings),
         homeToolIds: saved.homeToolIds ?? catalogIds,
       });
@@ -823,6 +828,26 @@ export default function ProfilePage() {
           onChange={(pageLayout) => {
             if (!canEdit) return;
             setProfile((p) => ({ ...p, pageLayout }));
+          }}
+        />
+      </CollapsibleSection>
+
+      <CollapsibleSection
+        {...sectionProps("navLauncher")}
+        title="Navigation launcher"
+        hint="How the minimized menu floats over the page"
+        badge={
+          NAV_LAUNCHER_OPTIONS.find((o) => o.id === normalizeNavLauncherSettings(profile.navLauncher).style)?.label
+        }
+      >
+        <NavLauncherSettingsPanel
+          value={normalizeNavLauncherSettings(profile.navLauncher)}
+          logoUrl={profile.logo}
+          companyName={profile.businessName}
+          disabled={!canEdit}
+          onChange={(navLauncher) => {
+            if (!canEdit) return;
+            setProfile((p) => ({ ...p, navLauncher }));
           }}
         />
       </CollapsibleSection>

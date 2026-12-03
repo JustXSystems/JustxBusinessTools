@@ -56,6 +56,11 @@ import {
   type PageLayoutSettings,
 } from "../lib/page-layout.js";
 import {
+  ensureNavLauncherColumn,
+  normalizeNavLauncherSettings,
+  type NavLauncherSettings,
+} from "../lib/nav-launcher.js";
+import {
   ensureQuoteTermsColumns,
   normalizeQuoteTerms,
   serializeQuoteTerms,
@@ -102,6 +107,7 @@ type ProfileRow = {
   flash_error_seconds?: number | null;
   flash_ok_seconds?: number | null;
   page_width_pct?: number | null;
+  nav_launcher_style?: string | null;
   home_tool_ids?: unknown;
   send_settings?: unknown;
   download_folder?: string | null;
@@ -203,6 +209,7 @@ function toApi(
       okSeconds: row.flash_ok_seconds,
     }),
     pageLayout: normalizePageLayoutSettings({ widthPct: row.page_width_pct ?? undefined }),
+    navLauncher: normalizeNavLauncherSettings({ style: row.nav_launcher_style }),
     homeToolIds: parseHomeToolIds(row.home_tool_ids),
     sendSettings: publicSendSettings(row.send_settings),
     downloadFolder: row.download_folder ?? null,
@@ -227,6 +234,7 @@ async function ensureProfileExtras() {
   await ensureClockDisplayColumns();
   await ensureFlashDisplayColumns();
   await ensurePageLayoutColumn();
+  await ensureNavLauncherColumn();
   await ensureArtifactDeliverySchema();
   await ensureDeliveryConfigColumns();
   await ensureEmailWebhookUrlColumn();
@@ -456,6 +464,11 @@ router.put("/", requireWriteAccess, requireBusinessProfileOwner, async (req, res
     pageLayout = normalizePageLayoutSettings(body.pageLayout);
   }
 
+  let navLauncher: NavLauncherSettings | undefined;
+  if (body.navLauncher !== undefined) {
+    navLauncher = normalizeNavLauncherSettings(body.navLauncher);
+  }
+
   await pool.query(
     `UPDATE business_profiles SET
       logo_data_url = :logo,
@@ -484,11 +497,13 @@ router.put("/", requireWriteAccess, requireBusinessProfileOwner, async (req, res
         themePreset !== undefined ||
         clockDisplay !== undefined ||
         flashDisplay !== undefined ||
-        pageLayout !== undefined
+        pageLayout !== undefined ||
+        navLauncher !== undefined
           ? ", config_version = config_version + 1"
           : ""
       }
       ${pageLayout !== undefined ? ", page_width_pct = :pageWidthPct" : ""}
+      ${navLauncher !== undefined ? ", nav_launcher_style = :navLauncherStyle" : ""}
       ${clockDisplay !== undefined ? ", clock_display_visible = :clockVisible, clock_display_format = :clockFormat" : ""}
       ${
         flashDisplay !== undefined
@@ -537,6 +552,7 @@ router.put("/", requireWriteAccess, requireBusinessProfileOwner, async (req, res
           }
         : {}),
       ...(pageLayout !== undefined ? { pageWidthPct: pageLayout.widthPct } : {}),
+      ...(navLauncher !== undefined ? { navLauncherStyle: navLauncher.style } : {}),
       ...(homeToolIds !== undefined ? { homeToolIds: JSON.stringify(homeToolIds) } : {}),
       ...(downloadFolder !== undefined ? { downloadFolder } : {}),
       ...(conflictPolicy !== undefined ? { conflictPolicy } : {}),

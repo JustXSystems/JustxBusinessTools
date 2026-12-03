@@ -40,6 +40,11 @@ import {
   normalizePageLayoutSettings,
   type PageLayoutSettings,
 } from "@/lib/page-layout";
+import {
+  DEFAULT_NAV_LAUNCHER_STYLE,
+  normalizeNavLauncherSettings,
+  type NavLauncherSettings,
+} from "@/lib/nav-launcher";
 import { configureAppFlashDurations } from "@/lib/app-flash";
 import { BUILTIN_TOOL_ICON_DEFAULTS, normalizeToolIconsMap, type ToolIconConfig, type ToolIconsMap } from "@/lib/tool-icons";
 
@@ -98,6 +103,10 @@ export type EffectiveConfig = {
   flashDisplay?: FlashDisplaySettings;
   /** Home page width (Business Profile → Brand & UI). */
   pageLayout?: PageLayoutSettings;
+  /** Look of the floating nav launcher when the sidebar is minimized (Business Profile → Brand & UI). */
+  navLauncher?: NavLauncherSettings;
+  /** Active Business Profile's logo URL (for the "logo" launcher). */
+  companyLogo?: string | null;
   /** Org feature switches (Admin → Tools → Switches). Missing keys are off. */
   features?: Record<string, boolean>;
   /**
@@ -147,6 +156,8 @@ const DEFAULT_CONFIG: EffectiveConfig = {
     okSeconds: DEFAULT_FLASH_OK_SECONDS,
   },
   pageLayout: { widthPct: DEFAULT_PAGE_WIDTH_PCT },
+  navLauncher: { style: DEFAULT_NAV_LAUNCHER_STYLE },
+  companyLogo: null,
   toolPersonalUsage: {},
   toolNames: {},
   toolTaglines: {},
@@ -174,6 +185,8 @@ function normalizeEffectiveConfig(data: Partial<EffectiveConfig> | null | undefi
     clockDisplay: normalizeClockDisplaySettings(data?.clockDisplay),
     flashDisplay: normalizeFlashDisplaySettings(data?.flashDisplay),
     pageLayout: normalizePageLayoutSettings(data?.pageLayout),
+    navLauncher: normalizeNavLauncherSettings(data?.navLauncher),
+    companyLogo: typeof data?.companyLogo === "string" && data.companyLogo.trim() ? data.companyLogo : null,
     features: normalizeFeatures(data?.features),
     toolPersonalUsage: normalizeToolPersonalUsage(data?.toolPersonalUsage),
     toolNames: normalizeToolNames(data?.toolNames),
@@ -288,6 +301,15 @@ export function useClockDisplaySettings(): ClockDisplaySettings {
 export function useFlashDisplaySettings(): FlashDisplaySettings {
   const ctx = useContext(ConfigContext);
   return normalizeFlashDisplaySettings(ctx?.config?.flashDisplay);
+}
+
+/** Nav launcher look + the company logo it may show. Safe outside the provider. */
+export function useNavLauncher(): NavLauncherSettings & { companyLogo: string | null } {
+  const ctx = useContext(ConfigContext);
+  return {
+    ...normalizeNavLauncherSettings(ctx?.config?.navLauncher),
+    companyLogo: ctx?.config?.companyLogo ?? null,
+  };
 }
 
 export function usePageLayoutSettings(): PageLayoutSettings {

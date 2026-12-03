@@ -17,9 +17,9 @@ const OPTIONS: ReadonlyArray<{
   },
   {
     id: "floating",
-    label: "Float",
-    shortLabel: "Float",
-    hint: "Compact floating menu over the page",
+    label: "Minimized",
+    shortLabel: "Min",
+    hint: "Full-screen page with a floating menu launcher",
   },
 ];
 

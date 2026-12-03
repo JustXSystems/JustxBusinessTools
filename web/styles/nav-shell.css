@@ -1,0 +1,696 @@
+/* =============================================================================
+   Operator navigation — glass sidebar (expanded) + floating launcher & command panel (minimized).
+   Launcher look (ring / square / breathing logo) is a Business Profile setting (Brand & UI → Navigation launcher).
+   Loaded after jbt.css so these rules replace the legacy sidebar chrome for the operator app only (.nx-*).
+   ============================================================================= */
+
+@property --nx-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+/* ---------- Expanded: glass sidebar ---------- */
+.operator-layout .desktop-sidebar.nx-sidebar {
+  position: sticky;
+  top: 10px;
+  height: calc(100vh - 20px);
+  width: calc(var(--sidebar-rail, 252px) - 14px);
+  margin: 10px 0 10px 10px;
+  padding: 0;
+  gap: 0;
+  border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--border-hair));
+  border-radius: 22px;
+  background:
+    radial-gradient(420px 220px at 0% 0%, rgba(var(--accent-rgb), 0.16), transparent 70%),
+    radial-gradient(360px 260px at 100% 100%, rgba(var(--accent-rgb), 0.08), transparent 70%),
+    linear-gradient(180deg, color-mix(in srgb, var(--bg-1) 90%, transparent), color-mix(in srgb, var(--bg-0) 94%, transparent));
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  box-shadow:
+    0 18px 50px rgba(0, 0, 0, 0.28),
+    inset 0 1px 0 color-mix(in srgb, #fff 7%, transparent);
+  overflow: hidden;
+}
+
+.nx-side-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 12px 12px 14px;
+}
+.nx-side-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+  color: var(--text-hi);
+  text-decoration: none;
+}
+.nx-side-mark,
+.nx-panel-mark {
+  --orb-size: 40px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+}
+.nx-side-mark .platform-brand {
+  gap: 0;
+}
+.nx-side-org,
+.nx-panel-org {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+.nx-side-org strong,
+.nx-panel-org strong {
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--text-hi);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.nx-chip {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent);
+  background: rgba(var(--accent-rgb), 0.12);
+  border: 1px solid rgba(var(--accent-rgb), 0.28);
+}
+.nx-chip-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--success, #3ddc97);
+  box-shadow: 0 0 8px var(--success, #3ddc97);
+}
+
+.nx-icon-btn {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 10px;
+  border: 1px solid var(--border-hair);
+  background: var(--glass-1, rgba(255, 255, 255, 0.04));
+  color: var(--text-mid);
+  cursor: pointer;
+  transition:
+    color 0.15s ease,
+    border-color 0.15s ease,
+    box-shadow 0.15s ease,
+    transform 0.15s ease;
+}
+.nx-icon-btn svg {
+  width: 16px;
+  height: 16px;
+}
+.nx-icon-btn:hover {
+  color: var(--text-hi);
+  border-color: rgba(var(--accent-rgb), 0.55);
+  box-shadow: 0 0 14px rgba(var(--accent-rgb), 0.28);
+}
+.nx-icon-btn:active {
+  transform: scale(0.94);
+}
+.nx-icon-btn.is-danger:hover {
+  color: var(--danger, #ef6b6b);
+  border-color: color-mix(in srgb, var(--danger, #ef6b6b) 55%, transparent);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--danger, #ef6b6b) 30%, transparent);
+}
+
+.nx-side-branch {
+  padding: 0 12px 6px;
+}
+.nx-side-branch:empty {
+  display: none;
+}
+
+.nx-side-nav,
+.nx-panel-nav {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 2px 10px 10px;
+  scrollbar-width: thin;
+}
+.nx-group + .nx-group {
+  margin-top: 8px;
+}
+.nx-group-label {
+  margin: 8px 0 4px;
+  padding: 0 10px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-low);
+}
+
+.nx-link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 10px;
+  margin: 1px 0;
+  border-radius: 12px;
+  color: var(--text-mid);
+  font-size: 13.5px;
+  font-weight: 600;
+  text-decoration: none;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+.nx-link:hover {
+  color: var(--text-hi);
+  background: var(--glass-2, rgba(255, 255, 255, 0.06));
+}
+.nx-link:focus-visible {
+  outline: 2px solid rgba(var(--accent-rgb), 0.7);
+  outline-offset: 1px;
+}
+.nx-link.is-active {
+  color: var(--text-hi);
+  background: linear-gradient(90deg, rgba(var(--accent-rgb), 0.2), rgba(var(--accent-rgb), 0.03));
+}
+.nx-link.is-active::before {
+  content: "";
+  position: absolute;
+  left: -10px;
+  top: 22%;
+  bottom: 22%;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--accent);
+  box-shadow: 0 0 12px var(--accent);
+}
+.nx-link-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: var(--glass-1, rgba(255, 255, 255, 0.04));
+  border: 1px solid var(--border-hair);
+  transition:
+    background 0.15s ease,
+    box-shadow 0.15s ease,
+    color 0.15s ease;
+}
+.nx-link-icon svg {
+  width: 16px;
+  height: 16px;
+}
+.nx-link.is-active .nx-link-icon {
+  background: var(--accent);
+  border-color: transparent;
+  color: #04141a;
+  box-shadow: 0 0 16px rgba(var(--accent-rgb), 0.55);
+}
+.nx-link-label {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.nx-link .ds-nav-badge-slot {
+  position: static;
+  margin-left: auto;
+}
+
+/* Icon-only while the edge is being dragged towards "minimize". */
+.nx-sidebar[data-sidebar-density="mini"] .nx-side-head {
+  flex-direction: column;
+  padding: 12px 8px;
+}
+.nx-sidebar[data-sidebar-density="mini"] .nx-link {
+  justify-content: center;
+  padding: 7px 0;
+}
+.nx-sidebar[data-sidebar-density="mini"] .nx-side-foot {
+  flex-direction: column;
+}
+
+.nx-side-foot,
+.nx-panel-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 12px 12px 14px;
+  border-top: 1px solid var(--border-hair);
+  background: color-mix(in srgb, var(--bg-0) 40%, transparent);
+}
+.nx-avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  font-size: 12px;
+  font-weight: 800;
+  color: #04141a;
+  background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #7aa7ff));
+  box-shadow: 0 0 14px rgba(var(--accent-rgb), 0.35);
+}
+.nx-who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+.nx-who strong {
+  font-size: 13px;
+  color: var(--text-hi);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.nx-who span {
+  font-size: 11.5px;
+  color: var(--text-low);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-transform: capitalize;
+}
+
+/* ---------- Minimized: floating launcher ---------- */
+.nx-orb {
+  --orb-size: 56px;
+  position: fixed;
+  z-index: 80;
+  width: var(--orb-size);
+  height: var(--orb-size);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.nx-orb:hover {
+  transform: scale(1.06);
+}
+.nx-orb:focus-visible {
+  outline: 2px solid rgba(var(--accent-rgb), 0.85);
+  outline-offset: 4px;
+}
+body.is-float-dock-dragging .nx-orb {
+  cursor: grabbing;
+  transform: scale(1.1);
+  transition: none;
+}
+
+.nx-orb-mark {
+  position: relative;
+  display: block;
+  width: var(--orb-size, 56px);
+  height: var(--orb-size, 56px);
+}
+.nx-orb-halo,
+.nx-orb-frame,
+.nx-orb-face,
+.nx-orb-glyph {
+  position: absolute;
+}
+
+/* Ring */
+.nx-orb-mark.is-ring .nx-orb-frame {
+  inset: 7px;
+  border-radius: 50%;
+  border: 2px solid rgba(var(--accent-rgb), 0.9);
+  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--bg-2) 85%, transparent), color-mix(in srgb, var(--bg-0) 92%, transparent));
+  box-shadow:
+    0 0 14px rgba(var(--accent-rgb), 0.65),
+    inset 0 0 12px rgba(var(--accent-rgb), 0.35);
+}
+.nx-orb-mark.is-ring .nx-orb-halo {
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(
+    from var(--nx-angle),
+    transparent 0 55%,
+    rgba(var(--accent-rgb), 0.95) 72%,
+    transparent 88%
+  );
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
+  animation: nx-spin 3.2s linear infinite;
+}
+
+/* Square */
+.nx-orb-mark.is-square .nx-orb-frame {
+  inset: 5px;
+  border-radius: 15px;
+  border: 1.5px solid rgba(var(--accent-rgb), 0.85);
+  background: linear-gradient(145deg, color-mix(in srgb, var(--bg-2) 88%, transparent), color-mix(in srgb, var(--bg-0) 94%, transparent));
+  box-shadow:
+    0 0 16px rgba(var(--accent-rgb), 0.55),
+    inset 0 0 10px rgba(var(--accent-rgb), 0.25);
+}
+.nx-orb-mark.is-square .nx-orb-halo {
+  inset: 0;
+  border-radius: 19px;
+  padding: 2px;
+  background: conic-gradient(
+    from var(--nx-angle),
+    transparent 0 50%,
+    rgba(var(--accent-rgb), 0.95) 70%,
+    transparent 90%
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  animation: nx-spin 3.6s linear infinite;
+}
+
+/* Ring + square share the 2x2 "apps" glyph */
+.nx-orb-glyph {
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(2, 6px);
+  gap: 4px;
+  place-content: center;
+}
+.nx-orb-glyph i {
+  width: 6px;
+  height: 6px;
+  border-radius: 2px;
+  background: var(--accent);
+  box-shadow: 0 0 6px rgba(var(--accent-rgb), 0.8);
+}
+.nx-orb-mark.is-ring .nx-orb-glyph i {
+  border-radius: 50%;
+}
+.nx-orb-mark:not(.is-preview) {
+  animation: nx-glow 3.6s ease-in-out infinite;
+}
+
+/* Breathing company logo */
+.nx-orb-mark.is-logo .nx-orb-halo {
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(var(--accent-rgb), 0.55), transparent 70%);
+  animation: nx-breathe-halo 3.6s ease-in-out infinite;
+}
+.nx-orb-mark.is-logo .nx-orb-face {
+  inset: 5px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+  background: #fff;
+  border: 1.5px solid rgba(var(--accent-rgb), 0.7);
+  box-shadow: 0 0 14px rgba(var(--accent-rgb), 0.45);
+  animation: nx-breathe 3.6s ease-in-out infinite;
+}
+.nx-orb-logo {
+  width: 78%;
+  height: 78%;
+  object-fit: contain;
+  pointer-events: none;
+}
+.nx-orb-monogram {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  font-size: calc(var(--orb-size, 56px) * 0.32);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #04141a;
+  background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #7aa7ff));
+}
+
+/* Panel open: steady, brighter */
+.nx-orb-mark.is-active .nx-orb-frame {
+  background: rgba(var(--accent-rgb), 0.22);
+}
+.nx-orb-mark.is-active,
+.nx-orb-mark.is-active .nx-orb-halo,
+.nx-orb-mark.is-active .nx-orb-face {
+  animation-play-state: paused;
+}
+
+/* Static marks (sidebar header, panel header) */
+.nx-orb-mark.is-preview,
+.nx-orb-mark.is-preview * {
+  animation: none !important;
+}
+.nx-orb-mark.is-preview.is-logo .nx-orb-halo {
+  display: none;
+}
+.nx-orb-mark.is-preview.is-logo .nx-orb-face {
+  inset: 0;
+  box-shadow: none;
+}
+
+@keyframes nx-spin {
+  to {
+    --nx-angle: 360deg;
+  }
+}
+@keyframes nx-glow {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 4px rgba(var(--accent-rgb), 0.35));
+  }
+  50% {
+    filter: drop-shadow(0 0 14px rgba(var(--accent-rgb), 0.75));
+  }
+}
+@keyframes nx-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.06);
+  }
+}
+@keyframes nx-breathe-halo {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.12);
+  }
+}
+
+/* ---------- Minimized: command panel ---------- */
+.nx-panel {
+  position: fixed;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 24px);
+  border-radius: 20px;
+  border: 1px solid rgba(var(--accent-rgb), 0.28);
+  background:
+    radial-gradient(380px 200px at 0% 0%, rgba(var(--accent-rgb), 0.16), transparent 70%),
+    color-mix(in srgb, var(--bg-1) 88%, transparent);
+  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  box-shadow:
+    0 24px 64px rgba(0, 0, 0, 0.45),
+    0 0 40px rgba(var(--accent-rgb), 0.14),
+    inset 0 1px 0 color-mix(in srgb, #fff 7%, transparent);
+  overflow: hidden;
+  animation: nx-pop 0.16s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.nx-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 12px 10px 14px;
+}
+.nx-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 12px 8px;
+  padding: 0 10px;
+  height: 40px;
+  border-radius: 12px;
+  border: 1px solid var(--border-hair);
+  background: var(--glass-1, rgba(255, 255, 255, 0.04));
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+.nx-search:focus-within {
+  border-color: rgba(var(--accent-rgb), 0.6);
+  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.14);
+}
+.nx-search input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text-hi);
+  font: inherit;
+  font-size: 13.5px;
+}
+.nx-search input::-webkit-search-cancel-button {
+  display: none;
+}
+.nx-search-icon {
+  font-size: 17px;
+  color: var(--text-low);
+}
+.nx-kbd {
+  padding: 1px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--border-hair);
+  font: inherit;
+  font-size: 10.5px;
+  color: var(--text-low);
+  white-space: nowrap;
+}
+.nx-empty {
+  margin: 0;
+  padding: 14px 10px;
+  font-size: 13px;
+  color: var(--text-low);
+}
+@keyframes nx-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ---------- Motion & devices ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .nx-orb-mark,
+  .nx-orb-mark *,
+  .nx-panel {
+    animation: none !important;
+  }
+  .nx-orb,
+  .nx-link,
+  .nx-icon-btn {
+    transition: none;
+  }
+}
+
+/* Phones use the bottom navigation instead. */
+@media (max-width: 768px) {
+  .nx-orb,
+  .nx-panel {
+    display: none !important;
+  }
+}
+html.jbt-force-phone .nx-orb,
+html.jbt-force-phone .nx-panel {
+  display: none !important;
+}
+body:has(.mobile-menu) .nx-orb {
+  visibility: hidden;
+}
+
+@media print {
+  .nx-orb,
+  .nx-panel {
+    display: none !important;
+  }
+}
+
+/* ---------- Profile → Brand & UI → Navigation launcher ---------- */
+.nx-launcher-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+.nx-launcher-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 16px 12px 14px;
+  border-radius: 16px;
+  border: 1px solid var(--border-hair);
+  background: var(--glass-1, rgba(255, 255, 255, 0.04));
+  color: var(--text-mid);
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease,
+    transform 0.15s ease;
+}
+.nx-launcher-option:hover:not(:disabled) {
+  transform: translateY(-2px);
+  border-color: rgba(var(--accent-rgb), 0.45);
+}
+.nx-launcher-option.is-on {
+  border-color: rgba(var(--accent-rgb), 0.75);
+  box-shadow:
+    0 0 0 3px rgba(var(--accent-rgb), 0.14),
+    0 0 24px rgba(var(--accent-rgb), 0.18);
+}
+.nx-launcher-option:disabled {
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+.nx-launcher-option strong {
+  font-size: 13.5px;
+  color: var(--text-hi);
+}
+.nx-launcher-option span:last-child {
+  font-size: 12px;
+  color: var(--text-low);
+}
+.nx-launcher-stage {
+  --orb-size: 56px;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 84px;
+  margin-bottom: 4px;
+  border-radius: 12px;
+  background:
+    radial-gradient(circle at 50% 50%, rgba(var(--accent-rgb), 0.1), transparent 70%),
+    color-mix(in srgb, var(--bg-0) 70%, transparent);
+}

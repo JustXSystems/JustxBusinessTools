@@ -18,7 +18,9 @@ export function SidebarResizeHandle({ variant = "operator" }: { variant?: "opera
     endResize,
     toggleMini,
     stepSnap,
+    collapseToOrb,
   } = useSidebarLayout();
+  const collapseWord = collapseToOrb ? "minimize" : "Mini";
   const activeRef = useRef(false);
 
   useEffect(() => {
@@ -68,7 +70,11 @@ export function SidebarResizeHandle({ variant = "operator" }: { variant?: "opera
         className={`sidebar-resize-handle sidebar-resize-handle-${variant}${dragging ? " is-active" : ""}`}
         role="separator"
         aria-orientation="vertical"
-        aria-label="Resize navigation. Drag to slide between Mini, Docked, and Normal. Double-click to collapse or expand."
+        aria-label={
+          collapseToOrb
+            ? "Resize navigation. Drag to resize; drag fully left or double-click to minimize to the floating launcher."
+            : "Resize navigation. Drag to slide between Mini, Docked, and Normal. Double-click to collapse or expand."
+        }
         aria-valuetext={SIDEBAR_LAYOUT_META[mode].label}
         tabIndex={0}
         onPointerDown={(e) => {
@@ -102,7 +108,7 @@ export function SidebarResizeHandle({ variant = "operator" }: { variant?: "opera
       {dragging && previewLabel ? (
         <div className="sidebar-snap-hud" role="status" aria-live="polite">
           <span className="sidebar-snap-hud-label">{previewLabel}</span>
-          <span className="sidebar-snap-hud-hint">Release to snap · Double-click toggles Mini</span>
+          <span className="sidebar-snap-hud-hint">Release to snap · Double-click to {collapseWord}</span>
         </div>
       ) : null}
     </>

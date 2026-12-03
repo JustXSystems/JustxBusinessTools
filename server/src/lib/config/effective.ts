@@ -22,6 +22,8 @@ import {
   type FlashDisplaySettings,
 } from "../flash-display.js";
 import { ensurePageLayoutColumn, normalizePageLayoutSettings, type PageLayoutSettings } from "../page-layout.js";
+import { ensureNavLauncherColumn, normalizeNavLauncherSettings, type NavLauncherSettings } from "../nav-launcher.js";
+import { withBrowserFileAccessToken } from "../storage.js";
 import { getOrgFeatureSwitches, type FeatureSwitchState } from "../feature-switches.js";
 import {
   DEFAULT_PERSONAL_USAGE_TOOL_IDS,
@@ -87,6 +89,9 @@ export async function getEffectiveConfig(): Promise<{
   clockDisplay: ClockDisplaySettings;
   flashDisplay: FlashDisplaySettings;
   pageLayout: PageLayoutSettings;
+  navLauncher: NavLauncherSettings;
+  /** Active Business Profile's logo (browser-signed URL), shown by the "logo" nav launcher. */
+  companyLogo: string | null;
   features: FeatureSwitchState;
   /** Platform map of toolId → allowed for personal (no-GSTIN) users. */
   toolPersonalUsage: ToolPersonalUsageMap;
@@ -116,9 +121,10 @@ export async function getEffectiveConfig(): Promise<{
   await ensureClockDisplayColumns();
   await ensureFlashDisplayColumns();
   await ensurePageLayoutColumn();
+  await ensureNavLauncherColumn();
   const [profileRows] = await pool.query(
     `SELECT config_version, clock_display_visible, clock_display_format,
-            flash_error_seconds, flash_ok_seconds, page_width_pct
+            flash_error_seconds, flash_ok_seconds, page_width_pct, nav_launcher_style, logo_data_url
      FROM business_profiles WHERE id = :id`,
     { id: profileId },
   );
@@ -131,6 +137,8 @@ export async function getEffectiveConfig(): Promise<{
             flash_error_seconds?: number | null;
             flash_ok_seconds?: number | null;
             page_width_pct?: number | null;
+            nav_launcher_style?: string | null;
+            logo_data_url?: string | null;
           }
         | undefined)
     : undefined;
@@ -144,6 +152,11 @@ export async function getEffectiveConfig(): Promise<{
     okSeconds: profile?.flash_ok_seconds,
   });
   const pageLayout = normalizePageLayoutSettings({ widthPct: profile?.page_width_pct ?? undefined });
+  const navLauncher = normalizeNavLauncherSettings({ style: profile?.nav_launcher_style });
+  const rawLogo = profile?.logo_data_url?.trim() || null;
+  // Legacy inline data URLs can be very large; the config payload is fetched and cached on every page.
+  const companyLogo =
+    rawLogo && !(rawLogo.startsWith("data:") && rawLogo.length > 200_000) ? withBrowserFileAccessToken(rawLogo) : null;
 
   await ensureBuiltinCatalogRows(orgId);
   const [tools, catalog, features, skus, toolIcons, licensed] = await Promise.all([
@@ -202,6 +215,8 @@ export async function getEffectiveConfig(): Promise<{
     clockDisplay,
     flashDisplay,
     pageLayout,
+    navLauncher,
+    companyLogo,
     features,
     toolPersonalUsage,
     toolNames,

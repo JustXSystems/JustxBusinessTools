@@ -51,15 +51,17 @@ type SidebarLayoutContextValue = {
   endFloatDrag: () => void;
   toggleMini: () => void;
   stepSnap: (direction: -1 | 1) => void;
+  /** Minimizing hides the sidebar completely (full-width page + floating launcher) instead of an icon rail. */
+  collapseToOrb: boolean;
 };
 
 const SidebarLayoutContext = createContext<SidebarLayoutContextValue | null>(null);
 
 const PHONE_PORTRAIT_MQ = "(max-width: 768px) and (orientation: portrait)";
 
-function labelFor(width: number, attachment: SidebarAttachment) {
+function labelFor(width: number, attachment: SidebarAttachment, collapseToOrb: boolean) {
   const mode = resolveLayoutMode(width, attachment);
-  if (mode === "mini") return "Mini";
+  if (mode === "mini") return collapseToOrb ? "Minimize" : "Mini";
   if (mode === "docked") return "Docked";
   if (mode === "floating") return "Float";
   return "Normal";
@@ -67,9 +69,11 @@ function labelFor(width: number, attachment: SidebarAttachment) {
 
 export function SidebarLayoutProvider({
   storageKey,
+  collapseToOrb = false,
   children,
 }: {
   storageKey: string;
+  collapseToOrb?: boolean;
   children: ReactNode;
 }) {
   const [state, setState] = useState<SidebarLayoutState>(defaultSidebarState);
@@ -206,6 +210,16 @@ export function SidebarLayoutProvider({
     setDragging(false);
     setState((prev) => {
       const snapped = snapSidebarWidth(prev.width);
+      if (collapseToOrb && densityFromWidth(snapped) === "mini") {
+        const minimized: SidebarLayoutState = {
+          ...prev,
+          width: Math.max(prev.restoreWidth || SIDEBAR_SNAPS.normal, SIDEBAR_SNAPS.docked),
+          attachment: "floating",
+          floatPinned: false,
+        };
+        writeSidebarLayoutState(storageKey, minimized);
+        return minimized;
+      }
       const next: SidebarLayoutState = {
         ...prev,
         width: snapped,
@@ -217,7 +231,7 @@ export function SidebarLayoutProvider({
       writeSidebarLayoutState(storageKey, next);
       return next;
     });
-  }, [storageKey]);
+  }, [storageKey, collapseToOrb]);
 
   const beginFloatDrag = useCallback(
     (clientX: number, clientY: number) => {
@@ -252,6 +266,20 @@ export function SidebarLayoutProvider({
   }, [storageKey]);
 
   const toggleMini = useCallback(() => {
+    if (collapseToOrb) {
+      setState((prev) => {
+        const next: SidebarLayoutState = {
+          ...prev,
+          attachment: prev.attachment === "floating" ? "edge" : "floating",
+          floatPinned: false,
+          width: Math.max(prev.width, SIDEBAR_SNAPS.docked),
+        };
+        writeSidebarLayoutState(storageKey, next);
+        return next;
+      });
+      setFloatHoverOpen(false);
+      return;
+    }
     setState((prev) => {
       const isMini = densityFromWidth(prev.width) === "mini";
       const next: SidebarLayoutState = isMini
@@ -267,12 +295,26 @@ export function SidebarLayoutProvider({
       writeSidebarLayoutState(storageKey, next);
       return next;
     });
-  }, [storageKey]);
+  }, [storageKey, collapseToOrb]);
 
   const stepSnap = useCallback(
     (direction: -1 | 1) => {
       const snaps = [SIDEBAR_SNAPS.mini, SIDEBAR_SNAPS.docked, SIDEBAR_SNAPS.normal];
       setState((prev) => {
+        if (collapseToOrb) {
+          // Docked → (smaller) minimizes to the launcher; from the launcher, (larger) brings the sidebar back.
+          if (prev.attachment === "floating") {
+            if (direction < 0) return prev;
+            const restored: SidebarLayoutState = { ...prev, attachment: "edge", floatPinned: false };
+            writeSidebarLayoutState(storageKey, restored);
+            return restored;
+          }
+          if (direction < 0 && snapSidebarWidth(prev.width) <= SIDEBAR_SNAPS.docked) {
+            const minimized: SidebarLayoutState = { ...prev, attachment: "floating", floatPinned: false };
+            writeSidebarLayoutState(storageKey, minimized);
+            return minimized;
+          }
+        }
         const current = snapSidebarWidth(prev.width);
         let idx = snaps.findIndex((s) => s === current);
         if (idx < 0) {
@@ -294,19 +336,24 @@ export function SidebarLayoutProvider({
         return next;
       });
     },
-    [storageKey],
+    [storageKey, collapseToOrb],
   );
 
   // Portrait phone: the saved desktop rail width (e.g. Mini) would hide nav labels
   // in the stacked phone header, so always lay out at the normal width there.
-  const effectiveWidth = phoneNarrow ? SIDEBAR_SNAPS.normal : state.width;
+  // With collapseToOrb there is no icon rail: a saved Mini width opens as the full sidebar.
+  const savedWidth =
+    collapseToOrb && densityFromWidth(state.width) === "mini"
+      ? Math.max(state.restoreWidth || SIDEBAR_SNAPS.normal, SIDEBAR_SNAPS.docked)
+      : state.width;
+  const effectiveWidth = phoneNarrow ? SIDEBAR_SNAPS.normal : dragging ? state.width : savedWidth;
   const density = densityFromWidth(effectiveWidth);
   // Landscape phone: force floating so the horizontal dock can reclaim width.
   const effectiveAttachment: SidebarAttachment = floatHorizontal
     ? "floating"
     : state.attachment;
   const mode = resolveLayoutMode(effectiveWidth, effectiveAttachment);
-  const previewLabel = dragging ? labelFor(state.width, effectiveAttachment) : null;
+  const previewLabel = dragging ? labelFor(state.width, effectiveAttachment, collapseToOrb) : null;
   const floatOpen = state.floatPinned || floatHoverOpen;
 
   const value = useMemo(
@@ -333,6 +380,7 @@ export function SidebarLayoutProvider({
       endFloatDrag,
       toggleMini,
       stepSnap,
+      collapseToOrb,
     }),
     [
       effectiveWidth,
@@ -358,6 +406,7 @@ export function SidebarLayoutProvider({
       endFloatDrag,
       toggleMini,
       stepSnap,
+      collapseToOrb,
     ],
   );
 

@@ -1,130 +1,63 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { useEffect } from "react";
 import { PlatformBrandMark } from "@/components/branding/PlatformBrandMark";
-import { useAuth } from "@/components/auth/AuthProvider";
+import { useNavLauncher } from "@/components/config/ConfigProvider";
 import { BranchSwitcher } from "@/components/layout/BranchSwitcher";
 import { FloatingNavDock } from "@/components/layout/FloatingNavDock";
-import { SidebarAttachmentToggle } from "@/components/layout/SidebarAttachmentToggle";
-import { SidebarIdentityChip } from "@/components/layout/SidebarIdentityChip";
-import { SidebarResizeHandle } from "@/components/layout/SidebarResizeHandle";
-import { SidebarSessionFooter } from "@/components/layout/SidebarSessionFooter";
-import { useSidebarLayout } from "@/components/layout/SidebarLayoutProvider";
-import { operatorNavForUser, type NavItem } from "@/config/navigation.config";
 import { NavIcon } from "@/components/layout/NavIcon";
-import { EmailOutboxDot } from "@/components/layout/EmailOutboxDot";
-import { NotificationDot } from "@/components/layout/NotificationDot";
-import { useSubscriptionContext } from "@/components/subscription/SubscriptionProvider";
+import { NavOrb } from "@/components/layout/NavOrb";
+import { NavOrbMark } from "@/components/layout/NavOrbMark";
+import { SidebarResizeHandle } from "@/components/layout/SidebarResizeHandle";
+import { useSidebarLayout } from "@/components/layout/SidebarLayoutProvider";
+import { useOperatorNav } from "@/components/layout/useOperatorNav";
+import { companyMonogram } from "@/lib/nav-launcher";
 
-function navBadgeFor(href: string) {
-  if (href === "/notifications") {
-    return (
-      <span className="ds-nav-badge-slot">
-        <NotificationDot />
-      </span>
-    );
-  }
-  if (href === "/email-outbox") {
-    return (
-      <span className="ds-nav-badge-slot">
-        <EmailOutboxDot />
-      </span>
-    );
-  }
-  return undefined;
+function initials(name: string | null | undefined, email: string | null | undefined) {
+  const raw = (name || email || "?").trim();
+  const parts = raw.split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+  return raw.slice(0, 2).toUpperCase();
 }
 
-function isActive(pathname: string, href: string) {
-  return href === "/" ? pathname === "/" : pathname.startsWith(href);
-}
-
-function NavLink({
-  item,
-  active,
-  badge,
-  mini,
-}: {
-  item: NavItem;
-  active: boolean;
-  badge?: ReactNode;
-  mini: boolean;
-}) {
-  return (
-    <Link
-      href={item.href}
-      className={`ds-nav-link${active ? " active" : ""}`}
-      aria-current={active ? "page" : undefined}
-      title={item.label}
-      aria-label={item.label}
-    >
-      <span className={`ds-nav-icon${active && mini ? " is-glow" : ""}`}>
-        <NavIcon id={item.icon} />
-      </span>
-      <span className="ds-nav-label">{item.label}</span>
-      {badge}
-    </Link>
-  );
-}
-
+/**
+ * Operator navigation. Expanded: a glass sidebar beside the page (drag its edge to resize). Minimized: the sidebar
+ * disappears so the page uses the full screen, and a floating launcher (NavOrb) opens the menu on demand.
+ */
 export function DesktopSidebar() {
-  const pathname = usePathname();
-  const { user, isAdmin, logout } = useAuth();
-  const { subscription, isToolLicensed } = useSubscriptionContext();
-  const { mode, density } = useSidebarLayout();
-  const mini = density === "mini";
-  const compact = density === "docked";
+  const { mode, density, floatHorizontal, setAttachment } = useSidebarLayout();
+  const { sections, planLabel, user, role, organizationName, logout } = useOperatorNav();
+  const { companyLogo } = useNavLauncher();
   const floating = mode === "floating";
+  const iconOnly = density === "mini";
 
-  const licensedCount = (subscription?.catalog ?? []).filter(
-    (s) => !s.includedFree && (s.licensed || isToolLicensed(s.toolId)),
-  ).length;
-  const planLabel =
-    licensedCount > 0
-      ? `${licensedCount} tool${licensedCount === 1 ? "" : "s"}`
-      : subscription?.planName || "Freemium";
-
-  const { workspace, account } = operatorNavForUser(user);
-
-  const floatItems = [
-    ...workspace.map((item) => ({
-      href: item.href,
-      label: item.label,
-      icon: item.icon,
-      active: isActive(pathname, item.href),
-      badge: navBadgeFor(item.href),
-    })),
-    ...account.map((item) => ({
-      href: item.href,
-      label: item.label,
-      icon: item.icon,
-      active: isActive(pathname, item.href),
-    })),
-    ...(isAdmin
-      ? [
-          {
-            href: "/admin",
-            label: "Admin Console",
-            icon: "admin" as const,
-            active: pathname.startsWith("/admin"),
-          },
-        ]
-      : []),
-  ];
+  useEffect(() => {
+    if (floating) return;
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === "/") {
+        e.preventDefault();
+        setAttachment("floating");
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [floating, setAttachment]);
 
   if (floating) {
+    // Short-height landscape phones keep the horizontal dock; everywhere else the launcher.
+    if (!floatHorizontal) return <NavOrb />;
     return (
       <FloatingNavDock
         homeHref="/"
-        items={floatItems}
+        items={sections.flatMap((s) => s.items)}
         footer={
           <button
             type="button"
             className="float-dock-item float-dock-logout"
             aria-label="Log out"
             title="Log out"
-            onClick={() => void logout()}
+            onClick={logout}
           >
             <span className="float-dock-icon">
               <NavIcon id="logout" />
@@ -137,95 +70,89 @@ export function DesktopSidebar() {
 
   return (
     <aside
-      className={`desktop-sidebar no-print sidebar-mode-${mode}`}
+      className={`desktop-sidebar nx-sidebar no-print sidebar-mode-${mode}`}
       aria-label="Sidebar"
       data-sidebar-mode={mode}
       data-sidebar-density={density}
     >
       <SidebarResizeHandle variant="operator" />
 
-      <div className="desktop-sidebar-brand">
-        <div className="ds-brand-panel">
-          <PlatformBrandMark
-            href="/"
-            size="md"
-            layout="row"
-            showText={!mini}
-            className="ds-brand-mark"
-          />
-          {!mini ? (
-            <>
-              <div className="ds-brand-meta">
-                {!compact ? <span className="ds-brand-eyebrow">Workspace</span> : null}
-                <div className="ds-brand-status">
-                  <span className="ds-brand-status-dot" aria-hidden="true" />
-                  <span className="ds-brand-pill">{planLabel}</span>
-                </div>
-                {!compact ? (
-                  <span className="ds-brand-org">
-                    {user?.organizationName || "Your business workspace"}
-                  </span>
-                ) : null}
-              </div>
-              {!compact ? <BranchSwitcher /> : null}
-            </>
+      <div className="nx-side-head">
+        <Link href="/" className="nx-side-brand" title={organizationName}>
+          <span className="nx-side-mark">
+            {companyLogo ? (
+              <NavOrbMark style="logo" logoUrl={companyLogo} monogram={companyMonogram(organizationName)} preview />
+            ) : (
+              <PlatformBrandMark size="sm" showText={false} />
+            )}
+          </span>
+          {!iconOnly ? (
+            <span className="nx-side-org">
+              <strong>{organizationName}</strong>
+              <span className="nx-chip">
+                <i className="nx-chip-dot" aria-hidden />
+                {planLabel}
+              </span>
+            </span>
           ) : null}
-
-          <div className={`ds-brand-account${mini ? " is-mini" : ""}`}>
-            <div className="ds-brand-account-top">
-              <SidebarIdentityChip
-                name={user?.name}
-                email={user?.email}
-                role={
-                  user?.isPlatformAdmin
-                    ? user.actAsRole
-                      ? `Acting as ${user.actAsRole}`
-                      : "Platform admin"
-                    : user?.role
-                }
-                mini={mini}
-              />
-              <SidebarAttachmentToggle mini={mini} />
-            </div>
-          </div>
-        </div>
+        </Link>
+        <button
+          type="button"
+          className="nx-icon-btn nx-minimize"
+          aria-label="Minimize navigation"
+          title="Minimize — use the full screen (Ctrl + /)"
+          onClick={() => setAttachment("floating")}
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="M11 17l-5-5 5-5" />
+            <path d="M18 17l-5-5 5-5" />
+          </svg>
+        </button>
       </div>
 
-      <nav className="desktop-sidebar-nav" aria-label="Primary">
-        <div className="ds-nav-section">
-          {!mini && !compact ? <p className="ds-nav-section-label">Workspace</p> : null}
-          {workspace.map((item) => (
-            <NavLink
-              key={item.href}
-              item={item}
-              mini={mini}
-              active={isActive(pathname, item.href)}
-              badge={navBadgeFor(item.href)}
-            />
-          ))}
+      {!iconOnly ? (
+        <div className="nx-side-branch">
+          <BranchSwitcher />
         </div>
+      ) : null}
 
-        <div className="ds-nav-section">
-          {!mini && !compact ? <p className="ds-nav-section-label">Account</p> : null}
-          {account.map((item) => (
-            <NavLink
-              key={item.href}
-              item={item}
-              mini={mini}
-              active={isActive(pathname, item.href)}
-            />
-          ))}
-          {isAdmin ? (
-            <NavLink
-              item={{ href: "/admin", label: "Admin Console", icon: "admin" }}
-              mini={mini}
-              active={pathname.startsWith("/admin")}
-            />
-          ) : null}
-        </div>
+      <nav className="nx-side-nav" aria-label="Primary">
+        {sections.map((section) => (
+          <div key={section.id} className="nx-group">
+            {!iconOnly ? <p className="nx-group-label">{section.label}</p> : null}
+            {section.items.map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`nx-link${item.active ? " is-active" : ""}`}
+                aria-current={item.active ? "page" : undefined}
+                title={item.label}
+              >
+                <span className="nx-link-icon">
+                  <NavIcon id={item.icon} />
+                </span>
+                {!iconOnly ? <span className="nx-link-label">{item.label}</span> : null}
+                {item.badge}
+              </Link>
+            ))}
+          </div>
+        ))}
       </nav>
 
-      <SidebarSessionFooter mini={mini} onLogout={() => void logout()} />
+      <div className="nx-side-foot">
+        <span className="nx-avatar" aria-hidden>
+          {initials(user?.name, user?.email)}
+        </span>
+        {!iconOnly ? (
+          <span className="nx-who" title={[user?.name, role, user?.email].filter(Boolean).join(" · ")}>
+            <strong>{user?.name || user?.email || "Account"}</strong>
+            {role ? <span>{role}</span> : null}
+          </span>
+        ) : null}
+        <button type="button" className="nx-icon-btn is-danger" title="Log out" aria-label="Log out" onClick={logout}>
+          <NavIcon id="logout" />
+        </button>
+      </div>
     </aside>
   );
 }

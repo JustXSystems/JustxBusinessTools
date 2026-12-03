@@ -21,7 +21,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <ConfigProvider>
         <LocaleProvider>
           <SubscriptionProvider>
-            <SidebarLayoutProvider storageKey={OPERATOR_SIDEBAR_KEY}>
+            <SidebarLayoutProvider storageKey={OPERATOR_SIDEBAR_KEY} collapseToOrb>
               <AnalyticsTracker />
               <PageWidthApplier />
               <ApiHealthBanner />
