@@ -19,7 +19,7 @@ import {
   normalizeFlashDisplaySettings,
   type FlashDisplaySettings,
 } from "@/lib/flash-display";
-import { DEFAULT_HOME_WIDTH_PCT, type HomeLayoutSettings } from "@/lib/home-layout";
+import { DEFAULT_PAGE_WIDTH_PCT, type PageLayoutSettings } from "@/lib/page-layout";
 import { DEFAULT_DOCUMENT_FOOTER, type DocumentFooterSettings } from "@/lib/document-footer";
 
 export type BusinessProfileSendSettings = {
@@ -291,7 +291,7 @@ export type BusinessProfile = {
    */
   flashDisplay: FlashDisplaySettings;
   /** How much of the free side margin the Home page may use (0 = standard column, 100 = full width). */
-  homeLayout: HomeLayoutSettings;
+  pageLayout: PageLayoutSettings;
   /** Tools shown on home. null = all tools (legacy profiles). */
   homeToolIds: string[] | null;
   /** Profile-level WhatsApp / Email / Google Drive defaults for all tools. */
@@ -365,7 +365,7 @@ export const EMPTY_PROFILE: BusinessProfile = {
     errorSeconds: DEFAULT_FLASH_ERROR_SECONDS,
     okSeconds: DEFAULT_FLASH_OK_SECONDS,
   },
-  homeLayout: { widthPct: DEFAULT_HOME_WIDTH_PCT },
+  pageLayout: { widthPct: DEFAULT_PAGE_WIDTH_PCT },
   homeToolIds: null,
   sendSettings: {
     ...DEFAULT_SEND_SETTINGS,

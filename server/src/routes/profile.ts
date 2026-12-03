@@ -51,10 +51,10 @@ import {
   type FlashDisplaySettings,
 } from "../lib/flash-display.js";
 import {
-  ensureHomeLayoutColumn,
-  normalizeHomeLayoutSettings,
-  type HomeLayoutSettings,
-} from "../lib/home-layout.js";
+  ensurePageLayoutColumn,
+  normalizePageLayoutSettings,
+  type PageLayoutSettings,
+} from "../lib/page-layout.js";
 import {
   ensureQuoteTermsColumns,
   normalizeQuoteTerms,
@@ -101,7 +101,7 @@ type ProfileRow = {
   clock_display_format?: string | null;
   flash_error_seconds?: number | null;
   flash_ok_seconds?: number | null;
-  home_width_pct?: number | null;
+  page_width_pct?: number | null;
   home_tool_ids?: unknown;
   send_settings?: unknown;
   download_folder?: string | null;
@@ -202,7 +202,7 @@ function toApi(
       errorSeconds: row.flash_error_seconds,
       okSeconds: row.flash_ok_seconds,
     }),
-    homeLayout: normalizeHomeLayoutSettings({ widthPct: row.home_width_pct ?? undefined }),
+    pageLayout: normalizePageLayoutSettings({ widthPct: row.page_width_pct ?? undefined }),
     homeToolIds: parseHomeToolIds(row.home_tool_ids),
     sendSettings: publicSendSettings(row.send_settings),
     downloadFolder: row.download_folder ?? null,
@@ -226,7 +226,7 @@ async function ensureProfileExtras() {
   await ensureThemePresetColumn();
   await ensureClockDisplayColumns();
   await ensureFlashDisplayColumns();
-  await ensureHomeLayoutColumn();
+  await ensurePageLayoutColumn();
   await ensureArtifactDeliverySchema();
   await ensureDeliveryConfigColumns();
   await ensureEmailWebhookUrlColumn();
@@ -451,9 +451,9 @@ router.put("/", requireWriteAccess, requireBusinessProfileOwner, async (req, res
     flashDisplay = normalizeFlashDisplaySettings(body.flashDisplay);
   }
 
-  let homeLayout: HomeLayoutSettings | undefined;
-  if (body.homeLayout !== undefined) {
-    homeLayout = normalizeHomeLayoutSettings(body.homeLayout);
+  let pageLayout: PageLayoutSettings | undefined;
+  if (body.pageLayout !== undefined) {
+    pageLayout = normalizePageLayoutSettings(body.pageLayout);
   }
 
   await pool.query(
@@ -484,11 +484,11 @@ router.put("/", requireWriteAccess, requireBusinessProfileOwner, async (req, res
         themePreset !== undefined ||
         clockDisplay !== undefined ||
         flashDisplay !== undefined ||
-        homeLayout !== undefined
+        pageLayout !== undefined
           ? ", config_version = config_version + 1"
           : ""
       }
-      ${homeLayout !== undefined ? ", home_width_pct = :homeWidthPct" : ""}
+      ${pageLayout !== undefined ? ", page_width_pct = :pageWidthPct" : ""}
       ${clockDisplay !== undefined ? ", clock_display_visible = :clockVisible, clock_display_format = :clockFormat" : ""}
       ${
         flashDisplay !== undefined
@@ -536,7 +536,7 @@ router.put("/", requireWriteAccess, requireBusinessProfileOwner, async (req, res
             flashOkSeconds: flashDisplay.okSeconds,
           }
         : {}),
-      ...(homeLayout !== undefined ? { homeWidthPct: homeLayout.widthPct } : {}),
+      ...(pageLayout !== undefined ? { pageWidthPct: pageLayout.widthPct } : {}),
       ...(homeToolIds !== undefined ? { homeToolIds: JSON.stringify(homeToolIds) } : {}),
       ...(downloadFolder !== undefined ? { downloadFolder } : {}),
       ...(conflictPolicy !== undefined ? { conflictPolicy } : {}),

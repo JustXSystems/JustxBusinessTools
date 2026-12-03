@@ -11,6 +11,7 @@ import { ToastProvider } from "@/components/common/ToastProvider";
 import { LocaleProvider } from "@/components/i18n/LocaleProvider";
 import { SubscriptionProvider } from "@/components/subscription/SubscriptionProvider";
 import { SidebarLayoutProvider } from "@/components/layout/SidebarLayoutProvider";
+import { PageWidthApplier } from "@/components/layout/PageWidthApplier";
 import { OperatorLayoutChrome } from "@/components/layout/OperatorLayoutChrome";
 import { OPERATOR_SIDEBAR_KEY } from "@/lib/sidebar-layout";
 
@@ -22,6 +23,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <SubscriptionProvider>
             <SidebarLayoutProvider storageKey={OPERATOR_SIDEBAR_KEY}>
               <AnalyticsTracker />
+              <PageWidthApplier />
               <ApiHealthBanner />
               <OfflineSyncBanner />
               <ImpersonationBanner />

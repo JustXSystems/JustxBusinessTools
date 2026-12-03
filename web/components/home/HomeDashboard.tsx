@@ -6,8 +6,7 @@ import { fetchProfile, greeting } from "@/lib/api";
 import { SubscriptionStatusStrip } from "@/components/home/SubscriptionStatusStrip";
 import { ToolCard } from "@/components/home/ToolCard";
 import { useDebounce } from "@/hooks/useDebounce";
-import { useHomeLayoutSettings, usePlatformConfig } from "@/components/config/ConfigProvider";
-import { useHomeWidth } from "@/hooks/useHomeWidth";
+import { usePlatformConfig } from "@/components/config/ConfigProvider";
 import {
   mergedHomeTools,
   homeToolsByCategory,
@@ -38,9 +37,7 @@ function filterMergedTools(query: string, tools: ToolDefinition[]): ToolDefiniti
 export function HomeDashboard() {
   const { user } = useAuth();
   const { config } = usePlatformConfig();
-  const isEntitled = useToolEntitlement();
-  useHomeWidth(useHomeLayoutSettings().widthPct);
-  const platformTools = config?.tools ?? [];
+  const isEntitled = useToolEntitlement();  const platformTools = config?.tools ?? [];
   const catalog = config?.catalog ?? [];
   const personalUsage = config?.toolPersonalUsage ?? {};
   const toolNames = config?.toolNames ?? {};

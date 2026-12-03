@@ -316,6 +316,38 @@ a {
   padding-right: 16px;
 }
 
+/* ---- Page width (Business Profile → Brand & UI → Page width) ----
+   --page-width-pct (0-100) is published on <html> by usePageWidth, only when above 0, so the default look is
+   untouched. It grows every page's column from its standard cap (--pw-base) towards every available pixel; a cap
+   wider than the container simply fills it. Selectors are prefixed with `html` so they out-rank the cap rules they replace, wherever those sit in the file. */
+html:root[data-page-width] .page-shell {
+  --pw-base: 1180px;
+  max-width: max(var(--pw-base), calc(var(--pw-base) + (100vw - var(--pw-base)) * var(--page-width-pct, 0) / 100));
+}
+html:root[data-page-width] .page-shell:has(.preview-workspace),
+html:root[data-page-width] .page-shell:has(.qgv1-workspace),
+html:root[data-page-width] .page-shell:has(.wrap-2col),
+html:root[data-page-width] .page-shell:has(.preview-solo) {
+  --pw-base: min(1720px, calc(100vw - 20px));
+}
+/* Same caps the sidebar layouts already use (kept after the preview rule so they win exactly as before). */
+html:root[data-page-width]
+  .operator-layout:is([data-sidebar-mode="mini"], [data-sidebar-mode="floating"], [data-sidebar-mode="fixed"])
+  .page-shell {
+  --pw-base: 1360px;
+}
+/* Pages that cap their own content inside the shell follow the same setting: their cap (--pw-cap) grows towards
+   100% of the (already wider) shell. */
+html:root[data-page-width] :is(.billing-page, .profile-shell, .notif-page, .admin-cc-page, .qgv1-tab-panel) {
+  max-width: max(var(--pw-cap), calc(var(--pw-cap) + (100% - var(--pw-cap)) * var(--page-width-pct, 0) / 100));
+}
+html:root[data-page-width] .billing-page { --pw-cap: 960px; }
+html:root[data-page-width] .billing-page.billing-store { --pw-cap: 1180px; }
+html:root[data-page-width] .profile-shell { --pw-cap: 920px; }
+html:root[data-page-width] .notif-page { --pw-cap: 1100px; }
+html:root[data-page-width] .admin-cc-page { --pw-cap: 1400px; }
+html:root[data-page-width] .qgv1-tab-panel { --pw-cap: 1200px; }
+
 /* ---- Site-wide live preview workspace ---- */
 .preview-workspace {
   --preview-pane-offset: 88px;

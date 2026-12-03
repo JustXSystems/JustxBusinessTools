@@ -47,8 +47,8 @@ import { ClockDisplaySettingsPanel } from "@/components/profile/ClockDisplaySett
 import { FlashDisplaySettingsPanel } from "@/components/profile/FlashDisplaySettingsPanel";
 import { normalizeClockDisplaySettings } from "@/lib/clock-display";
 import { normalizeFlashDisplaySettings } from "@/lib/flash-display";
-import { HomeLayoutSettingsPanel } from "@/components/profile/HomeLayoutSettingsPanel";
-import { homeWidthLabel, normalizeHomeLayoutSettings } from "@/lib/home-layout";
+import { PageLayoutSettingsPanel } from "@/components/profile/PageLayoutSettingsPanel";
+import { pageWidthLabel, normalizePageLayoutSettings } from "@/lib/page-layout";
 import { hasValidGstin } from "@/lib/personal-account";
 
 type ProfileTab =
@@ -81,7 +81,7 @@ const PERSONAL_PROFILE_TABS: Array<{ id: ProfileTab; label: string; hint: string
 const TAB_SECTIONS: Record<ProfileTab, string[]> = {
   personal: ["personal"],
   company: ["identity", "address", "footer"],
-  brand: ["theme", "clock", "flash", "homeWidth"],
+  brand: ["theme", "clock", "flash", "pageWidth"],
   send: ["sendDefaults", "followUp"],
   delivery: ["delivery"],
   tools: ["homeTools"],
@@ -183,7 +183,7 @@ export default function ProfilePage() {
           organizationTheme: p.organizationTheme ?? null,
           clockDisplay: normalizeClockDisplaySettings(p.clockDisplay),
           flashDisplay: normalizeFlashDisplaySettings(p.flashDisplay),
-          homeLayout: normalizeHomeLayoutSettings(p.homeLayout),
+          pageLayout: normalizePageLayoutSettings(p.pageLayout),
           sendSettings: normalizeSendSettings(p.sendSettings),
           homeToolIds: p.homeToolIds ?? catalogIds,
         });
@@ -248,7 +248,7 @@ export default function ProfilePage() {
         themePreset: normalizeThemePreset(profile.themePreset),
         clockDisplay: normalizeClockDisplaySettings(profile.clockDisplay),
         flashDisplay: normalizeFlashDisplaySettings(profile.flashDisplay),
-        homeLayout: normalizeHomeLayoutSettings(profile.homeLayout),
+        pageLayout: normalizePageLayoutSettings(profile.pageLayout),
         sendSettings: {
           ...normalized,
           whatsappNumbers: normalized.whatsappNumbers.filter((n) => n.phone.trim()),
@@ -270,7 +270,7 @@ export default function ProfilePage() {
         organizationTheme: saved.organizationTheme ?? null,
         clockDisplay: normalizeClockDisplaySettings(saved.clockDisplay),
         flashDisplay: normalizeFlashDisplaySettings(saved.flashDisplay),
-        homeLayout: normalizeHomeLayoutSettings(saved.homeLayout),
+        pageLayout: normalizePageLayoutSettings(saved.pageLayout),
         sendSettings: normalizeSendSettings(saved.sendSettings),
         homeToolIds: saved.homeToolIds ?? catalogIds,
       });
@@ -812,17 +812,17 @@ export default function ProfilePage() {
       </CollapsibleSection>
 
       <CollapsibleSection
-        {...sectionProps("homeWidth")}
-        title="Home page width"
-        hint="Use more of the screen on Home"
-        badge={homeWidthLabel(normalizeHomeLayoutSettings(profile.homeLayout).widthPct)}
+        {...sectionProps("pageWidth")}
+        title="Page width"
+        hint="Use more of the screen on every page"
+        badge={pageWidthLabel(normalizePageLayoutSettings(profile.pageLayout).widthPct)}
       >
-        <HomeLayoutSettingsPanel
-          value={normalizeHomeLayoutSettings(profile.homeLayout)}
+        <PageLayoutSettingsPanel
+          value={normalizePageLayoutSettings(profile.pageLayout)}
           disabled={!canEdit}
-          onChange={(homeLayout) => {
+          onChange={(pageLayout) => {
             if (!canEdit) return;
-            setProfile((p) => ({ ...p, homeLayout }));
+            setProfile((p) => ({ ...p, pageLayout }));
           }}
         />
       </CollapsibleSection>
