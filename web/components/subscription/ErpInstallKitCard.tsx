@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { usePlatformBranding } from "@/components/branding/BrandingProvider";
@@ -129,6 +129,16 @@ export function ErpInstallKitCard({ fullPage = false }: { fullPage?: boolean }) 
   const [selectedProduct, setSelectedProduct] = useState<OnPremProduct>("ims");
   const [generating, setGenerating] = useState(false);
   const [generated, setGenerated] = useState<GeneratedKitPayload | null>(null);
+  const productTouched = useRef(false);
+
+  const selectProduct = (prod: OnPremProduct) => {
+    productTouched.current = true;
+    setSelectedProduct(prod);
+  };
+
+  // A generated kit is bound to one edition; never show an IMS kit while BOS/Suite is selected.
+  const activeKit = generated && generated.product === selectedProduct ? generated : null;
+  const staleKit = generated && !activeKit ? generated : null;
 
   useEffect(() => {
     setPlatform(detectClientPlatform());
@@ -142,7 +152,9 @@ export function ErpInstallKitCard({ fullPage = false }: { fullPage?: boolean }) 
       setLoadError(null);
       if (!silent && data.eligibility?.recommendedProduct) {
         setSelectedProduct((prev) =>
-          data.eligibility.availableProducts.includes(prev) ? prev : data.eligibility.recommendedProduct!,
+          productTouched.current && data.eligibility.availableProducts.includes(prev)
+            ? prev
+            : data.eligibility.recommendedProduct!,
         );
       }
     } catch (err) {
@@ -204,8 +216,8 @@ export function ErpInstallKitCard({ fullPage = false }: { fullPage?: boolean }) 
   };
 
   const copyCommand = async () => {
-    if (!generated) return;
-    const cmd = getPlatformOneLiner(generated.downloads, platform);
+    if (!activeKit) return;
+    const cmd = getPlatformOneLiner(activeKit.downloads, platform);
     try {
       await navigator.clipboard.writeText(cmd);
       showToast("Copied 1-line auto-installer command to clipboard!");
@@ -359,7 +371,8 @@ export function ErpInstallKitCard({ fullPage = false }: { fullPage?: boolean }) 
                   <button
                     key={prod}
                     type="button"
-                    onClick={() => setSelectedProduct(prod)}
+                    onClick={() => selectProduct(prod)}
+                    aria-pressed={selectedProduct === prod}
                     className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 font-semibold transition ${
                       selectedProduct === prod
                         ? fullPage
@@ -409,16 +422,24 @@ export function ErpInstallKitCard({ fullPage = false }: { fullPage?: boolean }) 
             </div>
 
             {/* Generated 1-Line Terminal Box + Re-Download Link */}
-            {generated ? (
+            {staleKit ? (
+              <div className="rounded-xl border border-amber-400/30 bg-amber-500/10 p-3 text-xs text-amber-200">
+                Your previous kit was for {formatProductLabel(staleKit.product)}. Click{" "}
+                <strong>Download Slim Kit</strong> or <strong>Generate 1-Line Terminal Auto-Install</strong> to create one
+                for {formatProductLabel(selectedProduct)}.
+              </div>
+            ) : null}
+            {activeKit ? (
               <div className="rounded-xl border border-cyan-500/35 bg-slate-950/90 p-4 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="text-xs font-semibold text-cyan-300">
-                    Personalized Slim Kit Ready · License {generated.licenseKeyPrefix ?? "Auto-Provisioned"} · Expires{" "}
-                    {new Date(generated.expiresAt).toLocaleString()}
+                    {formatProductLabel(activeKit.product)} Slim Kit Ready · License{" "}
+                    {activeKit.licenseKeyPrefix ?? "Auto-Provisioned"} · Expires{" "}
+                    {new Date(activeKit.expiresAt).toLocaleString()}
                   </div>
                   <div className="flex items-center gap-2">
                     <a
-                      href={getPlatformDownloadUrl(generated.downloads, platform)}
+                      href={getPlatformDownloadUrl(activeKit.downloads, platform)}
                       className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold ${
                         fullPage
                           ? "border-teal-400/50 bg-teal-500/20 text-teal-100 hover:bg-teal-500/30"
@@ -440,7 +461,7 @@ export function ErpInstallKitCard({ fullPage = false }: { fullPage?: boolean }) 
                   {PLATFORMS.find((p) => p.id === platform)?.oneLinerWhere}
                 </p>
                 <pre className="overflow-x-auto rounded-lg bg-black/70 px-3 py-2.5 font-mono text-[11.5px] text-emerald-300 border border-slate-800">
-                  {getPlatformOneLiner(generated.downloads, platform)}
+                  {getPlatformOneLiner(activeKit.downloads, platform)}
                 </pre>
               </div>
             ) : null}
