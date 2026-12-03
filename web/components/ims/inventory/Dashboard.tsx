@@ -1,14 +1,30 @@
 "use client";
 
 import "./inventory-a.css";
+import "../home/home.css";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { DonutChart, Grid, WidgetCard, WidgetRow, type BosKpi } from "@/components/bos";
 import type { ImsModuleKey, ImsPermission, MovementType, Period } from "@/lib/ims/api";
 import { MOVEMENT_LABEL, movementTypeLabel, dateLabel, dateRange, dayMonth, greetingFor, inr, inrCompact, pct, qtyText, signedQty, timeAgo } from "@/lib/ims/format";
 import { hasConnectedTools } from "@/lib/ims/connected";
 import { invA, type ImsDashboardPlus } from "@/lib/ims/inventory-a";
+import { useStoredList } from "@/lib/ims/recent";
 import { Loaded, PeriodPicker, Stack, useIms, useImsData } from "../core";
+import { visibleModules } from "../modules";
+import { HomeCustomize } from "../home/HomeCustomize";
+import { HomeLaunchpad } from "../home/HomeLaunchpad";
+import {
+  HOME_HIDDEN_KEY,
+  HOME_QUICK_KEY,
+  availableQuickActions,
+  buildFocusCards,
+  healthScore,
+  isSectionVisible,
+  selectQuickActions,
+  type FocusCard,
+  type HomeSectionId,
+} from "../home/home-layout";
 import { KpiLink, movementDelta } from "./ItemDetail";
 
 type Nav = (module: ImsModuleKey, intent?: string) => void;
@@ -113,81 +129,245 @@ function Onboarding({ can, navigate, connectable }: { can: (p: ImsPermission) =>
 
 /* ---------- Module ---------- */
 
+function useClock(intervalMs = 30_000): Date {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(new Date()), intervalMs);
+    return () => window.clearInterval(id);
+  }, [intervalMs]);
+  return now;
+}
+
+function HealthRing({ score }: { score: number }) {
+  const r = 34;
+  const c = 2 * Math.PI * r;
+  const tone = score >= 80 ? "var(--bos-emerald)" : score >= 50 ? "var(--bos-amber)" : "var(--bos-coral)";
+  return (
+    <div className="ims-cmd-ring" role="img" aria-label={`Stock health ${score}%`}>
+      <svg viewBox="0 0 84 84" aria-hidden="true">
+        <circle className="ims-cmd-ring-track" cx="42" cy="42" r={r} />
+        <circle
+          className="ims-cmd-ring-fill"
+          cx="42"
+          cy="42"
+          r={r}
+          style={{ stroke: tone, strokeDasharray: `${(score / 100) * c} ${c}` }}
+        />
+      </svg>
+      <span className="ims-cmd-ring-val">
+        <b>{score}%</b>
+        <small>healthy</small>
+      </span>
+    </div>
+  );
+}
+
+function FocusStrip({ cards, onOpen }: { cards: FocusCard[]; onOpen: (card: FocusCard) => void }) {
+  return (
+    <section className="ims-focus" aria-labelledby="ims-focus-title">
+      <h2 id="ims-focus-title" className="ims-home-h2">
+        Today&apos;s focus
+      </h2>
+      <div className="ims-focus-grid">
+        {cards.map((c) => (
+          <button key={c.key} type="button" className="ims-focus-card" data-tone={c.tone} onClick={() => onOpen(c)}>
+            <span className="ims-focus-ic" aria-hidden="true">
+              {c.icon}
+            </span>
+            <span className="ims-cell-stack">
+              <span className="ims-focus-label">{c.label}</span>
+              <b className="ims-focus-val">{c.value}</b>
+              <small className="ims-focus-hint">{c.hint}</small>
+            </span>
+            <span className="ims-focus-go" aria-hidden="true">
+              →
+            </span>
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 export function DashboardModule() {
-  const { session, can, navigate } = useIms();
+  const { session, can, navigate, notifications, openPalette } = useIms();
   const [period, setPeriod] = useState<Period>("30d");
   const state = useImsData(() => invA.dashboard({ period }), [period]);
   const d = state.data;
   const canSeeCost = can("reports") || can("items") || can("po");
   const firstName = (session.actor.name ?? "").trim().split(/\s+/)[0] ?? "";
   const businessName = session.settings.businessName || session.brand?.name || "Your business";
+  const now = useClock();
 
-  const quick = [
-    { label: "Create invoice", ic: "🧾", show: can("sales"), go: () => navigate("sales", "new") },
-    { label: "Add product", ic: "📦", show: can("items"), go: () => navigate("items", "new") },
-    { label: "Stock in", ic: "⬇", show: can("stockIn"), go: () => navigate("stockin") },
-    { label: "Stock out", ic: "⬆", show: can("stockOut"), go: () => navigate("stockout") },
-    { label: "Scan stock", ic: "⌗", show: (["stockIn", "stockOut", "stockCheck", "items"] as const).some(can), go: () => navigate("scanner") },
-    { label: "Receive payment", ic: "💰", show: can("receivables"), go: () => navigate("receivables", "pay") },
-    { label: "Create PO", ic: "🛒", show: can("po"), go: () => navigate("purchase", "new") },
-  ].filter((q) => q.show);
+  const [hidden, setHidden] = useStoredList(HOME_HIDDEN_KEY);
+  const [chosenQuick, setChosenQuick] = useStoredList(HOME_QUICK_KEY);
+  const [customizing, setCustomizing] = useState(false);
+  const show = (id: HomeSectionId) => isSectionVisible(hidden, id);
+
+  const modules = useMemo(() => visibleModules(session), [session]);
+  const moduleKeys = useMemo(() => new Set<string>(modules.map((m) => m.key)), [modules]);
+  const availableQuick = useMemo(() => availableQuickActions(can, moduleKeys), [can, moduleKeys]);
+  const quick = selectQuickActions(availableQuick, chosenQuick);
+  const badges = useMemo(() => {
+    const out = new Map<string, number>();
+    for (const n of notifications) out.set(n.module, (out.get(n.module) ?? 0) + 1);
+    return out;
+  }, [notifications]);
+
+  const k = d?.kpis;
+  const totalItems = Number(k?.totalItems ?? 0);
+  const score = healthScore(Number(k?.goodStock ?? 0), totalItems);
+  const focus = d
+    ? buildFocusCards({
+        can,
+        lowStock: Number(k?.lowStock ?? 0),
+        outOfStock: Number(k?.outOfStock ?? 0),
+        pendingApprovals: Number(k?.pendingApprovals ?? 0),
+        overdue: Number(k?.overdue ?? 0),
+        overdueCount: Number(k?.overdueCount ?? 0),
+        overdueLabel: inrCompact(Number(k?.overdue ?? 0)),
+        alerts: (d.notifications ?? notifications).length,
+        deadStockItems: d.insights?.deadStock.items ?? 0,
+      })
+    : [];
+
+  const openFocus = (card: FocusCard) => {
+    if (card.key !== "alerts") {
+      navigate(card.module, card.intent);
+      return;
+    }
+    if (!show("attention")) setHidden(hidden.filter((h) => h !== "attention"));
+    window.requestAnimationFrame(() =>
+      document.getElementById("ims-home-attention")?.scrollIntoView({ behavior: "smooth", block: "start" }),
+    );
+  };
 
   return (
     <Stack>
-      <section className="ims-hero" aria-label="Today">
-        <div style={{ position: "relative", zIndex: 1 }}>
-          <div className="ims-hero-greet">
+      <section className="ims-cmd" aria-label="Command center">
+        <div className="ims-cmd-grid" aria-hidden="true" />
+        <div className="ims-cmd-main">
+          <div className="ims-cmd-greet">
             {greetingFor()}
             {firstName ? `, ${firstName}` : ""} 👋
           </div>
-          <h1 className="ims-hero-title">{businessName}</h1>
-          <div className="ims-hero-sub">
-            {dateLabel(d?.today ?? session.today)} · {session.access.roleLabel}
+          <h1 className="ims-cmd-title">{businessName}</h1>
+          <div className="ims-cmd-chips">
+            <span className="ims-cmd-chip">
+              <i className="ims-cmd-live" aria-hidden="true" />
+              {dateLabel(d?.today ?? session.today)} ·{" "}
+              {now.toLocaleTimeString("en-IN", {
+                hour: "2-digit",
+                minute: "2-digit",
+              })}
+            </span>
+            <span className="ims-cmd-chip">{session.access.roleLabel}</span>
+            {notifications.length ? (
+              <span className="ims-cmd-chip is-alert">
+                {notifications.length} alert
+                {notifications.length === 1 ? "" : "s"}
+              </span>
+            ) : (
+              <span className="ims-cmd-chip">All clear ✓</span>
+            )}
+          </div>
+          <div className="ims-cmd-bar">
+            <button type="button" className="ims-cmd-search" onClick={openPalette} aria-label="Search or jump to any module or action">
+              <span aria-hidden="true">⌕</span>
+              <span className="ims-cmd-search-text">Search or jump to any module, action or setting…</span>
+              <kbd className="bos-kbd">⌘K</kbd>
+            </button>
+            <button type="button" className="ims-cmd-btn" onClick={() => setCustomizing(true)} aria-label="Customize home">
+              ⚙<span className="ims-cmd-btn-text"> Customize</span>
+            </button>
           </div>
         </div>
-        <div className="ims-hero-stats">
-          <div className="ims-hero-stat">
-            <b>{d ? qtyText(Number(d.kpis?.todayIn ?? 0)) : "—"}</b>
-            <span>Stock in today</span>
-          </div>
-          <div className="ims-hero-stat">
-            <b>{d ? qtyText(Number(d.kpis?.todayOut ?? 0)) : "—"}</b>
-            <span>Stock out today</span>
-          </div>
-          <div className="ims-hero-stat">
-            <b>{d ? Number(d.kpis?.todayEntries ?? 0) : "—"}</b>
-            <span>Entries today</span>
-          </div>
-          {canSeeCost ? (
-            <div className="ims-hero-stat">
-              <b>{d ? inrCompact(Number(d.kpis?.stockValue ?? 0)) : "—"}</b>
-              <span>Stock value</span>
+
+        <div className="ims-cmd-side">
+          <HealthRing score={d ? score : 100} />
+          <div className="ims-cmd-stats">
+            <div className="ims-cmd-stat">
+              <b>{d ? qtyText(Number(k?.todayIn ?? 0)) : "—"}</b>
+              <span>Stock in today</span>
             </div>
-          ) : null}
+            <div className="ims-cmd-stat">
+              <b>{d ? qtyText(Number(k?.todayOut ?? 0)) : "—"}</b>
+              <span>Stock out today</span>
+            </div>
+            <div className="ims-cmd-stat">
+              <b>{d ? Number(k?.todayEntries ?? 0) : "—"}</b>
+              <span>Entries today</span>
+            </div>
+            {canSeeCost ? (
+              <div className="ims-cmd-stat">
+                <b>{d ? inrCompact(Number(k?.stockValue ?? 0)) : "—"}</b>
+                <span>Stock value</span>
+              </div>
+            ) : (
+              <div className="ims-cmd-stat">
+                <b>{d ? totalItems.toLocaleString("en-IN") : "—"}</b>
+                <span>Items</span>
+              </div>
+            )}
+          </div>
         </div>
       </section>
 
-      {quick.length ? (
-        <nav className="ims-quick" aria-label="Quick actions">
+      {show("quick") && quick.length ? (
+        <nav className="ims-quick ims-quick-nx" aria-label="Quick actions">
           {quick.map((q) => (
-            <button key={q.label} type="button" className="ims-quick-btn" onClick={q.go}>
+            <button key={q.id} type="button" className="ims-quick-btn" onClick={() => navigate(q.module, q.intent)}>
               <span className="ims-quick-ic" aria-hidden="true">
-                {q.ic}
+                {q.icon}
               </span>
               {q.label}
             </button>
           ))}
+          <button type="button" className="ims-quick-btn is-ghost" onClick={() => setCustomizing(true)}>
+            <span className="ims-quick-ic" aria-hidden="true">
+              ＋
+            </span>
+            Edit shortcuts
+          </button>
         </nav>
       ) : null}
 
+      {show("focus") && focus.length ? <FocusStrip cards={focus} onOpen={openFocus} /> : null}
+
+      {show("launchpad") ? <HomeLaunchpad modules={modules} badges={badges} onOpen={(key) => navigate(key)} /> : null}
+
       <Loaded state={state} rows={3}>
-        {(data) => <DashboardBody d={data} period={period} setPeriod={setPeriod} canSeeCost={canSeeCost} />}
+        {(data) => <DashboardBody d={data} period={period} setPeriod={setPeriod} canSeeCost={canSeeCost} show={show} />}
       </Loaded>
+
+      {customizing ? (
+        <HomeCustomize
+          open
+          onClose={() => setCustomizing(false)}
+          hidden={hidden}
+          setHidden={setHidden}
+          available={availableQuick}
+          chosen={chosenQuick}
+          setChosen={setChosenQuick}
+        />
+      ) : null}
     </Stack>
   );
 }
 
-function DashboardBody({ d, period, setPeriod, canSeeCost }: { d: ImsDashboardPlus; period: Period; setPeriod: (p: Period) => void; canSeeCost: boolean }) {
+function DashboardBody({
+  d,
+  period,
+  setPeriod,
+  canSeeCost,
+  show,
+}: {
+  d: ImsDashboardPlus;
+  period: Period;
+  setPeriod: (p: Period) => void;
+  canSeeCost: boolean;
+  show: (id: HomeSectionId) => boolean;
+}) {
   const { session, can, navigate } = useIms();
   // Defensive: partial API payloads must not throw during render (that blanked the
   // whole tool via route error.tsx). Every KPI / series access is null-safe.
@@ -297,15 +477,17 @@ function DashboardBody({ d, period, setPeriod, canSeeCost }: { d: ImsDashboardPl
     <Stack>
       {empty ? <Onboarding can={can} navigate={navigate} connectable={hasConnectedTools(session)} /> : null}
 
-      <Grid cols={4} min={170}>
-        {kpis
-          .filter((x): x is NonNullable<typeof x> => x !== null)
-          .map(({ key, ...kpi }) => (
-            <KpiLink key={key} {...kpi} />
-          ))}
-      </Grid>
+      {show("kpis") ? (
+        <Grid cols={4} min={170}>
+          {kpis
+            .filter((x): x is NonNullable<typeof x> => x !== null)
+            .map(({ key, ...kpi }) => (
+              <KpiLink key={key} {...kpi} />
+            ))}
+        </Grid>
+      ) : null}
 
-      {!empty ? (
+      {!empty && show("flow") ? (
         <>
           <WidgetCard title="Stock flow" dot="mint" note={dateRange(d.range.from, d.range.to)}>
             <div className="ims-inv-section-head">
@@ -382,7 +564,11 @@ function DashboardBody({ d, period, setPeriod, canSeeCost }: { d: ImsDashboardPl
               </div>
             </WidgetCard>
           </Grid>
+        </>
+      ) : null}
 
+      {!empty && show("analytics") ? (
+        <>
           <Grid template="minmax(0, 1fr) minmax(0, 1fr)">
             <WidgetCard title={canSeeCost ? "Value by category" : "Units by category"} dot="lavender" note={`${categories.length} categories`}>
               {categories.length ? (
@@ -443,6 +629,8 @@ function DashboardBody({ d, period, setPeriod, canSeeCost }: { d: ImsDashboardPl
         </>
       ) : null}
 
+      {show("attention") ? (
+      <div id="ims-home-attention" className="ims-home-anchor">
       <Grid template="minmax(0, 1.3fr) minmax(0, 1fr)">
         <WidgetCard title="Needs attention" dot="rose" note={(d.notifications ?? []).length ? `${d.notifications.length}` : undefined}>
           {(d.notifications ?? []).length ? (
@@ -492,8 +680,10 @@ function DashboardBody({ d, period, setPeriod, canSeeCost }: { d: ImsDashboardPl
           {empty ? <WidgetRow label="Add items to unlock stock insights" value="Start ›" onClick={() => navigate("items", can("items") ? "new" : undefined)} /> : null}
         </WidgetCard>
       </Grid>
+      </div>
+      ) : null}
 
-      {!empty ? (
+      {!empty && show("activity") ? (
         <Grid template="minmax(0, 1fr) minmax(0, 1fr)">
           <WidgetCard title="Top movers" dot="blue" note={dateRange(d.range.from, d.range.to)}>
             {topMovers.length ? (
