@@ -637,6 +637,21 @@ router.patch("/clock-display", async (req, res) => {
   res.json({ clockDisplay: next });
 });
 
+router.patch("/page-layout", async (req, res) => {
+  const profileId = getActiveProfileId();
+  await ensurePageLayoutColumn();
+  const next = normalizePageLayoutSettings(req.body ?? {});
+  await pool.query(
+    `UPDATE business_profiles
+     SET page_width_pct = :pct,
+         config_version = config_version + 1
+     WHERE id = :id`,
+    { id: profileId, pct: next.widthPct },
+  );
+  await logAudit("profile.page_layout_update", "business_profile", String(profileId), undefined, req.ip);
+  res.json({ pageLayout: next });
+});
+
 router.patch("/nav-launcher", async (req, res) => {
   const profileId = getActiveProfileId();
   await ensureNavLauncherColumn();

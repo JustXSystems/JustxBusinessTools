@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { pageWidthLabel, normalizePageLayoutSettings, normalizePageWidthPct } from "@/lib/page-layout";
+import {
+  pageWidthLabel,
+  normalizePageLayoutSettings,
+  normalizePageWidthPct,
+  workspaceContentWidthPct,
+} from "@/lib/page-layout";
 
 describe("page layout width", () => {
   it("defaults to the standard column", () => {
@@ -12,6 +17,15 @@ describe("page layout width", () => {
     expect(normalizePageWidthPct("60")).toBe(60);
     expect(normalizePageWidthPct(33.4)).toBe(33);
     for (const bad of [null, undefined, "", "x", NaN]) expect(normalizePageWidthPct(bad)).toBe(0);
+  });
+
+  it("hands IMS / BOS the remaining margin as the slider moves", () => {
+    expect(workspaceContentWidthPct(90, 0)).toBe(90);
+    expect(workspaceContentWidthPct(90, 50)).toBe(95);
+    expect(workspaceContentWidthPct(90, 100)).toBe(100);
+    expect(workspaceContentWidthPct(100, 40)).toBe(100);
+    expect(workspaceContentWidthPct(Number.NaN, 100)).toBe(100);
+    expect(workspaceContentWidthPct(70, "junk")).toBe(70);
   });
 
   it("labels the slider", () => {

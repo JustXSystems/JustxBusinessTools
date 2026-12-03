@@ -34,7 +34,8 @@ const ProjectsWorkspace = lazy(() => import("./projects/ProjectsWorkspace").then
 const SettingsWorkspace = lazy(() => import("./settings/SettingsWorkspace").then((m) => ({ default: m.SettingsWorkspace })));
 
 import { resolveIconAssetUrl, resolveToolIconSize, resolveToolIconSource } from "@/lib/tool-icons";
-import { useOptionalPlatformConfig, useToolIconConfig, useToolName, useToolTagline } from "@/components/config/ConfigProvider";
+import { useOptionalPlatformConfig, usePageLayoutSettings, useToolIconConfig, useToolName, useToolTagline } from "@/components/config/ConfigProvider";
+import { workspaceContentWidthPct } from "@/lib/page-layout";
 import { PoweredByFooter } from "@/components/layout/PoweredByFooter";
 import { getToolDefinition } from "@/config/tools.config";
 
@@ -335,13 +336,21 @@ const HOST_GUTTER = { "--bos-bleed": "20px" } as CSSProperties;
  */
 export function BosApp({ mode, onSignOut }: { mode: BosAppMode; onSignOut?: () => void }) {
   const { config } = useOptionalPlatformConfig() ?? { config: null };
-  const widthPct = config?.toolContentWidths?.bos ?? 90;
+  const baseWidthPct = config?.toolContentWidths?.bos ?? 90;
+  // Settings → Layout slider (the Business Profile's page width): hands the workspace the remaining margin.
+  const { widthPct: marginPct } = usePageLayoutSettings();
+  const widthPct = workspaceContentWidthPct(baseWidthPct, marginPct);
   const rootStyle = {
     ...(mode === "tool" ? HOST_GUTTER : null),
     "--bos-content-width": `${widthPct}%`,
+    "--bos-width-pct": marginPct,
   } as CSSProperties;
   return (
-    <BosRoot canvas className={mode === "tool" ? "bos-bleed" : "bos-app-standalone"} style={rootStyle}>
+    <BosRoot
+      canvas
+      className={`${mode === "tool" ? "bos-bleed" : "bos-app-standalone"}${marginPct > 0 ? " bos-wide" : ""}`}
+      style={rootStyle}
+    >
       <SessionGate mode={mode} onSignOut={onSignOut} />
     </BosRoot>
   );

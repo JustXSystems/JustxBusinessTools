@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Alert, Button, useToast } from "@/components/bos";
 import { FooterClockSettingsCard } from "@/components/layout/FooterClockSettingsCard";
 import { NavLauncherSettingsCard } from "@/components/layout/NavLauncherSettingsCard";
+import { WorkspaceWidthSettingsCard } from "@/components/layout/WorkspaceWidthSettingsCard";
 import type { ImsSettings, ImsSettingsMeta } from "@/lib/ims/api";
 import { withBomPaperSettingsDefaults } from "@/lib/ims/bom-paper";
 import { PREFIX_FIELDS, PREFIX_RE, diffSettings, isValidGstin, settingsApi, unknownPlaceholders, withOpsSettingsDefaults, type SettingsPatch } from "@/lib/ims/settings";
@@ -52,7 +53,7 @@ const TABS: ReadonlyArray<{ value: Tab; label: string }> = [
   { value: "permissions", label: "Role permissions" },
   { value: "catalog", label: "Catalog lists" },
   { value: "map", label: "Field map" },
-  { value: "navigation", label: "Navigation" },
+  { value: "navigation", label: "Layout & navigation" },
   { value: "footer", label: "Footer & Clock" },
   { value: "data", label: "Data" },
 ];
@@ -403,11 +404,14 @@ function SettingsEditor({ meta, initialTab }: { meta: ImsSettingsMeta; initialTa
         ) : tab === "map" ? (
           <MapTab />
         ) : tab === "navigation" ? (
-          <NavLauncherSettingsCard
-            disabled={readOnly}
-            logoUrl={session.brand?.logoUrl ?? null}
-            companyName={session.brand?.name || draft.businessName}
-          />
+          <Stack>
+            <WorkspaceWidthSettingsCard disabled={readOnly} />
+            <NavLauncherSettingsCard
+              disabled={readOnly}
+              logoUrl={session.brand?.logoUrl ?? null}
+              companyName={session.brand?.name || draft.businessName}
+            />
+          </Stack>
         ) : tab === "footer" ? (
           <FooterClockSettingsCard disabled={readOnly} />
         ) : (

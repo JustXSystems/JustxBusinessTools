@@ -33,3 +33,14 @@ export function pageWidthLabel(pct: number): string {
 
 /** CSS custom property the shared `.page-shell` rules read (see "Page width" in jbt.css). */
 export const PAGE_WIDTH_CSS_VAR = "--page-width-pct";
+
+/**
+ * Width (as % of the window) a full-screen IMS / BOS workspace uses. `basePct` is the admin-configured share
+ * (default 90); the profile's page-width slider (`pct`, 0-100) hands it the remaining margin: 0 keeps `basePct`,
+ * 100 uses the whole window.
+ */
+export function workspaceContentWidthPct(basePct: number, pct: unknown): number {
+  const base = Math.min(100, Math.max(0, Number.isFinite(basePct) ? basePct : 90));
+  const p = normalizePageWidthPct(pct);
+  return Math.round(base + ((100 - base) * p) / 100);
+}
