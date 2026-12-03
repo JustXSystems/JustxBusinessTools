@@ -154,7 +154,7 @@ export function notifyLicensesRevoked(input: {
   publishNotificationAsync({
     eventType: "billing.license_revoked",
     title: "Tool licenses revoked",
-    body: `${label} cancelled for this organization.`,
+    body: `${label} cancelled for this organization. Your data is kept and is available again if the tool is licensed again.`,
     organizationId: input.organizationId,
     businessProfileId: null,
     href: "/admin/subscriptions",

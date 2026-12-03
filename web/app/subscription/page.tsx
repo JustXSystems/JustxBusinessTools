@@ -385,7 +385,7 @@ export default function SubscriptionPage() {
     const isTrial = catalog.find((s) => s.toolId === toolId)?.usage?.isTrial;
     const ok = window.confirm(
       `${isTrial ? "End the trial of" : "Cancel"} ${toolName} on this Business Profile?\n\n` +
-        `Access ends immediately and the tool leaves My Tools and Home.` +
+        `Access ends immediately and the tool leaves My Tools and Home.\nYour data is NOT deleted — it is available again if you license the tool later.` +
         (seats > 1 ? `\nOther branches may still keep their seats (${seats} org seats billed).` : ""),
     );
     if (!ok) return;
@@ -407,7 +407,7 @@ export default function SubscriptionPage() {
       return;
     }
     const ok = window.confirm(
-      "Cancel all paid licenses on this Business Profile?\n\nOther branches may keep their seats until cancelled there.",
+      "Cancel all paid licenses on this Business Profile?\n\nFree tools stay. Your data is NOT deleted — it is available again if you license a tool later.\nOther branches may keep their seats until cancelled there.",
     );
     if (!ok) return;
     setBusy(true);
