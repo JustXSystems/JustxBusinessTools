@@ -187,9 +187,12 @@
   outline: 2px solid rgba(var(--accent-rgb), 0.7);
   outline-offset: 1px;
 }
+/* Selected item = the default theme's selected look (accent tint + accent icon), driven by theme tokens only. */
 .nx-link.is-active {
   color: var(--text-hi);
-  background: linear-gradient(90deg, rgba(var(--accent-rgb), 0.2), rgba(var(--accent-rgb), 0.03));
+  font-weight: 600;
+  background: rgba(var(--accent-rgb), 0.12);
+  box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.14);
 }
 .nx-link.is-active::before {
   content: "";
@@ -200,7 +203,6 @@
   width: 3px;
   border-radius: 0 3px 3px 0;
   background: var(--accent);
-  box-shadow: 0 0 12px var(--accent);
 }
 .nx-link-icon {
   flex: none;
@@ -221,10 +223,9 @@
   height: 16px;
 }
 .nx-link.is-active .nx-link-icon {
-  background: var(--accent);
-  border-color: transparent;
-  color: #04141a;
-  box-shadow: 0 0 16px rgba(var(--accent-rgb), 0.55);
+  color: var(--accent);
+  background: rgba(var(--accent-rgb), 0.14);
+  border-color: rgba(var(--accent-rgb), 0.22);
 }
 .nx-link-label {
   flex: 1;
