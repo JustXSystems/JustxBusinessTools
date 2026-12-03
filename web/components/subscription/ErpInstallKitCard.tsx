@@ -129,6 +129,7 @@ export function ErpInstallKitCard({ fullPage = false }: { fullPage?: boolean }) 
   const [selectedProduct, setSelectedProduct] = useState<OnPremProduct>("ims");
   const [generating, setGenerating] = useState(false);
   const [generated, setGenerated] = useState<GeneratedKitPayload | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const productTouched = useRef(false);
 
   const selectProduct = (prod: OnPremProduct) => {
@@ -137,7 +138,8 @@ export function ErpInstallKitCard({ fullPage = false }: { fullPage?: boolean }) 
   };
 
   // A generated kit is bound to one edition; never show an IMS kit while BOS/Suite is selected.
-  const activeKit = generated && generated.product === selectedProduct ? generated : null;
+  const kitExpired = generated ? new Date(generated.expiresAt).getTime() <= Date.now() : false;
+  const activeKit = generated && generated.product === selectedProduct && !kitExpired ? generated : null;
   const staleKit = generated && !activeKit ? generated : null;
 
   useEffect(() => {
@@ -186,7 +188,9 @@ export function ErpInstallKitCard({ fullPage = false }: { fullPage?: boolean }) 
   }, [shouldPoll, loadStatus]);
 
   const handleGenerateAndDownload = async (autoDownloadZip: boolean) => {
+    if (generating) return;
     setGenerating(true);
+    setActionError(null);
     try {
       const res = await api<GeneratedKitPayload>(INSTALLER_KIT_API.generate, {
         method: "POST",
@@ -209,7 +213,9 @@ export function ErpInstallKitCard({ fullPage = false }: { fullPage?: boolean }) 
         showToast("Personalized 1-line instant installer command generated (valid 24 hours).");
       }
     } catch (err) {
-      showToast(err instanceof Error ? err.message : "Could not generate installation kit");
+      const msg = err instanceof Error ? err.message : "Could not generate installation kit";
+      setActionError(msg);
+      showToast(msg);
     } finally {
       setGenerating(false);
     }
@@ -219,18 +225,40 @@ export function ErpInstallKitCard({ fullPage = false }: { fullPage?: boolean }) 
     if (!activeKit) return;
     const cmd = getPlatformOneLiner(activeKit.downloads, platform);
     try {
+      if (!navigator.clipboard?.writeText) throw new Error("clipboard unavailable");
       await navigator.clipboard.writeText(cmd);
       showToast("Copied 1-line auto-installer command to clipboard!");
     } catch {
-      showToast("Copy failed — select the command text manually.");
+      // Fallback for non-secure contexts / older browsers.
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = cmd;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand("copy");
+        ta.remove();
+        showToast(ok ? "Copied 1-line auto-installer command to clipboard!" : "Copy failed — select the command text manually.");
+      } catch {
+        showToast("Copy failed — select the command text manually.");
+      }
     }
   };
 
-  if (loading) return null;
+  if (loading) {
+    return fullPage ? (
+      <div className="rounded-2xl border border-slate-700/60 bg-slate-950/60 p-6 text-sm text-slate-300">
+        Loading your installation kit status…
+      </div>
+    ) : null;
+  }
   if (!eligibility?.eligible && !fullPage && !loadError) return null;
 
   const latestSession = sessions[0] ?? null;
   const canGenerate = canManageBilling(user);
+  const platformInfo = PLATFORMS.find((p) => p.id === platform);
 
   return (
     <section
@@ -325,6 +353,7 @@ export function ErpInstallKitCard({ fullPage = false }: { fullPage?: boolean }) 
                     key={p.id}
                     type="button"
                     onClick={() => setPlatform(p.id)}
+                    aria-pressed={active}
                     className={`rounded-xl border p-3.5 text-left transition ${
                       active
                         ? "border-cyan-400 bg-cyan-500/15 shadow-[0_0_24px_rgba(34,211,238,0.18)]"
@@ -402,7 +431,7 @@ export function ErpInstallKitCard({ fullPage = false }: { fullPage?: boolean }) 
               >
                 {generating
                   ? "Packaging Personalized Kit…"
-                  : `Download Slim ${PLATFORMS.find((p) => p.id === platform)?.label} Kit (.zip)`}
+                  : `Download Slim ${platformInfo?.label} Kit (.zip)`}
               </button>
 
               <button
@@ -422,18 +451,26 @@ export function ErpInstallKitCard({ fullPage = false }: { fullPage?: boolean }) 
             </div>
 
             {/* Generated 1-Line Terminal Box + Re-Download Link */}
+            {actionError ? (
+              <div role="alert" className="rounded-xl border border-rose-400/30 bg-rose-500/10 p-3 text-xs text-rose-200">
+                {actionError}
+              </div>
+            ) : null}
             {staleKit ? (
               <div className="rounded-xl border border-amber-400/30 bg-amber-500/10 p-3 text-xs text-amber-200">
-                Your previous kit was for {formatProductLabel(staleKit.product)}. Click{" "}
-                <strong>Download Slim Kit</strong> or <strong>Generate 1-Line Terminal Auto-Install</strong> to create one
-                for {formatProductLabel(selectedProduct)}.
+                {kitExpired
+                  ? "Your previous kit has expired (24-hour limit)."
+                  : `Your previous kit was for ${formatProductLabel(staleKit.product)}.`}{" "}
+                Click <strong>Download Slim {platformInfo?.label} Kit</strong> or{" "}
+                <strong>Generate 1-Line Terminal Auto-Install</strong> to create one for{" "}
+                {formatProductLabel(selectedProduct)}.
               </div>
             ) : null}
             {activeKit ? (
               <div className="rounded-xl border border-cyan-500/35 bg-slate-950/90 p-4 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="text-xs font-semibold text-cyan-300">
-                    {formatProductLabel(activeKit.product)} Slim Kit Ready · License{" "}
+                    {formatProductLabel(activeKit.product)} · {platformInfo?.label} Slim Kit Ready · License{" "}
                     {activeKit.licenseKeyPrefix ?? "Auto-Provisioned"} · Expires{" "}
                     {new Date(activeKit.expiresAt).toLocaleString()}
                   </div>
@@ -446,7 +483,7 @@ export function ErpInstallKitCard({ fullPage = false }: { fullPage?: boolean }) 
                           : "border-indigo-400/50 bg-indigo-500/20 text-indigo-200 hover:bg-indigo-500/30"
                       }`}
                     >
-                      Download .ZIP Again
+                      Download {platformInfo?.label} .ZIP Again
                     </a>
                     <button
                       type="button"
@@ -458,7 +495,7 @@ export function ErpInstallKitCard({ fullPage = false }: { fullPage?: boolean }) 
                   </div>
                 </div>
                 <p className="text-[11px] text-slate-400">
-                  {PLATFORMS.find((p) => p.id === platform)?.oneLinerWhere}
+                  {platformInfo?.oneLinerWhere}
                 </p>
                 <pre className="overflow-x-auto rounded-lg bg-black/70 px-3 py-2.5 font-mono text-[11.5px] text-emerald-300 border border-slate-800">
                   {getPlatformOneLiner(activeKit.downloads, platform)}
