@@ -64,6 +64,48 @@ async function migrateOrgLicensesToProfiles(): Promise<void> {
   migrated = true;
 }
 
+const FREE_LICENSE_BACKFILL_ID = "app_free_tool_license_backfill_v1";
+
+/**
+ * One-time: free tools now need an explicit (free) licence like paid ones. So nobody loses the free tools they
+ * already had on Home, give each existing profile a free licence for every free tool it currently shows
+ * (`home_tool_ids` NULL = all, otherwise the ones it selected). Recorded in `schema_migrations` so a licence an
+ * org later removes is never re-granted.
+ */
+async function backfillFreeToolLicenses(): Promise<void> {
+  try {
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS schema_migrations (
+        id VARCHAR(128) NOT NULL,
+        applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (id)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    `);
+    const [res] = await pool.query(`INSERT IGNORE INTO schema_migrations (id) VALUES (:id)`, {
+      id: FREE_LICENSE_BACKFILL_ID,
+    });
+    if (!Number((res as { affectedRows?: number }).affectedRows ?? 0)) return; // already done
+    try {
+      await pool.query(`
+        INSERT INTO profile_tool_licenses (business_profile_id, tool_id, status, current_period_end)
+        SELECT bp.id, s.tool_id, 'active', NULL
+        FROM business_profiles bp
+        CROSS JOIN tool_skus s
+        WHERE s.available = 1
+          AND (s.included_free = 1 OR s.price_inr <= 0)
+          AND (bp.home_tool_ids IS NULL OR JSON_CONTAINS(bp.home_tool_ids, JSON_QUOTE(s.tool_id)))
+        ON DUPLICATE KEY UPDATE business_profile_id = profile_tool_licenses.business_profile_id
+      `);
+    } catch (err) {
+      // Let the next boot retry rather than silently skipping the backfill.
+      await pool.query(`DELETE FROM schema_migrations WHERE id = :id`, { id: FREE_LICENSE_BACKFILL_ID });
+      throw err;
+    }
+  } catch (err) {
+    console.warn("[tool-licenses] free licence backfill skipped:", err);
+  }
+}
+
 export async function ensureLicenseSchema(): Promise<void> {
   if (!schemaReady) {
     schemaReady = (async () => {
@@ -91,6 +133,7 @@ export async function ensureLicenseSchema(): Promise<void> {
         `ALTER TABLE org_subscription_items ADD COLUMN quantity INT UNSIGNED NOT NULL DEFAULT 1`,
       );
       await migrateOrgLicensesToProfiles();
+      await backfillFreeToolLicenses();
     })().catch((err: unknown) => {
       schemaReady = null;
       throw err;
@@ -262,6 +305,34 @@ export async function grantToolLicenses(
       source: sourceClaimId ? `claim #${sourceClaimId}` : "license grant",
     });
   }
+}
+
+/** A tool with no price: still needs a (free) licence on the profile, just no payment. */
+export function isFreeSku(sku: Pick<ToolSku, "includedFree" | "priceInr">): boolean {
+  return sku.includedFree || sku.priceInr <= 0;
+}
+
+/**
+ * Take the free licence for free tools: an open-ended `active` licence, no payment, no billing line or notification.
+ * Ignores tools that are paid or unknown. Returns the tool ids that are now licensed (newly granted or already held).
+ */
+export async function grantFreeToolLicenses(profileId: number, toolIds: readonly string[]): Promise<string[]> {
+  await ensureLicenseSchema();
+  const byId = new Map((await listToolSkus()).map((s) => [s.toolId, s]));
+  const granted: string[] = [];
+  for (const toolId of new Set(toolIds)) {
+    const sku = byId.get(toolId);
+    if (!sku || !sku.available || !isFreeSku(sku)) continue;
+    await pool.query(
+      `INSERT INTO profile_tool_licenses
+         (business_profile_id, tool_id, status, source_claim_id, current_period_end)
+       VALUES (:profileId, :toolId, 'active', NULL, NULL)
+       ON DUPLICATE KEY UPDATE status = 'active', current_period_end = NULL`,
+      { profileId, toolId },
+    );
+    granted.push(toolId);
+  }
+  return granted;
 }
 
 /** Grant the same tools to every business profile under an org (All Tools Pack). */
@@ -621,6 +692,8 @@ export function catalogPayload(
         featured: s.featured,
         trialDays: s.trialDays,
         licensed: isLicensed,
+        /** The profile actually holds a licence row (free tools count as `licensed` without one). */
+        licenseHeld: licensed.has(s.toolId),
         canConvertOrRenew,
         trialEligible:
           !includedFree &&

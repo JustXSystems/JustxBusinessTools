@@ -135,7 +135,8 @@ export function HomeToolPicker({
       </div>
       {allTools.length === 0 ? (
         <p className="section-note">
-          No licensed tools yet. Add tools under <Link href="/subscription">Subscription</Link> to choose them for Home.
+          No licensed tools yet. Add tools under <Link href="/subscription">Subscription</Link> — free tools need no
+          payment — to choose them for Home.
         </p>
       ) : null}
       {groupTools

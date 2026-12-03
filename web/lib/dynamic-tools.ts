@@ -253,28 +253,29 @@ export function filterHomeToolsByCatalog(
   });
 }
 
-/** The slice of the subscription payload needed to decide whether a tool is usable by the active profile. */
+/** The slice of the subscription payload needed to decide whether a tool is licensed for the active profile. */
 export type ToolEntitlementSource = {
-  catalog?: Array<{ toolId: string; licensed: boolean; includedFree: boolean; priceInr: number }> | null;
+  catalog?: Array<{ toolId: string; licenseHeld?: boolean }> | null;
   licensedToolIds?: string[] | null;
 };
 
 /**
- * True when the business profile may use `toolId`: actively licensed (incl. a live trial), free / included in every
- * plan, or not a commercial tool at all (no priced SKU, e.g. calculators). Only a priced SKU that is not licensed is
- * "unlicensed". `configLicensedToolIds` is `config.licensedToolIds` (server-computed; platform admins get every tool).
+ * True when the business profile holds a licence for `toolId` — a paid licence, a live trial, or the free licence
+ * for a free tool (taking it is how an org shows interest in a free tool; there is just no payment). A tool in the
+ * commercial catalog without a licence is NOT entitled, free or not. Tools outside the catalog can't take a licence
+ * and are never gated. Platform admins see everything; while the subscription is still loading nothing is hidden.
  */
 export function isToolEntitled(
   toolId: string,
   subscription: ToolEntitlementSource | null | undefined,
-  configLicensedToolIds?: ReadonlyArray<string> | null,
+  opts?: { platformAdmin?: boolean },
 ): boolean {
-  if (configLicensedToolIds?.includes(toolId)) return true;
-  if (subscription?.licensedToolIds?.includes(toolId)) return true;
-  const sku = subscription?.catalog?.find((s) => s.toolId === toolId);
-  // Unknown to the commercial catalog (or catalog not loaded yet) → not gated.
+  if (opts?.platformAdmin) return true;
+  if (!subscription) return true;
+  if (subscription.licensedToolIds?.includes(toolId)) return true;
+  const sku = subscription.catalog?.find((s) => s.toolId === toolId);
   if (!sku) return true;
-  return Boolean(sku.licensed || sku.includedFree || sku.priceInr <= 0);
+  return sku.licenseHeld === true;
 }
 
 /** Keep only tools the business profile is licensed for (see `isToolEntitled`). */

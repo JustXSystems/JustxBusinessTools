@@ -12,7 +12,7 @@ import { ErpInstallKitCard } from "@/components/subscription/ErpInstallKitCard";
 import { CategoryTierComparison } from "@/components/subscription/CategoryTierComparison";
 import { StoreCartDock } from "@/components/subscription/StoreCartDock";
 import { useSubscription } from "@/hooks/useSubscription";
-import { cancelProSubscription, fetchCartQuote, startToolTrial } from "@/lib/api";
+import { cancelProSubscription, fetchCartQuote, licenseFreeTools, startToolTrial } from "@/lib/api";
 import { canManageBilling } from "@/lib/auth-access";
 import { catalogPriceFingerprint } from "@/lib/commerce-revision";
 import {
@@ -85,6 +85,7 @@ export default function SubscriptionPage() {
   const [busy, setBusy] = useState(false);
   const [cancelingToolId, setCancelingToolId] = useState<string | null>(null);
   const [trialBusy, setTrialBusy] = useState<string | null>(null);
+  const [freeBusy, setFreeBusy] = useState<string | null>(null);
   const [erpMode, setErpMode] = useState<ErpDeploymentMode>("both");
 
   const [searchQuery, setSearchQuery] = useState("");
@@ -322,6 +323,15 @@ export default function SubscriptionPage() {
     [filteredCatalog, isIndividual],
   );
 
+  /** Free tools in the current filter that still need their (free) licence. */
+  const addableFreeTools = useMemo(
+    () =>
+      filteredCatalog.filter(
+        (s) => s.includedFree && !s.licenseHeld && !(isIndividual && s.personalUsage === false),
+      ),
+    [filteredCatalog, isIndividual],
+  );
+
   async function handleStartAllTrials() {
     if (eligibleTrialTools.length === 0) return;
     setTrialBusy("__all__");
@@ -335,6 +345,47 @@ export default function SubscriptionPage() {
       showToast(err instanceof Error ? err.message : "Could not start trials");
     } finally {
       setTrialBusy(null);
+    }
+  }
+
+  /** Free tools still need a licence on the profile; there is just no payment. */
+  async function handleAddFree(toolIds: string[]) {
+    if (!billingAllowed) {
+      showToast("Only Owners or Admins can add tools to this workspace");
+      return;
+    }
+    if (toolIds.length === 0) return;
+    setFreeBusy(toolIds.length === 1 ? toolIds[0] : "__all__");
+    try {
+      const res = await licenseFreeTools(toolIds);
+      showToast(
+        res.granted.length === 1
+          ? "Free tool added to your workspace"
+          : `Added ${res.granted.length} free tools to your workspace`,
+      );
+      await refresh();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Could not add free tool");
+    } finally {
+      setFreeBusy(null);
+    }
+  }
+
+  async function handleRemoveFree(sku: ToolCatalogSku) {
+    if (!billingAllowed) {
+      showToast("Only Owners or Admins can remove tools");
+      return;
+    }
+    if (!window.confirm(`Remove ${sku.name} from this Business Profile? You can add it again any time.`)) return;
+    setFreeBusy(sku.toolId);
+    try {
+      await cancelProSubscription([sku.toolId]);
+      showToast(`${sku.name} removed from this Business Profile`);
+      await refresh();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Could not remove tool");
+    } finally {
+      setFreeBusy(null);
     }
   }
 
@@ -875,6 +926,16 @@ export default function SubscriptionPage() {
                   </p>
                 </div>
                 <div className="sub-catalog-head-actions">
+                  {addableFreeTools.length >= 2 ? (
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      disabled={freeBusy === "__all__" || !billingAllowed}
+                      onClick={() => void handleAddFree(addableFreeTools.map((s) => s.toolId))}
+                    >
+                      {freeBusy === "__all__" ? "Adding…" : `Add all ${addableFreeTools.length} free tools`}
+                    </button>
+                  ) : null}
                   {policy.allowBatchStartAllTrials && eligibleTrialTools.length >= 2 ? (
                     <button
                       type="button"
@@ -977,7 +1038,11 @@ export default function SubscriptionPage() {
                                 ) : null}
                               </div>
                               {sku.includedFree ? (
-                                <span className="pill">Included</span>
+                                sku.licenseHeld ? (
+                                  <span className="pill pill-success">Free · Added</span>
+                                ) : (
+                                  <span className="pill">Free</span>
+                                )
                               ) : sku.licensed || isToolLicensed(sku.toolId) ? (
                                 <span className="pill pill-success">
                                   {sku.usage?.isTrial ? "Trial" : "Licensed"}
@@ -1077,9 +1142,35 @@ export default function SubscriptionPage() {
                               </div>
                             ) : (
                               <div className="store-sku-actions">
+                                {sku.includedFree && !sku.licenseHeld ? (
+                                  <button
+                                    type="button"
+                                    className="btn btn-primary btn-sm"
+                                    disabled={freeBusy === sku.toolId || !billingAllowed}
+                                    onClick={() => void handleAddFree([sku.toolId])}
+                                  >
+                                    {!billingAllowed
+                                      ? "Owner/Admin only"
+                                      : freeBusy === sku.toolId
+                                        ? "Adding…"
+                                        : "Add free"}
+                                  </button>
+                                ) : null}
+                                {sku.includedFree && sku.licenseHeld && billingAllowed ? (
+                                  <button
+                                    type="button"
+                                    className="btn btn-secondary btn-sm"
+                                    disabled={freeBusy === sku.toolId}
+                                    onClick={() => void handleRemoveFree(sku)}
+                                  >
+                                    {freeBusy === sku.toolId ? "Removing…" : "Remove"}
+                                  </button>
+                                ) : null}
                                 <p className="muted store-sku-note">
                                   {sku.includedFree
-                                    ? "No subscription required"
+                                    ? sku.licenseHeld
+                                      ? "Free licence active · no payment needed"
+                                      : "Free · add it to your workspace — no payment needed"
                                     : sku.usage?.isTrial
                                       ? `Trial active · ends ${sku.usage.periodEnd?.slice(0, 10) ?? "soon"}`
                                       : "Unlimited on this workspace"}

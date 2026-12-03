@@ -179,9 +179,10 @@ export function HomeDashboard() {
       ) : categorized.length === 0 ? (
         <div className="empty-state">
           <div className="es-icon">🧰</div>
-          <div className="es-title">No tools selected for home</div>
+          <div className="es-title">No tools on home yet</div>
           <div className="es-sub">
-            Pick tools in <Link href="/profile">Business Profile</Link>. Billing still lists every tool.
+            Add tools under <Link href="/subscription">Subscription</Link> (free tools need no payment), then
+            pick them in <Link href="/profile">Business Profile</Link>.
           </div>
         </div>
       ) : groupTools ? (

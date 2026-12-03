@@ -290,6 +290,17 @@ export async function startToolTrial(
   });
 }
 
+/** Take the free licence for free tools on the active Business Profile (no payment step). */
+export async function licenseFreeTools(
+  toolIds: string | string[],
+): Promise<{ granted: string[]; rejected?: Array<{ toolId: string; reason: string }> }> {
+  const ids = Array.isArray(toolIds) ? toolIds : [toolIds];
+  return api("/subscription/free-license", {
+    method: "POST",
+    body: JSON.stringify({ toolIds: ids }),
+  });
+}
+
 export async function cancelProSubscription(toolIds?: string[]): Promise<SubscriptionInfo> {
   return api<SubscriptionInfo>("/subscription/cancel", {
     method: "POST",

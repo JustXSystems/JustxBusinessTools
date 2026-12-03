@@ -12,6 +12,8 @@ import { createClaim, getLatestClaimForOrg } from "../lib/upi/claims.js";
 import { parseToolIds, quoteToolCart, listToolSkus } from "../lib/tool-skus.js";
 import {
   catalogPayload,
+  grantFreeToolLicenses,
+  isFreeSku,
   licensedToolIdSet,
   listActiveLicenses,
   listProfileEntitlements,
@@ -1025,6 +1027,37 @@ router.post("/trial", requireBilling, async (req, res) => {
   } catch (err) {
     const status = Number((err as { status?: number }).status) || 400;
     res.status(status).json({ error: err instanceof Error ? err.message : "Could not start trial" });
+  }
+});
+
+/**
+ * Take the free licence for free tools. Free tools still need a licence on the Business Profile (it records the
+ * org's interest and is what lets them appear on Home / the profile Tools tab) — there is just no payment step.
+ */
+router.post("/free-license", requireBilling, async (req, res) => {
+  try {
+    const profileId = getActiveProfileId();
+    const toolIds = parseToolIds(req.body?.toolIds ?? req.body?.tools ?? req.body?.toolId);
+    if (toolIds.length === 0) {
+      res.status(400).json({ error: "Select at least one free tool" });
+      return;
+    }
+    const byId = new Map((await listToolSkus()).map((s) => [s.toolId, s]));
+    const rejected: Array<{ toolId: string; reason: string }> = [];
+    for (const toolId of toolIds) {
+      const sku = byId.get(toolId);
+      if (!sku || !sku.available) rejected.push({ toolId, reason: "Tool is not available" });
+      else if (!isFreeSku(sku)) rejected.push({ toolId, reason: "Paid tool — subscribe or start a trial instead" });
+    }
+    const granted = await grantFreeToolLicenses(profileId, toolIds);
+    if (granted.length === 0) {
+      res.status(400).json({ error: rejected[0]?.reason ?? "No free tools to license", rejected });
+      return;
+    }
+    res.json({ granted, rejected });
+  } catch (err) {
+    const status = Number((err as { status?: number }).status) || 400;
+    res.status(status).json({ error: err instanceof Error ? err.message : "Could not license free tools" });
   }
 });
 

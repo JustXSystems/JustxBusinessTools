@@ -95,34 +95,35 @@ describe("toolNames overrides", () => {
 });
 
 describe("license entitlement", () => {
+  // `licenseHeld` = the profile has a licence row; free tools read licensed:true without one.
   const sub = {
     catalog: [
-      { toolId: "invoice", licensed: true, includedFree: false, priceInr: 199 },
-      { toolId: "quotationv1", licensed: false, includedFree: false, priceInr: 299 },
-      { toolId: "gstcalc", licensed: false, includedFree: true, priceInr: 0 },
-      { toolId: "amc", licensed: false, includedFree: false, priceInr: 0 },
+      { toolId: "invoice", licenseHeld: true },
+      { toolId: "quotationv1", licenseHeld: false },
+      { toolId: "gstcalc", licenseHeld: true },
+      { toolId: "qrscanner", licenseHeld: false },
     ],
-    licensedToolIds: ["invoice"],
+    licensedToolIds: ["invoice", "gstcalc"],
   };
 
-  it("is true for licensed, free and included tools", () => {
+  it("is true for tools with a licence: paid, trial or the free licence", () => {
     expect(isToolEntitled("invoice", sub)).toBe(true);
     expect(isToolEntitled("gstcalc", sub)).toBe(true);
-    expect(isToolEntitled("amc", sub)).toBe(true);
   });
 
-  it("is false for a priced tool that is not licensed", () => {
+  it("is false for catalog tools without a licence — free ones too", () => {
     expect(isToolEntitled("quotationv1", sub)).toBe(false);
+    expect(isToolEntitled("qrscanner", sub)).toBe(false);
   });
 
-  it("does not gate tools unknown to the commercial catalog, or while the subscription is loading", () => {
+  it("does not gate tools outside the commercial catalog, or while the subscription is loading", () => {
     expect(isToolEntitled("somecustomtool", sub)).toBe(true);
     expect(isToolEntitled("quotationv1", null)).toBe(true);
   });
 
-  it("honours the server's config.licensedToolIds (e.g. platform admins)", () => {
-    expect(isToolEntitled("quotationv1", sub, ["quotationv1"])).toBe(true);
-    expect(isToolEntitled("quotationv1", sub, [])).toBe(false);
+  it("lets platform admins see every tool", () => {
+    expect(isToolEntitled("quotationv1", sub, { platformAdmin: true })).toBe(true);
+    expect(isToolEntitled("qrscanner", sub, { platformAdmin: false })).toBe(false);
   });
 
   it("filters home tools down to the licensed ones", () => {
@@ -130,6 +131,6 @@ describe("license entitlement", () => {
     expect(ids).toContain("invoice");
     expect(ids).toContain("gstcalc");
     expect(ids).not.toContain("quotationv1");
+    expect(ids).not.toContain("qrscanner");
   });
 });
-

@@ -192,6 +192,7 @@ router.post("/register", async (req, res) => {
     }
 
     let joinedExisting = false;
+    let newBusinessHomeToolIds: string[] = [];
     let orgId: number;
     let profileId: number;
     let userId = 0;
@@ -220,6 +221,7 @@ router.post("/register", async (req, res) => {
         res.status(400).json({ error: homeToolsError });
         return;
       }
+      newBusinessHomeToolIds = homeToolIds;
       const businessNameRaw = req.body?.businessName ?? req.body?.organizationName;
       const businessNameError = requireBusinessNameForNewGstin(businessNameRaw);
       if (businessNameError) {
@@ -324,6 +326,16 @@ router.post("/register", async (req, res) => {
     }
 
     await conn.commit();
+
+    // Free tools picked at sign-up take their free licence now (interest recorded; no payment involved).
+    if (!joinedExisting && newBusinessHomeToolIds.length > 0) {
+      try {
+        const { grantFreeToolLicenses } = await import("../lib/tool-licenses.js");
+        await grantFreeToolLicenses(profileId, newBusinessHomeToolIds);
+      } catch (err) {
+        console.warn("[auth] register: could not grant free tool licences:", err);
+      }
+    }
 
     const { ensureUserPlatformAdminFlag, isPlatformAdminEmail } = await import(
       "../lib/platform-admin.js"

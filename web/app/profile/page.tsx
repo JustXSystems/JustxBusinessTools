@@ -811,9 +811,9 @@ export default function ProfilePage() {
       <div className="panel">
         <h3 className="panel-title">Tools on home</h3>
         <p className="section-note">
-          Only the tools you select here appear on Home after login, and only tools this organization is
-          licensed for can be selected. Click a tool to select it; double-click to open it. Subscription /
-          billing always shows the full catalog
+          Only the tools you select here appear on Home after login, and only tools this organization has a
+          licence for can be selected — free tools too (add them under Subscription; no payment needed). Click a
+          tool to select it; double-click to open it. Subscription / billing always shows the full catalog
           {hasBusinessGstin
             ? ". Justxsystems admins assign commercial licenses in Admin → Access Fabric."
             : "."}

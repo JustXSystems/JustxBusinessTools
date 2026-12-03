@@ -77,6 +77,11 @@ export type ToolCatalogSku = {
   featured?: boolean;
   trialDays?: number;
   licensed: boolean;
+  /**
+   * The profile holds a licence row for this tool. Free tools read `licensed: true` without one, but still need
+   * their free licence taken (see `licenseFreeTools`) before they show on Home / the profile Tools tab.
+   */
+  licenseHeld?: boolean;
   /** True when actively trialing or expiring within 7 days — eligible for paid conversion / early renewal. */
   canConvertOrRenew?: boolean;
   /** True when SKU has trialDays and this org has never held a license row for the tool. */
