@@ -35,6 +35,11 @@ import {
   normalizeFlashDisplaySettings,
   type FlashDisplaySettings,
 } from "@/lib/flash-display";
+import {
+  DEFAULT_HOME_WIDTH_PCT,
+  normalizeHomeLayoutSettings,
+  type HomeLayoutSettings,
+} from "@/lib/home-layout";
 import { configureAppFlashDurations } from "@/lib/app-flash";
 import { BUILTIN_TOOL_ICON_DEFAULTS, normalizeToolIconsMap, type ToolIconConfig, type ToolIconsMap } from "@/lib/tool-icons";
 
@@ -91,6 +96,8 @@ export type EffectiveConfig = {
   clockDisplay?: ClockDisplaySettings;
   /** Top-right toast durations (Business Profile). */
   flashDisplay?: FlashDisplaySettings;
+  /** Home page width (Business Profile → Brand & UI). */
+  homeLayout?: HomeLayoutSettings;
   /** Org feature switches (Admin → Tools → Switches). Missing keys are off. */
   features?: Record<string, boolean>;
   /**
@@ -139,6 +146,7 @@ const DEFAULT_CONFIG: EffectiveConfig = {
     errorSeconds: DEFAULT_FLASH_ERROR_SECONDS,
     okSeconds: DEFAULT_FLASH_OK_SECONDS,
   },
+  homeLayout: { widthPct: DEFAULT_HOME_WIDTH_PCT },
   toolPersonalUsage: {},
   toolNames: {},
   toolTaglines: {},
@@ -165,6 +173,7 @@ function normalizeEffectiveConfig(data: Partial<EffectiveConfig> | null | undefi
     themePreset: data?.themePreset ?? null,
     clockDisplay: normalizeClockDisplaySettings(data?.clockDisplay),
     flashDisplay: normalizeFlashDisplaySettings(data?.flashDisplay),
+    homeLayout: normalizeHomeLayoutSettings(data?.homeLayout),
     features: normalizeFeatures(data?.features),
     toolPersonalUsage: normalizeToolPersonalUsage(data?.toolPersonalUsage),
     toolNames: normalizeToolNames(data?.toolNames),
@@ -279,6 +288,11 @@ export function useClockDisplaySettings(): ClockDisplaySettings {
 export function useFlashDisplaySettings(): FlashDisplaySettings {
   const ctx = useContext(ConfigContext);
   return normalizeFlashDisplaySettings(ctx?.config?.flashDisplay);
+}
+
+export function useHomeLayoutSettings(): HomeLayoutSettings {
+  const ctx = useContext(ConfigContext);
+  return normalizeHomeLayoutSettings(ctx?.config?.homeLayout);
 }
 
 /** True only when an admin has turned the switch on for this org. Safe outside the provider. */

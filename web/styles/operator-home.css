@@ -478,3 +478,56 @@
     flex-basis: min(78vw, 200px);
   }
 }
+
+/* ---------- Home page width (Business Profile → Brand & UI → Home page width) ----------
+   --home-width-pct (0-100) is published on <html> by useHomeWidth only while Home is mounted and only when above 0,
+   so the default look is untouched. It interpolates the page column from its standard cap to every available pixel;
+   a cap wider than the container simply fills it. */
+:root[data-home-width] .page-shell:has(.home-dashboard) {
+  max-width: max(1180px, calc(1180px + (100vw - 1180px) * var(--home-width-pct, 0) / 100));
+}
+:root[data-home-width] .operator-layout[data-sidebar-mode] .page-shell:has(.home-dashboard) {
+  max-width: max(1360px, calc(1360px + (100vw - 1360px) * var(--home-width-pct, 0) / 100));
+}
+
+/* Settings panel: slider + schematic preview */
+.home-width-slider {
+  width: 100%;
+  accent-color: var(--accent);
+}
+.home-width-scale {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: var(--text-low);
+}
+.home-width-preview {
+  margin-top: 12px;
+}
+.home-width-preview-screen {
+  display: flex;
+  justify-content: center;
+  padding: 8px 0;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-hair);
+  background: var(--glass-2);
+}
+.home-width-preview-content {
+  min-height: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  border: 1px dashed var(--accent);
+  color: var(--text-hi);
+  font-size: 12px;
+  font-weight: 700;
+  transition: width 0.15s ease;
+}
+.home-width-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}

@@ -21,6 +21,7 @@ import {
   normalizeFlashDisplaySettings,
   type FlashDisplaySettings,
 } from "../flash-display.js";
+import { ensureHomeLayoutColumn, normalizeHomeLayoutSettings, type HomeLayoutSettings } from "../home-layout.js";
 import { getOrgFeatureSwitches, type FeatureSwitchState } from "../feature-switches.js";
 import {
   DEFAULT_PERSONAL_USAGE_TOOL_IDS,
@@ -85,6 +86,7 @@ export async function getEffectiveConfig(): Promise<{
   themePreset: string | null;
   clockDisplay: ClockDisplaySettings;
   flashDisplay: FlashDisplaySettings;
+  homeLayout: HomeLayoutSettings;
   features: FeatureSwitchState;
   /** Platform map of toolId → allowed for personal (no-GSTIN) users. */
   toolPersonalUsage: ToolPersonalUsageMap;
@@ -113,9 +115,10 @@ export async function getEffectiveConfig(): Promise<{
 
   await ensureClockDisplayColumns();
   await ensureFlashDisplayColumns();
+  await ensureHomeLayoutColumn();
   const [profileRows] = await pool.query(
     `SELECT config_version, clock_display_visible, clock_display_format,
-            flash_error_seconds, flash_ok_seconds
+            flash_error_seconds, flash_ok_seconds, home_width_pct
      FROM business_profiles WHERE id = :id`,
     { id: profileId },
   );
@@ -127,6 +130,7 @@ export async function getEffectiveConfig(): Promise<{
             clock_display_format?: string | null;
             flash_error_seconds?: number | null;
             flash_ok_seconds?: number | null;
+            home_width_pct?: number | null;
           }
         | undefined)
     : undefined;
@@ -139,6 +143,7 @@ export async function getEffectiveConfig(): Promise<{
     errorSeconds: profile?.flash_error_seconds,
     okSeconds: profile?.flash_ok_seconds,
   });
+  const homeLayout = normalizeHomeLayoutSettings({ widthPct: profile?.home_width_pct ?? undefined });
 
   await ensureBuiltinCatalogRows(orgId);
   const [tools, catalog, features, skus, toolIcons, licensed] = await Promise.all([
@@ -196,6 +201,7 @@ export async function getEffectiveConfig(): Promise<{
     themePreset: resolved.themePreset,
     clockDisplay,
     flashDisplay,
+    homeLayout,
     features,
     toolPersonalUsage,
     toolNames,
