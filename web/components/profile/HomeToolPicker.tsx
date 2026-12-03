@@ -7,6 +7,7 @@ import { useOptionalPlatformConfig } from "@/components/config/ConfigProvider";
 import type { ToolDefinition } from "@/config/tools.config";
 import {
   applyPersonalUsageOverrides,
+  catalogEnabledOptInTools,
   filterHomeToolsByLicense,
   filterHomeToolsByPersonalAccount,
   homeToolsByCategory,
@@ -47,11 +48,24 @@ export function HomeToolPicker({
   const groupTools = configCtx?.config?.toolGrouping?.enabled !== false;
   const personalUsage = configCtx?.config?.toolPersonalUsage ?? {};
   const toolNames = configCtx?.config?.toolNames ?? {};
-  const allTools = useMemo(() => {
+  const catalog = configCtx?.config?.catalog;
+  const { allTools, pinnedIds } = useMemo(() => {
     const merged = applyPersonalUsageOverrides(mergedHomeTools(platformTools, toolNames), personalUsage);
     const byAccount = filterHomeToolsByPersonalAccount(merged, personalOnly, personalUsage);
-    return isLicensed ? filterHomeToolsByLicense(byAccount, isLicensed) : byAccount;
-  }, [platformTools, personalOnly, personalUsage, toolNames, isLicensed]);
+    if (!isLicensed) return { allTools: byAccount, pinnedIds: new Set<string>() };
+    const licensed = filterHomeToolsByLicense(byAccount, isLicensed);
+    // Opt-in tools (BOS, IMS …) are not part of the default list; Home shows them whenever an admin has enabled
+    // them in the catalog and the organization is licensed, so list them here too (always on Home, not toggled).
+    const optIn = filterHomeToolsByLicense(
+      filterHomeToolsByPersonalAccount(
+        applyPersonalUsageOverrides(catalogEnabledOptInTools(catalog, toolNames), personalUsage),
+        personalOnly,
+        personalUsage,
+      ),
+      isLicensed,
+    ).filter((t) => !licensed.some((l) => l.id === t.id));
+    return { allTools: [...licensed, ...optIn], pinnedIds: new Set(optIn.map((t) => t.id)) };
+  }, [platformTools, personalOnly, personalUsage, toolNames, isLicensed, catalog]);
   const groups = useMemo(
     () => homeToolsByCategory(allTools, { group: groupTools }),
     [allTools, groupTools],
@@ -59,12 +73,12 @@ export function HomeToolPicker({
   const selected = useMemo(() => new Set(selectedIds), [selectedIds]);
   const visibleIds = useMemo(() => new Set(allTools.map((t) => t.id)), [allTools]);
   const selectedVisibleCount = useMemo(
-    () => allTools.filter((t) => selected.has(t.id)).length,
-    [allTools, selected],
+    () => allTools.filter((t) => selected.has(t.id) || pinnedIds.has(t.id)).length,
+    [allTools, selected, pinnedIds],
   );
 
   function toggle(id: string) {
-    if (disabled) return;
+    if (disabled || pinnedIds.has(id)) return;
     const next = new Set(selected);
     if (next.has(id)) next.delete(id);
     else next.add(id);
@@ -74,7 +88,8 @@ export function HomeToolPicker({
   const chips = (tools: typeof allTools) => (
     <div className="home-tool-picker-grid">
       {tools.map((tool) => {
-        const on = selected.has(tool.id);
+        const pinned = pinnedIds.has(tool.id);
+        const on = selected.has(tool.id) || pinned;
         return (
           <button
             key={tool.id}
@@ -84,7 +99,13 @@ export function HomeToolPicker({
             disabled={disabled && !onOpenTool}
             aria-disabled={disabled ? true : undefined}
             aria-pressed={on}
-            title={onOpenTool ? "Click to select · double-click to open" : undefined}
+            title={
+              pinned
+                ? "Always on Home while licensed" + (onOpenTool ? " · double-click to open" : "")
+                : onOpenTool
+                  ? "Click to select · double-click to open"
+                  : undefined
+            }
             onClick={() => toggle(tool.id)}
             // The two clicks of a double-click toggle the tool on and straight back off, so the selection is
             // unchanged by the time this fires.
@@ -94,6 +115,7 @@ export function HomeToolPicker({
               <ToolIconMark toolId={tool.id} fallback={tool.icon} size={22} sizeHint="sm" className="home-tool-chip-icon-img" />
             </span>
             <span className="home-tool-chip-name">{tool.name}</span>
+            {pinned ? <span className="home-tool-chip-note">Always on Home</span> : null}
             {on ? <span className="home-tool-chip-check">✓</span> : null}
           </button>
         );
@@ -116,7 +138,7 @@ export function HomeToolPicker({
           onClick={() =>
             onChange(
               isLicensed
-                ? [...new Set([...selectedIds, ...allTools.map((t) => t.id)])]
+                ? [...new Set([...selectedIds, ...allTools.filter((t) => !pinnedIds.has(t.id)).map((t) => t.id)])]
                 : allTools.map((t) => t.id),
             )
           }

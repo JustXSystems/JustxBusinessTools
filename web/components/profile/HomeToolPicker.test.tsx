@@ -8,12 +8,19 @@ import userEvent from "@testing-library/user-event";
 import { HomeToolPicker } from "@/components/profile/HomeToolPicker";
 import type { ToolDefinition } from "@/config/tools.config";
 
+let mockConfig: { catalog?: Array<{ id: string; available: boolean }> } | null = null;
+vi.mock("@/components/config/ConfigProvider", () => ({
+  useOptionalPlatformConfig: () => ({ config: mockConfig }),
+}));
 vi.mock("@/components/common/ToolIconMark", () => ({ ToolIconMark: () => null }));
 vi.mock("next/link", () => ({
   default: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a>,
 }));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  mockConfig = null;
+});
 
 const LICENSED = new Set(["invoice", "gstcalc"]);
 const isLicensed = (id: string) => LICENSED.has(id);
@@ -94,5 +101,30 @@ describe("HomeToolPicker (profile Tools tab)", () => {
   it("explains when nothing is licensed", () => {
     render(<Harness licensed={() => false} />);
     expect(screen.getByText(/no licensed tools yet/i)).toBeInTheDocument();
+  });
+});
+
+describe("HomeToolPicker opt-in tools (IMS / BOS)", () => {
+  it("lists licensed opt-in tools the admin enabled, pinned as always on Home", async () => {
+    mockConfig = { catalog: [{ id: "imsdealer", available: true }, { id: "bos", available: true }] };
+    const user = userEvent.setup();
+    const onSelection = vi.fn();
+    const licensed = (id: string) => ["invoice", "imsdealer"].includes(id);
+    render(<Harness licensed={licensed} onSelection={onSelection} />);
+
+    const ims = screen.getByRole("button", { name: /IMS/i });
+    expect(ims).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("Always on Home")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /BOS/i })).toBeNull(); // enabled but not licensed
+
+    await user.click(ims); // pinned: a click does not change the selection
+    expect(onSelection).not.toHaveBeenCalled();
+    expect(ims).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("does not list opt-in tools the admin has not enabled", () => {
+    mockConfig = { catalog: [{ id: "imsdealer", available: false }] };
+    render(<Harness licensed={(id) => id === "imsdealer"} />);
+    expect(screen.queryByRole("button", { name: /IMS/i })).toBeNull();
   });
 });
