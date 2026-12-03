@@ -23,6 +23,11 @@ import {
 } from "../flash-display.js";
 import { ensurePageLayoutColumn, normalizePageLayoutSettings, type PageLayoutSettings } from "../page-layout.js";
 import { ensureNavLauncherColumn, normalizeNavLauncherSettings, type NavLauncherSettings } from "../nav-launcher.js";
+import {
+  ensureHomeHeroCardColumn,
+  normalizeHomeHeroCardSettings,
+  type HomeHeroCardSettings,
+} from "../home-hero-card.js";
 import { withBrowserFileAccessToken } from "../storage.js";
 import { getOrgFeatureSwitches, type FeatureSwitchState } from "../feature-switches.js";
 import {
@@ -90,6 +95,7 @@ export async function getEffectiveConfig(): Promise<{
   flashDisplay: FlashDisplaySettings;
   pageLayout: PageLayoutSettings;
   navLauncher: NavLauncherSettings;
+  homeHeroCard: HomeHeroCardSettings;
   /** Active Business Profile's logo (browser-signed URL), shown by the "logo" nav launcher. */
   companyLogo: string | null;
   features: FeatureSwitchState;
@@ -122,9 +128,11 @@ export async function getEffectiveConfig(): Promise<{
   await ensureFlashDisplayColumns();
   await ensurePageLayoutColumn();
   await ensureNavLauncherColumn();
+  await ensureHomeHeroCardColumn();
   const [profileRows] = await pool.query(
     `SELECT config_version, clock_display_visible, clock_display_format,
-            flash_error_seconds, flash_ok_seconds, page_width_pct, nav_launcher_style, logo_data_url
+            flash_error_seconds, flash_ok_seconds, page_width_pct, nav_launcher_style,
+            home_hero_card_json, logo_data_url
      FROM business_profiles WHERE id = :id`,
     { id: profileId },
   );
@@ -138,6 +146,7 @@ export async function getEffectiveConfig(): Promise<{
             flash_ok_seconds?: number | null;
             page_width_pct?: number | null;
             nav_launcher_style?: string | null;
+            home_hero_card_json?: unknown;
             logo_data_url?: string | null;
           }
         | undefined)
@@ -153,6 +162,7 @@ export async function getEffectiveConfig(): Promise<{
   });
   const pageLayout = normalizePageLayoutSettings({ widthPct: profile?.page_width_pct ?? undefined });
   const navLauncher = normalizeNavLauncherSettings({ style: profile?.nav_launcher_style });
+  const homeHeroCard = normalizeHomeHeroCardSettings(profile?.home_hero_card_json);
   const rawLogo = profile?.logo_data_url?.trim() || null;
   // Legacy inline data URLs can be very large; the config payload is fetched and cached on every page.
   const companyLogo =
@@ -216,6 +226,7 @@ export async function getEffectiveConfig(): Promise<{
     flashDisplay,
     pageLayout,
     navLauncher,
+    homeHeroCard,
     companyLogo,
     features,
     toolPersonalUsage,

@@ -45,6 +45,11 @@ import {
   normalizeNavLauncherSettings,
   type NavLauncherSettings,
 } from "@/lib/nav-launcher";
+import {
+  DEFAULT_HOME_HERO_CARD_SETTINGS,
+  normalizeHomeHeroCardSettings,
+  type HomeHeroCardSettings,
+} from "@/lib/home-hero-card";
 import { configureAppFlashDurations } from "@/lib/app-flash";
 import { BUILTIN_TOOL_ICON_DEFAULTS, normalizeToolIconsMap, type ToolIconConfig, type ToolIconsMap } from "@/lib/tool-icons";
 
@@ -105,6 +110,8 @@ export type EffectiveConfig = {
   pageLayout?: PageLayoutSettings;
   /** Look of the floating nav launcher when the sidebar is minimized (Business Profile → Brand & UI). */
   navLauncher?: NavLauncherSettings;
+  /** Configurable operator details card in the Home hero (Business Profile → Brand & UI). */
+  homeHeroCard?: HomeHeroCardSettings;
   /** Active Business Profile's logo URL (for the "logo" launcher). */
   companyLogo?: string | null;
   /** Org feature switches (Admin → Tools → Switches). Missing keys are off. */
@@ -157,6 +164,7 @@ const DEFAULT_CONFIG: EffectiveConfig = {
   },
   pageLayout: { widthPct: DEFAULT_PAGE_WIDTH_PCT },
   navLauncher: { style: DEFAULT_NAV_LAUNCHER_STYLE },
+  homeHeroCard: DEFAULT_HOME_HERO_CARD_SETTINGS,
   companyLogo: null,
   toolPersonalUsage: {},
   toolNames: {},
@@ -186,6 +194,7 @@ function normalizeEffectiveConfig(data: Partial<EffectiveConfig> | null | undefi
     flashDisplay: normalizeFlashDisplaySettings(data?.flashDisplay),
     pageLayout: normalizePageLayoutSettings(data?.pageLayout),
     navLauncher: normalizeNavLauncherSettings(data?.navLauncher),
+    homeHeroCard: normalizeHomeHeroCardSettings(data?.homeHeroCard),
     companyLogo: typeof data?.companyLogo === "string" && data.companyLogo.trim() ? data.companyLogo : null,
     features: normalizeFeatures(data?.features),
     toolPersonalUsage: normalizeToolPersonalUsage(data?.toolPersonalUsage),
@@ -310,6 +319,12 @@ export function useNavLauncher(): NavLauncherSettings & { companyLogo: string | 
     ...normalizeNavLauncherSettings(ctx?.config?.navLauncher),
     companyLogo: ctx?.config?.companyLogo ?? null,
   };
+}
+
+/** Home hero operator details card configuration. Safe outside the provider. */
+export function useHomeHeroCard(): HomeHeroCardSettings {
+  const ctx = useContext(ConfigContext);
+  return normalizeHomeHeroCardSettings(ctx?.config?.homeHeroCard);
 }
 
 export function usePageLayoutSettings(): PageLayoutSettings {

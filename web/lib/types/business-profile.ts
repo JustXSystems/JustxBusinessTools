@@ -21,6 +21,10 @@ import {
 } from "@/lib/flash-display";
 import { DEFAULT_PAGE_WIDTH_PCT, type PageLayoutSettings } from "@/lib/page-layout";
 import { DEFAULT_NAV_LAUNCHER_STYLE, type NavLauncherSettings } from "@/lib/nav-launcher";
+import {
+  DEFAULT_HOME_HERO_CARD_SETTINGS,
+  type HomeHeroCardSettings,
+} from "@/lib/home-hero-card";
 import { DEFAULT_DOCUMENT_FOOTER, type DocumentFooterSettings } from "@/lib/document-footer";
 
 export type BusinessProfileSendSettings = {
@@ -295,6 +299,8 @@ export type BusinessProfile = {
   pageLayout: PageLayoutSettings;
   /** Look of the floating nav launcher when the sidebar is minimized. */
   navLauncher: NavLauncherSettings;
+  /** Operator & workspace details card shown on the right half of the Home hero. */
+  homeHeroCard: HomeHeroCardSettings;
   /** Tools shown on home. null = all tools (legacy profiles). */
   homeToolIds: string[] | null;
   /** Profile-level WhatsApp / Email / Google Drive defaults for all tools. */
@@ -370,6 +376,10 @@ export const EMPTY_PROFILE: BusinessProfile = {
   },
   pageLayout: { widthPct: DEFAULT_PAGE_WIDTH_PCT },
   navLauncher: { style: DEFAULT_NAV_LAUNCHER_STYLE },
+  homeHeroCard: {
+    visible: DEFAULT_HOME_HERO_CARD_SETTINGS.visible,
+    fields: { ...DEFAULT_HOME_HERO_CARD_SETTINGS.fields },
+  },
   homeToolIds: null,
   sendSettings: {
     ...DEFAULT_SEND_SETTINGS,

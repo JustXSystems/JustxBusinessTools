@@ -520,3 +520,411 @@
   margin-top: 12px;
   flex-wrap: wrap;
 }
+
+/* ---- Home hero 2-column layout + right-side operator card ---- */
+.home-hero-inner.has-user-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(300px, 0.85fr);
+  gap: 24px;
+  align-items: stretch;
+}
+
+.home-hero-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.home-hero-user-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  padding: 18px 20px;
+  border-radius: calc(var(--radius-xl) - 4px);
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--border-hair));
+  background:
+    radial-gradient(240px 140px at 100% 0%, rgba(var(--accent-rgb), 0.14), transparent 70%),
+    color-mix(in srgb, var(--bg-0) 64%, var(--glass-2));
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, #fff 10%, transparent),
+    0 12px 32px -18px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(16px);
+}
+
+.hhc-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.hhc-identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.hhc-avatar {
+  position: relative;
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: var(--text-hi);
+  background:
+    linear-gradient(135deg, rgba(var(--accent-rgb), 0.28) 0%, rgba(var(--accent-rgb), 0.08) 100%);
+  border: 1px solid rgba(var(--accent-rgb), 0.42);
+  box-shadow: 0 0 18px -6px rgba(var(--accent-rgb), 0.55);
+}
+
+.hhc-status-dot {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 11px;
+  height: 11px;
+  border-radius: 999px;
+  background: var(--success, #22c55e);
+  border: 2px solid var(--bg-1);
+}
+
+.hhc-name-block {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.hhc-name {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-hi);
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.hhc-role-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--accent);
+  background: rgba(var(--accent-rgb), 0.14);
+  border: 1px solid rgba(var(--accent-rgb), 0.3);
+}
+
+.hhc-date-chip {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-mid);
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-hair);
+  background: color-mix(in srgb, var(--bg-0) 45%, transparent);
+  white-space: nowrap;
+}
+
+.hhc-details {
+  margin: 0;
+  display: grid;
+  gap: 7px;
+}
+
+.hhc-row {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+
+.hhc-dt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-low);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.hhc-dt svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  opacity: 0.8;
+}
+
+.hhc-dd {
+  margin: 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.hhc-val {
+  color: var(--text-hi);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.hhc-link {
+  text-decoration: none;
+  transition: color 0.15s ease;
+}
+
+.hhc-link:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.hhc-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  letter-spacing: 0.03em;
+}
+
+.hhc-meta-tag {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-mid);
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-hair);
+  background: color-mix(in srgb, var(--bg-0) 45%, transparent);
+}
+
+.hhc-copy-btn {
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-hair);
+  background: color-mix(in srgb, var(--bg-0) 55%, transparent);
+  color: var(--text-mid);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.hhc-copy-btn:hover {
+  border-color: rgba(var(--accent-rgb), 0.45);
+  color: var(--accent);
+}
+
+.hhc-plan-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-hi);
+  background: color-mix(in srgb, var(--accent) 16%, var(--glass-1));
+  border: 1px solid rgba(var(--accent-rgb), 0.32);
+  text-decoration: none;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.hhc-plan-pill:hover {
+  border-color: rgba(var(--accent-rgb), 0.6);
+  background: color-mix(in srgb, var(--accent) 24%, var(--glass-1));
+}
+
+.hhc-foot {
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-hair);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.hhc-foot-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 11px;
+  border-radius: var(--radius-pill);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-mid);
+  border: 1px solid var(--border-hair);
+  background: color-mix(in srgb, var(--bg-0) 48%, transparent);
+  text-decoration: none;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+
+.hhc-foot-chip:hover {
+  color: var(--text-hi);
+  border-color: rgba(var(--accent-rgb), 0.42);
+  background: rgba(var(--accent-rgb), 0.1);
+}
+
+@media (max-width: 960px) {
+  .home-hero-inner.has-user-card {
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+}
+
+@media (max-width: 520px) {
+  .hhc-row {
+    grid-template-columns: 82px minmax(0, 1fr);
+  }
+}
+
+/* ---- Home hero card settings panel (Business Profile → Brand & UI) ---- */
+.hhc-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.hhc-settings-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-hair);
+  background: var(--glass-1);
+}
+
+.hhc-master-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text-hi);
+  cursor: pointer;
+}
+
+.hhc-master-toggle input,
+.hhc-field-opt input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+  flex-shrink: 0;
+}
+
+.hhc-preset-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.hhc-settings-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  transition: opacity 0.15s ease;
+}
+
+.hhc-settings-groups.is-dimmed {
+  opacity: 0.48;
+}
+
+.hhc-settings-group-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-low);
+  margin-bottom: 8px;
+}
+
+.hhc-field-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
+}
+
+.hhc-field-opt {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-hair);
+  background: var(--glass-1);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.hhc-field-opt.is-on {
+  border-color: rgba(var(--accent-rgb), 0.36);
+  background: color-mix(in srgb, var(--accent) 8%, var(--glass-1));
+}
+
+.hhc-field-opt input {
+  margin-top: 2px;
+}
+
+.hhc-field-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.hhc-field-copy strong {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-hi);
+}
+
+.hhc-field-copy span {
+  font-size: 11px;
+  color: var(--text-low);
+  line-height: 1.35;
+}
+
+.hhc-preview-wrap {
+  padding: 14px;
+  border-radius: var(--radius);
+  border: 1px dashed var(--border-hair);
+  background: color-mix(in srgb, var(--bg-0) 40%, transparent);
+}
+
+.hhc-preview-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-low);
+  margin-bottom: 10px;
+}
+
+.hhc-preview-wrap .home-hero-user-card {
+  max-width: 440px;
+}
+
+.hhc-preview-hidden {
+  font-size: 12.5px;
+  color: var(--text-mid);
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-hair);
+  background: var(--glass-1);
+}

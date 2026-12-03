@@ -51,6 +51,12 @@ import { PageLayoutSettingsPanel } from "@/components/profile/PageLayoutSettings
 import { pageWidthLabel, normalizePageLayoutSettings } from "@/lib/page-layout";
 import { NavLauncherSettingsPanel } from "@/components/profile/NavLauncherSettingsPanel";
 import { NAV_LAUNCHER_OPTIONS, normalizeNavLauncherSettings } from "@/lib/nav-launcher";
+import { HomeHeroCardSettingsPanel } from "@/components/profile/HomeHeroCardSettingsPanel";
+import {
+  countEnabledHeroFields,
+  HOME_HERO_CARD_FIELDS,
+  normalizeHomeHeroCardSettings,
+} from "@/lib/home-hero-card";
 import { hasValidGstin } from "@/lib/personal-account";
 
 type ProfileTab =
@@ -83,7 +89,7 @@ const PERSONAL_PROFILE_TABS: Array<{ id: ProfileTab; label: string; hint: string
 const TAB_SECTIONS: Record<ProfileTab, string[]> = {
   personal: ["personal"],
   company: ["identity", "address", "footer"],
-  brand: ["theme", "clock", "flash", "pageWidth", "navLauncher"],
+  brand: ["theme", "clock", "flash", "pageWidth", "navLauncher", "homeHeroCard"],
   send: ["sendDefaults", "followUp"],
   delivery: ["delivery"],
   tools: ["homeTools"],
@@ -187,6 +193,7 @@ export default function ProfilePage() {
           flashDisplay: normalizeFlashDisplaySettings(p.flashDisplay),
           pageLayout: normalizePageLayoutSettings(p.pageLayout),
           navLauncher: normalizeNavLauncherSettings(p.navLauncher),
+          homeHeroCard: normalizeHomeHeroCardSettings(p.homeHeroCard),
           sendSettings: normalizeSendSettings(p.sendSettings),
           homeToolIds: p.homeToolIds ?? catalogIds,
         });
@@ -253,6 +260,7 @@ export default function ProfilePage() {
         flashDisplay: normalizeFlashDisplaySettings(profile.flashDisplay),
         pageLayout: normalizePageLayoutSettings(profile.pageLayout),
         navLauncher: normalizeNavLauncherSettings(profile.navLauncher),
+        homeHeroCard: normalizeHomeHeroCardSettings(profile.homeHeroCard),
         sendSettings: {
           ...normalized,
           whatsappNumbers: normalized.whatsappNumbers.filter((n) => n.phone.trim()),
@@ -276,6 +284,7 @@ export default function ProfilePage() {
         flashDisplay: normalizeFlashDisplaySettings(saved.flashDisplay),
         pageLayout: normalizePageLayoutSettings(saved.pageLayout),
         navLauncher: normalizeNavLauncherSettings(saved.navLauncher),
+        homeHeroCard: normalizeHomeHeroCardSettings(saved.homeHeroCard),
         sendSettings: normalizeSendSettings(saved.sendSettings),
         homeToolIds: saved.homeToolIds ?? catalogIds,
       });
@@ -848,6 +857,28 @@ export default function ProfilePage() {
           onChange={(navLauncher) => {
             if (!canEdit) return;
             setProfile((p) => ({ ...p, navLauncher }));
+          }}
+        />
+      </CollapsibleSection>
+
+      <CollapsibleSection
+        {...sectionProps("homeHeroCard")}
+        title="Home hero card"
+        hint="Signed-in operator & workspace details shown on the right of the Home hero"
+        badge={(() => {
+          const cfg = normalizeHomeHeroCardSettings(profile.homeHeroCard);
+          if (!cfg.visible) return "Hidden";
+          return `${countEnabledHeroFields(cfg)}/${HOME_HERO_CARD_FIELDS.length} fields`;
+        })()}
+      >
+        <HomeHeroCardSettingsPanel
+          value={normalizeHomeHeroCardSettings(profile.homeHeroCard)}
+          businessName={profile.businessName}
+          gstin={profile.gstin}
+          disabled={!canEdit}
+          onChange={(homeHeroCard) => {
+            if (!canEdit) return;
+            setProfile((p) => ({ ...p, homeHeroCard }));
           }}
         />
       </CollapsibleSection>

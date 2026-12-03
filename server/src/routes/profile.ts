@@ -61,6 +61,11 @@ import {
   type NavLauncherSettings,
 } from "../lib/nav-launcher.js";
 import {
+  ensureHomeHeroCardColumn,
+  normalizeHomeHeroCardSettings,
+  type HomeHeroCardSettings,
+} from "../lib/home-hero-card.js";
+import {
   ensureQuoteTermsColumns,
   normalizeQuoteTerms,
   serializeQuoteTerms,
@@ -108,6 +113,7 @@ type ProfileRow = {
   flash_ok_seconds?: number | null;
   page_width_pct?: number | null;
   nav_launcher_style?: string | null;
+  home_hero_card_json?: unknown;
   home_tool_ids?: unknown;
   send_settings?: unknown;
   download_folder?: string | null;
@@ -210,6 +216,7 @@ function toApi(
     }),
     pageLayout: normalizePageLayoutSettings({ widthPct: row.page_width_pct ?? undefined }),
     navLauncher: normalizeNavLauncherSettings({ style: row.nav_launcher_style }),
+    homeHeroCard: normalizeHomeHeroCardSettings(row.home_hero_card_json),
     homeToolIds: parseHomeToolIds(row.home_tool_ids),
     sendSettings: publicSendSettings(row.send_settings),
     downloadFolder: row.download_folder ?? null,
@@ -235,6 +242,7 @@ async function ensureProfileExtras() {
   await ensureFlashDisplayColumns();
   await ensurePageLayoutColumn();
   await ensureNavLauncherColumn();
+  await ensureHomeHeroCardColumn();
   await ensureArtifactDeliverySchema();
   await ensureDeliveryConfigColumns();
   await ensureEmailWebhookUrlColumn();
@@ -469,6 +477,11 @@ router.put("/", requireWriteAccess, requireBusinessProfileOwner, async (req, res
     navLauncher = normalizeNavLauncherSettings(body.navLauncher);
   }
 
+  let homeHeroCard: HomeHeroCardSettings | undefined;
+  if (body.homeHeroCard !== undefined) {
+    homeHeroCard = normalizeHomeHeroCardSettings(body.homeHeroCard);
+  }
+
   await pool.query(
     `UPDATE business_profiles SET
       logo_data_url = :logo,
@@ -498,12 +511,14 @@ router.put("/", requireWriteAccess, requireBusinessProfileOwner, async (req, res
         clockDisplay !== undefined ||
         flashDisplay !== undefined ||
         pageLayout !== undefined ||
-        navLauncher !== undefined
+        navLauncher !== undefined ||
+        homeHeroCard !== undefined
           ? ", config_version = config_version + 1"
           : ""
       }
       ${pageLayout !== undefined ? ", page_width_pct = :pageWidthPct" : ""}
       ${navLauncher !== undefined ? ", nav_launcher_style = :navLauncherStyle" : ""}
+      ${homeHeroCard !== undefined ? ", home_hero_card_json = :homeHeroCardJson" : ""}
       ${clockDisplay !== undefined ? ", clock_display_visible = :clockVisible, clock_display_format = :clockFormat" : ""}
       ${
         flashDisplay !== undefined
@@ -553,6 +568,7 @@ router.put("/", requireWriteAccess, requireBusinessProfileOwner, async (req, res
         : {}),
       ...(pageLayout !== undefined ? { pageWidthPct: pageLayout.widthPct } : {}),
       ...(navLauncher !== undefined ? { navLauncherStyle: navLauncher.style } : {}),
+      ...(homeHeroCard !== undefined ? { homeHeroCardJson: JSON.stringify(homeHeroCard) } : {}),
       ...(homeToolIds !== undefined ? { homeToolIds: JSON.stringify(homeToolIds) } : {}),
       ...(downloadFolder !== undefined ? { downloadFolder } : {}),
       ...(conflictPolicy !== undefined ? { conflictPolicy } : {}),

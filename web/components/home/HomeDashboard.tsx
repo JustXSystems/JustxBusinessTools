@@ -4,9 +4,12 @@ import { useMemo, useState, useCallback } from "react";
 import Link from "next/link";
 import { fetchProfile, greeting } from "@/lib/api";
 import { SubscriptionStatusStrip } from "@/components/home/SubscriptionStatusStrip";
+import { HomeHeroUserCard } from "@/components/home/HomeHeroUserCard";
 import { ToolCard } from "@/components/home/ToolCard";
 import { useDebounce } from "@/hooks/useDebounce";
-import { usePlatformConfig } from "@/components/config/ConfigProvider";
+import { useHomeHeroCard, usePlatformConfig } from "@/components/config/ConfigProvider";
+import { useSubscriptionContext } from "@/components/subscription/SubscriptionProvider";
+import { hasVisibleHeroCard } from "@/lib/home-hero-card";
 import {
   mergedHomeTools,
   homeToolsByCategory,
@@ -35,9 +38,12 @@ function filterMergedTools(query: string, tools: ToolDefinition[]): ToolDefiniti
 }
 
 export function HomeDashboard() {
-  const { user } = useAuth();
+  const { user, isAdmin } = useAuth();
   const { config } = usePlatformConfig();
-  const isEntitled = useToolEntitlement();  const platformTools = config?.tools ?? [];
+  const homeHeroCard = useHomeHeroCard();
+  const { subscription, isToolLicensed } = useSubscriptionContext();
+  const isEntitled = useToolEntitlement();
+  const platformTools = config?.tools ?? [];
   const catalog = config?.catalog ?? [];
   const personalUsage = config?.toolPersonalUsage ?? {};
   const toolNames = config?.toolNames ?? {};
@@ -88,6 +94,15 @@ export function HomeDashboard() {
   const toolCount = allTools.length;
   const categoryCount = categorized.length;
 
+  const licensedCount = (subscription?.catalog ?? []).filter(
+    (s) => !s.includedFree && (s.licensed || isToolLicensed(s.toolId)),
+  ).length;
+  const planLabel =
+    licensedCount > 0
+      ? `${licensedCount} licensed tool${licensedCount === 1 ? "" : "s"}`
+      : subscription?.planName || "Freemium";
+  const showUserCard = Boolean(user) && hasVisibleHeroCard(homeHeroCard);
+
   return (
     <div className="home-dashboard">
       {apiError ? (
@@ -99,59 +114,72 @@ export function HomeDashboard() {
 
       <div className="home-hero home-hero-corp">
         <div className="home-hero-mesh" aria-hidden />
-        <div className="home-hero-inner">
-          <div className="home-hero-greeting">
-            {greeting()}
-            {businessName ? ` · ${businessName}` : ""}
-          </div>
-          <div className="home-hero-title">What do you want to do today?</div>
-          <div className="home-hero-sub">
-            Corporate-ready quotations, site surveys, invoices, and calculators — pick a tool and
-            work from any device.
-          </div>
-          <div className="search-box">
-            <span aria-hidden>🔍</span>
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search tools — quotation, survey, GST…"
-              aria-label="Search tools"
-            />
-          </div>
-          {toolCount > 0 ? (
-            <div className="home-hero-stats">
-              <div className="home-stat">
-                <span className="home-stat-value">{toolCount}</span>
-                <span>{toolCount === 1 ? "Tool on home" : "Tools on home"}</span>
-              </div>
-              {groupTools && categoryCount > 0 ? (
-                <div className="home-stat">
-                  <span className="home-stat-value">{categoryCount}</span>
-                  <span>{categoryCount === 1 ? "Category" : "Categories"}</span>
-                </div>
-              ) : null}
+        <div className={`home-hero-inner${showUserCard ? " has-user-card" : ""}`}>
+          <div className="home-hero-main">
+            <div className="home-hero-greeting">
+              {greeting()}
+              {businessName ? ` · ${businessName}` : ""}
             </div>
+            <div className="home-hero-title">What do you want to do today?</div>
+            <div className="home-hero-sub">
+              Corporate-ready quotations, site surveys, invoices, and calculators — pick a tool and
+              work from any device.
+            </div>
+            <div className="search-box">
+              <span aria-hidden>🔍</span>
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search tools — quotation, survey, GST…"
+                aria-label="Search tools"
+              />
+            </div>
+            {toolCount > 0 ? (
+              <div className="home-hero-stats">
+                <div className="home-stat">
+                  <span className="home-stat-value">{toolCount}</span>
+                  <span>{toolCount === 1 ? "Tool on home" : "Tools on home"}</span>
+                </div>
+                {groupTools && categoryCount > 0 ? (
+                  <div className="home-stat">
+                    <span className="home-stat-value">{categoryCount}</span>
+                    <span>{categoryCount === 1 ? "Category" : "Categories"}</span>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+            {!businessName ? (
+              <div className="quick-row">
+                <Link href="/profile" className="quick-chip">
+                  ✨ Set up your business profile first →
+                </Link>
+              </div>
+            ) : (
+              <div className="quick-row">
+                <Link href="/sync" className="quick-chip">
+                  Sync pending files to Download Folder →
+                </Link>
+              </div>
+            )}
+            {homeToolIds && homeToolIds.length === 0 ? (
+              <div className="quick-row">
+                <Link href="/profile" className="quick-chip">
+                  Choose tools to show on home →
+                </Link>
+              </div>
+            ) : null}
+          </div>
+
+          {showUserCard ? (
+            <HomeHeroUserCard
+              settings={homeHeroCard}
+              user={user}
+              businessName={businessName}
+              gstin={profileGstin}
+              planLabel={planLabel}
+              isAdmin={isAdmin}
+            />
           ) : null}
-        {!businessName ? (
-          <div className="quick-row">
-            <Link href="/profile" className="quick-chip">
-              ✨ Set up your business profile first →
-            </Link>
-          </div>
-        ) : (
-          <div className="quick-row">
-            <Link href="/sync" className="quick-chip">
-              Sync pending files to Download Folder →
-            </Link>
-          </div>
-        )}
-        {homeToolIds && homeToolIds.length === 0 ? (
-          <div className="quick-row">
-            <Link href="/profile" className="quick-chip">
-              Choose tools to show on home →
-            </Link>
-          </div>
-        ) : null}
         </div>
       </div>
 
