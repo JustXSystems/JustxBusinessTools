@@ -13,6 +13,7 @@ import { ErpWorkspaceBar } from "@/components/layout/ErpWorkspaceBar";
 import { OnPremLicenseBanner } from "@/components/onprem/OnPremLicenseBanner";
 import { OnPremSsoButtons } from "@/components/onprem/OnPremSsoButtons";
 import { api, requestPhoneOtp } from "@/lib/api";
+import { apiUrl } from "@/lib/api-base";
 import { publicAssetUrl, withBasePath } from "@/lib/base-path";
 import { isBosLive } from "@/lib/bos-app/handoff";
 import { isProductEnabled } from "@/lib/deployment-mode";
@@ -60,10 +61,19 @@ function LoginCard({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
   const submitPassword = (e: FormEvent) => {
     e.preventDefault();
     void attempt(async () => {
-      const data = await api<LoginResponse>("/auth/login", { method: "POST", body: JSON.stringify({ email: email.trim(), password }) });
+      const res = await fetch(apiUrl("/api/auth/login"), {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.trim(), password }),
+      });
+      const data = (await res.json().catch(() => ({}))) as LoginResponse & { error?: string };
       if (data?.mfaRequired && data.mfaToken) {
         setMfaToken(data.mfaToken);
         return;
+      }
+      if (!res.ok) {
+        throw new Error(data?.error || "Invalid email or password");
       }
       await onSignedIn();
     }, "Invalid email or password");

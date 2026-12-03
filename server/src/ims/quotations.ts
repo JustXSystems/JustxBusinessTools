@@ -669,7 +669,7 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
        WHERE business_profile_id = :tenantId AND tool_id = 'quotationv1'
        ORDER BY created_at ASC`,
       { tenantId: actor.tenantId },
-    );
+    ).catch(() => []);
 
     const settings = await getSettings(deps, actor.tenantId);
     const { company } = await loadQuotationConfig(deps, actor.tenantId, settings);

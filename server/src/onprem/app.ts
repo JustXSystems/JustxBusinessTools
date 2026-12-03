@@ -1,5 +1,6 @@
 import cookieParser from "cookie-parser";
 import cors from "cors";
+import crypto from "node:crypto";
 import express, { Router } from "express";
 import type { Pool, RowDataPacket } from "mysql2/promise";
 import { z } from "zod";
@@ -69,6 +70,37 @@ import { generateTotpSecret, totpOtpauthUrl, verifyTotp } from "../lib/auth/totp
 import { normalizePageLayoutSettings, type PageLayoutSettings } from "../lib/page-layout.js";
 import { normalizeNavLauncherSettings, type NavLauncherSettings } from "../lib/nav-launcher.js";
 import { normalizeClockDisplaySettings, type ClockDisplaySettings } from "../lib/clock-display.js";
+
+function mfaTokenSecret(encryptionKey?: string): string {
+  return encryptionKey || process.env.ONPREM_ENCRYPTION_KEY || process.env.JWT_SECRET || "jbt-onprem-mfa-dev";
+}
+
+function signOnPremMfaToken(userId: number, encryptionKey?: string): string {
+  const exp = Math.floor(Date.now() / 1000) + 300;
+  const payload = Buffer.from(JSON.stringify({ uid: userId, exp })).toString("base64url");
+  const sig = crypto.createHmac("sha256", mfaTokenSecret(encryptionKey)).update(payload).digest("base64url");
+  return `${payload}.${sig}`;
+}
+
+function verifyOnPremMfaToken(token: string, encryptionKey?: string): number | null {
+  const parts = token.split(".");
+  if (parts.length !== 2) return null;
+  const [payload, sig] = parts;
+  const expected = crypto.createHmac("sha256", mfaTokenSecret(encryptionKey)).update(payload).digest("base64url");
+  const a = Buffer.from(sig);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as { uid?: unknown; exp?: unknown };
+    const uid = Number(parsed.uid);
+    const exp = Number(parsed.exp);
+    if (!Number.isInteger(uid) || uid <= 0 || !Number.isFinite(exp)) return null;
+    if (Math.floor(Date.now() / 1000) > exp) return null;
+    return uid;
+  } catch {
+    return null;
+  }
+}
 
 export type OnPremAppOptions = {
   db?: Pool;
@@ -526,9 +558,11 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
     if (Number(userRow.mfa_enabled ?? 0) === 1 && userRow.mfa_secret_enc) {
       const mfaCode = parsed.data.mfaCode?.trim() || "";
       if (!mfaCode) {
+        const mfaToken = signOnPremMfaToken(Number(userRow.id), opts.encryptionKey);
         res.status(401).json({
           code: "MFA_REQUIRED",
           mfaRequired: true,
+          mfaToken,
           error: "Enter the 6-digit authenticator code to complete sign-in.",
         });
         return;
@@ -585,8 +619,69 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
       password: !ssoOnly,
       phoneOtp: false,
       google: false,
+      mfa: true,
       sso: true,
       ssoOnly,
+    });
+  });
+
+  authRouter.post("/mfa/verify", authRateLimit, async (req, res) => {
+    const mfaToken = typeof req.body?.mfaToken === "string" ? req.body.mfaToken.trim() : "";
+    const code = typeof req.body?.code === "string" ? req.body.code.trim() : "";
+    if (!mfaToken || !code) {
+      res.status(400).json({ error: "mfaToken and 6-digit code are required" });
+      return;
+    }
+    const userId = verifyOnPremMfaToken(mfaToken, opts.encryptionKey);
+    if (!userId) {
+      res.status(401).json({ error: "Verification session expired. Please sign in again." });
+      return;
+    }
+    const [rows] = await db.query<RowDataPacket[]>(
+      `SELECT id, active, mfa_enabled, mfa_secret_enc FROM onprem_users WHERE id = :id LIMIT 1`,
+      { id: userId },
+    );
+    const userRow = Array.isArray(rows) ? rows[0] : null;
+    if (!userRow || Number(userRow.active ?? 0) !== 1 || Number(userRow.mfa_enabled ?? 0) !== 1 || !userRow.mfa_secret_enc) {
+      res.status(401).json({ error: "Invalid verification request." });
+      return;
+    }
+    const secret = decryptOnPremSecret(String(userRow.mfa_secret_enc), opts.encryptionKey);
+    if (!verifyTotp(secret, code)) {
+      res.status(401).json({ code: "MFA_INVALID", error: "Invalid authenticator code." });
+      return;
+    }
+    const issued = await issueOnPremSession({
+      db,
+      licenseClient,
+      userId,
+      authMethod: "local",
+      ip: req.ip ?? null,
+      userAgent: req.get("user-agent") ?? null,
+    });
+    if (!issued.ok) {
+      res.status(issued.status).json({
+        code: issued.code,
+        error: issued.error,
+        licenseBlocked: issued.licenseBlocked ?? false,
+      });
+      return;
+    }
+    setOnPremSessionCookie(res, issued.token, issued.expiresAt);
+    const activeProduct = resolveActiveProduct(issued.license.lease.product);
+    res.json({
+      user: toFrontendSessionUser(issued.session, {
+        product: activeProduct,
+        license: {
+          status: issued.license.mode === "grace" ? "grace" : "active",
+          mode: issued.license.mode,
+          validUntil: issued.license.lease.validUntil,
+          graceRemainingHours: issued.license.graceRemainingHours,
+          maxUsers: issued.license.lease.maxUsers,
+          maxBranches: issued.license.lease.maxBranches,
+          product: issued.license.lease.product,
+        },
+      }),
     });
   });
 
