@@ -11,7 +11,9 @@ import {
   type OnPremProductMode,
 } from "../lib/onprem-license-crypto.js";
 import { normalizeOnPremRelease, type OnPremReleaseInfo } from "../lib/onprem-release.js";
+import type { OnPremCompanyProfilePush } from "../lib/onprem-licenses.js";
 import { decryptOnPremSecret, encryptOnPremSecret } from "./secrets.js";
+import { saveOnPremImageDataUrl } from "./services.js";
 
 export type RegistryPullCredentials = { server: string; username: string; token: string };
 
@@ -122,6 +124,7 @@ export class OnPremLicenseClient {
   private releaseNotesUrl: string | null = null;
   private latestRelease: OnPremReleaseInfo | null = null;
   private latestRegistry: RegistryPullCredentials | null = null;
+  private lastPushedCompanyProfile: OnPremCompanyProfilePush | null = null;
   private memoryCache: { lease: OnPremLicenseLease; expiresAtMs: number; mode: LicenseVerificationMode; graceUntilMs: number } | null = null;
 
   constructor(opts: LicenseClientOptions = {}) {
@@ -262,6 +265,7 @@ export class OnPremLicenseClient {
     }
 
     const counts = await this.countActiveUsersAndBranches();
+    const currentLogoSha256 = await this.getCurrentSyncedLogoSha(false);
     const nonce = randomBytes(16).toString("hex");
     const response = await this.callJbtOnline(serverUrl, "activate", {
       licenseKey,
@@ -272,6 +276,7 @@ export class OnPremLicenseClient {
       activeUserCount: Math.max(1, counts.activeUsers),
       branchCount: Math.max(1, counts.branchCount),
       appVersion: this.appVersion,
+      ...(currentLogoSha256 ? { currentLogoSha256 } : {}),
       nonce,
     });
 
@@ -334,6 +339,11 @@ export class OnPremLicenseClient {
     );
 
     await this.persistVerifiedLease(leaseToken, verified.lease, this.extractReleaseMeta(response.body));
+    const pushedProfile = this.extractCompanyProfile(response.body);
+    if (pushedProfile) {
+      this.lastPushedCompanyProfile = pushedProfile;
+      await this.syncPushedCompanyProfileToTenant(undefined, { force: false }).catch(() => undefined);
+    }
     return {
       allowed: true,
       mode: "online",
@@ -349,7 +359,10 @@ export class OnPremLicenseClient {
    * - Online explicit denial (revoked/suspended/expired/seats/binding) → IMMEDIATE HARD-BLOCK (never grace).
    * - Network unreachable → checks signed cached lease + anti-clock-rollback + grace window.
    */
-  async verifyForLogin(mode: "login" | "heartbeat" = "login"): Promise<LicenseCheckOutcome> {
+  async verifyForLogin(
+    mode: "login" | "heartbeat" = "login",
+    opts?: { forceLogoSync?: boolean },
+  ): Promise<LicenseCheckOutcome> {
     const inst = await this.ensureInstance();
     const [instRows] = await this.db.query<RowDataPacket[]>(
       `SELECT license_key_enc, public_key_pem, license_server_url FROM onprem_instance WHERE id = 1 LIMIT 1`,
@@ -368,6 +381,8 @@ export class OnPremLicenseClient {
     const serverUrl = String(instRow.license_server_url || this.defaultServerUrl).replace(/\/+$/, "");
     const pubKeyPem = this.pinnedPublicKeyPem || (instRow.public_key_pem ? String(instRow.public_key_pem) : "");
     const counts = await this.countActiveUsersAndBranches();
+    const forceLogoSync = Boolean(opts?.forceLogoSync);
+    const currentLogoSha256 = await this.getCurrentSyncedLogoSha(forceLogoSync);
     const nonce = randomBytes(16).toString("hex");
 
     const response = await this.callJbtOnline(serverUrl, mode === "heartbeat" ? "heartbeat" : "verify", {
@@ -379,6 +394,7 @@ export class OnPremLicenseClient {
       activeUserCount: counts.activeUsers,
       branchCount: counts.branchCount,
       appVersion: this.appVersion,
+      ...(currentLogoSha256 ? { currentLogoSha256 } : {}),
       nonce,
     });
 
@@ -408,6 +424,11 @@ export class OnPremLicenseClient {
       }
 
       await this.persistVerifiedLease(leaseToken, verified.lease, this.extractReleaseMeta(response.body));
+      const pushedProfile = this.extractCompanyProfile(response.body);
+      if (pushedProfile) {
+        this.lastPushedCompanyProfile = pushedProfile;
+        await this.syncPushedCompanyProfileToTenant(undefined, { force: forceLogoSync }).catch(() => undefined);
+      }
       return {
         allowed: true,
         mode: "online",
@@ -553,6 +574,149 @@ export class OnPremLicenseClient {
         ? { server: rawReg.server, username: rawReg.username, token: rawReg.token }
         : null;
     return { latestAppVersion, releaseNotesUrl, latestRelease, registry };
+  }
+
+  private extractCompanyProfile(body: Record<string, unknown>): OnPremCompanyProfilePush | null {
+    const raw = body.companyProfile as Record<string, unknown> | null | undefined;
+    if (!raw || typeof raw !== "object") return null;
+    const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
+    return {
+      businessName: str(raw.businessName),
+      gstin: str(raw.gstin),
+      pan: str(raw.pan),
+      state: str(raw.state),
+      stateCode: str(raw.stateCode),
+      addressLine1: str(raw.addressLine1),
+      addressLine2: str(raw.addressLine2),
+      phone: str(raw.phone),
+      email: str(raw.email),
+      logoSha256: str(raw.logoSha256),
+      logoMime: str(raw.logoMime),
+      logoDataUrl: str(raw.logoDataUrl),
+      logoUrl: str(raw.logoUrl),
+    };
+  }
+
+  private async readBrandingMeta(): Promise<Record<string, unknown>> {
+    try {
+      const [rows] = await this.db.query<RowDataPacket[]>(`SELECT branding_json FROM onprem_instance WHERE id = 1 LIMIT 1`);
+      const raw = Array.isArray(rows) ? rows[0]?.branding_json : null;
+      if (!raw) return {};
+      return typeof raw === "string" ? (JSON.parse(raw) as Record<string, unknown>) : (raw as Record<string, unknown>);
+    } catch {
+      return {};
+    }
+  }
+
+  private async writeBrandingMeta(patch: Record<string, unknown>): Promise<void> {
+    try {
+      const cur = await this.readBrandingMeta();
+      const next = { ...cur, ...patch };
+      await this.db.query(`UPDATE onprem_instance SET branding_json = CAST(:json AS JSON) WHERE id = 1`, {
+        json: JSON.stringify(next),
+      });
+    } catch {
+      /* ignore if schema/mock lacks branding_json */
+    }
+  }
+
+  /** Record whether an On-Premise Admin manually uploaded a custom local logo on the default branch. */
+  async markLocalLogoOverride(overridden: boolean): Promise<void> {
+    await this.writeBrandingMeta({ localLogoOverride: overridden });
+  }
+
+  private async getCurrentSyncedLogoSha(forceLogoSync: boolean): Promise<string | null> {
+    if (forceLogoSync) return null;
+    try {
+      const [tRows] = await this.db.query<RowDataPacket[]>(
+        `SELECT logo_url FROM onprem_tenants WHERE active = 1 ORDER BY is_default DESC, id ASC LIMIT 1`,
+      );
+      const hasLogo = Boolean(Array.isArray(tRows) && tRows[0]?.logo_url && String(tRows[0].logo_url).trim());
+      if (!hasLogo) return null;
+      const meta = await this.readBrandingMeta();
+      return typeof meta.syncedLogoSha256 === "string" && meta.syncedLogoSha256.trim() ? meta.syncedLogoSha256.trim() : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Persist the company logo & missing profile metadata pushed from JBT Online into the local
+   * default `onprem_tenants` row so IMS, BOS, NavOrb, Login, PDFs & invoices mirror SaaS branding.
+   */
+  async syncPushedCompanyProfileToTenant(
+    explicitTenantId?: number,
+    opts?: { force?: boolean },
+  ): Promise<{ logoSynced: boolean; logoUrl: string | null }> {
+    const profile = this.lastPushedCompanyProfile;
+    if (!profile) return { logoSynced: false, logoUrl: null };
+
+    const [tRows] = explicitTenantId
+      ? await this.db.query<RowDataPacket[]>(
+          `SELECT id, logo_url, pan, state, state_code, address_line1, address_line2, phone, email
+           FROM onprem_tenants WHERE id = :id LIMIT 1`,
+          { id: explicitTenantId },
+        )
+      : await this.db.query<RowDataPacket[]>(
+          `SELECT id, logo_url, pan, state, state_code, address_line1, address_line2, phone, email
+           FROM onprem_tenants WHERE active = 1 ORDER BY is_default DESC, id ASC LIMIT 1`,
+        );
+    const tenant = Array.isArray(tRows) ? tRows[0] : null;
+    if (!tenant) return { logoSynced: false, logoUrl: null };
+
+    const tenantId = Number(tenant.id);
+    const existingLogo = tenant.logo_url ? String(tenant.logo_url).trim() : "";
+    const meta = await this.readBrandingMeta();
+    const localOverride = Boolean(meta.localLogoOverride);
+    const prevSha = typeof meta.syncedLogoSha256 === "string" ? meta.syncedLogoSha256 : null;
+
+    let nextLogoUrl: string | null = null;
+    let logoSynced = false;
+
+    const shouldSyncLogo = Boolean(opts?.force) || !existingLogo || !localOverride;
+    if (shouldSyncLogo) {
+      if (profile.logoDataUrl && (opts?.force || !existingLogo || profile.logoSha256 !== prevSha)) {
+        const saved = await saveOnPremImageDataUrl(tenantId, profile.logoDataUrl, "company-logo");
+        if (saved) {
+          nextLogoUrl = saved.url;
+          logoSynced = true;
+        }
+      } else if (profile.logoUrl && /^https?:\/\//i.test(profile.logoUrl) && (opts?.force || !existingLogo || profile.logoSha256 !== prevSha)) {
+        nextLogoUrl = profile.logoUrl;
+        logoSynced = true;
+      }
+    }
+
+    const updates: string[] = [];
+    const params: Record<string, unknown> = { id: tenantId };
+    if (nextLogoUrl) {
+      updates.push("logo_url = :logoUrl");
+      params.logoUrl = nextLogoUrl;
+    }
+    const backfill = (col: string, key: string, currentVal: unknown, incoming: string | null) => {
+      if ((!currentVal || !String(currentVal).trim()) && incoming) {
+        updates.push(`${col} = :${key}`);
+        params[key] = incoming;
+      }
+    };
+    backfill("pan", "pan", tenant.pan, profile.pan);
+    backfill("state", "state", tenant.state, profile.state);
+    backfill("state_code", "stateCode", tenant.state_code, profile.stateCode);
+    backfill("address_line1", "a1", tenant.address_line1, profile.addressLine1);
+    backfill("address_line2", "a2", tenant.address_line2, profile.addressLine2);
+    backfill("phone", "phone", tenant.phone, profile.phone);
+    backfill("email", "email", tenant.email, profile.email);
+
+    if (updates.length > 0) {
+      await this.db.query(`UPDATE onprem_tenants SET ${updates.join(", ")} WHERE id = :id`, params);
+    }
+    if (logoSynced && profile.logoSha256) {
+      await this.writeBrandingMeta({
+        syncedLogoSha256: profile.logoSha256,
+        localLogoOverride: false,
+      });
+    }
+    return { logoSynced, logoUrl: nextLogoUrl ?? (existingLogo || null) };
   }
 
   private async persistVerifiedLease(

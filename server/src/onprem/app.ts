@@ -49,8 +49,10 @@ import { OnPremUpdateManager } from "./update-manager.js";
 import { decryptOnPremSecret, encryptOnPremSecret } from "./secrets.js";
 import {
   getOnPremSmtpConfig,
+  mimeTypeForFileKey,
   readOnPremFile,
   saveOnPremFile,
+  saveOnPremImageDataUrl,
   saveOnPremSmtpConfig,
   sendOnPremEmail,
   signOnPremFileUrl,
@@ -344,6 +346,9 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
       );
       tenantId = Number((tRes as { insertId: number }).insertId);
     }
+
+    // Apply company logo & profile fields pushed by JBT Online during license activation
+    await licenseClient.syncPushedCompanyProfileToTenant(tenantId, { force: false }).catch(() => undefined);
 
     // Create initial local break-glass Owner user
     const passwordHash = await hashLocalPassword(data.adminPassword);
@@ -734,8 +739,9 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
     });
   });
 
-  onPremAdminRouter.post("/license/refresh", async (_req, res) => {
-    const result = await licenseClient.verifyForLogin("heartbeat");
+  onPremAdminRouter.post("/license/refresh", async (req, res) => {
+    const forceLogoSync = Boolean(req.body?.forceLogoSync);
+    const result = await licenseClient.verifyForLogin("heartbeat", { forceLogoSync });
     if (!result.allowed) {
       res.status(403).json({ code: result.code, error: result.error, licenseBlocked: true });
       return;
@@ -760,7 +766,7 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
 
   onPremAdminRouter.get("/branches", async (_req, res) => {
     const [rows] = await db.query<RowDataPacket[]>(
-      `SELECT id, business_name, gstin, pan, state, state_code, address_line1, address_line2, email, phone, accent, is_default, active, created_at
+      `SELECT id, business_name, gstin, pan, state, state_code, address_line1, address_line2, email, phone, logo_url, accent, is_default, active, created_at
        FROM onprem_tenants ORDER BY is_default DESC, id ASC`,
     );
     res.json({
@@ -775,6 +781,7 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
         addressLine2: r.address_line2 ?? null,
         email: r.email ?? null,
         phone: r.phone ?? null,
+        logoUrl: r.logo_url ? signOnPremFileUrl(String(r.logo_url)) : null,
         accent: r.accent ?? null,
         isDefault: Number(r.is_default ?? 0) === 1,
         active: Number(r.active ?? 1) === 1,
@@ -819,7 +826,89 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
         isDefault: d.isDefault ? 1 : 0,
       },
     );
-    res.status(201).json({ id: Number((ins as { insertId: number }).insertId) });
+    const id = Number((ins as { insertId: number }).insertId);
+    const rawLogo = typeof req.body?.logoDataUrl === "string" ? req.body.logoDataUrl.trim() : "";
+    let logoUrl: string | null = null;
+    if (rawLogo) {
+      const saved = await saveOnPremImageDataUrl(id, rawLogo, "company-logo");
+      if (saved) {
+        await db.query(`UPDATE onprem_tenants SET logo_url = :logoUrl WHERE id = :id`, { id, logoUrl: saved.url });
+        logoUrl = signOnPremFileUrl(saved.url);
+      }
+    }
+    res.status(201).json({ id, logoUrl });
+  });
+
+  onPremAdminRouter.put("/branches/:id", async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      res.status(400).json({ error: "Invalid branch id" });
+      return;
+    }
+    const [existingRows] = await db.query<RowDataPacket[]>(
+      `SELECT id, is_default, logo_url FROM onprem_tenants WHERE id = :id LIMIT 1`,
+      { id },
+    );
+    const existing = Array.isArray(existingRows) ? existingRows[0] : null;
+    if (!existing) {
+      res.status(404).json({ error: "Branch not found" });
+      return;
+    }
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const updates: string[] = [];
+    const params: Record<string, unknown> = { id };
+    const setStr = (col: string, key: string, val: unknown, maxLen = 255) => {
+      if (val === undefined) return;
+      const clean = val == null ? null : String(val).trim().slice(0, maxLen) || null;
+      updates.push(`${col} = :${key}`);
+      params[key] = clean;
+    };
+    if (typeof body.businessName === "string" && body.businessName.trim()) {
+      updates.push("business_name = :businessName");
+      params.businessName = body.businessName.trim().slice(0, 180);
+    }
+    setStr("gstin", "gstin", body.gstin, 32);
+    setStr("pan", "pan", body.pan, 24);
+    setStr("state", "state", body.state, 80);
+    setStr("state_code", "stateCode", body.stateCode, 10);
+    setStr("address_line1", "a1", body.addressLine1, 255);
+    setStr("address_line2", "a2", body.addressLine2, 255);
+    setStr("email", "email", body.email, 160);
+    setStr("phone", "phone", body.phone, 40);
+    setStr("accent", "accent", body.accent, 24);
+
+    let finalLogoUrl: string | null = existing.logo_url ? String(existing.logo_url) : null;
+    const isDefault = Number(existing.is_default ?? 0) === 1;
+    if (body.clearLogo === true || body.logoDataUrl === null || body.logoDataUrl === "") {
+      updates.push("logo_url = NULL");
+      finalLogoUrl = null;
+      if (isDefault) await licenseClient.markLocalLogoOverride(false);
+    } else if (typeof body.logoDataUrl === "string" && body.logoDataUrl.trim().startsWith("data:")) {
+      const saved = await saveOnPremImageDataUrl(id, body.logoDataUrl.trim(), "company-logo");
+      if (!saved) {
+        res.status(400).json({ error: "Logo must be a valid PNG, JPEG, WebP, GIF, SVG, or ICO image under 2 MB" });
+        return;
+      }
+      updates.push("logo_url = :logoUrl");
+      params.logoUrl = saved.url;
+      finalLogoUrl = saved.url;
+      if (isDefault) await licenseClient.markLocalLogoOverride(true);
+    }
+
+    if (updates.length > 0) {
+      await db.query(`UPDATE onprem_tenants SET ${updates.join(", ")} WHERE id = :id`, params);
+      await writeOnPremAudit(db, {
+        tenantId: id,
+        userId: req.onpremSession!.userId,
+        actorEmail: req.onpremSession!.email,
+        action: "onprem.branch.updated",
+        entityType: "onprem_tenants",
+        entityId: String(id),
+        diff: { logoUpdated: body.logoDataUrl !== undefined || body.clearLogo === true },
+        ip: req.ip ?? null,
+      });
+    }
+    res.json({ ok: true, id, logoUrl: finalLogoUrl ? signOnPremFileUrl(finalLogoUrl) : null });
   });
 
   onPremAdminRouter.get("/users", async (_req, res) => {
@@ -1397,17 +1486,77 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
   app.use("/api/onprem/admin", onPremAdminRouter);
 
   // ── 5. Frontend Compatibility Shims (`/api/config`, `/api/profile`, `/api/notifications`, `/api/files`, `/api/parties`) ──
-  app.get("/api/config/effective", async (_req, res) => {
-    const inst = await licenseClient.ensureInstance();
-    const lic = await licenseClient.getStatus();
+  const loadOnPremCompanyBrand = async (tenantId?: number | null) => {
+    try {
+      const [rows] = tenantId
+        ? await db.query<RowDataPacket[]>(
+            `SELECT business_name, logo_url FROM onprem_tenants WHERE id = :id LIMIT 1`,
+            { id: tenantId },
+          )
+        : await db.query<RowDataPacket[]>(
+            `SELECT business_name, logo_url FROM onprem_tenants WHERE active = 1 ORDER BY is_default DESC, id ASC LIMIT 1`,
+          );
+      const r = Array.isArray(rows) ? rows[0] : null;
+      return {
+        businessName: r?.business_name ? String(r.business_name) : null,
+        companyLogo: r?.logo_url ? signOnPremFileUrl(String(r.logo_url)) : null,
+      };
+    } catch {
+      return { businessName: null, companyLogo: null };
+    }
+  };
+
+  app.get("/api/config/branding", async (req, res) => {
+    const [inst, lic, brand] = await Promise.all([
+      licenseClient.ensureInstance(),
+      licenseClient.getStatus(),
+      loadOnPremCompanyBrand(req.onpremSession?.activeTenantId ?? null),
+    ]);
     const activeProduct = resolveActiveProduct(lic.effectiveProduct ?? lic.lease?.product ?? null);
-    const orgName = inst.organizationName || "Justxsystems ERP";
+    const orgName = inst.organizationName || brand.businessName || "Justxsystems ERP";
+    const logoUrl = brand.companyLogo || "/icons/justx-logo.png";
+    res.setHeader("Cache-Control", "no-store");
+    res.json({
+      branding: {
+        logoUrl,
+        installIconUrl: logoUrl,
+        appName: orgName,
+        legalName: orgName,
+        tagline: "On-Premise Enterprise ERP",
+        productName:
+          activeProduct === "bos"
+            ? "BOS"
+            : activeProduct === "suite"
+              ? "IMS + BOS Suite"
+              : activeProduct === "ims"
+                ? "IMS"
+                : "Justxsystems ERP",
+      },
+      poweredBy: {
+        text: "Powered by Justxsystems",
+        locked: true,
+      },
+    });
+  });
+
+  app.get("/api/config/effective", async (req, res) => {
+    const [inst, lic, brand] = await Promise.all([
+      licenseClient.ensureInstance(),
+      licenseClient.getStatus(),
+      loadOnPremCompanyBrand(req.onpremSession?.activeTenantId ?? null),
+    ]);
+    const activeProduct = resolveActiveProduct(lic.effectiveProduct ?? lic.lease?.product ?? null);
+    const orgName = inst.organizationName || brand.businessName || "Justxsystems ERP";
+    const logoUrl = brand.companyLogo || "/icons/justx-logo.png";
     res.json({
       deploymentMode: "onprem",
       product: activeProduct,
       configuredProduct: product,
       enabledProducts: resolveEnabledProducts(lic.effectiveProduct ?? lic.lease?.product ?? null),
+      companyLogo: brand.companyLogo,
       branding: {
+        logoUrl,
+        installIconUrl: logoUrl,
         appName: orgName,
         legalName: orgName,
         productName:
@@ -1419,6 +1568,10 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
                 ? "IMS"
                 : "Justxsystems ERP",
         poweredBy: "Powered by Justxsystems",
+      },
+      poweredBy: {
+        text: "Powered by Justxsystems",
+        locked: true,
       },
       features: {},
       publicHome: { enabled: false },
@@ -1440,6 +1593,7 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
       res.status(404).json({ error: "Branch profile not found" });
       return;
     }
+    const signedLogo = r.logo_url ? signOnPremFileUrl(String(r.logo_url)) : null;
     res.json({
       profile: {
         id: Number(r.id),
@@ -1452,7 +1606,8 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
         addressLine2: r.address_line2 ?? null,
         email: r.email ?? null,
         phone: r.phone ?? null,
-        logoDataUrl: r.logo_url ? signOnPremFileUrl(String(r.logo_url)) : null,
+        logo: signedLogo,
+        logoDataUrl: signedLogo,
         documentAccentColor: r.accent ?? null,
         bankName: r.bank_name ?? null,
         bankBranch: r.bank_branch ?? null,
@@ -1461,6 +1616,44 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
         bankUpi: r.bank_upi ?? null,
       },
     });
+  });
+
+  app.put("/api/profile", requireOnPremWrite, async (req, res) => {
+    const sess = req.onpremSession!;
+    if (!(sess.role === "owner" || sess.role === "admin" || sess.isLocalAdmin)) {
+      res.status(403).json({ error: "Only administrators can update the company profile" });
+      return;
+    }
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const rawLogo = body.logo !== undefined ? body.logo : body.logoDataUrl;
+    const updates: string[] = [];
+    const params: Record<string, unknown> = { id: sess.activeTenantId };
+    if (typeof body.businessName === "string" && body.businessName.trim()) {
+      updates.push("business_name = :businessName");
+      params.businessName = body.businessName.trim().slice(0, 180);
+    }
+    if (rawLogo === null || rawLogo === "") {
+      updates.push("logo_url = NULL");
+      await licenseClient.markLocalLogoOverride(false);
+    } else if (typeof rawLogo === "string" && rawLogo.trim().startsWith("data:")) {
+      const saved = await saveOnPremImageDataUrl(sess.activeTenantId, rawLogo.trim(), "company-logo");
+      if (!saved) {
+        res.status(400).json({ error: "Logo must be a valid PNG, JPEG, WebP, GIF, SVG, or ICO image under 2 MB" });
+        return;
+      }
+      updates.push("logo_url = :logoUrl");
+      params.logoUrl = saved.url;
+      await licenseClient.markLocalLogoOverride(true);
+    }
+    if (updates.length > 0) {
+      await db.query(`UPDATE onprem_tenants SET ${updates.join(", ")} WHERE id = :id`, params);
+    }
+    const [rows] = await db.query<RowDataPacket[]>(`SELECT logo_url FROM onprem_tenants WHERE id = :id LIMIT 1`, {
+      id: sess.activeTenantId,
+    });
+    const r = Array.isArray(rows) ? rows[0] : null;
+    const signedLogo = r?.logo_url ? signOnPremFileUrl(String(r.logo_url)) : null;
+    res.json({ ok: true, logo: signedLogo, logoDataUrl: signedLogo });
   });
 
   app.get("/api/notifications", async (req, res) => {
@@ -1521,6 +1714,11 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
       res.status(404).json({ error: "File not found" });
       return;
     }
+    res.setHeader("Content-Type", mimeTypeForFileKey(key));
+    res.setHeader(
+      "Cache-Control",
+      signedOk ? "private, max-age=3600, must-revalidate" : "private, no-store",
+    );
     res.send(buf);
   });
 

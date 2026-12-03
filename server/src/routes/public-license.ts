@@ -19,6 +19,7 @@ const VerifyBodySchema = z.object({
   activeUserCount: z.number().int().min(0).max(1_000_000).optional(),
   branchCount: z.number().int().min(0).max(10_000).optional(),
   appVersion: z.string().trim().max(48).optional().nullable(),
+  currentLogoSha256: z.string().trim().max(128).optional().nullable(),
   nonce: z.string().trim().min(8).max(128),
 });
 

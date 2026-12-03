@@ -70,6 +70,57 @@ export async function saveOnPremFile(
   return { key, url: `/api/files/${key}` };
 }
 
+const ONPREM_FILE_MIME: Record<string, string> = {
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".gif": "image/gif",
+  ".svg": "image/svg+xml",
+  ".ico": "image/x-icon",
+  ".pdf": "application/pdf",
+};
+
+const ONPREM_IMAGE_MIME_TO_EXT: Record<string, string> = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/jpg": "jpg",
+  "image/webp": "webp",
+  "image/gif": "gif",
+  "image/svg+xml": "svg",
+  "image/x-icon": "ico",
+  "image/vnd.microsoft.icon": "ico",
+};
+
+const ONPREM_MAX_IMAGE_BYTES = 2 * 1024 * 1024;
+
+export function mimeTypeForFileKey(key: string): string {
+  const ext = path.extname(key.split("?")[0] ?? "").toLowerCase();
+  return ONPREM_FILE_MIME[ext] ?? "application/octet-stream";
+}
+
+export function decodeImageDataUrl(dataUrl: string): { mime: string; ext: string; buffer: Buffer } | null {
+  const match = /^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/.exec(String(dataUrl || "").replace(/\s/g, ""));
+  if (!match) return null;
+  const mime = match[1].toLowerCase();
+  const ext = ONPREM_IMAGE_MIME_TO_EXT[mime];
+  if (!ext) return null;
+  const buffer = Buffer.from(match[2], "base64");
+  if (!buffer.length || buffer.length > ONPREM_MAX_IMAGE_BYTES) return null;
+  return { mime, ext, buffer };
+}
+
+export async function saveOnPremImageDataUrl(
+  tenantId: number,
+  dataUrl: string,
+  prefix = "logo",
+): Promise<{ key: string; url: string; mime: string } | null> {
+  const decoded = decodeImageDataUrl(dataUrl);
+  if (!decoded) return null;
+  const saved = await saveOnPremFile(tenantId, `${prefix}.${decoded.ext}`, decoded.buffer);
+  return { ...saved, mime: decoded.mime };
+}
+
 export async function readOnPremFile(key: string): Promise<Buffer | null> {
   const normalized = path.normalize(key).replace(/^(\.\.[/\\])+/, "");
   const root = onPremUploadDir();

@@ -23,8 +23,11 @@ import {
   type BosBadgeTone,
 } from "@/components/bos";
 import { useAuth } from "@/components/auth/AuthProvider";
+import { invalidateBrandingCache, usePlatformBranding } from "@/components/branding/BrandingProvider";
+import { usePlatformConfig } from "@/components/config/ConfigProvider";
 import { OnPremUpdatesAdminTab } from "@/components/onprem/OnPremUpdatesAdminTab";
 import { api } from "@/lib/api";
+import { publicAssetUrl } from "@/lib/base-path";
 
 type Tab = "license" | "updates" | "sso" | "users" | "smtp";
 
@@ -76,7 +79,7 @@ type SsoProviderItem = {
   endpoints: Record<string, string>;
 };
 
-type BranchItem = { id: number; businessName: string; gstin: string | null; isDefault: boolean; active: boolean };
+type BranchItem = { id: number; businessName: string; gstin: string | null; logoUrl?: string | null; isDefault: boolean; active: boolean };
 type UserItem = {
   id: number;
   email: string;
@@ -120,6 +123,9 @@ function licenseTone(mode: string): BosBadgeTone {
 
 export default function OnPremAdminPage() {
   const { user, loading: authLoading, logout } = useAuth();
+  const { branding, refresh: refreshBranding } = usePlatformBranding();
+  const { refresh: refreshConfig } = usePlatformConfig();
+  const [logoBusyBranchId, setLogoBusyBranchId] = useState<number | null>(null);
   const searchParams = useSearchParams();
   const initialTab = (() => {
     const q = searchParams?.get("tab");
@@ -607,15 +613,96 @@ export default function OnPremAdminPage() {
     );
   }
 
+  const uploadBranchLogo = async (branchId: number, file: File) => {
+    if (file.size > 2 * 1024 * 1024) {
+      setNotice({ tone: "coral", title: "Logo must be 2 MB or smaller" });
+      return;
+    }
+    setLogoBusyBranchId(branchId);
+    setNotice(null);
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ""));
+        reader.onerror = () => reject(new Error("Could not read image file"));
+        reader.readAsDataURL(file);
+      });
+      await api(`/onprem/admin/branches/${branchId}`, {
+        method: "PUT",
+        body: JSON.stringify({ logoDataUrl: dataUrl }),
+      });
+      invalidateBrandingCache();
+      await Promise.all([loadAll(), refreshBranding(), refreshConfig()]);
+      setNotice({ tone: "emerald", title: "Company logo updated" });
+    } catch (err) {
+      setNotice({ tone: "coral", title: "Could not upload logo", text: err instanceof Error ? err.message : undefined });
+    } finally {
+      setLogoBusyBranchId(null);
+    }
+  };
+
+  const clearBranchLogo = async (branchId: number) => {
+    setLogoBusyBranchId(branchId);
+    setNotice(null);
+    try {
+      await api(`/onprem/admin/branches/${branchId}`, {
+        method: "PUT",
+        body: JSON.stringify({ clearLogo: true }),
+      });
+      invalidateBrandingCache();
+      await Promise.all([loadAll(), refreshBranding(), refreshConfig()]);
+      setNotice({ tone: "emerald", title: "Branch logo cleared" });
+    } catch (err) {
+      setNotice({ tone: "coral", title: "Could not remove logo", text: err instanceof Error ? err.message : undefined });
+    } finally {
+      setLogoBusyBranchId(null);
+    }
+  };
+
+  const syncLogoFromJbtOnline = async () => {
+    setLogoBusyBranchId(-1);
+    setNotice(null);
+    try {
+      await api("/onprem/admin/license/refresh", {
+        method: "POST",
+        body: JSON.stringify({ forceLogoSync: true }),
+      });
+      invalidateBrandingCache();
+      await Promise.all([loadAll(), refreshBranding(), refreshConfig()]);
+      setNotice({ tone: "emerald", title: "Synced company logo from JBT Online" });
+    } catch (err) {
+      setNotice({ tone: "coral", title: "Logo sync failed", text: err instanceof Error ? err.message : undefined });
+    } finally {
+      setLogoBusyBranchId(null);
+    }
+  };
+
   return (
     <BosRoot canvas>
       <main style={{ maxWidth: 1120, margin: "0 auto", padding: "28px 20px", display: "grid", gap: 18 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
-          <div>
-            <h1 style={{ margin: 0, fontSize: 23, fontWeight: 700 }}>On-Premise IT Admin Console</h1>
-            <p className="bos-text-muted" style={{ margin: "4px 0 0", fontSize: 13 }}>
-              {licInfo?.organizationName || user.organizationName} · Product: <strong>{(licInfo?.product || user.product || "ims").toUpperCase()}</strong>
-            </p>
+          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            {branding.logoUrl ? (
+              <img
+                src={branding.logoUrl}
+                alt={licInfo?.organizationName || "Company Logo"}
+                style={{
+                  width: 40,
+                  height: 40,
+                  borderRadius: 10,
+                  objectFit: "contain",
+                  background: "var(--bos-surface, #ffffff)",
+                  border: "1px solid var(--bos-border, rgba(148,163,184,0.28))",
+                  padding: 4,
+                }}
+              />
+            ) : null}
+            <div>
+              <h1 style={{ margin: 0, fontSize: 23, fontWeight: 700 }}>On-Premise IT Admin Console</h1>
+              <p className="bos-text-muted" style={{ margin: "4px 0 0", fontSize: 13 }}>
+                {licInfo?.organizationName || user.organizationName} · Product: <strong>{(licInfo?.product || user.product || "ims").toUpperCase()}</strong>
+              </p>
+            </div>
           </div>
           <div style={{ display: "flex", gap: 8 }}>
             <Link href="/" className="bos-btn bos-btn-secondary" style={{ textDecoration: "none" }}>
@@ -861,31 +948,89 @@ export default function OnPremAdminPage() {
         {tab === "users" ? (
           <div style={{ display: "grid", gap: 16 }}>
             <Card style={{ display: "grid", gap: 12 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <h2 style={{ margin: 0, fontSize: 16 }}>Company Branches / Tenants</h2>
-                <Button size="sm" variant="primary" onClick={() => setBranchDialogOpen(true)}>
-                  + Add Branch
-                </Button>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+                <h2 style={{ margin: 0, fontSize: 16 }}>Company Branches / Tenants &amp; Logo</h2>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <Button
+                    size="sm"
+                    disabled={logoBusyBranchId !== null}
+                    onClick={() => void syncLogoFromJbtOnline()}
+                  >
+                    {logoBusyBranchId === -1 ? "Syncing…" : "Sync Logo from JBT Online"}
+                  </Button>
+                  <Button size="sm" variant="primary" onClick={() => setBranchDialogOpen(true)}>
+                    + Add Branch
+                  </Button>
+                </div>
               </div>
               <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
                 <thead>
                   <tr style={{ textAlign: "left", borderBottom: "1px solid var(--bos-border, #e5e7eb)" }}>
-                    <th style={{ padding: 8 }}>ID</th>
+                    <th style={{ padding: 8 }}>Logo</th>
                     <th style={{ padding: 8 }}>Branch Name</th>
                     <th style={{ padding: 8 }}>GSTIN</th>
                     <th style={{ padding: 8 }}>Status</th>
+                    <th style={{ padding: 8 }}>Company Logo</th>
                   </tr>
                 </thead>
                 <tbody>
                   {branches.map((b) => (
                     <tr key={b.id} style={{ borderBottom: "1px solid var(--bos-border-subtle, #f1f5f9)" }}>
-                      <td style={{ padding: 8 }}>{b.id}</td>
+                      <td style={{ padding: 8, width: 52 }}>
+                        {b.logoUrl ? (
+                          <img
+                            src={publicAssetUrl(b.logoUrl)}
+                            alt={b.businessName}
+                            style={{
+                              width: 36,
+                              height: 36,
+                              objectFit: "contain",
+                              borderRadius: 8,
+                              background: "#fff",
+                              border: "1px solid var(--bos-border, #e5e7eb)",
+                              padding: 3,
+                            }}
+                          />
+                        ) : (
+                          <span className="bos-text-muted" style={{ fontSize: 11 }}>None</span>
+                        )}
+                      </td>
                       <td style={{ padding: 8 }}>
                         <strong>{b.businessName}</strong> {b.isDefault ? "(Default)" : ""}
                       </td>
                       <td style={{ padding: 8 }}>{b.gstin || "—"}</td>
                       <td style={{ padding: 8 }}>
                         <Badge tone={b.active ? "emerald" : "neutral"}>{b.active ? "active" : "inactive"}</Badge>
+                      </td>
+                      <td style={{ padding: 8 }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                          <label
+                            className="bos-btn bos-btn-secondary"
+                            style={{ cursor: logoBusyBranchId === b.id ? "wait" : "pointer", fontSize: 12, padding: "4px 10px" }}
+                          >
+                            {logoBusyBranchId === b.id ? "Saving…" : b.logoUrl ? "Replace Logo" : "Upload Logo"}
+                            <input
+                              type="file"
+                              accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
+                              style={{ display: "none" }}
+                              disabled={logoBusyBranchId !== null}
+                              onChange={(e) => {
+                                const f = e.target.files?.[0];
+                                e.target.value = "";
+                                if (f) void uploadBranchLogo(b.id, f);
+                              }}
+                            />
+                          </label>
+                          {b.logoUrl ? (
+                            <Button
+                              size="sm"
+                              disabled={logoBusyBranchId !== null}
+                              onClick={() => void clearBranchLogo(b.id)}
+                            >
+                              Remove
+                            </Button>
+                          ) : null}
+                        </div>
                       </td>
                     </tr>
                   ))}

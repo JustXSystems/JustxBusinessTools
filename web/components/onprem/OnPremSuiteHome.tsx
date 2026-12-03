@@ -5,6 +5,9 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Badge, BosRoot, Button, Card, Footnote, Grid } from "@/components/bos";
 import { useAuth } from "@/components/auth/AuthProvider";
+import { usePlatformBranding } from "@/components/branding/BrandingProvider";
+import { useNavLauncher } from "@/components/config/ConfigProvider";
+import { publicAssetUrl } from "@/lib/base-path";
 import { isProductEnabled, resolveEffectiveOnPremProduct } from "@/lib/deployment-mode";
 
 /**
@@ -14,7 +17,10 @@ import { isProductEnabled, resolveEffectiveOnPremProduct } from "@/lib/deploymen
  */
 export function OnPremSuiteHome() {
   const { user, loading, logout } = useAuth();
+  const { branding } = usePlatformBranding();
+  const { companyLogo } = useNavLauncher();
   const router = useRouter();
+  const logoSrc = companyLogo ? publicAssetUrl(companyLogo) : branding.logoUrl;
   const runtimeProduct = user?.license?.product ?? user?.product ?? null;
   const product = resolveEffectiveOnPremProduct(runtimeProduct);
   const allowed =
@@ -51,12 +57,30 @@ export function OnPremSuiteHome() {
     <BosRoot canvas>
       <main style={{ maxWidth: 960, margin: "0 auto", padding: "40px 20px", display: "grid", gap: 24 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
-          <div>
-            <h1 style={{ margin: 0, fontSize: 26, fontWeight: 700 }}>{user.organizationName || "Justxsystems On-Premise Suite"}</h1>
-            <p className="bos-text-muted" style={{ margin: "4px 0 0", fontSize: 13 }}>
-              Signed in as <strong>{user.name || user.email}</strong> ({user.role})
-              {user.authSource && user.authSource !== "local" ? ` · via ${user.authSource.toUpperCase()} SSO` : ""}
-            </p>
+          <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+            {logoSrc ? (
+              <img
+                src={logoSrc}
+                alt={user.organizationName || "Company Logo"}
+                style={{
+                  width: 44,
+                  height: 44,
+                  borderRadius: 10,
+                  objectFit: "contain",
+                  background: "var(--bos-surface, #ffffff)",
+                  border: "1px solid var(--bos-border, rgba(148,163,184,0.28))",
+                  padding: 4,
+                  flexShrink: 0,
+                }}
+              />
+            ) : null}
+            <div>
+              <h1 style={{ margin: 0, fontSize: 26, fontWeight: 700 }}>{user.organizationName || "Justxsystems On-Premise Suite"}</h1>
+              <p className="bos-text-muted" style={{ margin: "4px 0 0", fontSize: 13 }}>
+                Signed in as <strong>{user.name || user.email}</strong> ({user.role})
+                {user.authSource && user.authSource !== "local" ? ` · via ${user.authSource.toUpperCase()} SSO` : ""}
+              </p>
+            </div>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
             {lic ? (

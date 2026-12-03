@@ -1,9 +1,13 @@
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import type { Pool, RowDataPacket } from "mysql2/promise";
 import { pool } from "../db.js";
 import { getOrgFeatureSwitches } from "./feature-switches.js";
 import { getProfileImsModules } from "./ims-profile-modules.js";
 import { INNODB_UTF8MB4_UNICODE } from "./mysql-charset.js";
 import { getLatestOnPremRelease, type OnPremReleaseInfo } from "./onprem-release.js";
+import { extractLocalFileKey, isPathInsideRoot, localUploadDir } from "./storage.js";
 import {
   decodePemEnv,
   derivePublicKeyPem,
@@ -64,6 +68,24 @@ export type OnPremLicenseAuditRow = {
   createdAt: string;
 };
 
+export type OnPremCompanyProfilePush = {
+  businessName: string | null;
+  gstin: string | null;
+  pan: string | null;
+  state: string | null;
+  stateCode: string | null;
+  addressLine1: string | null;
+  addressLine2: string | null;
+  phone: string | null;
+  email: string | null;
+  logoSha256: string | null;
+  logoMime: string | null;
+  /** Base64 image data URI pushed whenever client's currentLogoSha256 differs (or omitted). */
+  logoDataUrl?: string | null;
+  /** External HTTPS logo URL (e.g. S3/CDN) if not stored locally. */
+  logoUrl?: string | null;
+};
+
 export type VerifyLicenseRequest = {
   licenseKey: string;
   installationId: string;
@@ -73,6 +95,7 @@ export type VerifyLicenseRequest = {
   activeUserCount?: number;
   branchCount?: number;
   appVersion?: string | null;
+  currentLogoSha256?: string | null;
   nonce: string;
   ip?: string | null;
   mode: "activate" | "login" | "heartbeat";
@@ -89,6 +112,7 @@ export type VerifyLicenseResponse =
       latestAppVersion?: string | null;
       releaseNotesUrl?: string | null;
       latestRelease?: OnPremReleaseInfo | null;
+      companyProfile?: OnPremCompanyProfilePush | null;
       registry?: { server: string; username: string; token: string } | null;
     }
   | {
@@ -763,6 +787,89 @@ export async function recordOnPremLicenseAuditEvent(
   await writeLicenseAudit(db, entry);
 }
 
+const LOGO_PUSH_MAX_BYTES = 2 * 1024 * 1024;
+const EXT_TO_IMAGE_MIME: Record<string, string> = {
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".gif": "image/gif",
+  ".svg": "image/svg+xml",
+  ".ico": "image/x-icon",
+};
+
+/**
+ * Resolve a SaaS `business_profiles.logo_data_url` into a portable payload that can be pushed
+ * to an On-Premise server during license activate / verify / heartbeat.
+ * Uses SHA-256 deduplication against `currentLogoSha256` so repeated heartbeats send zero image bytes.
+ */
+export async function resolveCompanyLogoForPush(
+  rawLogo: string | null | undefined,
+  opts?: {
+    currentLogoSha256?: string | null;
+    readLocalFile?: (key: string) => Promise<Buffer | null>;
+  },
+): Promise<{
+  logoSha256: string | null;
+  logoMime: string | null;
+  logoDataUrl?: string | null;
+  logoUrl?: string | null;
+}> {
+  const trimmed = typeof rawLogo === "string" ? rawLogo.trim() : "";
+  if (!trimmed) return { logoSha256: null, logoMime: null };
+  const clientSha = typeof opts?.currentLogoSha256 === "string" ? opts.currentLogoSha256.trim().toLowerCase() : "";
+
+  // 1. Inline base64 data URL
+  const dataMatch = /^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/.exec(trimmed.replace(/\s/g, ""));
+  if (dataMatch) {
+    const mime = dataMatch[1].toLowerCase();
+    const buf = Buffer.from(dataMatch[2], "base64");
+    if (!buf.length || buf.length > LOGO_PUSH_MAX_BYTES) return { logoSha256: null, logoMime: null };
+    const sha = createHash("sha256").update(buf).digest("hex");
+    if (clientSha && clientSha === sha) {
+      return { logoSha256: sha, logoMime: mime };
+    }
+    return { logoSha256: sha, logoMime: mime, logoDataUrl: `data:${mime};base64,${buf.toString("base64")}` };
+  }
+
+  // 2. Local SaaS upload (`/api/files/logos/...`) -> read bytes from local upload dir and inline
+  const localKey = extractLocalFileKey(trimmed);
+  if (localKey) {
+    try {
+      let buf: Buffer | null = null;
+      if (opts?.readLocalFile) {
+        buf = await opts.readLocalFile(localKey);
+      } else {
+        const root = localUploadDir();
+        const abs = path.resolve(root, localKey);
+        if (isPathInsideRoot(abs, root)) {
+          buf = await readFile(abs);
+        }
+      }
+      if (buf && buf.length > 0 && buf.length <= LOGO_PUSH_MAX_BYTES) {
+        const ext = path.extname(localKey).toLowerCase();
+        const mime = EXT_TO_IMAGE_MIME[ext] ?? "image/png";
+        const sha = createHash("sha256").update(buf).digest("hex");
+        if (clientSha && clientSha === sha) {
+          return { logoSha256: sha, logoMime: mime };
+        }
+        return { logoSha256: sha, logoMime: mime, logoDataUrl: `data:${mime};base64,${buf.toString("base64")}` };
+      }
+    } catch {
+      /* file missing on disk -> degrade gracefully without blocking license check */
+    }
+    return { logoSha256: null, logoMime: null };
+  }
+
+  // 3. External HTTPS URL (e.g. S3 / CDN)
+  if (/^https?:\/\//i.test(trimmed)) {
+    const sha = createHash("sha256").update(trimmed, "utf8").digest("hex");
+    return { logoSha256: sha, logoMime: null, logoUrl: trimmed };
+  }
+
+  return { logoSha256: null, logoMime: null };
+}
+
 /**
  * Core live verification engine executed on activation, every customer login, and periodic heartbeats.
  */
@@ -773,6 +880,7 @@ export async function verifyOnPremLicenseRequest(
     keyPair?: LicenseKeyPair;
     loadImsModules?: (profileId: number) => Promise<string[] | null>;
     loadFeatures?: (orgId: number) => Promise<Record<string, boolean>>;
+    readLocalFile?: (key: string) => Promise<Buffer | null>;
   },
 ): Promise<VerifyLicenseResponse> {
   const db = opts?.db ?? pool;
@@ -781,7 +889,9 @@ export async function verifyOnPremLicenseRequest(
 
   const keyHash = hashLicenseKey(req.licenseKey);
   const [rows] = await db.query<RowDataPacket[]>(
-    `SELECT l.*, bp.business_name, bp.gstin, o.name AS organization_name,
+    `SELECT l.*, bp.business_name, bp.gstin, bp.pan, bp.state, bp.state_code,
+            bp.address_line1, bp.address_line2, bp.phone, bp.email, bp.logo_data_url,
+            o.name AS organization_name,
             COALESCE(m.approval_status, 'approved') AS approval_status, m.archived_at
      FROM onprem_licenses l
      LEFT JOIN business_profiles bp ON bp.id = l.business_profile_id
@@ -950,7 +1060,27 @@ export async function verifyOnPremLicenseRequest(
     detail: { mode: req.mode, requestedProduct: req.product },
   });
 
-  const latestRelease = await getLatestOnPremRelease(db).catch(() => null);
+  const [latestRelease, logoPush] = await Promise.all([
+    getLatestOnPremRelease(db).catch(() => null),
+    resolveCompanyLogoForPush(row.logo_data_url == null ? null : String(row.logo_data_url), {
+      currentLogoSha256: req.currentLogoSha256 ?? null,
+      readLocalFile: opts?.readLocalFile,
+    }).catch(() => ({ logoSha256: null, logoMime: null })),
+  ]);
+
+  const companyProfile: OnPremCompanyProfilePush = {
+    businessName: row.business_name == null ? null : String(row.business_name),
+    gstin: row.gstin == null ? null : String(row.gstin),
+    pan: row.pan == null ? null : String(row.pan),
+    state: row.state == null ? null : String(row.state),
+    stateCode: row.state_code == null ? null : String(row.state_code),
+    addressLine1: row.address_line1 == null ? null : String(row.address_line1),
+    addressLine2: row.address_line2 == null ? null : String(row.address_line2),
+    phone: row.phone == null ? null : String(row.phone),
+    email: row.email == null ? null : String(row.email),
+    ...logoPush,
+  };
+
   const regUser = process.env.ONPREM_REGISTRY_USER?.trim();
   const regToken = process.env.ONPREM_REGISTRY_TOKEN?.trim();
   const registry =
@@ -968,6 +1098,7 @@ export async function verifyOnPremLicenseRequest(
     latestAppVersion: latestRelease?.version ?? process.env.ONPREM_LATEST_VERSION?.trim() ?? null,
     releaseNotesUrl: latestRelease?.releaseNotesUrl ?? process.env.ONPREM_RELEASE_NOTES_URL?.trim() ?? null,
     latestRelease,
+    companyProfile,
     ...(registry ? { registry } : {}),
   };
 }
