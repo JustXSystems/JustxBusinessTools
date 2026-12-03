@@ -17,12 +17,10 @@ export function OnPremSuiteHome() {
   const router = useRouter();
   const runtimeProduct = user?.license?.product ?? user?.product ?? null;
   const product = resolveEffectiveOnPremProduct(runtimeProduct);
-  const imsAllowed =
-    isProductEnabled("ims", undefined, runtimeProduct) &&
-    (!user?.allowedProducts || user.allowedProducts.includes("ims"));
-  const bosAllowed =
-    isProductEnabled("bos", undefined, runtimeProduct) &&
-    (!user?.allowedProducts || user.allowedProducts.includes("bos"));
+  const allowed =
+    Array.isArray(user?.allowedProducts) && user.allowedProducts.length > 0 ? user.allowedProducts : null;
+  const imsAllowed = isProductEnabled("ims", undefined, runtimeProduct) && (!allowed || allowed.includes("ims"));
+  const bosAllowed = isProductEnabled("bos", undefined, runtimeProduct) && (!allowed || allowed.includes("bos"));
 
   useEffect(() => {
     if (product === "ims") {

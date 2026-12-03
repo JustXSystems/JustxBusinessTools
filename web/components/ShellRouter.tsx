@@ -20,7 +20,7 @@ export function ShellRouter({ children }: { children: ReactNode }) {
   const searchParams = useSearchParams();
   const router = useRouter();
   const { user, loading } = useAuth();
-  const onPrem = isOnPremDeployment();
+  const onPrem = isOnPremDeployment() || user?.deploymentMode === "onprem";
   const [setupChecked, setSetupChecked] = useState(!onPrem);
 
   useEffect(() => {

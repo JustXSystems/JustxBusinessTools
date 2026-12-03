@@ -15,7 +15,7 @@ export default function HomePage() {
   const searchParams = useSearchParams();
   const { branding, loading: brandingLoading } = usePlatformBranding();
 
-  if (isOnPremDeployment()) {
+  if (isOnPremDeployment() || user?.deploymentMode === "onprem") {
     return <OnPremSuiteHome />;
   }
 

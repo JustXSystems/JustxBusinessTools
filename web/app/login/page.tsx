@@ -24,6 +24,7 @@ import {
   defaultOnPremLandingPath,
   formatLicenseErrorMessage,
   isOnPremDeployment,
+  resolveEffectiveOnPremProduct,
 } from "@/lib/deployment-mode";
 import "@/components/admin/admin-console.css";
 
@@ -82,14 +83,21 @@ export default function LoginPage() {
     if (!fieldsUnlocked) setFieldsUnlocked(true);
   }
 
-  function redirectAfterLogin(user?: { isPlatformAdmin?: boolean; role?: string }) {
+  function redirectAfterLogin(user?: {
+    isPlatformAdmin?: boolean;
+    role?: string;
+    deploymentMode?: string;
+    product?: string;
+    license?: { product?: string | null };
+  }) {
     const params = new URLSearchParams(window.location.search);
     const next = params.get("next");
-    if (onPrem) {
+    if (onPrem || user?.deploymentMode === "onprem") {
+      const effective = resolveEffectiveOnPremProduct(user?.license?.product ?? user?.product ?? null);
       const dest =
         next && next.startsWith("/") && !next.startsWith("/login") && !next.startsWith("/setup")
           ? next
-          : defaultOnPremLandingPath();
+          : defaultOnPremLandingPath(effective);
       window.location.assign(withBasePath(dest));
       return;
     }

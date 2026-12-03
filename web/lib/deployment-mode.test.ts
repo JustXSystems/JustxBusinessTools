@@ -68,6 +68,25 @@ describe("deployment-mode helpers (SaaS vs On-Premise)", () => {
     expect(defaultOnPremLandingPath(resolveEffectiveOnPremProduct("suite", autoEnv))).toBe("/");
   });
 
+  it("reads literal process.env.NEXT_PUBLIC_* when env arg is omitted (required for Next.js client inlining)", () => {
+    const prevMode = process.env.NEXT_PUBLIC_DEPLOYMENT_MODE;
+    const prevProd = process.env.NEXT_PUBLIC_APP_PRODUCT;
+    try {
+      process.env.NEXT_PUBLIC_DEPLOYMENT_MODE = "onprem";
+      process.env.NEXT_PUBLIC_APP_PRODUCT = "suite";
+      expect(getDeploymentMode()).toBe("onprem");
+      expect(isOnPremDeployment()).toBe(true);
+      expect(getAppProduct()).toBe("suite");
+      expect(isProductEnabled("ims")).toBe(true);
+      expect(isProductEnabled("bos")).toBe(true);
+    } finally {
+      if (prevMode === undefined) delete process.env.NEXT_PUBLIC_DEPLOYMENT_MODE;
+      else process.env.NEXT_PUBLIC_DEPLOYMENT_MODE = prevMode;
+      if (prevProd === undefined) delete process.env.NEXT_PUBLIC_APP_PRODUCT;
+      else process.env.NEXT_PUBLIC_APP_PRODUCT = prevProd;
+    }
+  });
+
   it("formats actionable license and SSO error codes", () => {
     expect(formatLicenseErrorMessage("LICENSE_EXPIRED")).toContain("expired");
     expect(formatLicenseErrorMessage("LICENSE_REVOKED")).toContain("revoked");
