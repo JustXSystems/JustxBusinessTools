@@ -384,9 +384,14 @@ export default function OnPremAdminPage() {
   };
 
   const deleteSsoProvider = async (id: number) => {
-    await api(`/onprem/admin/sso/providers/${id}`, { method: "DELETE" });
-    setNotice({ tone: "emerald", title: "SSO provider removed." });
-    await loadAll();
+    setNotice(null);
+    try {
+      await api(`/onprem/admin/sso/providers/${id}`, { method: "DELETE" });
+      setNotice({ tone: "emerald", title: "SSO provider removed." });
+      await loadAll();
+    } catch (err) {
+      setNotice({ tone: "coral", title: "Could not remove SSO provider", text: err instanceof Error ? err.message : undefined });
+    }
   };
 
   const createUser = async (e: FormEvent) => {
@@ -416,19 +421,31 @@ export default function OnPremAdminPage() {
   };
 
   const updateUserProducts = async (u: UserItem, scope: "all" | "ims" | "bos") => {
-    await api(`/onprem/admin/users/${u.id}`, {
-      method: "PATCH",
-      body: JSON.stringify({ allowedProducts: scope === "all" ? null : [scope] }),
-    });
-    await loadAll();
+    setNotice(null);
+    try {
+      await api(`/onprem/admin/users/${u.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ allowedProducts: scope === "all" ? null : [scope] }),
+      });
+      setNotice({ tone: "emerald", title: `Updated app access for ${u.email}.` });
+      await loadAll();
+    } catch (err) {
+      setNotice({ tone: "coral", title: "Could not update app access", text: err instanceof Error ? err.message : undefined });
+    }
   };
 
   const toggleUserActive = async (u: UserItem) => {
-    await api(`/onprem/admin/users/${u.id}`, {
-      method: "PATCH",
-      body: JSON.stringify({ active: !u.active }),
-    });
-    await loadAll();
+    setNotice(null);
+    try {
+      await api(`/onprem/admin/users/${u.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ active: !u.active }),
+      });
+      setNotice({ tone: "emerald", title: `${u.email} ${!u.active ? "activated" : "deactivated"}.` });
+      await loadAll();
+    } catch (err) {
+      setNotice({ tone: "coral", title: "Could not update user status", text: err instanceof Error ? err.message : undefined });
+    }
   };
 
   const createBranch = async (e: FormEvent) => {
@@ -524,18 +541,28 @@ export default function OnPremAdminPage() {
   };
 
   const revokeSession = async (sessionId: number) => {
-    await api(`/onprem/admin/sessions/${sessionId}`, { method: "DELETE" });
-    setNotice({ tone: "emerald", title: `Session #${sessionId} revoked.` });
-    await loadAll();
+    setNotice(null);
+    try {
+      await api(`/onprem/admin/sessions/${sessionId}`, { method: "DELETE" });
+      setNotice({ tone: "emerald", title: `Session #${sessionId} revoked.` });
+      await loadAll();
+    } catch (err) {
+      setNotice({ tone: "coral", title: "Could not revoke session", text: err instanceof Error ? err.message : undefined });
+    }
   };
 
   const revokeAllOtherSessions = async () => {
-    await api("/onprem/admin/sessions/revoke-all", {
-      method: "POST",
-      body: JSON.stringify({ keepCurrent: true }),
-    });
-    setNotice({ tone: "emerald", title: "All other active sessions have been revoked." });
-    await loadAll();
+    setNotice(null);
+    try {
+      await api("/onprem/admin/sessions/revoke-all", {
+        method: "POST",
+        body: JSON.stringify({ keepCurrent: true }),
+      });
+      setNotice({ tone: "emerald", title: "All other active sessions have been revoked." });
+      await loadAll();
+    } catch (err) {
+      setNotice({ tone: "coral", title: "Could not revoke sessions", text: err instanceof Error ? err.message : undefined });
+    }
   };
 
   const startMfaSetup = async () => {
@@ -569,11 +596,16 @@ export default function OnPremAdminPage() {
   };
 
   const disableMfa = async () => {
-    await api("/auth/mfa/disable", { method: "POST" });
-    setMfaEnabled(false);
-    setMfaSecret("");
-    setMfaOtpauthUrl("");
-    setNotice({ tone: "emerald", title: "TOTP MFA disabled on your account." });
+    setNotice(null);
+    try {
+      await api("/auth/mfa/disable", { method: "POST" });
+      setMfaEnabled(false);
+      setMfaSecret("");
+      setMfaOtpauthUrl("");
+      setNotice({ tone: "emerald", title: "TOTP MFA disabled on your account." });
+    } catch (err) {
+      setNotice({ tone: "coral", title: "Could not disable MFA", text: err instanceof Error ? err.message : undefined });
+    }
   };
 
   const sendTestWhatsApp = async () => {
