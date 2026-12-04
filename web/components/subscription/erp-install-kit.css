@@ -1,0 +1,141 @@
+/* Deploy-console choices follow the active JBT theme (pill marks, accent, glass)
+   instead of flat gray squares. Action buttons use .btn in the component. */
+
+.ik-choice {
+  appearance: none;
+  position: relative;
+  display: flex;
+  width: 100%;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 0;
+  padding: 16px;
+  text-align: left;
+  cursor: pointer;
+  color: var(--text-hi);
+  background: var(--glass-2);
+  border: 1px solid var(--border-hair);
+  border-radius: var(--radius);
+  box-shadow: none;
+  transition: background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, transform 0.12s ease;
+}
+
+.ik-choice:hover {
+  background: var(--glass-3);
+  border-color: var(--border-hair-strong);
+  box-shadow: var(--shadow-soft);
+  transform: translateY(-1px);
+}
+
+.ik-choice:focus-visible {
+  outline: 2px solid rgba(var(--accent-rgb), 0.85);
+  outline-offset: 2px;
+}
+
+.ik-choice.is-selected {
+  background: rgba(var(--accent-rgb), 0.12);
+  border-color: rgba(var(--accent-rgb), 0.55);
+  box-shadow: 0 0 0 4px rgba(var(--accent-rgb), 0.14);
+  transform: none;
+}
+
+.ik-choice-mark {
+  margin-top: 4px;
+  display: flex;
+  height: 20px;
+  width: 20px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-hair-strong);
+  background: transparent;
+  color: transparent;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.ik-choice-mark.is-on {
+  border-color: transparent;
+  background: var(--grad);
+  color: var(--on-accent, var(--bg-0));
+}
+
+.ik-choice-body {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ik-choice-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-hi);
+}
+
+.ik-choice-desc {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--text-mid);
+}
+
+.ik-choice-badge,
+.ik-choice-tag,
+.ik-install-chip,
+.ik-os-mark {
+  border-radius: var(--radius-pill);
+}
+
+.ik-choice-badge {
+  width: fit-content;
+  padding: 2px 8px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--accent);
+  background: var(--grad-soft);
+  border: 1px solid rgba(var(--accent-rgb), 0.28);
+}
+
+.ik-choice-tag {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  padding: 2px 8px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--on-accent, var(--bg-0));
+  background: var(--grad);
+}
+
+.ik-os-mark {
+  display: flex;
+  height: 32px;
+  width: 32px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  color: var(--text-hi);
+  background: rgba(var(--accent-rgb), 0.12);
+  border: 1px solid rgba(var(--accent-rgb), 0.28);
+}
+
+.ik-install-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  font-weight: 700;
+  color: var(--text-hi);
+  background: var(--glass-3);
+  border: 1px solid var(--border-hair);
+}

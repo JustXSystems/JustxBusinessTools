@@ -274,7 +274,7 @@ export default function InstallKitPortalPage() {
                                   href={s.installedUrl}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="ik-cta ik-cta-ghost ik-cta-sm"
+                                  className="btn btn-primary btn-sm"
                                 >
                                   Open ERP →
                                 </a>

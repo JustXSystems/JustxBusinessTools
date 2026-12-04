@@ -22,6 +22,7 @@ import {
   type InstallerSession,
   type OnPremProduct,
 } from "@/lib/installer-kit-helpers";
+import "./erp-install-kit.css";
 
 const JUSTX_LOGO_DEFAULT = publicAssetUrl("/icons/justx-logo.png");
 const IMS_PRODUCT_ICON = publicAssetUrl("/icons/IMS/justx-invoice-icon.svg");
@@ -30,12 +31,11 @@ const BOS_PRODUCT_ICON = publicAssetUrl("/icons/BOS/png/mark-dark/bos-mark-dark-
 /** Standard desktop icon size (32 px). Inline style so no page CSS can resize it. */
 const ICON_32 = { width: 32, height: 32, maxWidth: 32, maxHeight: 32, flex: "none" } as const;
 
-/** Shared CTA styles — mirror the portal's "Open deploy console →" button. */
-const CTA_BASE =
-  "inline-flex items-center justify-center gap-2 rounded-[14px] px-[18px] py-3 text-[13.5px] font-bold transition duration-150 hover:-translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-200 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0";
-const CTA_PRIMARY = `${CTA_BASE} bg-gradient-to-br from-teal-300 via-teal-400 to-teal-500 text-[#042f2e] shadow-[0_14px_36px_rgba(45,212,191,0.28)] hover:brightness-110`;
-const CTA_GHOST = `${CTA_BASE} border border-teal-300/25 bg-slate-950/55 text-cyan-50 hover:border-teal-300/60 hover:bg-teal-950/60`;
-const CTA_SMALL = "!px-3.5 !py-2 !text-xs";
+/** Theme buttons (pill, accent) — same classes as the rest of JBT. */
+const BTN_PRIMARY = "btn btn-primary";
+const BTN_PRIMARY_SM = "btn btn-primary btn-sm";
+const BTN_SECONDARY_SM = "btn btn-secondary btn-sm";
+const BTN_GHOST_SM = "btn btn-ghost btn-sm";
 
 function ProductLogos({ product }: { product: OnPremProduct }) {
   return (
@@ -151,35 +151,20 @@ function ChoiceCard({
       aria-checked={selected}
       aria-label={label}
       onClick={onSelect}
-      className={`relative flex w-full items-start gap-3 rounded-2xl border-2 p-4 text-left transition duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-200 ${
-        selected
-          ? "border-teal-300 bg-teal-400/[0.14] shadow-[0_0_0_4px_rgba(45,212,191,0.12),0_12px_30px_rgba(45,212,191,0.12)]"
-          : "cursor-pointer border-slate-700/80 bg-slate-950/40 hover:-translate-y-px hover:border-slate-400 hover:bg-slate-900/70"
-      }`}
+      className={selected ? "ik-choice is-selected" : "ik-choice"}
     >
-      <span
-        aria-hidden
-        className={`mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 text-[11px] font-black ${
-          selected ? "border-teal-300 bg-teal-300 text-slate-950" : "border-slate-500 text-transparent"
-        }`}
-      >
+      <span aria-hidden className={selected ? "ik-choice-mark is-on" : "ik-choice-mark"}>
         ✓
       </span>
-      <span className="flex min-w-0 flex-1 flex-col gap-1.5">
-        <span className="flex items-center gap-2">
+      <span className="ik-choice-body">
+        <span className="ik-choice-title">
           {icon}
-          <span className={`text-sm font-bold ${selected ? "text-white" : "text-slate-200"}`}>{label}</span>
+          <span>{label}</span>
         </span>
-        <span className="text-[11.5px] leading-snug text-slate-400">{description}</span>
-        {badge ? (
-          <span className="w-fit rounded-md bg-slate-800/90 px-2 py-0.5 text-[10px] font-medium text-slate-300">{badge}</span>
-        ) : null}
+        <span className="ik-choice-desc">{description}</span>
+        {badge ? <span className="ik-choice-badge">{badge}</span> : null}
       </span>
-      {selected ? (
-        <span className="absolute right-3 top-3 rounded-full bg-teal-300 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-950">
-          Selected
-        </span>
-      ) : null}
+      {selected ? <span className="ik-choice-tag">Selected</span> : null}
     </button>
   );
 }
@@ -385,7 +370,7 @@ export function ErpInstallKitCard({
                 </p>
               </div>
             </div>
-            <Link href="/install-kit" className={`${CTA_GHOST} ${CTA_SMALL}`}>
+            <Link href="/install-kit" className={BTN_SECONDARY_SM}>
               Open installer portal →
             </Link>
           </div>
@@ -400,7 +385,7 @@ export function ErpInstallKitCard({
         {loadError ? (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-400/30 bg-rose-500/10 p-4 text-sm text-rose-200">
             <span>{loadError}</span>
-            <button type="button" className={`${CTA_GHOST} ${CTA_SMALL}`} onClick={() => void loadStatus(false)}>
+            <button type="button" className={BTN_SECONDARY_SM} onClick={() => void loadStatus(false)}>
               Retry →
             </button>
           </div>
@@ -410,7 +395,7 @@ export function ErpInstallKitCard({
               Subscribe to <strong>IMS Dealer ERP</strong>, <strong>BOS Enterprise</strong>, or <strong>both</strong> to
               unlock the On-Premise Installation Kit.
             </span>
-            <Link href="/subscription" className={`${CTA_PRIMARY} ${CTA_SMALL}`}>
+            <Link href="/subscription" className={BTN_PRIMARY_SM}>
               Open Tool Market →
             </Link>
           </div>
@@ -452,7 +437,7 @@ export function ErpInstallKitCard({
                       setCopied(false);
                     }}
                     icon={
-                      <span aria-hidden className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-800 text-base">
+                      <span aria-hidden className="ik-os-mark">
                         {p.icon}
                       </span>
                     }
@@ -470,12 +455,12 @@ export function ErpInstallKitCard({
                 aria-live="polite"
               >
                 <span className="font-semibold text-slate-400">You&apos;re installing:</span>
-                <span className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900/80 px-2 py-1 font-bold text-white">
+                <span className="ik-install-chip">
                   <ProductLogos product={selectedProduct} />
                   {formatProductLabel(selectedProduct)}
                 </span>
                 <span className="text-slate-500">on</span>
-                <span className="rounded-lg bg-slate-900/80 px-2.5 py-1.5 font-bold text-white">{platformLabel}</span>
+                <span className="ik-install-chip">{platformLabel}</span>
                 {activeKit ? (
                   <span className="ml-auto text-[11px] text-teal-200">
                     Kit ready · License {activeKit.licenseKeyPrefix ?? "auto-provisioned"} · valid until{" "}
@@ -520,7 +505,7 @@ export function ErpInstallKitCard({
                       type="button"
                       disabled={Boolean(generating) || !canGenerate}
                       onClick={() => void generateKit("zip")}
-                      className={CTA_PRIMARY}
+                      className={BTN_PRIMARY}
                     >
                       {generating === "zip"
                         ? "Preparing kit…"
@@ -552,7 +537,7 @@ export function ErpInstallKitCard({
                   )}
                   <div className="mt-auto flex flex-wrap items-center gap-2 pt-1">
                     {activeKit ? (
-                      <button type="button" onClick={() => void copyCommand()} className={CTA_PRIMARY}>
+                      <button type="button" onClick={() => void copyCommand()} className={BTN_PRIMARY}>
                         {copied ? "Copied ✓" : `Copy ${platformLabel} command →`}
                       </button>
                     ) : (
@@ -560,7 +545,7 @@ export function ErpInstallKitCard({
                         type="button"
                         disabled={Boolean(generating) || !canGenerate}
                         onClick={() => void generateKit("cmd")}
-                        className={CTA_GHOST}
+                        className={BTN_PRIMARY}
                       >
                         {generating === "cmd" ? "Generating…" : `Generate ${platformLabel} command →`}
                       </button>
@@ -576,7 +561,7 @@ export function ErpInstallKitCard({
                     type="button"
                     disabled={Boolean(generating)}
                     onClick={() => void generateKit("cmd", true)}
-                    className={`${CTA_GHOST} ${CTA_SMALL}`}
+                    className={BTN_GHOST_SM}
                   >
                     Generate a fresh kit →
                   </button>
@@ -616,7 +601,7 @@ export function ErpInstallKitCard({
                       href={latestSession.installedUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className={`${CTA_PRIMARY} ${CTA_SMALL}`}
+                      className={BTN_PRIMARY_SM}
                     >
                       Open installed ERP →
                     </a>
