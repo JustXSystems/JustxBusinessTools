@@ -1060,6 +1060,10 @@ export function validateAdminPassword(value) {
   if (pw.length > ADMIN_PASSWORD_MAX_LENGTH) {
     return `The admin password must be at most ${ADMIN_PASSWORD_MAX_LENGTH} characters (you entered ${pw.length}).`;
   }
+  // The sign-in form trims what is typed, so a password with edge spaces could never be entered again.
+  if (pw !== pw.trim()) {
+    return "The admin password must not start or end with a space (the sign-in form ignores them). Remove the spaces at the ends.";
+  }
   return null;
 }
 
@@ -2150,6 +2154,7 @@ function renderInstallerHtml(bootstrap) {
     if (!v || !v.trim()) return null; // blank = auto-generate
     if (v.length < PW_MIN) return "The admin password must be at least " + PW_MIN + " characters (you entered " + v.length + "). Use a longer one, or leave it blank to auto-generate a strong password.";
     if (v.length > PW_MAX) return "The admin password must be at most " + PW_MAX + " characters (you entered " + v.length + ").";
+    if (v !== v.trim()) return "The admin password must not start or end with a space (the sign-in form ignores them). Remove the spaces at the ends.";
     return null;
   }
 

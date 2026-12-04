@@ -131,6 +131,20 @@ Open **On-Premise IT Admin Console** at `https://erp.yourcompany.com/onprem-admi
   https://erp.yourcompany.com/login?local=1
   ```
 
+### Password Recovery (Forgot Password)
+Local accounts can recover access three ways. SSO accounts reset their password at your identity provider.
+
+1. **Self-service email link.** Users click **Forgot password?** on the sign-in page. This needs Email configured (SMTP or relay webhook) and `ONPREM_PUBLIC_URL` set to the address users open. The link is valid for 30 minutes, works once, and signs the user out of every device when used. Accounts with an authenticator app must also enter a code. The response never reveals whether an email exists.
+2. **Admin-issued link.** In **Admin Console → Users & Branches**, an Owner or Admin chooses **Reset password** on a user. The one-time link (24 hours) can be copied or emailed. Only Owners can reset Admin, Owner or break-glass accounts.
+3. **Server operator (nobody can sign in).** On the host run:
+   ```
+   docker compose exec api npm run onprem:reset-password                      # lists recoverable owner/break-glass accounts
+   docker compose exec api npm run onprem:reset-password -- --email you@company.com
+   ```
+   It prints a 30-minute link. Shell access to the server is the proof of ownership.
+
+New passwords must be 8-128 characters, must not start or end with a space, and cannot be a very common password or the user's email. Every reset is written to the audit log; the body of reset emails is redacted in the email outbox.
+
 ---
 
 ## 6. Backups, Upgrades & Rollback

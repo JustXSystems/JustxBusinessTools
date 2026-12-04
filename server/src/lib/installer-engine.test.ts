@@ -265,9 +265,13 @@ describe("Futuristic Local Interactive Installer Engine (Issue #80)", () => {
       expect(loginFile).toContain("Password: Abcd#1234");
     });
 
-    it("keeps spaces and special characters untouched (no trimming)", async () => {
-      await run("erp-pw-spaces", "  My Pass 2026  ");
-      expect(capturedSetupPayload?.adminPassword).toBe("  My Pass 2026  ");
+    it("keeps inner spaces untouched", async () => {
+      await run("erp-pw-spaces", "My Pass 2026");
+      expect(capturedSetupPayload?.adminPassword).toBe("My Pass 2026");
+    });
+
+    it("rejects edge spaces because sign-in trims the password", async () => {
+      await expect(run("erp-pw-edge", "  My Pass 2026  ")).rejects.toThrow(/must not start or end with a space/);
     });
 
     it("only generates a password when the field is blank", async () => {
