@@ -275,6 +275,41 @@
   background: rgba(4, 22, 30, 0.55);
 }
 
+.ik-cta-primary:hover {
+  filter: brightness(1.08);
+}
+
+.ik-cta-ghost:hover {
+  border-color: rgba(45, 212, 191, 0.6);
+  background: rgba(8, 48, 56, 0.75);
+}
+
+.ik-cta:focus-visible {
+  outline: 2px solid #99f6e4;
+  outline-offset: 3px;
+}
+
+.ik-cta-sm {
+  padding: 8px 14px;
+  font-size: 12.5px;
+  border-radius: 12px;
+}
+
+.ik-cta-icon {
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  object-fit: contain;
+}
+
+.ik-product-strip-label {
+  width: 100%;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--ik-muted);
+}
+
 .ik-visual {
   position: relative;
   height: min(280px, 42vw);
@@ -370,26 +405,6 @@
   align-items: center;
   gap: 10px;
   margin-top: 18px;
-}
-
-.ik-product-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 12px 6px 8px;
-  border-radius: 12px;
-  border: 1px solid var(--ik-line);
-  background: rgba(4, 22, 30, 0.65);
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--ik-text);
-}
-
-.ik-product-pill img {
-  width: 32px;
-  height: 32px;
-  border-radius: 4px;
-  object-fit: contain;
 }
 
 .ik-edition-cell {

@@ -41,119 +41,154 @@ function eligibility(products: OnPremProduct[]): InstallerEligibility {
 }
 
 function kit(product: OnPremProduct): GeneratedKitPayload {
-  const t = product;
   return {
     tokenId: 1,
-    token: `tok-${t}`,
+    token: `tok-${product}`,
     tokenPrefix: "jbt_inst_x",
     product,
     licenseId: 1,
     licenseKeyPrefix: `JBT-${product.toUpperCase()}-AAAA`,
     expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
     downloads: {
-      windowsZip: `https://x/dl?platform=windows&token=${t}`,
-      linuxZip: `https://x/dl?platform=linux&token=${t}`,
-      macosZip: `https://x/dl?platform=macos&token=${t}`,
-      windowsCmd: `WIN-CMD-${t}`,
-      linuxCmd: `LINUX-CMD-${t}`,
-      macosCmd: `MAC-CMD-${t}`,
+      windowsZip: `https://x/dl?platform=windows&token=${product}`,
+      linuxZip: `https://x/dl?platform=linux&token=${product}`,
+      macosZip: `https://x/dl?platform=macos&token=${product}`,
+      windowsCmd: `WIN-CMD-${product}`,
+      linuxCmd: `LINUX-CMD-${product}`,
+      macosCmd: `MAC-CMD-${product}`,
     },
   };
 }
 
-function setup(products: OnPremProduct[]) {
+function setup(products: OnPremProduct[], props: Parameters<typeof ErpInstallKitCard>[0] = { fullPage: true }) {
   apiMock.mockImplementation(async (path: string, init?: { body?: string }) => {
     if (path.endsWith("/eligibility")) return { eligibility: eligibility(products), sessions: [] };
     if (path.endsWith("/generate")) return kit((JSON.parse(init?.body ?? "{}").product ?? "ims") as OnPremProduct);
     throw new Error(`unexpected ${path}`);
   });
-  render(<ErpInstallKitCard fullPage />);
+  return render(<ErpInstallKitCard {...props} />);
 }
 
 const generateCalls = () => apiMock.mock.calls.filter((c) => String(c[0]).endsWith("/generate"));
 const click = (name: RegExp | string) => fireEvent.click(screen.getByRole("button", { name }));
+const pick = (name: string) => fireEvent.click(screen.getByRole("radio", { name }));
+const radio = (name: string) => screen.getByRole("radio", { name });
+const ready = () => screen.findByRole("radiogroup", { name: "ERP edition" });
+
+let downloaded: string[] = [];
+const origAnchorClick = HTMLAnchorElement.prototype.click;
 
 beforeEach(() => {
   canManage = true;
+  downloaded = [];
+  HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement) {
+    downloaded.push(this.href);
+  };
   Object.assign(navigator, { clipboard: { writeText: vi.fn(async () => undefined) } });
 });
 afterEach(() => {
+  HTMLAnchorElement.prototype.click = origAnchorClick;
   cleanup();
   vi.clearAllMocks();
 });
 
-describe("ErpInstallKitCard selections", () => {
-  it("defaults to the recommended edition (Suite) and the detected OS", async () => {
+describe("ErpInstallKitCard", () => {
+  it("defaults to the recommended edition (Suite) and the detected OS, exactly one checked per group", async () => {
     setup(["suite", "ims", "bos"]);
-    await screen.findByText(/ERP Edition to Deploy/);
-    expect(screen.getByRole("button", { name: /IMS \+ BOS Suite/ })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: /^Windows/ })).toHaveAttribute("aria-pressed", "true");
+    await ready();
+    expect(radio("IMS + BOS Suite")).toHaveAttribute("aria-checked", "true");
+    expect(radio("IMS Dealer ERP")).toHaveAttribute("aria-checked", "false");
+    expect(radio("BOS Enterprise")).toHaveAttribute("aria-checked", "false");
+    expect(radio("Windows")).toHaveAttribute("aria-checked", "true");
+    expect(screen.getAllByText("Selected")).toHaveLength(2);
   });
 
-  it("generates the 1-line command for the selected edition and OS", async () => {
+  it("selecting a card moves the checked state and the summary", async () => {
     setup(["suite", "ims", "bos"]);
-    await screen.findByText(/ERP Edition to Deploy/);
-    click(/BOS Enterprise$/);
-    click(/^Linux/);
-    click("Generate 1-Line Terminal Auto-Install");
+    await ready();
+    pick("BOS Enterprise");
+    pick("Linux");
+    expect(radio("BOS Enterprise")).toHaveAttribute("aria-checked", "true");
+    expect(radio("IMS + BOS Suite")).toHaveAttribute("aria-checked", "false");
+    expect(radio("Linux")).toHaveAttribute("aria-checked", "true");
+    expect(radio("Windows")).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByText(/You're installing/).parentElement).toHaveTextContent(/BOS Enterprise.*on.*Linux/);
+  });
+
+  it("shows the edition card even when the plan has a single edition", async () => {
+    setup(["ims"]);
+    await ready();
+    expect(radio("IMS Dealer ERP")).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("generates the command for the selected edition and OS", async () => {
+    setup(["suite", "ims", "bos"]);
+    await ready();
+    pick("BOS Enterprise");
+    pick("Linux");
+    click("Generate Linux command →");
     await screen.findByText("LINUX-CMD-bos");
     expect(JSON.parse(generateCalls().at(-1)![1].body)).toEqual({ product: "bos" });
-    expect(screen.getByText(/Linux Slim Kit Ready/)).toBeInTheDocument();
   });
 
-  it("switching OS after generating swaps the command and zip link without regenerating", async () => {
+  it("switching OS after generating swaps command and download without regenerating", async () => {
     setup(["ims"]);
-    await screen.findByRole("button", { name: /Generate 1-Line/ });
-    click("Generate 1-Line Terminal Auto-Install");
+    await ready();
+    click("Generate Windows command →");
     await screen.findByText("WIN-CMD-ims");
-    const calls = generateCalls().length;
-    click(/^macOS/);
+    pick("macOS");
     expect(screen.getByText("MAC-CMD-ims")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /macOS .ZIP Again/ })).toHaveAttribute(
-      "href",
-      "https://x/dl?platform=macos&token=ims",
-    );
-    expect(generateCalls().length).toBe(calls);
+    click("Download macOS kit again →");
+    expect(downloaded).toContain("https://x/dl?platform=macos&token=ims");
+    expect(generateCalls()).toHaveLength(1);
   });
 
   it("switching edition hides the old kit and asks to generate a new one", async () => {
     setup(["suite", "ims", "bos"]);
-    await screen.findByText(/ERP Edition to Deploy/);
-    click("Generate 1-Line Terminal Auto-Install");
+    await ready();
+    click("Generate Windows command →");
     await screen.findByText("WIN-CMD-suite");
-    click(/IMS Dealer ERP$/);
+    pick("IMS Dealer ERP");
     expect(screen.queryByText("WIN-CMD-suite")).toBeNull();
     expect(screen.getByText(/previous kit was for IMS \+ BOS Suite/)).toBeInTheDocument();
-    click("Generate 1-Line Terminal Auto-Install");
+    click("Generate Windows command →");
     await screen.findByText("WIN-CMD-ims");
   });
 
-  it("Download button generates a kit and triggers the zip download for the chosen OS", async () => {
+  it("Download generates a kit and downloads the zip for the chosen OS", async () => {
     setup(["bos"]);
-    const clicked: string[] = [];
-    const orig = HTMLAnchorElement.prototype.click;
-    HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement) {
-      clicked.push(this.href);
-    };
-    try {
-      await screen.findByRole("button", { name: /Download Slim Windows Kit/ });
-      click(/^Linux/);
-      click(/Download Slim Linux Kit/);
-      await waitFor(() => expect(clicked).toContain("https://x/dl?platform=linux&token=bos"));
-      expect(await screen.findByText("LINUX-CMD-bos")).toBeInTheDocument();
-    } finally {
-      HTMLAnchorElement.prototype.click = orig;
-    }
+    await ready();
+    pick("Linux");
+    click("Download Linux kit (.zip) →");
+    await waitFor(() => expect(downloaded).toContain("https://x/dl?platform=linux&token=bos"));
+    expect(await screen.findByText("LINUX-CMD-bos")).toBeInTheDocument();
   });
 
-  it("Copy 1-Line Command copies the command for the selected OS", async () => {
+  it("Copy copies the command for the selected OS", async () => {
     setup(["ims"]);
-    await screen.findByRole("button", { name: /Generate 1-Line/ });
-    click(/^macOS/);
-    click("Generate 1-Line Terminal Auto-Install");
+    await ready();
+    pick("macOS");
+    click("Generate macOS command →");
     await screen.findByText("MAC-CMD-ims");
-    click("Copy 1-Line Command");
+    click("Copy macOS command →");
     await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalledWith("MAC-CMD-ims"));
+    expect(await screen.findByRole("button", { name: "Copied ✓" })).toBeInTheDocument();
+  });
+
+  it("Generate a fresh kit issues a new token", async () => {
+    setup(["ims"]);
+    await ready();
+    click("Generate Windows command →");
+    await screen.findByText("WIN-CMD-ims");
+    click("Generate a fresh kit →");
+    await waitFor(() => expect(generateCalls()).toHaveLength(2));
+  });
+
+  it("requestedProduct (hero Deploy buttons) preselects that edition", async () => {
+    const view = setup(["suite", "ims", "bos"]);
+    await ready();
+    view.rerender(<ErpInstallKitCard fullPage requestedProduct={{ product: "bos", nonce: 1 }} />);
+    await waitFor(() => expect(radio("BOS Enterprise")).toHaveAttribute("aria-checked", "true"));
   });
 
   it("shows the server error inline when generation fails", async () => {
@@ -162,16 +197,26 @@ describe("ErpInstallKitCard selections", () => {
       throw new Error("Your current subscription does not include IMS.");
     });
     render(<ErpInstallKitCard fullPage />);
-    await screen.findByRole("button", { name: /Generate 1-Line/ });
-    click("Generate 1-Line Terminal Auto-Install");
+    await ready();
+    click("Generate Windows command →");
     expect(await screen.findByRole("alert")).toHaveTextContent(/does not include IMS/);
   });
 
-  it("disables generation for non Owner/Admin users", async () => {
+  it("disables generation for non Owner/Admin users and explains why", async () => {
     canManage = false;
     setup(["ims"]);
-    const btn = await screen.findByRole("button", { name: /Generate 1-Line/ });
-    expect(btn).toBeDisabled();
-    expect(screen.getByRole("button", { name: /Download Slim/ })).toBeDisabled();
+    await ready();
+    expect(screen.getByRole("button", { name: "Generate Windows command →" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Download Windows kit (.zip) →" })).toBeDisabled();
+    expect(screen.getByText(/Only an organization Owner or Admin/)).toBeInTheDocument();
+  });
+
+  it("not subscribed: offers a Tool Market button", async () => {
+    apiMock.mockImplementation(async () => ({
+      eligibility: { ...eligibility([]), eligible: false, recommendedProduct: null },
+      sessions: [],
+    }));
+    render(<ErpInstallKitCard fullPage />);
+    expect(await screen.findByRole("link", { name: "Open Tool Market →" })).toHaveAttribute("href", "/subscription");
   });
 });

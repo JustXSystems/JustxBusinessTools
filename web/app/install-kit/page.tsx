@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { usePlatformBranding } from "@/components/branding/BrandingProvider";
-import { ErpInstallKitCard } from "@/components/subscription/ErpInstallKitCard";
+import { ErpInstallKitCard, type InstallKitProductRequest } from "@/components/subscription/ErpInstallKitCard";
 import { api } from "@/lib/api";
 import { publicAssetUrl } from "@/lib/base-path";
 import {
@@ -13,6 +13,7 @@ import {
   formatStageLabel,
   type InstallerEligibility,
   type InstallerSession,
+  type OnPremProduct,
 } from "@/lib/installer-kit-helpers";
 import "./install-kit.css";
 
@@ -55,6 +56,7 @@ export default function InstallKitPortalPage() {
   const { branding } = usePlatformBranding();
   const [eligibility, setEligibility] = useState<InstallerEligibility | null>(null);
   const [sessions, setSessions] = useState<InstallerSession[]>([]);
+  const [requestedProduct, setRequestedProduct] = useState<InstallKitProductRequest | null>(null);
   const justxLogo = branding?.logoUrl ? publicAssetUrl(branding.logoUrl) : DEFAULT_JUSTX_LOGO;
 
   useEffect(() => {
@@ -81,7 +83,10 @@ export default function InstallKitPortalPage() {
           ? "Manage BOS license"
           : "Manage ERP licenses";
 
-  const scrollToConsole = () => {
+  const deployable: OnPremProduct[] = eligibility?.availableProducts ?? [];
+
+  const scrollToConsole = (product?: OnPremProduct) => {
+    if (product) setRequestedProduct({ product, nonce: Date.now() });
     document.getElementById("ik-deploy-console")?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
@@ -118,33 +123,13 @@ export default function InstallKitPortalPage() {
               One command, or extract the kit and run its launcher. Signed manifests, verified downloads, Docker bring-up, and
               zero-touch license activation — so you can open the ERP immediately.
             </p>
-            {showIms || showBos ? (
-              <div className="ik-product-strip" aria-label="Subscribed ERP products">
-                {showIms ? (
-                  <span className="ik-product-pill">
-                    <span className="ik-logo-zoom">
-                      <img src={IMS_ICON} alt="Justxsystems IMS" />
-                    </span>
-                    IMS Dealer ERP
-                  </span>
-                ) : null}
-                {showBos ? (
-                  <span className="ik-product-pill">
-                    <span className="ik-logo-zoom">
-                      <img src={BOS_ICON} alt="Justxsystems BOS" />
-                    </span>
-                    BOS Enterprise
-                  </span>
-                ) : null}
-              </div>
-            ) : null}
             <div className="ik-cta-row">
               {!loading && !user ? (
                 <Link href="/login" className="ik-cta ik-cta-primary">
                   Sign in to deploy →
                 </Link>
               ) : (
-                <button type="button" className="ik-cta ik-cta-primary" onClick={scrollToConsole}>
+                <button type="button" className="ik-cta ik-cta-primary" onClick={() => scrollToConsole()}>
                   Open deploy console →
                 </button>
               )}
@@ -152,6 +137,23 @@ export default function InstallKitPortalPage() {
                 {manageLabel}
               </Link>
             </div>
+            {deployable.length > 0 ? (
+              <div className="ik-product-strip" aria-label="Deploy a subscribed ERP edition">
+                <span className="ik-product-strip-label">Your plan includes — deploy directly:</span>
+                {deployable.map((prod) => (
+                  <button
+                    key={prod}
+                    type="button"
+                    className="ik-cta ik-cta-ghost ik-cta-sm"
+                    onClick={() => scrollToConsole(prod)}
+                  >
+                    {prod === "ims" || prod === "suite" ? <img src={IMS_ICON} alt="" className="ik-cta-icon" /> : null}
+                    {prod === "bos" || prod === "suite" ? <img src={BOS_ICON} alt="" className="ik-cta-icon" /> : null}
+                    Deploy {formatProductLabel(prod)} →
+                  </button>
+                ))}
+              </div>
+            ) : null}
           </div>
 
           <div className="ik-visual">
@@ -209,7 +211,7 @@ export default function InstallKitPortalPage() {
                 <span>Ed25519 · SHA-256 · Docker</span>
               </div>
               <div className="ik-console-body">
-                <ErpInstallKitCard fullPage />
+                <ErpInstallKitCard fullPage requestedProduct={requestedProduct} />
               </div>
             </section>
 
@@ -272,9 +274,9 @@ export default function InstallKitPortalPage() {
                                   href={s.installedUrl}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="ik-link"
+                                  className="ik-cta ik-cta-ghost ik-cta-sm"
                                 >
-                                  Open →
+                                  Open ERP →
                                 </a>
                               ) : (
                                 "—"
