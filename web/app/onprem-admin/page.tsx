@@ -1194,7 +1194,11 @@ export default function OnPremAdminPage() {
                       </td>
                       <td style={{ padding: 8 }}>
                         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                          {u.authSource === "local" && u.active ? (
+                          {u.authSource === "local" &&
+                          u.active &&
+                          (user?.role === "owner" ||
+                            u.id === user?.id ||
+                            !(u.role === "owner" || u.role === "admin" || u.isLocalAdmin)) ? (
                             <Button size="sm" onClick={() => openPasswordReset(u)}>
                               Reset password
                             </Button>

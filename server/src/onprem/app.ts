@@ -67,7 +67,13 @@ import {
   sendOnPremWhatsApp,
 } from "./whatsapp-client.js";
 import { createOnPremSsoRouters, getSsoOnlyFlag } from "./sso/router.js";
-import { createAdminPasswordResetHandler, createPasswordResetRouter, type PasswordResetDeps } from "./password-reset.js";
+import {
+  actorMayManageCredentials,
+  createAdminPasswordResetHandler,
+  createPasswordResetRouter,
+  validateNewPassword,
+  type PasswordResetDeps,
+} from "./password-reset.js";
 import { generateTotpSecret, totpOtpauthUrl, verifyTotp } from "../lib/auth/totp.js";
 import { normalizePageLayoutSettings, type PageLayoutSettings } from "../lib/page-layout.js";
 import { normalizeNavLauncherSettings, type NavLauncherSettings } from "../lib/nav-launcher.js";
@@ -1152,6 +1158,18 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
       return;
     }
     const d = parsed.data;
+    const creator = req.onpremSession!;
+    if (d.role === "owner" && creator.role !== "owner" && !creator.isLocalAdmin) {
+      res.status(403).json({ code: "OWNER_REQUIRED", error: "Only an Owner can create another Owner." });
+      return;
+    }
+    if (d.password) {
+      const problem = validateNewPassword(d.password, { email: d.email });
+      if (problem) {
+        res.status(400).json({ code: "WEAK_PASSWORD", error: problem });
+        return;
+      }
+    }
     const passwordHash = d.password ? await hashLocalPassword(d.password) : null;
     const normAllowed = normalizeAllowedProducts(d.allowedProducts);
     try {
@@ -1197,6 +1215,35 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
       return;
     }
     const d = parsed.data;
+    const actor = req.onpremSession!;
+    const [targetRows] = await db.query<RowDataPacket[]>(
+      `SELECT id, email, role, is_local_admin FROM onprem_users WHERE id = :id LIMIT 1`,
+      { id },
+    );
+    const target = Array.isArray(targetRows) ? targetRows[0] : null;
+    if (!target) {
+      res.status(404).json({ error: "User not found" });
+      return;
+    }
+    // Admins must not be able to take over (or promote into) more powerful accounts.
+    const targetIsOwnerLike = String(target.role) === "owner" || Number(target.is_local_admin ?? 0) === 1;
+    const actorIsOwner = actor.role === "owner" || actor.isLocalAdmin;
+    const mayManage = actorMayManageCredentials(actor, { id, role: target.role, isLocalAdmin: target.is_local_admin });
+    const touchesSensitive = d.password !== undefined || d.role !== undefined || d.active !== undefined;
+    if (
+      !actorIsOwner &&
+      ((targetIsOwnerLike && id !== actor.userId) || (!mayManage && touchesSensitive) || d.role === "owner")
+    ) {
+      res.status(403).json({ code: "OWNER_REQUIRED", error: "Only an Owner can change Owner, Admin or break-glass accounts." });
+      return;
+    }
+    if (d.password) {
+      const problem = validateNewPassword(d.password, { email: String(target.email) });
+      if (problem) {
+        res.status(400).json({ code: "WEAK_PASSWORD", error: problem });
+        return;
+      }
+    }
     const sets: string[] = [];
     const params: Record<string, string | number | null> = { id };
     if (d.name !== undefined) {
@@ -1227,10 +1274,14 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
     if (sets.length > 0) {
       await db.query(`UPDATE onprem_users SET ${sets.join(", ")} WHERE id = :id`, params);
     }
-    // A changed password must end every session that was opened with the old one.
+    // A changed password must end every session opened with the old one (but not the admin's own current session).
     if (d.password) {
       await db
-        .query(`UPDATE onprem_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE user_id = :id AND revoked_at IS NULL`, { id })
+        .query(
+          `UPDATE onprem_sessions SET revoked_at = CURRENT_TIMESTAMP
+           WHERE user_id = :id AND revoked_at IS NULL AND id <> :keep`,
+          { id, keep: id === actor.userId ? actor.sessionId : 0 },
+        )
         .catch(() => undefined);
     }
     // Security: disabling a user immediately revokes all their active sessions

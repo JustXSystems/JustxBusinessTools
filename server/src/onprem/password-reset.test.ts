@@ -11,6 +11,7 @@ vi.mock("../middleware/rate-limit.js", () => ({
 }));
 import { generateTotpSecret, totpAt } from "../lib/auth/totp.js";
 import {
+  actorMayManageCredentials,
   createAdminPasswordResetHandler,
   createPasswordResetRouter,
   hashResetToken,
@@ -72,11 +73,13 @@ function createFakeDb() {
       const r = state.resets.find((x) => x.token_hash === p.hash);
       const u = r ? state.users.find((x) => x.id === r.user_id) : null;
       if (!r || !u) return [[], []];
-      return [[{ ...r, email: u.email, name: u.name, active: u.active, auth_source: u.auth_source, mfa_enabled: u.mfa_enabled, mfa_secret_enc: u.mfa_secret_enc }], []];
+      const msLeft = r.expires_at.getTime() - Date.now();
+      return [[{ ...r, is_live: msLeft > 0 ? 1 : 0, seconds_left: Math.floor(msLeft / 1000), email: u.email, name: u.name, active: u.active, auth_source: u.auth_source, mfa_enabled: u.mfa_enabled, mfa_secret_enc: u.mfa_secret_enc }], []];
     }
-    if (q.startsWith("SELECT COUNT(*) AS cnt FROM onprem_password_resets")) {
-      const since = p.since as Date;
-      return [[{ cnt: state.resets.filter((r) => r.user_id === p.userId && r.created_at > since).length }], []];
+    if (q.startsWith("SELECT COUNT(*) AS hourly")) {
+      const mine = state.resets.filter((r) => r.user_id === p.userId && r.created_at.getTime() > Date.now() - 3_600_000);
+      const recent = mine.filter((r) => r.created_at.getTime() > Date.now() - Number(p.coolSec) * 1000).length;
+      return [[{ hourly: mine.length, recent }], []];
     }
     if (q.startsWith("INSERT INTO onprem_password_resets")) {
       state.resets.push({
@@ -84,7 +87,7 @@ function createFakeDb() {
         user_id: Number(p.userId),
         token_hash: String(p.tokenHash),
         channel: String(p.channel),
-        expires_at: p.expiresAt as Date,
+        expires_at: new Date(Date.now() + Number(p.ttlSec) * 1000),
         used_at: null,
         revoked_at: null,
         failed_attempts: 0,
@@ -159,6 +162,21 @@ describe("validateNewPassword", () => {
     expect(validateNewPassword("jordan.smith", { email: "jordan.smith@acme.test" })).toMatch(/email/);
     expect(validateNewPassword("aaaaaaaabbbb")).toMatch(/repetitive/);
     expect(validateNewPassword(undefined)).toMatch(/at least 8/);
+  });
+});
+
+describe("actorMayManageCredentials", () => {
+  const admin = { userId: 5, role: "admin", isLocalAdmin: false };
+  it("lets owners and break-glass admins manage anyone", () => {
+    expect(actorMayManageCredentials({ userId: 1, role: "owner", isLocalAdmin: false }, { id: 9, role: "owner", isLocalAdmin: 0 })).toBe(true);
+    expect(actorMayManageCredentials({ userId: 1, role: "staff", isLocalAdmin: true }, { id: 9, role: "admin", isLocalAdmin: 0 })).toBe(true);
+  });
+  it("keeps admins to staff/viewer accounts and themselves", () => {
+    expect(actorMayManageCredentials(admin, { id: 9, role: "staff", isLocalAdmin: 0 })).toBe(true);
+    expect(actorMayManageCredentials(admin, { id: 5, role: "admin", isLocalAdmin: 0 })).toBe(true);
+    expect(actorMayManageCredentials(admin, { id: 9, role: "admin", isLocalAdmin: 0 })).toBe(false);
+    expect(actorMayManageCredentials(admin, { id: 9, role: "owner", isLocalAdmin: 0 })).toBe(false);
+    expect(actorMayManageCredentials(admin, { id: 9, role: "staff", isLocalAdmin: 1 })).toBe(false);
   });
 });
 

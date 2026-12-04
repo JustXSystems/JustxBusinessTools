@@ -119,6 +119,10 @@ function createInMemoryOnPremDb() {
       const u = users.find((x) => x.id === params?.userId);
       return [u ? [u] : [], []];
     }
+    if (sql.includes("FROM onprem_users WHERE id = :id")) {
+      const u = users.find((x) => x.id === params?.id);
+      return [u ? [u] : [], []];
+    }
     if (sql.includes("FROM onprem_users WHERE email = :email")) {
       const u = users.find((x) => x.email === params?.email);
       return [u ? [u] : [], []];

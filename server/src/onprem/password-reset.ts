@@ -55,6 +55,20 @@ export function validateNewPassword(password: unknown, ctx: { email?: string | n
   return null;
 }
 
+/**
+ * Who may change another account's credentials. Owners and break-glass admins may manage anyone; Admins may only
+ * manage staff/viewer accounts (and their own), never Owner, Admin or break-glass accounts.
+ */
+export function actorMayManageCredentials(
+  actor: { userId: number; role: string; isLocalAdmin: boolean },
+  target: { id: number; role: unknown; isLocalAdmin: unknown },
+): boolean {
+  if (actor.role === "owner" || actor.isLocalAdmin) return true;
+  if (target.id === actor.userId) return true;
+  const role = String(target.role ?? "staff");
+  return !(role === "owner" || role === "admin" || Number(target.isLocalAdmin ?? 0) === 1);
+}
+
 export function hashResetToken(token: string): string {
   return createHash("sha256").update(token, "utf8").digest("hex");
 }
@@ -94,14 +108,15 @@ export async function issueResetToken(
      WHERE user_id = :userId AND used_at IS NULL AND revoked_at IS NULL`,
     { userId: opts.userId },
   );
+  // All time math runs inside MySQL so it can never disagree with the DB clock/timezone of this host.
   await db.query(
     `INSERT INTO onprem_password_resets (user_id, token_hash, channel, expires_at, requested_ip, created_by_user_id)
-     VALUES (:userId, :tokenHash, :channel, :expiresAt, :ip, :createdBy)`,
+     VALUES (:userId, :tokenHash, :channel, DATE_ADD(CURRENT_TIMESTAMP, INTERVAL :ttlSec SECOND), :ip, :createdBy)`,
     {
       userId: opts.userId,
       tokenHash,
       channel: opts.channel,
-      expiresAt,
+      ttlSec: Math.max(1, Math.round(opts.ttlMs / 1000)),
       ip: opts.ip ? opts.ip.slice(0, 64) : null,
       createdBy: opts.createdByUserId ?? null,
     },
@@ -110,12 +125,14 @@ export async function issueResetToken(
 }
 
 type ResetLookup =
-  | { status: "ok"; row: RowDataPacket }
+  | { status: "ok"; row: RowDataPacket; secondsLeft: number }
   | { status: "invalid" | "expired" | "used" };
 
 async function lookupReset(db: Pool, token: string): Promise<ResetLookup> {
   const [rows] = await db.query<RowDataPacket[]>(
     `SELECT r.id, r.user_id, r.channel, r.expires_at, r.used_at, r.revoked_at, r.failed_attempts,
+            (r.expires_at > CURRENT_TIMESTAMP) AS is_live,
+            TIMESTAMPDIFF(SECOND, CURRENT_TIMESTAMP, r.expires_at) AS seconds_left,
             u.email, u.name, u.active, u.auth_source, u.mfa_enabled, u.mfa_secret_enc
      FROM onprem_password_resets r
      INNER JOIN onprem_users u ON u.id = r.user_id
@@ -128,9 +145,8 @@ async function lookupReset(db: Pool, token: string): Promise<ResetLookup> {
   if (row.used_at) return { status: "used" };
   if (row.revoked_at) return { status: "invalid" };
   if (Number(row.active) !== 1 || String(row.auth_source || "local") !== "local") return { status: "invalid" };
-  const exp = new Date(String(row.expires_at)).getTime();
-  if (Number.isNaN(exp) || exp <= Date.now()) return { status: "expired" };
-  return { status: "ok", row };
+  if (Number(row.is_live) !== 1) return { status: "expired" };
+  return { status: "ok", row, secondsLeft: Math.max(0, Number(row.seconds_left ?? 0)) };
 }
 
 export type ResetMail = { to: string; subject: string; text: string; html: string };
@@ -292,17 +308,15 @@ export function createPasswordResetRouter(deps: PasswordResetDeps): { router: Ro
           return;
         }
         // Throttle: one link per minute and at most MAX_REQUESTS_PER_HOUR per hour per account.
-        const [coolRows] = await db.query<RowDataPacket[]>(
-          `SELECT COUNT(*) AS cnt FROM onprem_password_resets WHERE user_id = :userId AND created_at > :since`,
-          { userId, since: new Date(Date.now() - RESEND_COOLDOWN_MS) },
+        const [throttleRows] = await db.query<RowDataPacket[]>(
+          `SELECT COUNT(*) AS hourly,
+                  COALESCE(SUM(created_at > DATE_SUB(CURRENT_TIMESTAMP, INTERVAL :coolSec SECOND)), 0) AS recent
+           FROM onprem_password_resets
+           WHERE user_id = :userId AND created_at > DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 1 HOUR)`,
+          { userId, coolSec: RESEND_COOLDOWN_MS / 1000 },
         );
-        const [hourRows] = await db.query<RowDataPacket[]>(
-          `SELECT COUNT(*) AS cnt FROM onprem_password_resets WHERE user_id = :userId AND created_at > :since`,
-          { userId, since: new Date(Date.now() - 3_600_000) },
-        );
-        const cool = Number(Array.isArray(coolRows) ? coolRows[0]?.cnt ?? 0 : 0);
-        const hour = Number(Array.isArray(hourRows) ? hourRows[0]?.cnt ?? 0 : 0);
-        if (cool > 0 || hour >= MAX_REQUESTS_PER_HOUR) return;
+        const t = Array.isArray(throttleRows) ? throttleRows[0] : null;
+        if (Number(t?.recent ?? 0) > 0 || Number(t?.hourly ?? 0) >= MAX_REQUESTS_PER_HOUR) return;
 
         const { token } = await issueResetToken(db, { userId, channel: "email", ttlMs: RESET_SELF_TTL_MS, ip });
         const org = await deps.organizationName().catch(() => "") || "Justxsystems ERP";
@@ -350,7 +364,7 @@ export function createPasswordResetRouter(deps: PasswordResetDeps): { router: Ro
     res.json({
       valid: true,
       email: maskEmail(String(row.email)),
-      expiresAt: new Date(String(row.expires_at)).toISOString(),
+      expiresAt: new Date(Date.now() + found.secondsLeft * 1000).toISOString(),
       mfaRequired: Number(row.mfa_enabled ?? 0) === 1 && Boolean(row.mfa_secret_enc),
     });
   });
@@ -485,9 +499,7 @@ export function createAdminPasswordResetHandler(deps: PasswordResetDeps): Reques
       res.status(400).json({ error: "Enable this user before sending a password reset." });
       return;
     }
-    const actorIsOwner = actor.role === "owner" || actor.isLocalAdmin;
-    const targetRole = String(target.role ?? "staff");
-    if (!actorIsOwner && (targetRole === "owner" || targetRole === "admin" || Number(target.is_local_admin ?? 0) === 1)) {
+    if (!actorMayManageCredentials(actor, { id, role: target.role, isLocalAdmin: target.is_local_admin })) {
       res.status(403).json({ code: "OWNER_REQUIRED", error: "Only an Owner can reset an Admin, Owner or break-glass account." });
       return;
     }
