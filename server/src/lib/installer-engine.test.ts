@@ -228,6 +228,63 @@ describe("Futuristic Local Interactive Installer Engine (Issue #80)", () => {
     expect(telemetryLog.some((t) => t.stage === "completed" && t.pct === 100)).toBe(true);
   });
 
+  describe("break-glass admin password", () => {
+    const okExec = async () => ({ code: 0, stdout: "Docker version 27.0.0", stderr: "" });
+    const run = async (name: string, adminPassword: string | undefined) => {
+      const issued = await generateInstallerKitToken({
+        organizationId: 5,
+        businessProfileId: 10,
+        actorUserId: 1,
+        product: "ims",
+        db,
+        encryptionKey: encKey,
+      });
+      capturedSetupPayload = null;
+      return runInstallationPipeline({
+        jbtUrl: jbtBaseUrl,
+        token: issued.token,
+        installDir: path.join(tmpDir, name),
+        webPort: 3150,
+        apiPort: erpPort,
+        dbPort: 3350,
+        adminEmail: "ops@vertex.test",
+        ...(adminPassword === undefined ? {} : { adminPassword }),
+        execCommand: okExec,
+        healthPollIntervalMs: 20,
+        healthMaxAttempts: 5,
+      });
+    };
+
+    it("uses the password the user typed exactly as entered, even a short 8-9 character one", async () => {
+      const summary = await run("erp-pw-user", "Abcd#1234");
+      expect(summary.ok).toBe(true);
+      expect(capturedSetupPayload?.adminPassword).toBe("Abcd#1234");
+      expect(summary.adminPassword).toBe("Abcd#1234");
+      expect(summary.adminPasswordSource).toBe("user");
+      const loginFile = await fs.readFile(path.join(tmpDir, "erp-pw-user", "first-login.txt"), "utf8");
+      expect(loginFile).toContain("Password: Abcd#1234");
+    });
+
+    it("keeps spaces and special characters untouched (no trimming)", async () => {
+      await run("erp-pw-spaces", "  My Pass 2026  ");
+      expect(capturedSetupPayload?.adminPassword).toBe("  My Pass 2026  ");
+    });
+
+    it("only generates a password when the field is blank", async () => {
+      const summary = await run("erp-pw-blank", "");
+      expect(summary.adminPasswordSource).toBe("generated");
+      expect(String(capturedSetupPayload?.adminPassword)).toMatch(/^Jbt#/);
+      expect(String(capturedSetupPayload?.adminPassword).length).toBeGreaterThanOrEqual(16);
+    });
+
+    it("rejects an unusable password up front instead of silently replacing it", async () => {
+      await expect(run("erp-pw-short", "short1")).rejects.toThrow(/at least 8 characters/);
+      expect(capturedSetupPayload).toBeNull();
+      await expect(run("erp-pw-long", "x".repeat(129))).rejects.toThrow(/at most 128/);
+      expect(capturedSetupPayload).toBeNull();
+    });
+  });
+
   it("logs in to a private registry with the signed manifest credentials, never leaks the token, and logs out", async () => {
     process.env.ONPREM_REGISTRY_USER = "ci-reader";
     process.env.ONPREM_REGISTRY_TOKEN = "ghp_supersecretreadtoken";
@@ -379,6 +436,25 @@ describe("Futuristic Local Interactive Installer Engine (Issue #80)", () => {
       expect(() => new Function(script)).not.toThrow();
       expect(script).toContain("AUTO_START_SECONDS = 60");
       expect(script).not.toContain("setTimeout(startInstall");
+
+      // Product badges: BOS must use its own app badge, never the bare mark (= the Justxsystems logo).
+      expect(script).toContain("/icons/BOS/png/app-light/bos-app-light-64.png");
+      expect(script).not.toContain("bos-mark");
+      expect(script).toContain("/icons/IMS/justx-invoice-icon.svg");
+      expect(script).toMatch(/img\.onerror/);
+
+      // Password field states its real limits and never lets the browser autofill an old password.
+      expect(html).toContain('autocomplete="new-password"');
+      expect(html).toContain("8-128 characters");
+
+      // A too-short typed password is refused with a clear reason, not silently replaced.
+      const badPw = await fetch(`${uiUrl}/api/start`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Connection: "close" },
+        body: JSON.stringify({ apiPort: erpPort, webPort: 3200, adminPassword: "short" }),
+      });
+      expect(badPw.status).toBe(400);
+      expect(((await badPw.json()) as { error: string }).error).toMatch(/at least 8 characters/);
 
       const favRes = await fetch(`${uiUrl}/favicon.ico`, { headers: { Connection: "close" } });
       expect(favRes.status).toBe(204);

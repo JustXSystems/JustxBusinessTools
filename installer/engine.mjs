@@ -1046,6 +1046,36 @@ node "$WORK/engine.mjs" --uninstall --install-dir "$HERE" --force "$@"
   }
   return written;
 }
+/** Same bounds the ERP enforces on `/api/onprem/setup` (adminPassword: min 8, max 128). */
+export const ADMIN_PASSWORD_MIN_LENGTH = 8;
+export const ADMIN_PASSWORD_MAX_LENGTH = 128;
+
+/** Returns a human-readable problem with a user-typed break-glass password, or null when it is acceptable. */
+export function validateAdminPassword(value) {
+  const pw = typeof value === "string" ? value : "";
+  if (!pw.trim()) return null; // blank = auto-generate
+  if (pw.length < ADMIN_PASSWORD_MIN_LENGTH) {
+    return `The admin password must be at least ${ADMIN_PASSWORD_MIN_LENGTH} characters (you entered ${pw.length}). Use a longer one, or leave it blank to auto-generate a strong password.`;
+  }
+  if (pw.length > ADMIN_PASSWORD_MAX_LENGTH) {
+    return `The admin password must be at most ${ADMIN_PASSWORD_MAX_LENGTH} characters (you entered ${pw.length}).`;
+  }
+  return null;
+}
+
+/**
+ * Break-glass admin password policy: a password the user chose is ALWAYS used exactly as typed. It is only
+ * auto-generated when the field is blank. An unusable password is rejected loudly instead of being silently
+ * replaced by a random one (that made users think their choice was ignored).
+ */
+export function resolveAdminPassword(value) {
+  const problem = validateAdminPassword(value);
+  if (problem) throw new Error(problem);
+  const typed = typeof value === "string" ? value : "";
+  if (typed.trim()) return { password: typed, source: "user" };
+  return { password: `Jbt#${crypto.randomBytes(9).toString("base64url")}`, source: "generated" };
+}
+
 /**
  * Zero-touch activation of a running ERP: POSTs the subscription's license key + organization to the ERP's
  * `/api/onprem/setup`, creating the break-glass admin. Retries transient failures (API still warming up, 5xx,
@@ -1126,6 +1156,7 @@ export async function runActivateExisting(params) {
     onEvent = () => {},
     retryDelayMs = 3000,
   } = params;
+  const { password, source: passwordSource } = resolveAdminPassword(adminPassword); // fail fast on an unusable password
   const origin = String(jbtUrl || "").replace(/\/+$/, "");
   const env = parseEnvText(await fs.readFile(path.join(installDir, ".env"), "utf8").catch(() => ""));
   const apiPort = Number(params.apiPort || env.API_PORT || 4000);
@@ -1146,13 +1177,12 @@ export async function runActivateExisting(params) {
   if (!health.ok) throw new Error(`The ERP is not running at ${apiBaseUrl}. Start it first (docker compose up -d in ${installDir}).`);
 
   const email = (adminEmail || manifest.organization?.email || "admin@erp.local").trim().toLowerCase();
-  const password = adminPassword && adminPassword.length >= 10 ? adminPassword : `Jbt#${crypto.randomBytes(9).toString("base64url")}`;
   const act = await activateInstalledErp({ apiBaseUrl, manifest, installerToken: token, adminEmail: email, adminName, adminPassword: password, fetchImpl, retryDelayMs });
   const appUrl = env.ONPREM_PUBLIC_URL || `http://127.0.0.1:${env.WEB_PORT || 3000}`;
   let loginFile = null;
   if (act.activated && !act.alreadySetUp) loginFile = await writeFirstLoginFile(installDir, { appUrl, email, password }).catch(() => null);
   if (act.activated) log("ERP activated.", "ok");
-  return { ok: act.activated, activated: act.activated, alreadySetUp: Boolean(act.alreadySetUp), reason: act.reason ?? null, appUrl, adminEmail: email, adminPassword: act.alreadySetUp ? null : password, loginFile };
+  return { ok: act.activated, activated: act.activated, alreadySetUp: Boolean(act.alreadySetUp), reason: act.reason ?? null, appUrl, adminEmail: email, adminPassword: act.alreadySetUp ? null : password, adminPasswordSource: passwordSource, loginFile };
 }
 
 /**
@@ -1195,6 +1225,15 @@ export async function runInstallationPipeline(params) {
   };
 
   try {
+    // Decide the break-glass password up front: a typed password is always honoured; it is only generated when
+    // blank. An unusable one fails now, not after a long image pull.
+    const adminCreds = resolveAdminPassword(adminPassword);
+    log(
+      adminCreds.source === "user"
+        ? "Break-glass admin password: using the password you entered."
+        : "Break-glass admin password: none entered, a strong one will be generated.",
+    );
+
     // ── Stage 1: Fetch & verify signed Release Manifest ──────────────────────────
     await stage("manifest", "running", 8, "Authenticating bootstrap token with JBT Online...");
     const manRes = await fetchImpl(`${origin}/api/installer/v1/manifest`, {
@@ -1372,10 +1411,7 @@ export async function runInstallationPipeline(params) {
     await stage("activate", "running", 95, "Activating JBT ERP license & configuring Break-Glass Admin...");
     const effectiveAdminEmail =
       (adminEmail || manifest.organization?.email || "admin@erp.local").trim().toLowerCase();
-    const effectiveAdminPassword =
-      adminPassword && adminPassword.length >= 10
-        ? adminPassword
-        : `Jbt#${crypto.randomBytes(9).toString("base64url")}`;
+    const effectiveAdminPassword = adminCreds.password;
 
     const act = await activateInstalledErp({
       apiBaseUrl,
@@ -1430,6 +1466,8 @@ export async function runInstallationPipeline(params) {
       activationError: activated ? null : act.reason,
       adminEmail: effectiveAdminEmail,
       adminPassword: act.alreadySetUp ? null : effectiveAdminPassword,
+      adminPasswordSource: adminCreds.source,
+      alreadySetUp: Boolean(act.alreadySetUp),
       shortcutPath,
     };
     emit("stage", { stage: "activate", status: "done", progressPct: 100, message: "Installation complete! Your ERP is live." });
@@ -1545,6 +1583,16 @@ function renderInstallerHtml(bootstrap) {
     height: 32px;
     border-radius: 3px;
     object-fit: contain;
+  }
+  .logo-fallback {
+    height: 32px;
+    padding: 0 10px;
+    border-radius: 999px;
+    border: 1px solid rgba(34, 211, 238, 0.35);
+    background: rgba(34, 211, 238, 0.12);
+    color: #a5f3fc;
+    font-size: 12px;
+    font-weight: 700;
   }
   h1 { margin: 0; font-size: 21px; letter-spacing: -0.02em; }
   .sub { margin: 3px 0 0; font-size: 13px; color: var(--muted); }
@@ -1828,8 +1876,8 @@ function renderInstallerHtml(bootstrap) {
         <input id="adminEmail" type="email" placeholder="admin@yourcompany.com" />
       </div>
       <div class="field">
-        <label>Break-Glass Admin Password (leave blank to auto-generate strong password)</label>
-        <input id="adminPassword" type="password" placeholder="Auto-generated 16+ char password" />
+        <label>Break-Glass Admin Password (${ADMIN_PASSWORD_MIN_LENGTH}-${ADMIN_PASSWORD_MAX_LENGTH} characters - leave blank to auto-generate a strong one)</label>
+        <input id="adminPassword" type="password" autocomplete="new-password" maxlength="${ADMIN_PASSWORD_MAX_LENGTH}" placeholder="Your own password, or blank to auto-generate" />
       </div>
       <div class="field">
         <label>Optional HTTPS Domain (enables automatic Let's Encrypt TLS via Caddy)</label>
@@ -1889,18 +1937,34 @@ function renderInstallerHtml(bootstrap) {
   const jxLogoEl = document.getElementById("justx-logo");
   if (jxLogoEl && originBase) jxLogoEl.src = originBase + "/icons/justx-logo.png";
 
+  // One badge per selected edition, using each product's own app icon (the same ones the JBT tool market shows).
+  // BOS must NOT use its bare "mark" glyph: that is the Justxsystems logo and looks identical to the brand orb.
+  function productLogo(label, title, src) {
+    const wrap = document.createElement("span");
+    wrap.className = "logo-zoom";
+    wrap.title = title;
+    const img = document.createElement("img");
+    img.alt = label;
+    img.width = 32;
+    img.height = 32;
+    // If the icon cannot be loaded, show the edition name instead of a broken image or the wrong logo.
+    img.onerror = function () { wrap.className = "logo-zoom logo-fallback"; wrap.textContent = label; };
+    img.src = src;
+    wrap.appendChild(img);
+    return wrap;
+  }
+
   function renderProductLogos(prod) {
     const host = document.getElementById("prod-logos");
     if (!host || !originBase) return;
     const p = String(prod || "").toLowerCase();
-    const icons = [];
+    host.textContent = "";
     if (p === "ims" || p === "suite") {
-      icons.push('<span class="logo-zoom" title="Justxsystems IMS"><img src="' + originBase + '/icons/IMS/justx-invoice-icon.svg" alt="IMS" width="32" height="32" /></span>');
+      host.appendChild(productLogo("IMS", "Justxsystems IMS", originBase + "/icons/IMS/justx-invoice-icon.svg"));
     }
     if (p === "bos" || p === "suite") {
-      icons.push('<span class="logo-zoom" title="Justxsystems BOS"><img src="' + originBase + '/icons/BOS/png/mark-dark/bos-mark-dark-64.png" alt="BOS" width="32" height="32" /></span>');
+      host.appendChild(productLogo("BOS", "Justxsystems BOS", originBase + "/icons/BOS/png/app-light/bos-app-light-64.png"));
     }
-    host.innerHTML = icons.join("");
   }
 
   document.getElementById("installDir").value = BOOT.defaultInstallDir || "";
@@ -2063,7 +2127,10 @@ function renderInstallerHtml(bootstrap) {
         '<div><div style="color:#94a3b8;font-size:11px">APPLICATION URL</div><div style="font-weight:700">' + esc(s.appUrl) + '</div></div>' +
         (s.activated && s.adminPassword
           ? '<div><div style="color:#94a3b8;font-size:11px">BREAK-GLASS ADMIN</div><div style="font-weight:700">' + esc(s.adminEmail) + '</div></div>' +
-            '<div><div style="color:#94a3b8;font-size:11px">ADMIN PASSWORD (also saved in first-login.txt)</div><div style="font-weight:700;font-family:monospace">' + esc(s.adminPassword) + '</div></div>'
+            '<div><div style="color:#94a3b8;font-size:11px">ADMIN PASSWORD (' + (s.adminPasswordSource === "user" ? "the one you entered" : "auto-generated") + ", also saved in first-login.txt)" + '</div><div style="font-weight:700;font-family:monospace">' + esc(s.adminPassword) + '</div></div>'
+          : '') +
+        (s.activated && s.alreadySetUp
+          ? '<div style="grid-column:1/-1"><div style="color:#fbbf24;font-size:12px">This data already had an administrator from a previous install, so the password you entered was NOT applied. Sign in with your existing admin email and password.</div></div>'
           : '') +
         '<div><div style="color:#94a3b8;font-size:11px">INSTALL FOLDER</div><div style="font-weight:700">' + esc(s.installDir) + '</div></div>';
       document.getElementById("start-btn").disabled = false;
@@ -2076,8 +2143,26 @@ function renderInstallerHtml(bootstrap) {
     }
   };
 
+  const PW_MIN = ${ADMIN_PASSWORD_MIN_LENGTH};
+  const PW_MAX = ${ADMIN_PASSWORD_MAX_LENGTH};
+  // Mirrors validateAdminPassword() in the engine: a typed password is used exactly as entered, never swapped.
+  function checkPassword(v) {
+    if (!v || !v.trim()) return null; // blank = auto-generate
+    if (v.length < PW_MIN) return "The admin password must be at least " + PW_MIN + " characters (you entered " + v.length + "). Use a longer one, or leave it blank to auto-generate a strong password.";
+    if (v.length > PW_MAX) return "The admin password must be at most " + PW_MAX + " characters (you entered " + v.length + ").";
+    return null;
+  }
+
   async function startInstall() {
     if (state.running) return;
+    const pwEl = document.getElementById("adminPassword");
+    const pwProblem = checkPassword(pwEl.value);
+    if (pwProblem) {
+      stopAutoStart(pwProblem);
+      appendLog(pwProblem, "error");
+      pwEl.focus();
+      return;
+    }
     state.running = true;
     document.getElementById("start-btn").disabled = true;
     document.getElementById("start-btn").textContent = "Installing… Please keep this tab open";
@@ -2103,6 +2188,11 @@ function renderInstallerHtml(bootstrap) {
       state.running = false;
       document.getElementById("start-btn").disabled = false;
       document.getElementById("start-btn").textContent = "Start Automated ERP Installation →";
+      setLogLive(false);
+      let reason = "The installer could not start (HTTP " + r.status + ").";
+      try { const j = await r.json(); if (j && j.error) reason = j.error; } catch {}
+      stopAutoStart(reason);
+      appendLog(reason, "error");
     }
   }
 
@@ -2255,6 +2345,13 @@ export function createInstallerServer(opts) {
       let raw = "";
       for await (const chunk of req) raw += chunk.toString("utf8");
       const body = raw ? JSON.parse(raw) : {};
+      const passwordProblem = validateAdminPassword(body.adminPassword);
+      if (passwordProblem) {
+        // Reject up front so the typed password is never silently swapped for a generated one.
+        res.writeHead(400, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ error: passwordProblem, field: "adminPassword" }));
+        return;
+      }
       running = true;
       res.writeHead(202, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ started: true }));

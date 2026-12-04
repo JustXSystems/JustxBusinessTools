@@ -26,7 +26,8 @@ import "./erp-install-kit.css";
 
 const JUSTX_LOGO_DEFAULT = publicAssetUrl("/icons/justx-logo.png");
 const IMS_PRODUCT_ICON = publicAssetUrl("/icons/IMS/justx-invoice-icon.svg");
-const BOS_PRODUCT_ICON = publicAssetUrl("/icons/BOS/png/mark-dark/bos-mark-dark-64.png");
+// BOS's own app badge (not the bare "mark", which is just the Justxsystems logo and reads as the brand icon).
+const BOS_PRODUCT_ICON = publicAssetUrl("/icons/BOS/png/app-light/bos-app-light-64.png");
 
 /** Standard desktop icon size (32 px). Inline style so no page CSS can resize it. */
 const ICON_32 = { width: 32, height: 32, maxWidth: 32, maxHeight: 32, flex: "none" } as const;
