@@ -28,7 +28,9 @@ import { usePlatformConfig } from "@/components/config/ConfigProvider";
 import { OnPremUpdatesAdminTab } from "@/components/onprem/OnPremUpdatesAdminTab";
 import { UninstallPanel } from "@/components/onprem/UninstallPanel";
 import { api } from "@/lib/api";
-import { publicAssetUrl } from "@/lib/base-path";
+import { publicAssetUrl, withBasePath } from "@/lib/base-path";
+import { apiUrl } from "@/lib/api-base";
+import "@/components/auth/password-reset.css";
 
 type Tab = "license" | "updates" | "sso" | "users" | "smtp" | "uninstall";
 
@@ -195,6 +197,19 @@ export default function OnPremAdminPage() {
   const [uRole, setURole] = useState<"viewer" | "staff" | "admin" | "owner">("staff");
   const [uProductScope, setUProductScope] = useState<"all" | "ims" | "bos">("all");
   const [uPassword, setUPassword] = useState("");
+
+  // Password reset dialog
+  const [resetTarget, setResetTarget] = useState<UserItem | null>(null);
+  const [resetEmailAvailable, setResetEmailAvailable] = useState(false);
+  const [resetSendEmail, setResetSendEmail] = useState(false);
+  const [resetBusy, setResetBusy] = useState(false);
+  const [resetCopied, setResetCopied] = useState(false);
+  const [resetResult, setResetResult] = useState<{
+    link: string;
+    expiresAt: string;
+    emailed: boolean;
+    skipped: string | null;
+  } | null>(null);
 
   // Add Branch dialog
   const [branchDialogOpen, setBranchDialogOpen] = useState(false);
@@ -432,6 +447,60 @@ export default function OnPremAdminPage() {
       await loadAll();
     } catch (err) {
       setNotice({ tone: "coral", title: "Could not update app access", text: err instanceof Error ? err.message : undefined });
+    }
+  };
+
+  const openPasswordReset = (u: UserItem) => {
+    setResetTarget(u);
+    setResetResult(null);
+    setResetSendEmail(false);
+    setResetCopied(false);
+    fetch(apiUrl("/api/auth/password-reset/options"), { credentials: "include" })
+      .then((r) => (r.ok ? (r.json() as Promise<{ emailEnabled?: boolean }>) : null))
+      .then((o) => {
+        const ok = Boolean(o?.emailEnabled);
+        setResetEmailAvailable(ok);
+        setResetSendEmail(ok);
+      })
+      .catch(() => setResetEmailAvailable(false));
+  };
+
+  const issuePasswordReset = async () => {
+    if (!resetTarget) return;
+    setResetBusy(true);
+    try {
+      const out = await api<{
+        resetPath: string;
+        resetUrl: string | null;
+        expiresAt: string;
+        emailed: boolean;
+        emailSkippedReason: string | null;
+      }>(`/onprem/admin/users/${resetTarget.id}/password-reset`, {
+        method: "POST",
+        body: JSON.stringify({ sendEmail: resetSendEmail }),
+      });
+      setResetResult({
+        link: out.resetUrl ?? `${window.location.origin}${withBasePath(out.resetPath)}`,
+        expiresAt: out.expiresAt,
+        emailed: out.emailed,
+        skipped: out.emailSkippedReason,
+      });
+    } catch (err) {
+      setNotice({ tone: "coral", title: "Could not create reset link", text: err instanceof Error ? err.message : undefined });
+      setResetTarget(null);
+    } finally {
+      setResetBusy(false);
+    }
+  };
+
+  const copyResetLink = async () => {
+    if (!resetResult) return;
+    try {
+      await navigator.clipboard.writeText(resetResult.link);
+      setResetCopied(true);
+      setTimeout(() => setResetCopied(false), 2000);
+    } catch {
+      setResetCopied(false);
     }
   };
 
@@ -1124,11 +1193,18 @@ export default function OnPremAdminPage() {
                         <Badge tone={u.active ? "emerald" : "coral"}>{u.active ? "active" : "disabled"}</Badge>
                       </td>
                       <td style={{ padding: 8 }}>
-                        {!u.isLocalAdmin ? (
-                          <Button size="sm" onClick={() => void toggleUserActive(u)}>
-                            {u.active ? "Disable" : "Enable"}
-                          </Button>
-                        ) : null}
+                        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                          {u.authSource === "local" && u.active ? (
+                            <Button size="sm" onClick={() => openPasswordReset(u)}>
+                              Reset password
+                            </Button>
+                          ) : null}
+                          {!u.isLocalAdmin ? (
+                            <Button size="sm" onClick={() => void toggleUserActive(u)}>
+                              {u.active ? "Disable" : "Enable"}
+                            </Button>
+                          ) : null}
+                        </div>
                       </td>
                     </tr>
                     );
@@ -1450,6 +1526,69 @@ export default function OnPremAdminPage() {
               </Button>
             </div>
           </form>
+        </Dialog>
+
+        {/* Reset Password Dialog */}
+        <Dialog
+          open={Boolean(resetTarget)}
+          onClose={() => setResetTarget(null)}
+          title={resetResult ? "Reset link ready" : "Reset password"}
+          description={
+            resetTarget
+              ? resetResult
+                ? `Share this one-time link with ${resetTarget.email}. It works once and signs them out everywhere when used.`
+                : `Create a secure one-time link so ${resetTarget.email} can choose a new password.`
+              : undefined
+          }
+          icon={{ tone: resetResult ? "emerald" : "blue", name: resetResult ? "check" : "lock" }}
+          actions={
+            resetResult ? (
+              <>
+                <Button onClick={() => setResetTarget(null)}>Done</Button>
+                <Button variant="primary" onClick={() => void copyResetLink()}>
+                  {resetCopied ? "Copied" : "Copy link"}
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button onClick={() => setResetTarget(null)}>Cancel</Button>
+                <Button variant="primary" disabled={resetBusy} onClick={() => void issuePasswordReset()}>
+                  {resetBusy ? "Creating…" : resetSendEmail ? "Create & email link" : "Create link"}
+                </Button>
+              </>
+            )
+          }
+        >
+          <div className="pr-dialog-body">
+            {resetResult ? (
+              <>
+                <div className="pr-code">
+                  <code>{resetResult.link}</code>
+                </div>
+                <p className="pr-dialog-meta">
+                  Valid until {new Date(resetResult.expiresAt).toLocaleString()}. Anyone with this link can set the password, so
+                  send it privately.
+                </p>
+                {resetResult.emailed ? (
+                  <Alert tone="emerald" title="Emailed">
+                    A copy was sent to {resetTarget?.email}.
+                  </Alert>
+                ) : null}
+                {resetResult.skipped ? (
+                  <Alert tone="amber" title="Not emailed">
+                    {resetResult.skipped}
+                  </Alert>
+                ) : null}
+              </>
+            ) : resetEmailAvailable ? (
+              <label className="pr-dialog-check">
+                <input type="checkbox" checked={resetSendEmail} onChange={(e) => setResetSendEmail(e.target.checked)} />
+                Email the link to {resetTarget?.email}
+              </label>
+            ) : (
+              <p className="pr-dialog-meta">Email delivery is not configured, so you will get a link to share yourself.</p>
+            )}
+          </div>
         </Dialog>
 
         {/* Add Branch Dialog */}

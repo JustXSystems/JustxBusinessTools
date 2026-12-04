@@ -54,6 +54,7 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [fieldsUnlocked, setFieldsUnlocked] = useState(false);
+  const [resetDone, setResetDone] = useState(false);
 
   function setError(msg: string) {
     setErrorState(msg);
@@ -65,6 +66,7 @@ export default function LoginPage() {
     if (typeof window !== "undefined") {
       const qs = new URLSearchParams(window.location.search);
       if (qs.get("local") === "1") setShowBreakGlass(true);
+      if (qs.get("reset") === "1") setResetDone(true);
     }
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.getRegistrations().then((regs) => {
@@ -254,6 +256,12 @@ export default function LoginPage() {
                 </div>
               </div>
 
+              {resetDone && !mfaToken ? (
+                <Alert tone="emerald" title="Password updated">
+                  Sign in with your new password. Other devices were signed out for your protection.
+                </Alert>
+              ) : null}
+
               {mfaToken ? (
                 <form onSubmit={handleMfaSubmit} className="admin-cc-login-form" autoComplete="off">
                   <p className="bos-text-muted" style={{ margin: 0, fontSize: 13 }}>
@@ -390,6 +398,17 @@ export default function LoginPage() {
                       <Button type="submit" variant="primary" block disabled={loading}>
                         {loading ? "Signing in…" : "Sign in"}
                       </Button>
+                      {onPrem ? (
+                        <div style={{ textAlign: "center" }}>
+                          <Link
+                            href={username.trim() ? `/login/forgot?email=${encodeURIComponent(username.trim())}` : "/login/forgot"}
+                            className="bos-link"
+                            style={{ fontSize: 13 }}
+                          >
+                            Forgot password?
+                          </Link>
+                        </div>
+                      ) : null}
                     </form>
                   ) : !onPrem ? (
                     <form

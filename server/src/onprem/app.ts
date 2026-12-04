@@ -67,6 +67,7 @@ import {
   sendOnPremWhatsApp,
 } from "./whatsapp-client.js";
 import { createOnPremSsoRouters, getSsoOnlyFlag } from "./sso/router.js";
+import { createAdminPasswordResetHandler, createPasswordResetRouter, type PasswordResetDeps } from "./password-reset.js";
 import { generateTotpSecret, totpOtpauthUrl, verifyTotp } from "../lib/auth/totp.js";
 import { normalizePageLayoutSettings, type PageLayoutSettings } from "../lib/page-layout.js";
 import { normalizeNavLauncherSettings, type NavLauncherSettings } from "../lib/nav-launcher.js";
@@ -238,6 +239,41 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
     windowMs: 15 * 60_000,
     max: Number(process.env.RATE_LIMIT_AUTH_MAX ?? 60),
   });
+
+  // ── Password recovery (self-service email link + admin-issued link) ───────────────────
+  const passwordResetDeps: PasswordResetDeps = {
+    db,
+    encryptionKey: opts.encryptionKey,
+    isEmailConfigured: async () => {
+      const cfg = await getOnPremSmtpConfig(db);
+      return Boolean(cfg.host || cfg.webhookUrl);
+    },
+    isSsoOnly: () => getSsoOnlyFlag(db),
+    organizationName: async () => (await licenseClient.ensureInstance()).organizationName,
+    sendMail: async (mail) => {
+      const result = await sendOnPremEmail(db, 0, {
+        entityType: "auth",
+        entityId: null,
+        to: mail.to,
+        subject: mail.subject,
+        body: mail.text,
+        html: mail.html,
+        kind: "password_reset",
+      });
+      // The outbox must never keep a usable one-time link.
+      if (result.outboxId) {
+        await db
+          .query(`UPDATE onprem_email_outbox SET body_text = :t, body_html = NULL WHERE id = :id`, {
+            t: "[redacted - security message]",
+            id: result.outboxId,
+          })
+          .catch(() => undefined);
+      }
+      return { delivered: result.delivered };
+    },
+  };
+  const passwordReset = createPasswordResetRouter(passwordResetDeps);
+  app.use("/api/auth/password-reset", passwordReset.router);
 
   // ── 1. Health & Public Bootstrap Status ────────────────────────────────────────────────
   app.get("/api/health", async (_req, res) => {
@@ -1191,6 +1227,12 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
     if (sets.length > 0) {
       await db.query(`UPDATE onprem_users SET ${sets.join(", ")} WHERE id = :id`, params);
     }
+    // A changed password must end every session that was opened with the old one.
+    if (d.password) {
+      await db
+        .query(`UPDATE onprem_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE user_id = :id AND revoked_at IS NULL`, { id })
+        .catch(() => undefined);
+    }
     // Security: disabling a user immediately revokes all their active sessions
     if (d.active === false) {
       await db
@@ -1216,6 +1258,8 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
     }
     res.json({ ok: true });
   });
+
+  onPremAdminRouter.post("/users/:id/password-reset", createAdminPasswordResetHandler(passwordResetDeps));
 
   // ── Active Sessions Manager ────────────────────────────────────────────────────────────
   onPremAdminRouter.get("/sessions", async (req, res) => {

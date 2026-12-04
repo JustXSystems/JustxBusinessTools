@@ -20,6 +20,7 @@
     "db:enable:justtestx:ims": "tsx scripts/justtestx/enable-ims.ts",
     "db:wipe:justtestx:ims": "tsx scripts/justtestx/wipe-ims.ts",
     "db:audit:justtestx:ims": "tsx scripts/justtestx/audit-ims.ts",
+    "onprem:reset-password": "tsx scripts/onprem-reset-password.ts",
     "db:migrate": "tsx scripts/migrate.ts",
     "db:migrate:pending": "tsx scripts/migrate.ts --pending",
     "tenant:export": "tsx scripts/tenant-migrate.ts export",
