@@ -23,6 +23,7 @@ type Props = {
   savingsLabel?: string | null;
   annualSavingsLabel?: string | null;
   categoryDiscountLabel?: string | null;
+  suiteSavingsLabel?: string | null;
   gstLabel?: string | null;
   coverageLabel?: string | null;
   recommendedPack?: PackRecommendation | null;
@@ -32,6 +33,8 @@ type Props = {
   canCheckout: boolean;
   /** On-Prem custom-quote cart — hide pay CTA and show sales guidance. */
   quoteRequiredMessage?: string | null;
+  /** Pending UPI claim — disable checkout CTA and explain verification. */
+  pendingCheckoutMessage?: string | null;
   emptyHint?: string;
   onDownloadProforma?: () => void;
   onRemove?: (id: string) => void;
@@ -52,6 +55,7 @@ export function StoreCartDock({
   savingsLabel,
   annualSavingsLabel,
   categoryDiscountLabel = null,
+  suiteSavingsLabel = null,
   gstLabel = null,
   coverageLabel,
   recommendedPack,
@@ -60,6 +64,7 @@ export function StoreCartDock({
   quoteError,
   canCheckout,
   quoteRequiredMessage = null,
+  pendingCheckoutMessage = null,
   emptyHint = "Select tools or a pack to build your subscription.",
   onDownloadProforma,
   onRemove,
@@ -227,6 +232,7 @@ export function StoreCartDock({
         {savingsLabel ? <p className="store-cart-savings">{savingsLabel}</p> : null}
         {annualSavingsLabel ? <p className="store-cart-savings">{annualSavingsLabel}</p> : null}
         {categoryDiscountLabel ? <p className="store-cart-savings">{categoryDiscountLabel}</p> : null}
+        {suiteSavingsLabel ? <p className="store-cart-savings">{suiteSavingsLabel}</p> : null}
         {gstLabel ? <p className="store-cart-savings">{gstLabel}</p> : null}
 
         <div className="store-cart-total">
@@ -246,6 +252,12 @@ export function StoreCartDock({
           </p>
         ) : null}
 
+        {pendingCheckoutMessage ? (
+          <p className="store-cart-quote-note" role="status">
+            {pendingCheckoutMessage}
+          </p>
+        ) : null}
+
         {quoteError ? <p className="field-error">{quoteError}</p> : null}
 
         <div className="store-cart-panel-actions">
@@ -253,6 +265,14 @@ export function StoreCartDock({
             <a className="btn btn-primary" href={salesMailto}>
               Request sales quote
             </a>
+          ) : pendingCheckoutMessage ? (
+            <Link
+              className="btn btn-primary"
+              href="/subscription/checkout"
+              onClick={() => setOpen(false)}
+            >
+              View pending checkout
+            </Link>
           ) : canCheckout ? (
             <Link
               className="btn btn-primary"
@@ -266,7 +286,7 @@ export function StoreCartDock({
               Proceed to checkout
             </button>
           )}
-          {canCheckout && !quoteRequiredMessage && onDownloadProforma ? (
+          {canCheckout && !quoteRequiredMessage && !pendingCheckoutMessage && onDownloadProforma ? (
             <button
               type="button"
               className="btn btn-secondary btn-sm"
@@ -275,7 +295,7 @@ export function StoreCartDock({
               Proforma quote PDF
             </button>
           ) : null}
-          {itemCount > 0 && onClear ? (
+          {itemCount > 0 && onClear && !pendingCheckoutMessage ? (
             <button type="button" className="btn btn-ghost btn-sm" onClick={onClear}>
               Clear cart
             </button>

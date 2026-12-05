@@ -5,6 +5,7 @@ import { useAuth } from "@/components/auth/AuthProvider";
 import { submitUpiClaim } from "@/lib/api";
 import { readErpDeploymentMode } from "@/lib/erp-deployment";
 import { invalidateLiveData } from "@/hooks/useLiveRefresh";
+import { readCartErpModes } from "@/lib/tool-cart";
 import type { BillingCycle, PendingUpiClaim, UpiPayInfo } from "@/lib/types/subscription";
 import { useBrandCopy } from "@/lib/use-brand-copy";
 
@@ -95,6 +96,7 @@ export function UpiPayMethod({
         ...(promoCode ? { promoCode } : {}),
         ...(bundleId ? { bundleId } : {}),
         erpDeploymentMode: readErpDeploymentMode(),
+        erpModesByTool: readCartErpModes(),
         ...form,
       });
       invalidateLiveData("notifications");

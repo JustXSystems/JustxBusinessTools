@@ -16,6 +16,7 @@ import {
   clearToolCart,
   readActivePack,
   readBillingCycle,
+  readCartErpModes,
   readToolCart,
   setPackCart,
   writeBillingCycle,
@@ -142,6 +143,7 @@ export default function SubscriptionCheckoutPage() {
         cycle,
         promo || undefined,
         readErpDeploymentMode(),
+        readCartErpModes(),
       );
       setQuote(data);
       setQuoteError("");
@@ -287,6 +289,9 @@ export default function SubscriptionCheckoutPage() {
             <p className="store-cart-savings">
               Annual savings {formatInr(quote.annualSavingsInr)} (2 months free)
             </p>
+          ) : null}
+          {quote?.suiteApplied && quote.suiteSavingsInr && quote.suiteSavingsInr > 0 ? (
+            <p className="store-cart-savings">Suite savings {formatInr(quote.suiteSavingsInr)}</p>
           ) : null}
 
           {lines.length === 0 ? (

@@ -1,8 +1,66 @@
+import type { ErpDeploymentMode } from "@/lib/erp-deployment";
 import type { BillingCycle } from "@/lib/types/subscription";
 
 const KEY = "jbt.tool-cart";
 const PACK_KEY = "jbt.active-pack";
 const CYCLE_KEY = "jbt.billing-cycle";
+const ERP_MODES_KEY = "jbt.cart-erp-modes";
+
+export type CartErpModesMap = Record<string, ErpDeploymentMode>;
+
+function isErpMode(value: unknown): value is ErpDeploymentMode {
+  return value === "saas" || value === "onprem" || value === "both";
+}
+
+function persistErpModes(map: CartErpModesMap): void {
+  if (typeof window === "undefined") return;
+  if (Object.keys(map).length === 0) sessionStorage.removeItem(ERP_MODES_KEY);
+  else sessionStorage.setItem(ERP_MODES_KEY, JSON.stringify(map));
+}
+
+export function readCartErpModes(): CartErpModesMap {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = sessionStorage.getItem(ERP_MODES_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const out: CartErpModesMap = {};
+    for (const [id, mode] of Object.entries(parsed as Record<string, unknown>)) {
+      if (id && isErpMode(mode)) out[id] = mode;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+export function writeCartErpModes(map: CartErpModesMap): void {
+  if (typeof window === "undefined") return;
+  const cleaned: CartErpModesMap = {};
+  for (const [id, mode] of Object.entries(map)) {
+    if (id && isErpMode(mode)) cleaned[id] = mode;
+  }
+  persistErpModes(cleaned);
+  window.dispatchEvent(new Event("jbt-cart-change"));
+}
+
+export function setCartErpMode(toolId: string, mode: ErpDeploymentMode): CartErpModesMap {
+  const id = String(toolId || "").trim();
+  if (!id || !isErpMode(mode)) return readCartErpModes();
+  const next = { ...readCartErpModes(), [id]: mode };
+  writeCartErpModes(next);
+  return next;
+}
+
+/** Serialize per-tool modes for API query/body (`imsdealer:onprem,bos:saas`). */
+export function serializeCartErpModes(map: CartErpModesMap = readCartErpModes()): string {
+  return Object.entries(map)
+    .filter(([, m]) => isErpMode(m))
+    .map(([id, m]) => `${id}:${m}`)
+    .sort()
+    .join(",");
+}
 
 export function readToolCart(): string[] {
   if (typeof window === "undefined") return [];
@@ -19,7 +77,24 @@ export function readToolCart(): string[] {
 
 export function writeToolCart(ids: string[]): void {
   if (typeof window === "undefined") return;
-  sessionStorage.setItem(KEY, JSON.stringify([...new Set(ids)]));
+  const prev = new Set(readToolCart());
+  const next = [...new Set(ids)];
+  const nextSet = new Set(next);
+  sessionStorage.setItem(KEY, JSON.stringify(next));
+  if (next.length === 0) {
+    persistErpModes({});
+  } else {
+    const modes = readCartErpModes();
+    const pruned: CartErpModesMap = {};
+    for (const [id, mode] of Object.entries(modes)) {
+      // Drop mode only when the tool was removed from the cart. Keep modes set
+      // ahead of add (tool not yet in prev) so setCartErpMode → add still works.
+      if (nextSet.has(id) || !prev.has(id)) pruned[id] = mode;
+    }
+    if (Object.keys(pruned).length !== Object.keys(modes).length) {
+      persistErpModes(pruned);
+    }
+  }
   window.dispatchEvent(new Event("jbt-cart-change"));
 }
 

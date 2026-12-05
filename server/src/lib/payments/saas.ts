@@ -22,6 +22,13 @@ export async function ensurePaymentTxnIdempotency(): Promise<void> {
           );
         }
       }
+      try {
+        await pool.query(
+          `ALTER TABLE payment_transactions ADD COLUMN billing_cycle VARCHAR(12) NOT NULL DEFAULT 'month'`,
+        );
+      } catch {
+        /* column already exists */
+      }
     })();
   }
   await paymentTxnIdempotencyReady;
@@ -159,13 +166,15 @@ export async function recordSaasTransaction(
   externalId?: string,
   errorCode?: string,
   errorMessage?: string,
+  billingCycle?: "month" | "year" | string | null,
 ): Promise<"inserted" | "duplicate"> {
   await ensurePaymentTxnIdempotency();
+  const cycle = String(billingCycle ?? "month").toLowerCase() === "year" ? "year" : "month";
   try {
     await pool.query(
       `INSERT INTO payment_transactions
-       (organization_id, provider, external_id, type, status, amount_inr, error_code, error_message)
-       VALUES (:orgId, :provider, :externalId, :type, :status, :amount, :errorCode, :errorMessage)`,
+       (organization_id, provider, external_id, type, status, amount_inr, error_code, error_message, billing_cycle)
+       VALUES (:orgId, :provider, :externalId, :type, :status, :amount, :errorCode, :errorMessage, :billingCycle)`,
       {
         orgId,
         provider,
@@ -175,6 +184,7 @@ export async function recordSaasTransaction(
         amount: amountInr,
         errorCode: errorCode ?? null,
         errorMessage: errorMessage ?? null,
+        billingCycle: cycle,
       },
     );
   } catch (err) {

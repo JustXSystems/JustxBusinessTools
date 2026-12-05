@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { startCheckout } from "@/lib/api";
 import { readErpDeploymentMode } from "@/lib/erp-deployment";
+import { readCartErpModes } from "@/lib/tool-cart";
 import type { BillingCycle, PayGatewayOption } from "@/lib/types/subscription";
 import { useBrandCopy } from "@/lib/use-brand-copy";
 
@@ -55,6 +56,7 @@ export function CardPayMethod({
         ...(promoCode ? { promoCode } : {}),
         ...(bundleId ? { bundleId } : {}),
         erpDeploymentMode: readErpDeploymentMode(),
+        erpModesByTool: readCartErpModes(),
       });
       if (result.activated) {
         onToast("Payment successful. Selected tools are now licensed.");

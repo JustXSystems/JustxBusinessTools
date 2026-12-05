@@ -51,8 +51,11 @@ import {
   clearToolCart,
   readActivePack,
   readBillingCycle,
+  readCartErpModes,
   readToolCart,
   removeFromToolCart,
+  serializeCartErpModes,
+  setCartErpMode,
   setPackCart,
   writeBillingCycle,
   writeToolCart,
@@ -88,6 +91,7 @@ export default function SubscriptionPage() {
   const [freeBusy, setFreeBusy] = useState<string | null>(null);
   const [unlockBusy, setUnlockBusy] = useState<string | null>(null);
   const [erpMode, setErpMode] = useState<ErpDeploymentMode>("both");
+  const [cartErpModesKey, setCartErpModesKey] = useState("");
 
   const [tab, setTab] = useState<MarketTab>("discover");
   const [searchQuery, setSearchQuery] = useState("");
@@ -143,6 +147,7 @@ export default function SubscriptionPage() {
   useEffect(() => {
     const stored = readToolCart();
     setBillingCycle(readBillingCycle());
+    setCartErpModesKey(serializeCartErpModes(readCartErpModes()));
     const params = new URLSearchParams(window.location.search);
     setTab(parseMarketTab(params.get("tab")));
     const addParam = params.get("add");
@@ -178,6 +183,7 @@ export default function SubscriptionPage() {
       setCart(readToolCart());
       setActivePack(readActivePack());
       setBillingCycle(readBillingCycle());
+      setCartErpModesKey(serializeCartErpModes(readCartErpModes()));
     };
     const onResolved = () => {
       setCart(readToolCart());
@@ -232,7 +238,14 @@ export default function SubscriptionPage() {
       }
       setQuoting(true);
       try {
-        const data = await fetchCartQuote(ids, packId || undefined, cycle, undefined, mode);
+        const data = await fetchCartQuote(
+          ids,
+          packId || undefined,
+          cycle,
+          undefined,
+          mode,
+          readCartErpModes(),
+        );
         setQuote(data);
         setQuoteError("");
       } catch (err) {
@@ -247,7 +260,22 @@ export default function SubscriptionPage() {
 
   useEffect(() => {
     void loadQuote(payableIds, activePack, effectiveBillingCycle, erpMode);
-  }, [payableIds, activePack, effectiveBillingCycle, erpMode, priceFingerprint, loadQuote]);
+  }, [payableIds, activePack, effectiveBillingCycle, erpMode, cartErpModesKey, priceFingerprint, loadQuote]);
+
+  // While a UPI claim is pending, prefer the claimed tool set so the cart can't diverge.
+  useEffect(() => {
+    if (pending?.status !== "pending" || !pending.toolIds?.length) return;
+    const claimed = [...new Set(pending.toolIds.map(String))];
+    const current = readToolCart();
+    const same =
+      current.length === claimed.length && claimed.every((id) => current.includes(id));
+    if (!same) {
+      writeToolCart(claimed);
+      setCart(claimed);
+      setActivePack(null);
+      clearActivePack();
+    }
+  }, [pending?.status, pending?.toolIds]);
 
   const visiblePacks = useMemo(
     () => filterStorePacks(packs, { userCategory, scope: effectiveScope }),
@@ -285,7 +313,14 @@ export default function SubscriptionPage() {
     setBillingCycle(writeBillingCycle(next));
   }
 
+  function cartLockedByPending(): boolean {
+    if (pending?.status !== "pending") return false;
+    showToast("A payment is under review — cart changes are locked until verification finishes");
+    return true;
+  }
+
   function toggle(sku: ToolCatalogSku) {
+    if (cartLockedByPending()) return;
     if (!billingAllowed) {
       showToast("Only Owners or Admins can buy or modify subscriptions");
       return;
@@ -302,8 +337,22 @@ export default function SubscriptionPage() {
 
   /** IMS / BOS: remember the chosen deployment (Cloud SaaS / On-Premise / both) and add the product to the cart. */
   function toggleErp(sku: ToolCatalogSku, mode: ErpDeploymentMode) {
+    if (cartLockedByPending()) return;
+    if (!billingAllowed) {
+      showToast("Only Owners or Admins can buy or modify subscriptions");
+      return;
+    }
+    if (sku.includedFree || (sku.licensed && !sku.canConvertOrRenew)) return;
+    if (isIndividual && sku.personalUsage === false) {
+      showToast("Add a Business GSTIN in Profile to subscribe to business-only tools");
+      return;
+    }
+    // Per-tool mode for quote/checkout; global mode stays the default preference for new adds.
+    setCartErpMode(sku.toolId, mode);
     if (!cart.includes(sku.toolId)) setErpMode(writeErpDeploymentMode(mode));
-    toggle(sku);
+    const next = cart.includes(sku.toolId) ? removeFromToolCart(sku.toolId) : addToToolCart(sku.toolId);
+    setCart(next);
+    setActivePack(null);
   }
 
   /** IMS / BOS: the On-Premise edition is included with an active Cloud SaaS licence — unlock it with one click. */
@@ -325,6 +374,7 @@ export default function SubscriptionPage() {
   }
 
   function addPack(pack: ProductPack) {
+    if (cartLockedByPending()) return;
     const remaining = pack.toolIds.filter((id) => {
       const sku = catalog.find((s) => s.toolId === id);
       return sku && !sku.includedFree && sku.priceInr > 0 && (!sku.licensed || sku.canConvertOrRenew);
@@ -534,6 +584,11 @@ export default function SubscriptionPage() {
             ? `Tier discount (${quote.categoryDiscountPct ?? 0}%): −${formatInr(quote.categoryDiscountInr)}`
             : null
         }
+        suiteSavingsLabel={
+          quote?.suiteApplied && quote.suiteSavingsInr && quote.suiteSavingsInr > 0
+            ? `Suite savings ${formatInr(quote.suiteSavingsInr)}`
+            : null
+        }
         gstLabel={
           quote?.gstInr && quote.gstInr > 0
             ? `GST @ ${policy.gstRatePct}% (${quote.gstPricingMode === "exclusive" ? "exclusive" : "inclusive"}): ${quote.gstPricingMode === "exclusive" ? "" : "incl. "}${formatInr(quote.gstInr)}`
@@ -541,15 +596,31 @@ export default function SubscriptionPage() {
         }
         coverageLabel={coverageLabel}
         recommendedPack={
-          policy.autoSavePackNudgeEnabled && !activePack ? quote?.recommendedPack : null
+          policy.autoSavePackNudgeEnabled && !activePack && pending?.status !== "pending"
+            ? quote?.recommendedPack
+            : null
         }
         onApplyRecommendedPack={applyRecommendedPack}
         lines={cartLines}
         quoteError={quoteError}
-        canCheckout={Boolean(quote && payableIds.length > 0 && !quote.onpremQuoteRequired)}
+        canCheckout={Boolean(
+          quote &&
+            payableIds.length > 0 &&
+            !quote.onpremQuoteRequired &&
+            pending?.status !== "pending",
+        )}
         quoteRequiredMessage={quote?.onpremQuoteRequired ?? null}
+        pendingCheckoutMessage={
+          pending?.status === "pending"
+            ? "Payment under review — open checkout to track verification. Cart edits are locked."
+            : null
+        }
         onDownloadProforma={
-          policy.proformaQuoteEnabled && quote && payableIds.length > 0 && !quote.onpremQuoteRequired
+          policy.proformaQuoteEnabled &&
+          quote &&
+          payableIds.length > 0 &&
+          !quote.onpremQuoteRequired &&
+          pending?.status !== "pending"
             ? () => {
                 const opened = openProformaQuotePrint({
                   sellerAppName: appName,
@@ -568,11 +639,13 @@ export default function SubscriptionPage() {
             : undefined
         }
         onRemove={(id) => {
+          if (cartLockedByPending()) return;
           const next = removeFromToolCart(id);
           setCart(next);
           setActivePack(null);
         }}
         onClear={() => {
+          if (cartLockedByPending()) return;
           clearToolCart();
           setCart([]);
           setActivePack(null);
@@ -731,6 +804,7 @@ export default function SubscriptionPage() {
                 canCancelAll={licensedPaidCount > 1}
                 cancellingAll={busy}
                 onRenew={(sku) => {
+                  if (cartLockedByPending()) return;
                   if (!cart.includes(sku.toolId)) {
                     setCart(addToToolCart(sku.toolId));
                     setActivePack(null);

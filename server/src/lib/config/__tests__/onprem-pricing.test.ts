@@ -5,7 +5,10 @@ import {
   DEFAULT_ONPREM_PRICING,
   normalizeOnPremPricing,
   onPremSelfServeBlockReason,
+  onPremSelfServeBlockReasonForModes,
+  parseErpModesByTool,
   publicOnPremPricing,
+  serializeErpModesByTool,
   skuPrice,
   yearlySavingInr,
 } from "../onprem-pricing.js";
@@ -115,9 +118,65 @@ describe("onprem-pricing", () => {
       ...DEFAULT_ONPREM_PRICING,
       bos: { ...DEFAULT_ONPREM_PRICING.bos, available: false },
     };
-    expect(onPremSelfServeBlockReason(["bos"], "both", "month", off)).toMatch(/not available/i);
+    // both + unpublished: allow cloud portion (do not block whole purchase)
+    expect(onPremSelfServeBlockReason(["bos"], "both", "month", off)).toBeNull();
+    expect(onPremSelfServeBlockReason(["bos"], "onprem", "month", off)).toMatch(/not available/i);
 
     const hidden = { ...DEFAULT_ONPREM_PRICING, showOnPublicStore: false };
     expect(onPremSelfServeBlockReason(["imsdealer"], "onprem", "month", hidden)).toMatch(/hidden/i);
+  });
+
+  it("supports per-tool ERP modes and Suite savings flags", () => {
+    expect(parseErpModesByTool("imsdealer:onprem,bos:saas")).toEqual({
+      imsdealer: "onprem",
+      bos: "saas",
+    });
+    expect(serializeErpModesByTool({ bos: "saas", imsdealer: "onprem" })).toBe(
+      "bos:saas,imsdealer:onprem",
+    );
+
+    const lines = [
+      { toolId: "imsdealer", name: "IMS", priceInr: 999, monthlyPriceInr: 999, annualSavingsInr: 0 },
+      { toolId: "bos", name: "BOS", priceInr: 999, monthlyPriceInr: 999, annualSavingsInr: 0 },
+    ];
+    const mixed = applyOnPremListPricesToLines(lines, {
+      modesByToolId: { imsdealer: "onprem", bos: "saas" },
+      cycle: "month",
+      pricing: DEFAULT_ONPREM_PRICING,
+    });
+    expect(mixed.applied).toBe(true);
+    expect(mixed.suiteApplied).toBe(false);
+    expect(mixed.lines[0]!.priceInr).toBe(5_000);
+    expect(mixed.lines[1]!.priceInr).toBe(999);
+
+    const suite = applyOnPremListPricesToLines(lines, {
+      mode: "onprem",
+      cycle: "month",
+      pricing: DEFAULT_ONPREM_PRICING,
+    });
+    expect(suite.suiteApplied).toBe(true);
+    expect(suite.suiteSavingsInr).toBe(2_000);
+    expect(suite.totalInr).toBe(8_000);
+
+    expect(
+      onPremSelfServeBlockReasonForModes(["imsdealer", "bos"], {
+        modesByToolId: { imsdealer: "onprem", bos: "saas" },
+        cycle: "month",
+        pricing: DEFAULT_ONPREM_PRICING,
+      }),
+    ).toBeNull();
+  });
+
+  it("keeps cloud price when both + unpublished On-Prem", () => {
+    const off = {
+      ...DEFAULT_ONPREM_PRICING,
+      ims: { ...DEFAULT_ONPREM_PRICING.ims, available: false },
+    };
+    const both = applyOnPremListPricesToLines(
+      [{ toolId: "imsdealer", name: "IMS", priceInr: 3_000, monthlyPriceInr: 3_000, annualSavingsInr: 0 }],
+      { mode: "both", cycle: "month", pricing: off },
+    );
+    expect(both.totalInr).toBe(3_000);
+    expect(both.lines[0]!.name).toMatch(/Cloud; On-Premise quote/i);
   });
 });

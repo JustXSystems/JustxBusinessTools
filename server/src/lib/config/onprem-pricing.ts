@@ -295,7 +295,7 @@ export function publicOnPremPricing(pricing: OnPremPricing): OnPremPricing | nul
   return pricing.showOnPublicStore ? pricing : null;
 }
 
-function erpProductForToolId(toolId: string): OnPremSkuKey | null {
+export function erpProductForToolId(toolId: string): OnPremSkuKey | null {
   const id = toolId.toLowerCase();
   if (id === "imsdealer" || id === "ims") return "ims";
   if (id === "bos") return "bos";
@@ -310,59 +310,132 @@ export type QuoteLineLike = {
   annualSavingsInr?: number;
 };
 
+export type ErpMode = "saas" | "onprem" | "both";
+
+export type ApplyOnPremResult<T extends QuoteLineLike> = {
+  lines: T[];
+  totalInr: number;
+  annualSavingsInr: number;
+  applied: boolean;
+  suiteApplied: boolean;
+  suiteSavingsInr: number;
+};
+
+function modeForTool(
+  toolId: string,
+  opts: { mode?: ErpMode | null; modesByToolId?: Record<string, ErpMode | null | undefined> },
+): ErpMode | null {
+  const per = opts.modesByToolId?.[toolId];
+  if (per === "saas" || per === "onprem" || per === "both") return per;
+  const global = opts.mode ?? null;
+  if (global === "saas" || global === "onprem" || global === "both") return global;
+  return null;
+}
+
+/** Parse `imsdealer:onprem,bos:saas` or JSON object into a mode map. */
+export function parseErpModesByTool(raw: unknown): Record<string, ErpMode> {
+  const out: Record<string, ErpMode> = {};
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+      const mode = String(v ?? "").toLowerCase();
+      if (mode === "saas" || mode === "onprem" || mode === "both") out[k] = mode;
+    }
+    return out;
+  }
+  const text = String(raw ?? "").trim();
+  if (!text) return out;
+  if (text.startsWith("{")) {
+    try {
+      return parseErpModesByTool(JSON.parse(text) as unknown);
+    } catch {
+      return out;
+    }
+  }
+  for (const part of text.split(/[,;]/)) {
+    const [idRaw, modeRaw] = part.split(/[:=]/);
+    const id = String(idRaw ?? "").trim();
+    const mode = String(modeRaw ?? "").trim().toLowerCase();
+    if (!id) continue;
+    if (mode === "saas" || mode === "onprem" || mode === "both") out[id] = mode;
+  }
+  return out;
+}
+
+export function serializeErpModesByTool(map: Record<string, ErpMode>): string {
+  return Object.entries(map)
+    .filter(([, m]) => m === "saas" || m === "onprem" || m === "both")
+    .map(([id, m]) => `${id}:${m}`)
+    .sort()
+    .join(",");
+}
+
 /**
- * Apply admin On-Prem list prices to cart lines when the buyer chose On-Premise or Cloud+On-Prem.
- * - onprem: replace the cloud SKU price with the IMS/BOS (or Suite) list price
- * - both: charge cloud SKU + On-Prem list price (add-on)
+ * Apply admin On-Prem list prices to cart lines.
+ * - onprem: replace cloud SKU with IMS/BOS (or Suite) list price
+ * - both: cloud + On-Prem add-on
  * - saas / null: unchanged
- * If both IMS and BOS are in an onprem cart and Suite is cheaper, Suite pricing is used (split across lines).
+ * Suite deal when both IMS+BOS lines are priced as pure On-Prem and Suite is cheaper.
  */
 export function applyOnPremListPricesToLines<T extends QuoteLineLike>(
   lines: T[],
   opts: {
-    mode: "saas" | "onprem" | "both" | null;
+    mode?: ErpMode | null;
+    modesByToolId?: Record<string, ErpMode | null | undefined>;
     cycle: "month" | "year";
     pricing: OnPremPricing;
   },
-): { lines: T[]; totalInr: number; annualSavingsInr: number; applied: boolean } {
-  const mode = opts.mode;
-  if (!mode || mode === "saas") {
-    const totalInr = lines.reduce((s, l) => s + l.priceInr, 0);
-    const annualSavingsInr = lines.reduce((s, l) => s + (l.annualSavingsInr ?? 0), 0);
-    return { lines, totalInr, annualSavingsInr, applied: false };
-  }
-
+): ApplyOnPremResult<T> {
   const cycle = opts.cycle;
   const pricing = opts.pricing;
-  const erpLines = lines.filter((l) => erpProductForToolId(l.toolId));
-  const products = [...new Set(erpLines.map((l) => erpProductForToolId(l.toolId)!))];
+  const effectiveModes = new Map<string, ErpMode | null>();
+  for (const line of lines) {
+    effectiveModes.set(line.toolId, modeForTool(line.toolId, opts));
+  }
 
-  // Suite deal only for pure On-Prem carts that include both products.
+  const anyNonSaas = [...effectiveModes.values()].some((m) => m === "onprem" || m === "both");
+  if (!anyNonSaas) {
+    const totalInr = lines.reduce((s, l) => s + l.priceInr, 0);
+    const annualSavingsInr = lines.reduce((s, l) => s + (l.annualSavingsInr ?? 0), 0);
+    return { lines, totalInr, annualSavingsInr, applied: false, suiteApplied: false, suiteSavingsInr: 0 };
+  }
+
+  const onpremProductTools = lines.filter((l) => {
+    const product = erpProductForToolId(l.toolId);
+    return product && effectiveModes.get(l.toolId) === "onprem";
+  });
+  const onpremProducts = [
+    ...new Set(onpremProductTools.map((l) => erpProductForToolId(l.toolId)!)),
+  ];
+
   let suiteUnit: number | null = null;
+  let suiteSavingsInr = 0;
   if (
-    mode === "onprem" &&
-    products.includes("ims") &&
-    products.includes("bos") &&
-    pricing.suite.available
+    onpremProducts.includes("ims") &&
+    onpremProducts.includes("bos") &&
+    pricing.suite.available &&
+    pricing.ims.available &&
+    pricing.bos.available
   ) {
     const imsP = skuPrice(pricing, "ims", cycle);
     const bosP = skuPrice(pricing, "bos", cycle);
     const suiteP = skuPrice(pricing, "suite", cycle);
-    if (pricing.ims.available && pricing.bos.available && suiteP < imsP + bosP) {
+    if (suiteP < imsP + bosP) {
       suiteUnit = suiteP;
+      suiteSavingsInr = imsP + bosP - suiteP;
     }
   }
 
   let annualSavingsInr = 0;
   const next = lines.map((line) => {
     const product = erpProductForToolId(line.toolId);
-    if (!product) {
+    const mode = effectiveModes.get(line.toolId) ?? null;
+    if (!product || !mode || mode === "saas") {
       annualSavingsInr += line.annualSavingsInr ?? 0;
       return line;
     }
+
     const sku = pricing[product];
     if (!sku.available && mode === "onprem") {
-      // Unpublished mid-flight → ₹0 so checkout can refuse self-serve (custom quote).
       return {
         ...line,
         name: `${line.name} (On-Premise — quote)`,
@@ -372,38 +445,41 @@ export function applyOnPremListPricesToLines<T extends QuoteLineLike>(
       };
     }
     if (!sku.available && mode === "both") {
-      // Cloud seat still charges; On-Prem add-on needs a sales quote.
+      // Cloud seat still charges; On-Prem add-on needs sales — do not block cloud checkout.
       annualSavingsInr += line.annualSavingsInr ?? 0;
       return {
         ...line,
         name: `${line.name} (Cloud; On-Premise quote)`,
       };
     }
+
     const listMonthly = sku.monthlyInr;
     const listYearly = sku.yearlyInr;
     let onpremUnit = cycle === "year" ? listYearly : listMonthly;
-    if (suiteUnit != null) {
-      // Split Suite evenly across the two product lines so totals and line items stay consistent.
-      onpremUnit = Math.round(suiteUnit / products.length);
+    const usingSuite = suiteUnit != null && mode === "onprem";
+    if (usingSuite) {
+      onpremUnit = Math.round(suiteUnit! / onpremProducts.length);
     }
-    const onpremMonthly = suiteUnit != null ? Math.round(skuPrice(pricing, "suite", "month") / products.length) : listMonthly;
-    const onpremYearly = suiteUnit != null ? Math.round(skuPrice(pricing, "suite", "year") / products.length) : listYearly;
+    const onpremMonthly = usingSuite
+      ? Math.round(skuPrice(pricing, "suite", "month") / onpremProducts.length)
+      : listMonthly;
+    const onpremYearly = usingSuite
+      ? Math.round(skuPrice(pricing, "suite", "year") / onpremProducts.length)
+      : listYearly;
     const onpremAnnualSave = Math.max(0, onpremMonthly * 12 - onpremYearly);
 
     if (mode === "onprem") {
-      const unit = onpremUnit;
       const save = cycle === "year" ? onpremAnnualSave : 0;
       annualSavingsInr += save;
       return {
         ...line,
-        name: `${line.name} (On-Premise)`,
-        priceInr: unit,
+        name: usingSuite ? `${line.name} (On-Premise Suite)` : `${line.name} (On-Premise)`,
+        priceInr: onpremUnit,
         monthlyPriceInr: onpremMonthly,
         annualSavingsInr: save,
       };
     }
 
-    // both = cloud seat + on-prem add-on
     const cloudUnit = line.priceInr;
     const cloudMonthly = line.monthlyPriceInr ?? cloudUnit;
     const combined = cloudUnit + onpremUnit;
@@ -420,9 +496,10 @@ export function applyOnPremListPricesToLines<T extends QuoteLineLike>(
     };
   });
 
-  // Fix rounding so Suite split lines still sum to suiteUnit.
-  if (suiteUnit != null && mode === "onprem") {
-    const erpIdx = next.map((l, i) => (erpProductForToolId(l.toolId) ? i : -1)).filter((i) => i >= 0);
+  if (suiteUnit != null) {
+    const erpIdx = next
+      .map((l, i) => (erpProductForToolId(l.toolId) && effectiveModes.get(l.toolId) === "onprem" ? i : -1))
+      .filter((i) => i >= 0);
     const sum = erpIdx.reduce((s, i) => s + next[i]!.priceInr, 0);
     const drift = suiteUnit - sum;
     if (drift !== 0 && erpIdx.length > 0) {
@@ -432,52 +509,79 @@ export function applyOnPremListPricesToLines<T extends QuoteLineLike>(
   }
 
   const totalInr = next.reduce((s, l) => s + l.priceInr, 0);
-  return { lines: next, totalInr, annualSavingsInr, applied: true };
+  return {
+    lines: next,
+    totalInr,
+    annualSavingsInr,
+    applied: true,
+    suiteApplied: suiteUnit != null,
+    suiteSavingsInr,
+  };
 }
 
 /**
- * Self-serve checkout / UPI must not proceed when On-Prem list price is ₹0 (custom quote)
- * or the SKU was unpublished. Returns an error message, or null when checkout is allowed.
+ * Self-serve block for mixed per-tool modes. Cloud-only / both with unpublished On-Prem
+ * is allowed (cloud charges); pure onprem with zero/unpublished/hidden still blocks.
  */
+export function onPremSelfServeBlockReasonForModes(
+  toolIds: string[],
+  opts: {
+    mode?: ErpMode | null;
+    modesByToolId?: Record<string, ErpMode | null | undefined>;
+    cycle: "month" | "year";
+    pricing: OnPremPricing;
+  },
+): string | null {
+  const pricing = opts.pricing;
+  const relevant = toolIds.filter((id) => {
+    if (!erpProductForToolId(id)) return false;
+    const m = modeForTool(id, opts);
+    return m === "onprem" || m === "both";
+  });
+  if (relevant.length === 0) return null;
+
+  if (relevant.some((id) => modeForTool(id, opts) === "onprem") && !pricing.showOnPublicStore) {
+    return "On-Premise list prices are hidden. Contact Justxsystems sales for a custom quote.";
+  }
+
+  const pureOnprem = relevant.filter((id) => modeForTool(id, opts) === "onprem");
+  const products = [
+    ...new Set(pureOnprem.map((id) => erpProductForToolId(id)).filter((p): p is "ims" | "bos" => Boolean(p))),
+  ];
+
+  const useSuite =
+    products.includes("ims") &&
+    products.includes("bos") &&
+    pricing.suite.available &&
+    skuPrice(pricing, "suite", opts.cycle) <
+      skuPrice(pricing, "ims", opts.cycle) + skuPrice(pricing, "bos", opts.cycle);
+
+  if (useSuite) {
+    if (skuPrice(pricing, "suite", opts.cycle) === 0) {
+      return "IMS + BOS Suite On-Premise needs a custom quote. Contact Justxsystems sales.";
+    }
+  } else {
+    for (const product of products) {
+      const sku = pricing[product];
+      if (!sku.available) {
+        return `${product.toUpperCase()} On-Premise is not available for online purchase. Contact Justxsystems sales.`;
+      }
+      if (skuPrice(pricing, product, opts.cycle) === 0) {
+        return `${product.toUpperCase()} On-Premise needs a custom quote. Contact Justxsystems sales.`;
+      }
+    }
+  }
+
+  // both + unpublished/zero: do not block (cloud still payable)
+  return null;
+}
+
+/** Backward-compatible wrapper: single global mode. */
 export function onPremSelfServeBlockReason(
   toolIds: string[],
   mode: "saas" | "onprem" | "both" | null | undefined,
   cycle: "month" | "year",
   pricing: OnPremPricing,
 ): string | null {
-  if (!mode || mode === "saas") return null;
-  const products = [
-    ...new Set(toolIds.map((id) => erpProductForToolId(id)).filter((p): p is "ims" | "bos" => Boolean(p))),
-  ];
-  if (products.length === 0) return null;
-
-  // Hidden storefront prices must not silently charge list rates while the UI says “Custom quote”.
-  if (!pricing.showOnPublicStore) {
-    return "On-Premise list prices are hidden. Contact Justxsystems sales for a custom quote.";
-  }
-
-  const useSuite =
-    mode === "onprem" &&
-    products.includes("ims") &&
-    products.includes("bos") &&
-    pricing.suite.available &&
-    skuPrice(pricing, "suite", cycle) < skuPrice(pricing, "ims", cycle) + skuPrice(pricing, "bos", cycle);
-
-  if (useSuite) {
-    if (skuPrice(pricing, "suite", cycle) === 0) {
-      return "IMS + BOS Suite On-Premise needs a custom quote. Contact Justxsystems sales.";
-    }
-    return null;
-  }
-
-  for (const product of products) {
-    const sku = pricing[product];
-    if (!sku.available) {
-      return `${product.toUpperCase()} On-Premise is not available for online purchase. Contact Justxsystems sales.`;
-    }
-    if (skuPrice(pricing, product, cycle) === 0) {
-      return `${product.toUpperCase()} On-Premise needs a custom quote. Contact Justxsystems sales.`;
-    }
-  }
-  return null;
+  return onPremSelfServeBlockReasonForModes(toolIds, { mode: mode ?? null, cycle, pricing });
 }

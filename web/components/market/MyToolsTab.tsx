@@ -107,7 +107,7 @@ function Row({
       </div>
       <div className="tm-row-actions">
         {!isErp || saasHeld ? <OpenToolButton toolId={sku.toolId} /> : null}
-        {isErp && scenario === "saas_only" && props.billingAllowed ? (
+        {isErp && scenario === "saas_only" && props.billingAllowed && !isTrial ? (
           <button
             type="button"
             className="btn btn-secondary btn-sm"
@@ -117,6 +117,11 @@ function Row({
           >
             {props.unlockBusyId === sku.toolId ? "Unlocking…" : "Unlock On-Premise"}
           </button>
+        ) : null}
+        {isErp && scenario === "saas_only" && props.billingAllowed && isTrial ? (
+          <span className="tm-muted" title="Convert the trial to a paid Cloud SaaS licence first">
+            Unlock On-Premise after converting trial
+          </span>
         ) : null}
         {isErp && scenario === "onprem_only" && props.billingAllowed ? (
           <button type="button" className="btn btn-primary btn-sm" onClick={() => props.onAddCloud(sku)}>

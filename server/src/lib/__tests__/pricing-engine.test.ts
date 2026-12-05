@@ -210,6 +210,10 @@ describe("pricing-engine", () => {
     expect(evaluatePackPersonalCompatibility(["quotation", "invoice"], personalMap).personalCompatible).toBe(
       false,
     );
+    expect(evaluatePackPersonalCompatibility(["gmap2mappls", "invoice"], personalMap).personalCompatible).toBe(
+      true,
+    );
+    expect(evaluatePackPersonalCompatibility(["gmap2mappls", "invoice"], personalMap).allPersonal).toBe(false);
     expect(evaluatePackPersonalCompatibility(["gmap2mappls"], personalMap).personalCompatible).toBe(
       true,
     );

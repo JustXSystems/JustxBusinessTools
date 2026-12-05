@@ -52,6 +52,27 @@ describe("ErpMarketCard", () => {
     expect(screen.getByText(/On-Premise list price/i)).toBeTruthy();
   });
 
+  it("shows Suite deal note under On-Prem price when suite is cheaper than IMS+BOS", () => {
+    render(
+      <ErpMarketCard
+        sku={sku}
+        cycle="month"
+        inCart={false}
+        billingAllowed
+        businessLocked={false}
+        erpMode="onprem"
+        onpremPricing={DEFAULT_ONPREM_PRICING}
+        trialBusy={false}
+        unlockBusy={false}
+        onTrial={vi.fn()}
+        onToggleCart={vi.fn()}
+        onUnlockOnPrem={vi.fn()}
+      />,
+    );
+    expect(screen.getByText(/Suite deal/i)).toBeTruthy();
+    expect(screen.getByText(/IMS\+BOS/i)).toBeTruthy();
+  });
+
   it("shows Custom quote when list price is hidden or zero", () => {
     render(
       <ErpMarketCard

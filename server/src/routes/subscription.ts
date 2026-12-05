@@ -71,8 +71,11 @@ import {
 import {
   applyOnPremListPricesToLines,
   getOnPremPricing,
-  onPremSelfServeBlockReason,
+  onPremSelfServeBlockReasonForModes,
+  parseErpModesByTool,
   publicOnPremPricing,
+  serializeErpModesByTool,
+  type ErpMode,
 } from "../lib/config/onprem-pricing.js";
 import {
   notifyCheckoutStarted,
@@ -173,6 +176,11 @@ async function fetchProfileCategoryMeta(profileId: number, orgId: number) {
   }
 }
 
+type QuoteWithSuite = (CartQuote | BundleCartQuote) & {
+  suiteApplied?: boolean;
+  suiteSavingsInr?: number;
+};
+
 async function quoteForProfile(
   profileId: number,
   toolIds: string[],
@@ -180,30 +188,38 @@ async function quoteForProfile(
   billingCycle: BillingCycle = "month",
   orgId?: number,
   erpDeploymentMode?: ReturnType<typeof normalizeErpDeploymentMode>,
-): Promise<CartQuote | BundleCartQuote> {
+  modesByToolId?: Record<string, ErpMode>,
+): Promise<QuoteWithSuite> {
   const commercePolicy = await getCommercePolicy();
   const policyOpts = pricingOptsFromPolicy(commercePolicy);
   const blocked = await paidNonExpiringToolIdSet(profileId, orgId, {
     renewalWindowDays: commercePolicy.earlyRenewalWindowDays,
   });
-  if (bundleId) {
-    return quoteBundleCart(bundleId, blocked, billingCycle, policyOpts);
-  }
-  const quote = await quoteToolCart(toolIds, blocked, billingCycle, policyOpts);
+  const quote: QuoteWithSuite = bundleId
+    ? await quoteBundleCart(bundleId, blocked, billingCycle, policyOpts)
+    : await quoteToolCart(toolIds, blocked, billingCycle, policyOpts);
   const mode = erpDeploymentMode ?? null;
-  if (!mode || mode === "saas") return quote;
+  const hasPerTool = Boolean(modesByToolId && Object.keys(modesByToolId).length > 0);
+  if ((!mode || mode === "saas") && !hasPerTool) {
+    return { ...quote, suiteApplied: false, suiteSavingsInr: 0 };
+  }
   const pricing = await getOnPremPricing();
   const adjusted = applyOnPremListPricesToLines(quote.lines, {
     mode,
+    modesByToolId,
     cycle: quote.billingCycle,
     pricing,
   });
-  if (!adjusted.applied) return quote;
+  if (!adjusted.applied) {
+    return { ...quote, suiteApplied: false, suiteSavingsInr: 0 };
+  }
   return {
     ...quote,
     lines: adjusted.lines,
     totalInr: adjusted.totalInr,
     annualSavingsInr: adjusted.annualSavingsInr,
+    suiteApplied: adjusted.suiteApplied,
+    suiteSavingsInr: adjusted.suiteSavingsInr,
   };
 }
 
@@ -469,8 +485,10 @@ router.get("/history", async (_req, res) => {
     }
 
     try {
+      const { ensurePaymentTxnIdempotency } = await import("../lib/payments/saas.js");
+      await ensurePaymentTxnIdempotency();
       const [txnRows] = await pool.query(
-        `SELECT id, provider, external_id, type, status, amount_inr, occurred_at
+        `SELECT id, provider, external_id, type, status, amount_inr, occurred_at, billing_cycle
          FROM payment_transactions
          WHERE organization_id = :orgId AND type = 'subscription_charge'
          ORDER BY occurred_at DESC LIMIT 50`,
@@ -486,7 +504,7 @@ router.get("/history", async (_req, res) => {
           reference: ref,
           status: String(r.status ?? "success"),
           amountInr: Number(r.amount_inr ?? 0),
-          billingCycle: "month",
+          billingCycle: normalizeBillingCycle(r.billing_cycle),
           provider: String(r.provider ?? "card"),
           toolIds: [],
           toolNames: [],
@@ -526,6 +544,7 @@ router.get("/quote", async (req, res) => {
     const promoCodeRaw = normalizePromoCode(req.query.promo ?? req.query.promoCode);
     const toolIds = parseToolIds(req.query.tools ?? req.query.toolIds);
     const erpDeploymentMode = normalizeErpDeploymentMode(req.query.erpMode ?? req.query.erpDeploymentMode);
+    const modesByToolId = parseErpModesByTool(req.query.erpModes ?? req.query.erpModesByTool);
     const quote = await quoteForProfile(
       profileId,
       toolIds,
@@ -533,6 +552,7 @@ router.get("/quote", async (req, res) => {
       billingCycle,
       orgId,
       erpDeploymentMode,
+      modesByToolId,
     );
     const [payee, skus, packs, blockedPaid, profileMeta] = await Promise.all([
       getUpiPayee(),
@@ -643,11 +663,14 @@ router.get("/quote", async (req, res) => {
       ? `${BRAND_DEFAULTS.appName} ${quote.packName}${cycleSuffix}`.slice(0, 50)
       : `${BRAND_DEFAULTS.appName} ${quote.lines.length} tool${quote.lines.length === 1 ? "" : "s"}${cycleSuffix}`.slice(0, 50);
     const onpremPricingForGate = await getOnPremPricing();
-    const onpremQuoteRequired = onPremSelfServeBlockReason(
+    const onpremQuoteRequired = onPremSelfServeBlockReasonForModes(
       quote.lines.map((l) => l.toolId),
-      erpDeploymentMode,
-      billingCycle,
-      onpremPricingForGate,
+      {
+        mode: erpDeploymentMode,
+        modesByToolId,
+        cycle: billingCycle,
+        pricing: onpremPricingForGate,
+      },
     );
     res.json({
       ...quote,
@@ -662,6 +685,8 @@ router.get("/quote", async (req, res) => {
       promoError,
       availablePromos,
       recommendedPack,
+      suiteApplied: Boolean(quote.suiteApplied),
+      suiteSavingsInr: Math.max(0, Number(quote.suiteSavingsInr ?? 0)),
       onpremQuoteRequired: onpremQuoteRequired ?? null,
       upi: onpremQuoteRequired
         ? null
@@ -688,17 +713,26 @@ router.post("/upi-claims", requireBilling, async (req, res) => {
     const promoCodeRaw = normalizePromoCode(req.body?.promoCode ?? req.body?.promo);
     const toolIds = parseToolIds(req.body?.toolIds ?? req.body?.tools);
     const erpDeploymentMode = normalizeErpDeploymentMode(req.body?.erpDeploymentMode);
+    const modesByToolId = parseErpModesByTool(req.body?.erpModes ?? req.body?.erpModesByTool);
     const [quote, profileMeta, onpremPricing] = await Promise.all([
-      quoteForProfile(profileId, toolIds, bundleId || undefined, billingCycle, orgId, erpDeploymentMode),
+      quoteForProfile(
+        profileId,
+        toolIds,
+        bundleId || undefined,
+        billingCycle,
+        orgId,
+        erpDeploymentMode,
+        modesByToolId,
+      ),
       fetchProfileCategoryMeta(profileId, orgId),
       getOnPremPricing(),
     ]);
-    const onpremBlock = onPremSelfServeBlockReason(
-      quote.lines.map((l) => l.toolId),
-      erpDeploymentMode,
-      billingCycle,
-      onpremPricing,
-    );
+    const onpremBlock = onPremSelfServeBlockReasonForModes(quote.lines.map((l) => l.toolId), {
+      mode: erpDeploymentMode,
+      modesByToolId,
+      cycle: billingCycle,
+      pricing: onpremPricing,
+    });
     if (onpremBlock) {
       res.status(400).json({ error: onpremBlock });
       return;
@@ -772,7 +806,12 @@ router.post("/upi-claims", requireBilling, async (req, res) => {
       : "";
     const rawNotes = req.body?.notes ? String(req.body.notes).trim() : "";
     const erpModeNote = erpDeploymentMode ? `[erpMode:${erpDeploymentMode}]` : "";
-    const combinedNotes = [appliedPromoNote, erpModeNote, rawNotes].filter(Boolean).join(" ") || null;
+    const erpModesSerialized = serializeErpModesByTool(modesByToolId);
+    const erpModesNote = erpModesSerialized ? `[erpModes:${erpModesSerialized}]` : "";
+    const suiteNote = quote.suiteApplied ? "[suiteApplied:1]" : "";
+    const combinedNotes =
+      [appliedPromoNote, erpModeNote, erpModesNote, suiteNote, rawNotes].filter(Boolean).join(" ") ||
+      null;
     const claim = await createClaim({
       orgId,
       userId: getActiveUserId(),
@@ -812,17 +851,26 @@ router.post("/checkout", requireBilling, async (req, res) => {
     const promoCodeRaw = normalizePromoCode(req.body?.promoCode ?? req.body?.promo);
     const toolIds = parseToolIds(req.body?.toolIds ?? req.body?.tools);
     const erpDeploymentMode = normalizeErpDeploymentMode(req.body?.erpDeploymentMode);
+    const modesByToolId = parseErpModesByTool(req.body?.erpModes ?? req.body?.erpModesByTool);
     const [quote, profileMeta, onpremPricing] = await Promise.all([
-      quoteForProfile(profileId, toolIds, bundleId || undefined, billingCycle, orgId, erpDeploymentMode),
+      quoteForProfile(
+        profileId,
+        toolIds,
+        bundleId || undefined,
+        billingCycle,
+        orgId,
+        erpDeploymentMode,
+        modesByToolId,
+      ),
       fetchProfileCategoryMeta(profileId, orgId),
       getOnPremPricing(),
     ]);
-    const onpremBlock = onPremSelfServeBlockReason(
-      quote.lines.map((l) => l.toolId),
-      erpDeploymentMode,
-      billingCycle,
-      onpremPricing,
-    );
+    const onpremBlock = onPremSelfServeBlockReasonForModes(quote.lines.map((l) => l.toolId), {
+      mode: erpDeploymentMode,
+      modesByToolId,
+      cycle: billingCycle,
+      pricing: onpremPricing,
+    });
     if (onpremBlock) {
       res.status(400).json({ error: onpremBlock });
       return;
@@ -911,6 +959,8 @@ router.post("/checkout", requireBilling, async (req, res) => {
       provider: provider.name,
       billingCycle,
       erpDeploymentMode,
+      erpModesByTool: serializeErpModesByTool(modesByToolId) || null,
+      onPremSuiteApplied: Boolean(quote.suiteApplied),
       promoCode: promoCodeRaw || null,
       promoDiscountInr: appliedPromoDiscount,
     });
@@ -945,6 +995,8 @@ router.post("/checkout", requireBilling, async (req, res) => {
           externalRef: session.sessionId,
           periodEnd,
           erpDeploymentMode,
+          erpModesByTool: modesByToolId,
+          onPremSuiteApplied: Boolean(quote.suiteApplied),
         });
       }
       const { completeCheckoutIntent } = await import("../lib/subscription-items.js");
@@ -956,6 +1008,9 @@ router.post("/checkout", requireBilling, async (req, res) => {
         finalTotalInr,
         provider.name,
         session.sessionId,
+        undefined,
+        undefined,
+        billingCycle,
       );
       notifyPaymentOutcome({
         organizationId: orgId,

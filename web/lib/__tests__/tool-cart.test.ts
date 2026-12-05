@@ -7,16 +7,21 @@ import {
   clearToolCart,
   readActivePack,
   readBillingCycle,
+  readCartErpModes,
   readToolCart,
   removeFromToolCart,
+  serializeCartErpModes,
+  setCartErpMode,
   setPackCart,
   writeBillingCycle,
+  writeCartErpModes,
   writeToolCart,
 } from "../tool-cart";
 
 describe("tool-cart storage & cycle state", () => {
   beforeEach(() => {
     localStorage.clear();
+    sessionStorage.clear();
   });
 
   it("adds, deduplicates, removes, and clears tools while dispatching jbt-cart-change", () => {
@@ -53,5 +58,33 @@ describe("tool-cart storage & cycle state", () => {
     expect(readBillingCycle()).toBe("year");
     expect(writeBillingCycle("month")).toBe("month");
     expect(readBillingCycle()).toBe("month");
+  });
+
+  it("persists per-tool ERP modes and clears them on remove / clear / empty cart", () => {
+    setCartErpMode("imsdealer", "onprem");
+    setCartErpMode("bos", "saas");
+    expect(readCartErpModes()).toEqual({ imsdealer: "onprem", bos: "saas" });
+    expect(serializeCartErpModes()).toBe("bos:saas,imsdealer:onprem");
+
+    addToToolCart("imsdealer");
+    addToToolCart("bos");
+    addToToolCart("invoice");
+    expect(readCartErpModes()).toEqual({ imsdealer: "onprem", bos: "saas" });
+
+    removeFromToolCart("imsdealer");
+    expect(readCartErpModes()).toEqual({ bos: "saas" });
+
+    writeToolCart([]);
+    expect(readCartErpModes()).toEqual({});
+
+    writeCartErpModes({ bos: "both", imsdealer: "onprem" });
+    addToToolCart("bos");
+    clearToolCart();
+    expect(readCartErpModes()).toEqual({});
+  });
+
+  it("ignores invalid ERP mode payloads in sessionStorage", () => {
+    sessionStorage.setItem("jbt.cart-erp-modes", JSON.stringify({ imsdealer: "cloud", bos: "onprem" }));
+    expect(readCartErpModes()).toEqual({ bos: "onprem" });
   });
 });

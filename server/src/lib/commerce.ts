@@ -58,17 +58,28 @@ export async function activateToolCommerce(input: {
   preferTrial?: boolean;
   /** Cloud SaaS only, On-Prem appliance only, or both (IMS/BOS). */
   erpDeploymentMode?: ErpDeploymentMode | null;
+  /** Per-tool overrides (wins over erpDeploymentMode when set). */
+  erpModesByTool?: Record<string, ErpDeploymentMode | null | undefined> | null;
+  /** When true, IMS+BOS On-Prem was priced as Suite — issue a suite license. */
+  onPremSuiteApplied?: boolean;
 }): Promise<{ granted: string[]; periodEnd: Date; items: SubscriptionItem[]; orgId: number | null }> {
   const orgId = input.orgId ?? (await getOrganizationIdForProfile(input.profileId));
   const mode = input.erpDeploymentMode ?? null;
+  const modesByTool = input.erpModesByTool ?? {};
+  const modeFor = (toolId: string): ErpDeploymentMode | null => {
+    const per = modesByTool[toolId];
+    if (per === "saas" || per === "onprem" || per === "both") return per;
+    return mode;
+  };
   const requested = [...new Set(input.toolIds.map(String).filter(Boolean))];
   // On-Prem-only purchases do not grant cloud workspace seats for IMS/BOS.
-  const unique =
-    mode === "onprem"
-      ? requested.filter((id) => !erpProductForToolId(id))
-      : requested;
+  const unique = requested.filter((id) => {
+    if (!erpProductForToolId(id)) return true;
+    return modeFor(id) !== "onprem";
+  });
   const erpTools = requested.filter((id) => erpProductForToolId(id));
-  if (!orgId || (unique.length === 0 && !(mode === "onprem" && erpTools.length > 0))) {
+  const anyPureOnprem = erpTools.some((id) => modeFor(id) === "onprem");
+  if (!orgId || (unique.length === 0 && !(anyPureOnprem && erpTools.length > 0))) {
     return {
       granted: [],
       periodEnd: input.periodEnd ?? daysFromNow(input.defaultDays ?? 30),
@@ -184,16 +195,35 @@ export async function activateToolCommerce(input: {
     }
   }
 
-  // Fulfill On-Prem / Both purchase modes for IMS & BOS.
-  if (orgId && erpTools.length > 0 && (mode === "onprem" || mode === "both")) {
+  // Fulfill On-Prem / Both purchase modes for IMS & BOS (per-tool aware).
+  const onpremFulfillTools = erpTools.filter((id) => {
+    const m = modeFor(id);
+    return m === "onprem" || m === "both";
+  });
+  if (orgId && onpremFulfillTools.length > 0) {
     try {
       const { ensureAutoOnPremLicenseForPurchase } = await import("./onprem-installer.js");
       const products = new Set<"ims" | "bos" | "suite">();
-      for (const tid of erpTools) {
+      for (const tid of onpremFulfillTools) {
         const p = erpProductForToolId(tid);
         if (p) products.add(p);
       }
-      if (products.has("ims") && products.has("bos")) {
+      // Collapse to Suite when Suite pricing applied, or legacy pure-onprem IMS+BOS (pre-flag claims).
+      const pureOnpremProducts = [
+        ...new Set(
+          onpremFulfillTools
+            .filter((id) => modeFor(id) === "onprem")
+            .map((id) => erpProductForToolId(id))
+            .filter((p): p is "ims" | "bos" => Boolean(p)),
+        ),
+      ];
+      const bothPureOnprem =
+        pureOnpremProducts.includes("ims") && pureOnpremProducts.includes("bos");
+      const collapseToSuite =
+        bothPureOnprem &&
+        (input.onPremSuiteApplied === true ||
+          (input.onPremSuiteApplied == null && products.has("ims") && products.has("bos")));
+      if (collapseToSuite) {
         products.clear();
         products.add("suite");
       }
@@ -315,6 +345,8 @@ export async function activateToolCommerceForProfile(input: {
   periodEnd?: Date;
   defaultDays?: number;
   erpDeploymentMode?: ErpDeploymentMode | null;
+  erpModesByTool?: Record<string, ErpDeploymentMode | null | undefined> | null;
+  onPremSuiteApplied?: boolean;
 }): Promise<{ orgId: number | null; granted: string[]; items: SubscriptionItem[] }> {
   const result = await activateToolCommerce({
     profileId: input.profileId,
@@ -324,6 +356,8 @@ export async function activateToolCommerceForProfile(input: {
     periodEnd: input.periodEnd,
     defaultDays: input.defaultDays,
     erpDeploymentMode: input.erpDeploymentMode,
+    erpModesByTool: input.erpModesByTool,
+    onPremSuiteApplied: input.onPremSuiteApplied,
   });
   return { orgId: result.orgId, granted: result.granted, items: result.items };
 }

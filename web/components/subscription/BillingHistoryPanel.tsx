@@ -40,7 +40,7 @@ function openPrintableReceipt(
       ? entry.toolNames.map((n) => `<li>${escapeHtml(n)}</li>`).join("")
       : `<li>Workspace subscription charge</li>`;
   const gstRate = policy.gstRatePct / 100;
-  // Paid amount is always the customer payable (inclusive of GST when exclusive pricing added tax at checkout).
+  // Paid total always includes GST when GST applied at checkout (exclusive adds tax; inclusive embeds it).
   const taxableValue = showGst
     ? Math.round((entry.amountInr / (1 + gstRate)) * 100) / 100
     : entry.amountInr;

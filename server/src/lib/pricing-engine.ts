@@ -254,8 +254,8 @@ export function resolveBundleCyclePricing(input: {
 
 /**
  * Evaluate whether a pack is suitable for a Personal (no-GSTIN) workspace.
- * A pack is personal-compatible if at least one of its paid tools is marked `personalUsage`.
- * Returns counts so UI can clearly show eligibility.
+ * Compatible when at least one paid tool is `personalUsage` (mixed packs can still surface).
+ * `allPersonal` is true only when every tool is personal-eligible.
  */
 export function evaluatePackPersonalCompatibility(
   toolIds: string[],
@@ -264,7 +264,7 @@ export function evaluatePackPersonalCompatibility(
   const personalToolIds = toolIds.filter((id) => Boolean(personalUsageMap[id]));
   return {
     personalToolIds,
-    personalCompatible: personalToolIds.length > 0 && personalToolIds.length === toolIds.length,
+    personalCompatible: personalToolIds.length > 0,
     allPersonal: toolIds.length > 0 && personalToolIds.length === toolIds.length,
   };
 }
@@ -312,7 +312,8 @@ export function recommendPackForSelection(input: {
     if (!pack.available) continue;
     if (userCategory === "individual" && personalUsageMap) {
       const compat = evaluatePackPersonalCompatibility(pack.toolIds, personalUsageMap);
-      if (!compat.personalCompatible) continue;
+      // Recommend only fully personal packs so Auto-Save never nudges business-only extras.
+      if (!compat.allPersonal) continue;
     }
 
     const packSet = new Set(pack.toolIds);

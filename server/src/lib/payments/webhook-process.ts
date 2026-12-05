@@ -158,6 +158,7 @@ export async function applyWebhookEvent(
         "pro",
       );
     } else if (toolIds && toolIds.length > 0) {
+      const { parseErpModesByTool } = await import("../config/onprem-pricing.js");
       await activateToolCommerceForProfile({
         profileId,
         toolIds,
@@ -165,6 +166,8 @@ export async function applyWebhookEvent(
         externalRef: event.externalSubscriptionId,
         periodEnd,
         erpDeploymentMode: normalizeErpDeploymentMode(intent?.erpDeploymentMode),
+        erpModesByTool: parseErpModesByTool(intent?.erpModesByTool ?? ""),
+        onPremSuiteApplied: Boolean(intent?.onPremSuiteApplied),
       });
     }
 
@@ -176,6 +179,9 @@ export async function applyWebhookEvent(
         amountInr,
         provider.name,
         event.externalSubscriptionId,
+        undefined,
+        undefined,
+        intent?.billingCycle ?? intentPreview?.billingCycle,
       );
       if (recorded === "duplicate") {
         return {

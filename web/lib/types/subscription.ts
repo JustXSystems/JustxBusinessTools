@@ -191,6 +191,10 @@ export type CartQuote = {
   gstPricingMode?: GstPricingMode;
   /** When set, On-Prem list price is ₹0/unpublished — self-serve checkout is blocked. */
   onpremQuoteRequired?: string | null;
+  /** True when IMS+BOS On-Prem lines were priced with the Suite list price. */
+  suiteApplied?: boolean;
+  /** Amount saved vs separate IMS+BOS On-Prem list prices when suiteApplied. */
+  suiteSavingsInr?: number;
   upi?: UpiPayInfo | null;
 };
 

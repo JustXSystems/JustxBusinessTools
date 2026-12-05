@@ -228,8 +228,12 @@ export async function reviewClaim(
         externalRef: claim.utr,
       });
     } else {
-      const modeMatch = String(claim.notes ?? "").match(/\[erpMode:(saas|onprem|both)\]/i);
+      const notes = String(claim.notes ?? "");
+      const modeMatch = notes.match(/\[erpMode:(saas|onprem|both)\]/i);
+      const modesMatch = notes.match(/\[erpModes:([^\]]+)\]/i);
+      const suiteMatch = notes.match(/\[suiteApplied:1\]/i);
       const { normalizeErpDeploymentMode } = await import("../commerce.js");
+      const { parseErpModesByTool } = await import("../config/onprem-pricing.js");
       await activateToolCommerce({
         profileId: claim.profileId,
         orgId: claim.organizationId,
@@ -239,6 +243,8 @@ export async function reviewClaim(
         externalRef: claim.utr,
         periodEnd,
         erpDeploymentMode: normalizeErpDeploymentMode(modeMatch?.[1] ?? null),
+        erpModesByTool: parseErpModesByTool(modesMatch?.[1] ?? ""),
+        onPremSuiteApplied: Boolean(suiteMatch),
       });
     }
     await recordSaasTransaction(
@@ -248,6 +254,9 @@ export async function reviewClaim(
       claim.amountInr,
       "upi",
       claim.utr,
+      undefined,
+      undefined,
+      claim.billingCycle,
     );
     // Record promo only after payment is verified (not on claim submit).
     const promoMatch = String(claim.notes ?? "").match(/\[Promo\s+([A-Z0-9_-]+):\s*-₹(\d+)\]/i);

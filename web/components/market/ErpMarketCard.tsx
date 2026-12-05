@@ -104,6 +104,41 @@ export function ErpMarketCard({
   // Zero list price, unpublished SKU, or prices hidden from the public store → sales quote.
   const priceIsQuote = needsOnPremPrice && (onpremUnit == null || onpremUnit === 0);
 
+  // Suite deal note when IMS+BOS On-Prem list prices beat separate SKUs for this cycle.
+  const suiteUnit =
+    onpremPricing?.suite?.available
+      ? cycle === "year"
+        ? onpremPricing.suite.yearlyInr
+        : onpremPricing.suite.monthlyInr
+      : null;
+  const imsUnit =
+    onpremPricing?.ims?.available
+      ? cycle === "year"
+        ? onpremPricing.ims.yearlyInr
+        : onpremPricing.ims.monthlyInr
+      : null;
+  const bosUnit =
+    onpremPricing?.bos?.available
+      ? cycle === "year"
+        ? onpremPricing.bos.yearlyInr
+        : onpremPricing.bos.monthlyInr
+      : null;
+  const suiteDeal =
+    chosenMode === "onprem" &&
+    !priceIsQuote &&
+    suiteUnit != null &&
+    suiteUnit > 0 &&
+    imsUnit != null &&
+    imsUnit > 0 &&
+    bosUnit != null &&
+    bosUnit > 0 &&
+    suiteUnit < imsUnit + bosUnit
+      ? {
+          suiteInr: suiteUnit,
+          savingsInr: imsUnit + bosUnit - suiteUnit,
+        }
+      : null;
+
   const purchasable = scenario === "none" || scenario === "onprem_only";
   const canTrial = scenario === "none" && sku.trialEligible && chosenMode !== "onprem";
 
@@ -210,6 +245,12 @@ export function ErpMarketCard({
                       {onpremSku.includedBranches} branch{onpremSku.includedBranches === 1 ? "" : "es"}
                     </span>
                   </div>
+                ) : null}
+                {suiteDeal ? (
+                  <p className="tm-suite-deal">
+                    Suite deal · {formatInr(suiteDeal.suiteInr)}
+                    {periodSuffix} for IMS+BOS (save {formatInr(suiteDeal.savingsInr)})
+                  </p>
                 ) : null}
                 {priceIsQuote ? (
                   <div className="tm-price-break">

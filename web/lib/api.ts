@@ -210,12 +210,25 @@ export async function fetchBillingHistory(): Promise<BillingHistoryPayload> {
   return api<BillingHistoryPayload>("/subscription/history");
 }
 
+type ErpModesByTool = Record<string, "saas" | "onprem" | "both">;
+
+function serializeErpModesParam(map?: ErpModesByTool): string | undefined {
+  if (!map) return undefined;
+  const encoded = Object.entries(map)
+    .filter(([, m]) => m === "saas" || m === "onprem" || m === "both")
+    .map(([id, m]) => `${id}:${m}`)
+    .sort()
+    .join(",");
+  return encoded || undefined;
+}
+
 export async function fetchCartQuote(
   toolIds: string[],
   bundleId?: string,
   billingCycle: "month" | "year" = "month",
   promoCode?: string,
   erpDeploymentMode?: "saas" | "onprem" | "both",
+  erpModesByTool?: ErpModesByTool,
 ): Promise<CartQuote> {
   const params = new URLSearchParams();
   if (bundleId) params.set("bundleId", bundleId);
@@ -223,6 +236,8 @@ export async function fetchCartQuote(
   params.set("cycle", billingCycle);
   if (promoCode?.trim()) params.set("promo", promoCode.trim().toUpperCase());
   if (erpDeploymentMode) params.set("erpMode", erpDeploymentMode);
+  const erpModes = serializeErpModesParam(erpModesByTool);
+  if (erpModes) params.set("erpModes", erpModes);
   return api<CartQuote>(`/subscription/quote?${params.toString()}`);
 }
 
@@ -236,8 +251,10 @@ export async function startCheckout(
     billingCycle?: "month" | "year";
     promoCode?: string;
     erpDeploymentMode?: "saas" | "onprem" | "both";
+    erpModesByTool?: ErpModesByTool;
   },
 ): Promise<CheckoutResult> {
+  const erpModes = serializeErpModesParam(extra?.erpModesByTool);
   return api<CheckoutResult>("/subscription/checkout", {
     method: "POST",
     body: JSON.stringify({
@@ -249,6 +266,7 @@ export async function startCheckout(
       ...(extra?.billingCycle ? { billingCycle: extra.billingCycle } : {}),
       ...(extra?.promoCode ? { promoCode: extra.promoCode } : {}),
       ...(extra?.erpDeploymentMode ? { erpDeploymentMode: extra.erpDeploymentMode } : {}),
+      ...(erpModes ? { erpModes } : {}),
     }),
   });
 }
@@ -266,16 +284,25 @@ export async function submitUpiClaim(body: {
   billingCycle?: "month" | "year";
   promoCode?: string;
   erpDeploymentMode?: "saas" | "onprem" | "both";
+  erpModesByTool?: ErpModesByTool;
 }): Promise<UpiClaimResult> {
+  const { erpModesByTool, ...rest } = body;
+  const erpModes = serializeErpModesParam(erpModesByTool);
   return api<UpiClaimResult>("/subscription/upi-claims", {
     method: "POST",
-    body: JSON.stringify(body),
+    body: JSON.stringify({
+      ...rest,
+      ...(erpModes ? { erpModes } : {}),
+    }),
   });
 }
 
 export async function startToolTrial(
   toolIds: string | string[],
-  extra?: { erpDeploymentMode?: "saas" | "onprem" | "both" },
+  extra?: {
+    erpDeploymentMode?: "saas" | "onprem" | "both";
+    erpModesByTool?: ErpModesByTool;
+  },
 ): Promise<{
   granted: string[];
   periodEnd: string;
@@ -283,11 +310,13 @@ export async function startToolTrial(
   subscription: SubscriptionInfo;
 }> {
   const ids = Array.isArray(toolIds) ? toolIds : [toolIds];
+  const erpModes = serializeErpModesParam(extra?.erpModesByTool);
   return api("/subscription/trial", {
     method: "POST",
     body: JSON.stringify({
       toolIds: ids,
       ...(extra?.erpDeploymentMode ? { erpDeploymentMode: extra.erpDeploymentMode } : {}),
+      ...(erpModes ? { erpModes } : {}),
     }),
   });
 }

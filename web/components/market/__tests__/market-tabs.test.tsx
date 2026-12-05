@@ -189,6 +189,34 @@ describe("IMS / BOS editions in the Tool Market", () => {
     fireEvent.click(screen.getByRole("button", { name: "Unlock On-Premise" }));
     expect(onUnlockOnPrem).toHaveBeenCalledWith(item);
   });
+
+  it("My Tools: trial Cloud SaaS does not offer Unlock On-Premise yet", () => {
+    const item = erpSku({
+      product: "ims",
+      saas: hold(true, "2027-01-01T00:00:00Z"),
+      onprem: hold(false),
+    });
+    item.usage = {
+      ...(item.usage ?? {
+        toolId: item.toolId,
+        recordCount: 0,
+        limit: null,
+        utilizationPct: null,
+        nearLimit: false,
+        atLimit: false,
+        status: "trial",
+        isTrial: true,
+        daysLeft: 10,
+        periodEnd: "2027-01-01T00:00:00Z",
+      }),
+      isTrial: true,
+      status: "trial",
+    };
+    const onUnlockOnPrem = vi.fn();
+    render(<MyToolsTab {...{ ...baseToolsProps(), onUnlockOnPrem }} groups={groupMyTools([item])} onBrowse={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: "Unlock On-Premise" })).toBeNull();
+    expect(screen.getByText(/Unlock On-Premise after converting trial/i)).toBeTruthy();
+  });
 });
 
 function baseToolsProps() {
