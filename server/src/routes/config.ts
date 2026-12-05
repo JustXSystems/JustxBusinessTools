@@ -7,6 +7,7 @@ import { getPlatformBranding, INSTALL_ICON_FOLLOW_LOGO } from "../lib/config/bra
 import { getPoweredBy } from "../lib/config/powered-by.js";
 import { getPublicHome, signPublicHomeMedia } from "../lib/config/public-home.js";
 import { getEffectiveConfig } from "../lib/config/effective.js";
+import { getOnPremPricing, publicOnPremPricing } from "../lib/config/onprem-pricing.js";
 import {
   isPathInsideRoot,
   localUploadDir,
@@ -107,6 +108,11 @@ router.get("/branding", async (_req, res) => {
 router.get("/public-home", async (_req, res) => {
   const publicHome = signPublicHomeMedia(await getPublicHome());
   res.json({ publicHome });
+});
+
+/** Public On-Premise list prices (null when admin hid them from the store). */
+router.get("/onprem-pricing", async (_req, res) => {
+  res.json({ pricing: publicOnPremPricing(await getOnPremPricing()) });
 });
 
 /**

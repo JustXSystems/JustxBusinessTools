@@ -235,6 +235,119 @@ export type CommercePolicy = {
   defaultCheckoutCycleFromNudge: BillingCycle;
 };
 
+export type OnPremSkuPricing = {
+  monthlyInr: number;
+  yearlyInr: number;
+  includedUsers: number;
+  includedBranches: number;
+  available: boolean;
+};
+
+/** Admin-editable On-Premise list prices (IMS / BOS / Suite + support & services). */
+export type OnPremPricing = {
+  ims: OnPremSkuPricing;
+  bos: OnPremSkuPricing;
+  suite: OnPremSkuPricing;
+  supportMonthlyInr: number;
+  supportYearlyInr: number;
+  supportAvailable: boolean;
+  supportLabel: string;
+  supportDescription: string;
+  servicesInstallInr: number;
+  servicesMigrationInr: number;
+  servicesSsoInr: number;
+  servicesTrainingInr: number;
+  servicesAvailable: boolean;
+  showOnPublicStore: boolean;
+  notes: string;
+};
+
+export const DEFAULT_ONPREM_PRICING: OnPremPricing = {
+  ims: { monthlyInr: 5_000, yearlyInr: 50_000, includedUsers: 15, includedBranches: 1, available: true },
+  bos: { monthlyInr: 5_000, yearlyInr: 50_000, includedUsers: 15, includedBranches: 1, available: true },
+  suite: { monthlyInr: 8_000, yearlyInr: 80_000, includedUsers: 25, includedBranches: 3, available: true },
+  supportMonthlyInr: 2_000,
+  supportYearlyInr: 20_000,
+  supportAvailable: true,
+  supportLabel: "On-Premise Support",
+  supportDescription: "Priority response, update guidance, and break/fix assistance for your appliance.",
+  servicesInstallInr: 15_000,
+  servicesMigrationInr: 25_000,
+  servicesSsoInr: 10_000,
+  servicesTrainingInr: 10_000,
+  servicesAvailable: true,
+  showOnPublicStore: true,
+  notes: "Prices are exclusive of GST. Seat and branch upgrades are quoted separately.",
+};
+
+export type OnPremPricingWarning = {
+  code: string;
+  severity: "info" | "warn";
+  message: string;
+};
+
+/** Client-side mirror of server analyzeOnPremPricing — soft checks for the admin editor. */
+export function analyzeOnPremPricing(pricing: OnPremPricing): OnPremPricingWarning[] {
+  const out: OnPremPricingWarning[] = [];
+  const skus: Array<{ key: "ims" | "bos" | "suite"; label: string }> = [
+    { key: "ims", label: "IMS" },
+    { key: "bos", label: "BOS" },
+    { key: "suite", label: "Suite" },
+  ];
+  for (const { key, label } of skus) {
+    const sku = pricing[key];
+    if (!sku.available) continue;
+    if (sku.yearlyInr > sku.monthlyInr * 12) {
+      out.push({
+        code: "YEARLY_COSTLIER",
+        severity: "warn",
+        message: `${label} yearly is higher than 12× monthly — buyers will never pick yearly.`,
+      });
+    }
+    if (sku.monthlyInr === 0 && sku.yearlyInr === 0) {
+      out.push({
+        code: "ZERO_PRICE",
+        severity: "info",
+        message: `${label} is listed at ₹0 — customer store will show “Custom quote”.`,
+      });
+    }
+  }
+  if (pricing.suite.available && pricing.ims.available && pricing.bos.available) {
+    const comboMo = pricing.ims.monthlyInr + pricing.bos.monthlyInr;
+    const comboYr = pricing.ims.yearlyInr + pricing.bos.yearlyInr;
+    if (pricing.suite.monthlyInr >= comboMo && comboMo > 0) {
+      out.push({
+        code: "SUITE_NOT_DISCOUNTED",
+        severity: "warn",
+        message: `Suite monthly is not cheaper than IMS+BOS (₹${comboMo.toLocaleString("en-IN")}). Bundle usually needs a discount.`,
+      });
+    }
+    if (pricing.suite.yearlyInr >= comboYr && comboYr > 0) {
+      out.push({
+        code: "SUITE_NOT_DISCOUNTED",
+        severity: "warn",
+        message: `Suite yearly is not cheaper than IMS+BOS (₹${comboYr.toLocaleString("en-IN")}).`,
+      });
+    }
+  }
+  const listed = skus.filter((s) => pricing[s.key].available).length;
+  if (listed === 0) {
+    out.push({
+      code: "NO_LISTED_SKU",
+      severity: "warn",
+      message: "No IMS / BOS / Suite SKU is marked available.",
+    });
+  }
+  if (!pricing.showOnPublicStore) {
+    out.push({
+      code: "HIDDEN_FROM_STORE",
+      severity: "info",
+      message: "Prices are hidden from the customer store and install kit.",
+    });
+  }
+  return out;
+}
+
 export const DEFAULT_COMMERCE_POLICY: CommercePolicy = {
   annualEnabled: true,
   defaultBillingCycle: "month",
@@ -335,6 +448,7 @@ export type SubscriptionInfo = {
   latestClaim?: PendingUpiClaim | null;
   gateways?: PayGatewayOption[];
   commercePolicy?: CommercePolicy;
+  onpremPricing?: OnPremPricing | null;
   serverTime?: string;
 };
 

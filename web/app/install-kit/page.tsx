@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { usePlatformBranding } from "@/components/branding/BrandingProvider";
 import { ErpInstallKitCard, type InstallKitProductRequest } from "@/components/subscription/ErpInstallKitCard";
+import { OnPremPricingCards } from "@/components/subscription/OnPremPricingCards";
 import { api } from "@/lib/api";
 import { publicAssetUrl } from "@/lib/base-path";
 import {
@@ -171,6 +172,12 @@ export default function InstallKitPortalPage() {
             </div>
           </div>
         </section>
+
+        <OnPremPricingCards
+          className="ik-section"
+          heading="On-Premise list prices"
+          subheading="Buy IMS or BOS alone, or Suite together. Support and services are optional extras."
+        />
 
         <section className="ik-section" aria-label="Installation sequence">
           <div className="ik-section-head">

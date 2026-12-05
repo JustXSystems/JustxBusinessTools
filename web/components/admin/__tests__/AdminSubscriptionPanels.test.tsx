@@ -7,7 +7,8 @@ import { PromoCodesPanel } from "../PromoCodesPanel";
 import { QuickGrantToolCard } from "../QuickGrantToolCard";
 import { TenantLicenseInspector } from "../TenantLicenseInspector";
 import { CommercePolicyPanel } from "../CommercePolicyPanel";
-import { DEFAULT_COMMERCE_POLICY } from "@/lib/types/subscription";
+import { OnPremPricingPanel } from "../OnPremPricingPanel";
+import { DEFAULT_COMMERCE_POLICY, DEFAULT_ONPREM_PRICING } from "@/lib/types/subscription";
 
 const mockApi = vi.fn();
 vi.mock("@/lib/api", () => ({
@@ -229,6 +230,50 @@ describe("CommercePolicyPanel", () => {
     await waitFor(() =>
       expect(mockApi).toHaveBeenCalledWith(
         "/admin/subscriptions/policy/reset",
+        expect.objectContaining({ method: "POST" }),
+      ),
+    );
+    expect(onError).not.toHaveBeenCalled();
+  });
+});
+
+describe("OnPremPricingPanel", () => {
+  it("loads SKU prices, warns when Suite is not discounted, saves and resets", async () => {
+    mockApi
+      .mockResolvedValueOnce({
+        pricing: {
+          ...DEFAULT_ONPREM_PRICING,
+          suite: { ...DEFAULT_ONPREM_PRICING.suite, monthlyInr: 12_000, yearlyInr: 120_000 },
+        },
+      })
+      .mockResolvedValueOnce({
+        pricing: { ...DEFAULT_ONPREM_PRICING, ims: { ...DEFAULT_ONPREM_PRICING.ims, monthlyInr: 6_000 } },
+      })
+      .mockResolvedValueOnce({ pricing: DEFAULT_ONPREM_PRICING });
+
+    const onMessage = vi.fn();
+    const onError = vi.fn();
+    render(<OnPremPricingPanel onMessage={onMessage} onError={onError} />);
+
+    await waitFor(() => expect(screen.getByText("IMS On-Premise")).toBeTruthy());
+    expect(screen.getByText(/Suite monthly is not cheaper than IMS\+BOS/i)).toBeTruthy();
+
+    const monthly = screen.getAllByLabelText("Monthly (₹)")[0] as HTMLInputElement;
+    fireEvent.change(monthly, { target: { value: "6000" } });
+    fireEvent.click(screen.getAllByRole("button", { name: /Save prices/i })[0]);
+
+    await waitFor(() =>
+      expect(mockApi).toHaveBeenCalledWith(
+        "/admin/subscriptions/onprem-pricing",
+        expect.objectContaining({ method: "PUT" }),
+      ),
+    );
+    expect(onMessage).toHaveBeenCalledWith(expect.stringContaining("On-Premise pricing saved"));
+
+    fireEvent.click(screen.getAllByRole("button", { name: /Reset defaults/i })[0]);
+    await waitFor(() =>
+      expect(mockApi).toHaveBeenCalledWith(
+        "/admin/subscriptions/onprem-pricing/reset",
         expect.objectContaining({ method: "POST" }),
       ),
     );

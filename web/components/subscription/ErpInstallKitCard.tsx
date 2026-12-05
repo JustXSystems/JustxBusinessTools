@@ -22,6 +22,7 @@ import {
   type InstallerSession,
   type OnPremProduct,
 } from "@/lib/installer-kit-helpers";
+import { OnPremPricingCards } from "@/components/subscription/OnPremPricingCards";
 import "./erp-install-kit.css";
 
 const JUSTX_LOGO_DEFAULT = publicAssetUrl("/icons/justx-logo.png");
@@ -391,14 +392,17 @@ export function ErpInstallKitCard({
             </button>
           </div>
         ) : !eligibility?.eligible ? (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-400/30 bg-amber-500/10 p-4 text-sm text-amber-200">
-            <span>
-              Subscribe to <strong>IMS Dealer ERP</strong>, <strong>BOS Enterprise</strong>, or <strong>both</strong> to
-              unlock the On-Premise Installation Kit.
-            </span>
-            <Link href="/subscription" className={BTN_PRIMARY_SM}>
-              Open Tool Market →
-            </Link>
+          <div className="grid gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-400/30 bg-amber-500/10 p-4 text-sm text-amber-200">
+              <span>
+                Subscribe to <strong>IMS</strong>, <strong>BOS</strong>, or <strong>Suite</strong> On-Premise to unlock
+                the Installation Kit. Prices are set by your Justxsystems administrator.
+              </span>
+              <Link href="/subscription" className={BTN_PRIMARY_SM}>
+                Open Tool Market →
+              </Link>
+            </div>
+            <OnPremPricingCards compact />
           </div>
         ) : (
           <>

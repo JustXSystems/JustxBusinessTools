@@ -8,6 +8,7 @@ import { usePlatformConfig } from "@/components/config/ConfigProvider";
 import { BillingStepper } from "@/components/subscription/BillingStepper";
 import { BillingHistoryPanel } from "@/components/subscription/BillingHistoryPanel";
 import { OnPremLicensesPanel } from "@/components/subscription/OnPremLicensesPanel";
+import { OnPremPricingCards } from "@/components/subscription/OnPremPricingCards";
 import { ErpInstallKitCard } from "@/components/subscription/ErpInstallKitCard";
 import { CategoryTierComparison } from "@/components/subscription/CategoryTierComparison";
 import { StoreCartDock } from "@/components/subscription/StoreCartDock";
@@ -738,6 +739,11 @@ export default function SubscriptionPage() {
 
                 <section className="tm-billing-block">
                   <h2>Self-hosted (On-Premise)</h2>
+                  <OnPremPricingCards
+                    pricing={subscription ? subscription.onpremPricing ?? null : undefined}
+                    heading="On-Premise list prices"
+                    subheading="IMS, BOS or Suite — priced separately. Support and services are optional extras."
+                  />
                   <ErpInstallKitCard />
                   <OnPremLicensesPanel />
                 </section>

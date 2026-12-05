@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AdminOrgSelect } from "@/components/admin/AdminOrgSelect";
 import { CommercePolicyPanel } from "@/components/admin/CommercePolicyPanel";
+import { OnPremPricingPanel } from "@/components/admin/OnPremPricingPanel";
 import { ProductPacksPanel } from "@/components/admin/ProductPacksPanel";
 import { PromoCodesPanel } from "@/components/admin/PromoCodesPanel";
 import { QuickGrantToolCard } from "@/components/admin/QuickGrantToolCard";
@@ -128,13 +129,14 @@ type RenewalCandidate = {
   isTrial?: boolean;
 };
 
-type Tab = "tenants" | "packs" | "promos" | "policy" | "modes" | "renewals" | "notices";
+type Tab = "tenants" | "packs" | "promos" | "policy" | "onprem" | "modes" | "renewals" | "notices";
 
 const TAB_VALUES: ReadonlyArray<Tab> = [
   "tenants",
   "packs",
   "promos",
   "policy",
+  "onprem",
   "modes",
   "renewals",
   "notices",
@@ -481,6 +483,7 @@ export default function AdminSubscriptionsPage() {
     { value: "packs", label: "Product packs" },
     { value: "promos", label: "Promo codes" },
     { value: "policy", label: "Policy & controls" },
+    { value: "onprem", label: "On-Prem pricing" },
     { value: "modes", label: "Platform modes" },
     { value: "renewals", label: `Renewals (${renewals.length})` },
     { value: "notices", label: queuedNotices ? `Notices (${queuedNotices} queued)` : "Notices" },
@@ -971,6 +974,20 @@ export default function AdminSubscriptionsPage() {
 
       {tab === "policy" ? (
         <CommercePolicyPanel
+          onMessage={(m) => {
+            setError("");
+            setMessage(m);
+            invalidateAdminData("admin-subscriptions");
+          }}
+          onError={(m) => {
+            setMessage("");
+            setError(m);
+          }}
+        />
+      ) : null}
+
+      {tab === "onprem" ? (
+        <OnPremPricingPanel
           onMessage={(m) => {
             setError("");
             setMessage(m);

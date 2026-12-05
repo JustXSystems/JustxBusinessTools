@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api } from "@/lib/api";
 import {
@@ -18,6 +19,7 @@ import {
   useToast,
   type BosBadgeTone,
 } from "@/components/bos";
+import { DEFAULT_ONPREM_PRICING, type OnPremPricing } from "@/lib/types/subscription";
 
 type OnPremProduct = "ims" | "bos" | "suite";
 
@@ -154,13 +156,14 @@ export default function AdminOnPremLicensesPage() {
   const [profileId, setProfileId] = useState("");
   const [product, setProduct] = useState<OnPremProduct>("ims");
   const [validUntil, setValidUntil] = useState(defaultExpiryDate());
-  const [maxUsers, setMaxUsers] = useState("25");
-  const [maxBranches, setMaxBranches] = useState("1");
+  const [maxUsers, setMaxUsers] = useState(String(DEFAULT_ONPREM_PRICING.ims.includedUsers));
+  const [maxBranches, setMaxBranches] = useState(String(DEFAULT_ONPREM_PRICING.ims.includedBranches));
   const [graceHours, setGraceHours] = useState("24");
   const [leaseTtlHours, setLeaseTtlHours] = useState("4");
   const [label, setLabel] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [issuedKey, setIssuedKey] = useState<{ key: string; license: LicenseRow } | null>(null);
+  const [listPricing, setListPricing] = useState<OnPremPricing>(DEFAULT_ONPREM_PRICING);
 
   // Detail / Edit / Audit dialog
   const [selected, setSelected] = useState<{ license: LicenseRow; audit: AuditRow[] } | null>(null);
@@ -179,11 +182,17 @@ export default function AdminOnPremLicensesPage() {
   const [relPublishedAt, setRelPublishedAt] = useState<string | null>(null);
   const [relSaving, setRelSaving] = useState(false);
 
+  const applySkuDefaults = useCallback((pricing: OnPremPricing, next: OnPremProduct) => {
+    const sku = pricing[next];
+    setMaxUsers(String(sku.includedUsers));
+    setMaxBranches(String(sku.includedBranches));
+  }, []);
+
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
-      const [licRes, profRes, keyRes, instRes, relRes] = await Promise.all([
+      const [licRes, profRes, keyRes, instRes, relRes, priceRes] = await Promise.all([
         api<{ licenses: LicenseRow[] }>("/admin/onprem-licenses"),
         api<{ profiles: ProfileOption[] }>("/admin/profiles").catch(() => ({ profiles: [] })),
         api<{ kid: string; publicKeyPem: string }>("/admin/onprem-licenses/public-key").catch(() => null),
@@ -200,6 +209,7 @@ export default function AdminOnPremLicensesPage() {
             mandatory: boolean;
           } | null;
         }>("/admin/onprem-licenses/release").catch(() => null),
+        api<{ pricing: OnPremPricing }>("/admin/subscriptions/onprem-pricing").catch(() => null),
       ]);
       setLicenses(licRes.licenses ?? []);
       setProfiles(
@@ -209,6 +219,10 @@ export default function AdminOnPremLicensesPage() {
       if (instRes) {
         setInstallSessions(instRes.sessions ?? []);
         setReleaseMeta(instRes.release ?? null);
+      }
+      if (priceRes?.pricing) {
+        setListPricing(priceRes.pricing);
+        applySkuDefaults(priceRes.pricing, product);
       }
       if (relRes?.release) {
         setRelVersion(relRes.release.version || "");
@@ -223,7 +237,7 @@ export default function AdminOnPremLicensesPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [applySkuDefaults, product]);
 
   const handlePublishRelease = async (e: FormEvent) => {
     e.preventDefault();
@@ -379,6 +393,9 @@ export default function AdminOnPremLicensesPage() {
           <Button onClick={() => void load()} disabled={loading}>
             Refresh
           </Button>
+          <Link href="/admin/subscriptions#onprem" className="bos-btn bos-btn-secondary bos-btn-sm">
+            Edit list prices
+          </Link>
           <Button variant="primary" onClick={() => setIssueOpen(true)}>
             + Issue On-Prem License
           </Button>
@@ -693,22 +710,30 @@ export default function AdminOnPremLicensesPage() {
                 </Select>
               )}
             </Field>
-            <Field label="Product">
+            <Field label="Product" hint="Seats & branches prefill from Admin → Subscriptions → On-Prem pricing">
               {({ id }) => (
-                <Select id={id} value={product} onChange={(e) => setProduct(e.target.value as OnPremProduct)}>
-                  <option value="ims">IMS Only</option>
-                  <option value="bos">BOS Only</option>
-                  <option value="suite">IMS + BOS Suite</option>
+                <Select
+                  id={id}
+                  value={product}
+                  onChange={(e) => {
+                    const next = e.target.value as OnPremProduct;
+                    setProduct(next);
+                    applySkuDefaults(listPricing, next);
+                  }}
+                >
+                  <option value="ims">IMS Only · list {listPricing.ims.monthlyInr.toLocaleString("en-IN")}/mo</option>
+                  <option value="bos">BOS Only · list {listPricing.bos.monthlyInr.toLocaleString("en-IN")}/mo</option>
+                  <option value="suite">IMS + BOS Suite · list {listPricing.suite.monthlyInr.toLocaleString("en-IN")}/mo</option>
                 </Select>
               )}
             </Field>
             <Field label="Valid Until">
               {({ id }) => <Input id={id} type="date" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} required />}
             </Field>
-            <Field label="Max Active Users (Seats)">
+            <Field label="Max Active Users (Seats)" hint={`Default from list price card: ${listPricing[product].includedUsers}`}>
               {({ id }) => <Input id={id} type="number" min={1} value={maxUsers} onChange={(e) => setMaxUsers(e.target.value)} required />}
             </Field>
-            <Field label="Max Branches / GSTINs">
+            <Field label="Max Branches / GSTINs" hint={`Default from list price card: ${listPricing[product].includedBranches}`}>
               {({ id }) => <Input id={id} type="number" min={1} value={maxBranches} onChange={(e) => setMaxBranches(e.target.value)} required />}
             </Field>
             <Field label="Network Outage Grace (Hours; 0 = strict)">

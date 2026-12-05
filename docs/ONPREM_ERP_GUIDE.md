@@ -131,6 +131,14 @@ Open **On-Premise IT Admin Console** at `https://erp.yourcompany.com/onprem-admi
   https://erp.yourcompany.com/login?local=1
   ```
 
+### On-Premise list prices (Admin)
+Platform admins set IMS / BOS / Suite monthly and yearly list prices, plus optional support and one-time services, under **Admin → Subscriptions → On-Prem pricing** (`#onprem`). Defaults are ₹5,000/mo or ₹50,000/yr per product and a discounted Suite (₹8,000/mo · ₹80,000/yr).
+
+- Toggle **Show prices on customer store & install kit** to publish or hide them (install kit / Tool Market).
+- Seat and branch allowances on each SKU card prefill **Admin → On-Prem licenses → Issue**.
+- Soft warnings flag: yearly costlier than 12× monthly, Suite not cheaper than IMS+BOS, ₹0 listed as “Custom quote”, or store hidden.
+- Support retainer and one-time services (install / migration / SSO / training) stay optional add-ons, separate from the license.
+
 ### Password Recovery (Forgot Password)
 Local accounts can recover access three ways. SSO accounts reset their password at your identity provider.
 

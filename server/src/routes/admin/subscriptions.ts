@@ -30,6 +30,11 @@ import {
   resetCommercePolicy,
   saveCommercePolicy,
 } from "../../lib/config/commerce-policy.js";
+import {
+  getOnPremPricing,
+  resetOnPremPricing,
+  saveOnPremPricing,
+} from "../../lib/config/onprem-pricing.js";
 
 const router = Router();
 
@@ -638,6 +643,31 @@ router.post("/policy/reset", async (req, res) => {
   const policy = await resetCommercePolicy();
   await logAudit("commerce_policy.reset", "platform_config", "commerce_policy", { after: policy }, req.ip);
   res.json({ ok: true, policy });
+});
+
+router.get("/onprem-pricing", async (_req, res) => {
+  res.json({ pricing: await getOnPremPricing() });
+});
+
+router.put("/onprem-pricing", async (req, res) => {
+  if (!isPlatformAdmin()) {
+    res.status(403).json({ error: "Platform admin required to edit On-Premise pricing" });
+    return;
+  }
+  const before = await getOnPremPricing();
+  const pricing = await saveOnPremPricing(req.body ?? {});
+  await logAudit("onprem_pricing.update", "platform_config", "onprem_pricing", { before, after: pricing }, req.ip);
+  res.json({ ok: true, pricing });
+});
+
+router.post("/onprem-pricing/reset", async (req, res) => {
+  if (!isPlatformAdmin()) {
+    res.status(403).json({ error: "Platform admin required to reset On-Premise pricing" });
+    return;
+  }
+  const pricing = await resetOnPremPricing();
+  await logAudit("onprem_pricing.reset", "platform_config", "onprem_pricing", { after: pricing }, req.ip);
+  res.json({ ok: true, pricing });
 });
 
 export default router;

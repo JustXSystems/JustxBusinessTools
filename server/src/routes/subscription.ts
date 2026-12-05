@@ -66,6 +66,7 @@ import {
   enforcePromoPolicyGuardrails,
   getCommercePolicy,
 } from "../lib/config/commerce-policy.js";
+import { getOnPremPricing, publicOnPremPricing } from "../lib/config/onprem-pricing.js";
 import {
   notifyCheckoutStarted,
   notifyPaymentOutcome,
@@ -289,7 +290,8 @@ router.get("/", async (_req, res) => {
     } catch {
       /* fallback empty */
     }
-    const commercePolicy = await getCommercePolicy();
+    const [commercePolicy, onpremPricingRaw] = await Promise.all([getCommercePolicy(), getOnPremPricing()]);
+    const onpremPricing = publicOnPremPricing(onpremPricingRaw);
 
     const usageTelemetry = buildWorkspaceUsageTelemetry({
       skus,
@@ -358,6 +360,7 @@ router.get("/", async (_req, res) => {
           : null,
       gateways,
       commercePolicy,
+      onpremPricing,
       serverTime: new Date().toISOString(),
     });
   } catch (err) {
