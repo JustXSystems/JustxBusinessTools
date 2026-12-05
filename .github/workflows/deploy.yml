@@ -102,13 +102,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
-      RUN_MIGRATIONS: ${{ inputs.run_migrations != false }}
+      # On push, workflow inputs are empty — `inputs.x != false` wrongly becomes false.
+      # Treat push (and any non-dispatch event) as "use defaults": migrate + health + rollback ON.
+      RUN_MIGRATIONS: ${{ github.event_name != 'workflow_dispatch' || inputs.run_migrations }}
       BACKUP_DB: ${{ inputs.backup_db == true }}
       SEED_TOOLS: ${{ inputs.seed_tools == true }}
       PM2_MODE: ${{ inputs.pm2_mode || 'reload' }}
       POST_DEPLOY_TASK: ${{ inputs.post_deploy_task || 'none' }}
-      HEALTH_CHECK: ${{ inputs.health_check != false }}
-      AUTO_ROLLBACK: ${{ inputs.auto_rollback != false }}
+      HEALTH_CHECK: ${{ github.event_name != 'workflow_dispatch' || inputs.health_check }}
+      AUTO_ROLLBACK: ${{ github.event_name != 'workflow_dispatch' || inputs.auto_rollback }}
       KEEP_RELEASES: ${{ inputs.keep_releases || '3' }}
       DO_DEPLOY: ${{ github.event_name != 'workflow_dispatch' || inputs.deploy_enabled }}
       FORCE_CACHE_REBUILD: ${{ inputs.force_cache_rebuild == true }}
