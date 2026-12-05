@@ -25,6 +25,7 @@ const sku: ToolCatalogSku = {
   trialEligible: true,
   trialDays: 14,
   erp: {
+    product: "ims",
     saas: { held: false, until: null },
     onprem: { held: false, until: null },
   },
@@ -136,6 +137,7 @@ describe("ErpMarketCard", () => {
             periodEnd: "2027-01-01T00:00:00Z",
           },
           erp: {
+            product: "ims",
             saas: { held: true, until: "2027-01-01T00:00:00Z" },
             onprem: { held: false, until: null },
           },

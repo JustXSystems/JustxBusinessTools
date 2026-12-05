@@ -31,6 +31,9 @@ export type ProformaQuoteInput = {
     | "periodEndPreview"
     | "promo"
     | "upi"
+    | "preTaxInr"
+    | "gstInr"
+    | "gstPricingMode"
   >;
 };
 
