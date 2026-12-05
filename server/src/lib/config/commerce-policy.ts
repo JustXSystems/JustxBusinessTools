@@ -1,5 +1,5 @@
 import { pool } from "../../db.js";
-import type { BillingCycle, UserCategory } from "../pricing-engine.js";
+import type { BillingCycle, PricingPolicyOpts, UserCategory } from "../pricing-engine.js";
 
 const KEY = "commerce_policy";
 
@@ -326,6 +326,26 @@ export function enforcePromoPolicyGuardrails(input: {
     return { allowed: true, discountInr: maxAllowedDiscount, capped: true };
   }
   return { allowed: true, discountInr: rawDisc, capped: false };
+}
+
+/** Map commerce policy fields into pricing-engine overrides. */
+export function pricingOptsFromPolicy(
+  policy: Pick<
+    CommercePolicy,
+    | "defaultAnnualMonths"
+    | "monthlyDurationDays"
+    | "annualDurationDays"
+    | "earlyRenewalWindowDays"
+    | "enterpriseMinBranches"
+  >,
+): PricingPolicyOpts {
+  return {
+    defaultAnnualMonths: policy.defaultAnnualMonths,
+    monthlyDurationDays: policy.monthlyDurationDays,
+    annualDurationDays: policy.annualDurationDays,
+    earlyRenewalWindowDays: policy.earlyRenewalWindowDays,
+    enterpriseMinBranches: policy.enterpriseMinBranches,
+  };
 }
 
 export async function getCommercePolicy(): Promise<CommercePolicy> {

@@ -247,6 +247,7 @@ export async function licensedToolIdSet(profileId: number): Promise<Set<string>>
 export async function paidNonExpiringToolIdSet(
   profileId: number,
   orgId?: number | null,
+  opts?: { renewalWindowDays?: number },
 ): Promise<Set<string>> {
   const rows = await listActiveLicenses(profileId);
   const trialTools = new Set<string>();
@@ -268,7 +269,13 @@ export async function paidNonExpiringToolIdSet(
   const blocked = new Set<string>();
   for (const lic of rows) {
     const isTrial = trialTools.has(lic.toolId);
-    if (!isLicenseConvertibleOrRenewable({ isTrial, periodEnd: lic.periodEnd })) {
+    if (
+      !isLicenseConvertibleOrRenewable({
+        isTrial,
+        periodEnd: lic.periodEnd,
+        renewalWindowDays: opts?.renewalWindowDays,
+      })
+    ) {
       blocked.add(lic.toolId);
     }
   }
@@ -682,14 +689,16 @@ export function catalogPayload(
     usageByTool?: Record<string, ToolUsageTelemetry>;
     /** IMS / BOS Cloud-SaaS vs On-Premise holdings, attached to those two catalog rows. */
     erpEditions?: ErpEditions[];
+    pricingPolicy?: import("./pricing-engine.js").PricingPolicyOpts;
   },
 ) {
+  const pricingPolicy = opts?.pricingPolicy;
   return skus
     .filter((s) => s.available)
     .map((s) => {
       const includedFree = s.includedFree || s.priceInr <= 0;
       const isLicensed = licensed.has(s.toolId) || includedFree;
-      const annualPricing = resolveSkuPricing(s, "year");
+      const annualPricing = resolveSkuPricing(s, "year", pricingPolicy);
       const personalUsage = opts?.personalUsageMap
         ? Boolean(opts.personalUsageMap[s.toolId])
         : undefined;
@@ -703,6 +712,7 @@ export function catalogPayload(
             isLicenseConvertibleOrRenewable({
               isTrial: usage.isTrial,
               periodEnd: usage.periodEnd,
+              renewalWindowDays: pricingPolicy?.earlyRenewalWindowDays,
             }),
         );
       return {

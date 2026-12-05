@@ -24,15 +24,29 @@ export function bumpCommerceRevision(): void {
 }
 
 export function catalogPriceFingerprint(
-  catalog: Array<{ toolId: string; priceInr: number; includedFree?: boolean }> | undefined,
-  packs?: Array<{ id: string; priceInr: number; listPriceInr: number }> | undefined,
+  catalog:
+    | Array<{
+        toolId: string;
+        priceInr: number;
+        includedFree?: boolean;
+        annualPriceInr?: number | null;
+        resolvedAnnualPriceInr?: number | null;
+      }>
+    | undefined,
+  packs?: Array<{ id: string; priceInr: number; listPriceInr: number; annualPriceInr?: number | null }> | undefined,
 ): string {
   const skuPart = (catalog ?? [])
-    .map((s) => `${s.toolId}:${s.includedFree ? 0 : s.priceInr}`)
+    .map((s) => {
+      const monthly = s.includedFree ? 0 : s.priceInr;
+      const annual = s.includedFree
+        ? 0
+        : (s.resolvedAnnualPriceInr ?? s.annualPriceInr ?? "");
+      return `${s.toolId}:${monthly}:${annual}`;
+    })
     .sort()
     .join("|");
   const packPart = (packs ?? [])
-    .map((p) => `${p.id}:${p.priceInr}:${p.listPriceInr}`)
+    .map((p) => `${p.id}:${p.priceInr}:${p.listPriceInr}:${p.annualPriceInr ?? ""}`)
     .sort()
     .join("|");
   return `${skuPart}::${packPart}`;

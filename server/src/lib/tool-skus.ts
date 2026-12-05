@@ -496,6 +496,7 @@ export async function quoteToolCart(
   toolIds: string[],
   licensedIds: Set<string>,
   billingCycle: BillingCycle = "month",
+  policyOpts?: import("./pricing-engine.js").PricingPolicyOpts,
 ): Promise<CartQuote> {
   const cycle = normalizeBillingCycle(billingCycle);
   const skus = await listToolSkus();
@@ -517,7 +518,7 @@ export async function quoteToolCart(
     if (licensedIds.has(id)) {
       throw Object.assign(new Error(`${sku.name} is already licensed`), { status: 400 });
     }
-    const priced = resolveSkuPricing(sku, cycle);
+    const priced = resolveSkuPricing(sku, cycle, policyOpts);
     if (cycle === "year") {
       annualSavingsInr += priced.annualSavingsInr;
     }
@@ -540,9 +541,9 @@ export async function quoteToolCart(
     totalInr,
     billingInterval: cycle,
     billingCycle: cycle,
-    durationDays: cycleDurationDays(cycle),
+    durationDays: cycleDurationDays(cycle, policyOpts),
     annualSavingsInr,
-    periodEndPreview: periodEndForCycle(cycle).toISOString(),
+    periodEndPreview: periodEndForCycle(cycle, new Date(), policyOpts).toISOString(),
   };
 }
 

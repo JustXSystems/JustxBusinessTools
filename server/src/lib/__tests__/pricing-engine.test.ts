@@ -85,6 +85,8 @@ describe("pricing-engine", () => {
     expect(normalizeBillingCycle(undefined)).toBe("month");
     expect(cycleDurationDays("month")).toBe(30);
     expect(cycleDurationDays("year")).toBe(365);
+    expect(cycleDurationDays("month", { monthlyDurationDays: 28 })).toBe(28);
+    expect(cycleDurationDays("year", { annualDurationDays: 360 })).toBe(360);
 
     const start = new Date("2026-01-01T00:00:00.000Z");
     expect(periodEndForCycle("month", start).toISOString()).toBe("2026-01-31T00:00:00.000Z");
@@ -96,6 +98,12 @@ describe("pricing-engine", () => {
     expect(resolveUserCategory({ gstin: "INVALID", branchCount: 3 })).toBe("individual");
     expect(resolveUserCategory({ gstin: "27ABCDE1234F1Z5", branchCount: 1 })).toBe("business");
     expect(resolveUserCategory({ gstin: "27ABCDE1234F1Z5", branchCount: 2 })).toBe("enterprise");
+    expect(
+      resolveUserCategory({ gstin: "27ABCDE1234F1Z5", branchCount: 2, enterpriseMinBranches: 3 }),
+    ).toBe("business");
+    expect(
+      resolveUserCategory({ gstin: "27ABCDE1234F1Z5", branchCount: 3, enterpriseMinBranches: 3 }),
+    ).toBe("enterprise");
   });
 
   it("resolves explicit and derived annual SKU pricing", () => {
@@ -105,6 +113,12 @@ describe("pricing-engine", () => {
     expect(explicit.unitPriceInr).toBe(1000);
     expect(explicit.annualSavingsInr).toBe(200);
     expect(explicit.annualSavingsPct).toBe(17);
+    expect(resolveSkuPricing(SAMPLE_SKUS[0], "year", { defaultAnnualMonths: 11 }).unitPriceInr).toBe(
+      149 * 11,
+    );
+    expect(
+      resolveSkuPricing(SAMPLE_SKUS[0], "month", { monthlyDurationDays: 28 }).durationDays,
+    ).toBe(28);
 
     const derived = resolveSkuPricing(SAMPLE_SKUS[0], "year"); // quotation 149/mo -> 1490/yr
     expect(derived.annualPriceInr).toBe(1490);
@@ -234,6 +248,14 @@ describe("pricing-engine", () => {
         now,
       }),
     ).toBe(false);
+    expect(
+      isLicenseConvertibleOrRenewable({
+        isTrial: false,
+        periodEnd: "2026-06-20T00:00:00.000Z", // 19 days left
+        renewalWindowDays: 21,
+        now,
+      }),
+    ).toBe(true);
     expect(
       isLicenseConvertibleOrRenewable({
         isTrial: false,

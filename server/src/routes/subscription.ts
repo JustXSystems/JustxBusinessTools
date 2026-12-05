@@ -66,6 +66,7 @@ import {
   applyCommerceGst,
   enforcePromoPolicyGuardrails,
   getCommercePolicy,
+  pricingOptsFromPolicy,
 } from "../lib/config/commerce-policy.js";
 import {
   applyOnPremListPricesToLines,
@@ -130,14 +131,17 @@ async function listEnabledGateways(orgId: number) {
 
 async function fetchProfileCategoryMeta(profileId: number, orgId: number) {
   try {
-    const [profileRows] = await pool.query(
-      `SELECT gstin, business_name FROM business_profiles WHERE id = :id LIMIT 1`,
-      { id: profileId },
-    );
-    const [countRows] = await pool.query(
-      `SELECT COUNT(*) AS cnt FROM business_profiles WHERE organization_id = :orgId`,
-      { orgId },
-    );
+    const [profileQuery, countQuery, commercePolicy] = await Promise.all([
+      pool.query(`SELECT gstin, business_name FROM business_profiles WHERE id = :id LIMIT 1`, {
+        id: profileId,
+      }),
+      pool.query(`SELECT COUNT(*) AS cnt FROM business_profiles WHERE organization_id = :orgId`, {
+        orgId,
+      }),
+      getCommercePolicy(),
+    ]);
+    const profileRows = profileQuery[0];
+    const countRows = countQuery[0];
     const pRow = Array.isArray(profileRows)
       ? (profileRows[0] as { gstin?: string | null; business_name?: string | null } | undefined)
       : undefined;
@@ -152,7 +156,11 @@ async function fetchProfileCategoryMeta(profileId: number, orgId: number) {
       hasGstin,
       branchCount,
       businessName: pRow?.business_name ? String(pRow.business_name) : null,
-      userCategory: resolveUserCategory({ gstin: rawGstin, branchCount }),
+      userCategory: resolveUserCategory({
+        gstin: rawGstin,
+        branchCount,
+        enterpriseMinBranches: commercePolicy.enterpriseMinBranches,
+      }),
     };
   } catch {
     return {
@@ -173,11 +181,15 @@ async function quoteForProfile(
   orgId?: number,
   erpDeploymentMode?: ReturnType<typeof normalizeErpDeploymentMode>,
 ): Promise<CartQuote | BundleCartQuote> {
-  const blocked = await paidNonExpiringToolIdSet(profileId, orgId);
+  const commercePolicy = await getCommercePolicy();
+  const policyOpts = pricingOptsFromPolicy(commercePolicy);
+  const blocked = await paidNonExpiringToolIdSet(profileId, orgId, {
+    renewalWindowDays: commercePolicy.earlyRenewalWindowDays,
+  });
   if (bundleId) {
-    return quoteBundleCart(bundleId, blocked, billingCycle);
+    return quoteBundleCart(bundleId, blocked, billingCycle, policyOpts);
   }
-  const quote = await quoteToolCart(toolIds, blocked, billingCycle);
+  const quote = await quoteToolCart(toolIds, blocked, billingCycle, policyOpts);
   const mode = erpDeploymentMode ?? null;
   if (!mode || mode === "saas") return quote;
   const pricing = await getOnPremPricing();
@@ -352,6 +364,7 @@ router.get("/", async (_req, res) => {
         personalUsageMap,
         usageByTool: usageTelemetry.byTool,
         erpEditions,
+        pricingPolicy: pricingOptsFromPolicy(commercePolicy),
       }),
       erpEditions,
       packs: packs.map((p) => publicBundlePayload(p, { skus, personalUsageMap })),
@@ -903,7 +916,7 @@ router.post("/checkout", requireBilling, async (req, res) => {
 
     const autoComplete = process.env.PAYMENT_AUTO_COMPLETE === "true";
     if (autoComplete && provider.name === "mock") {
-      const periodEnd = periodEndForCycle(billingCycle);
+      const periodEnd = periodEndForCycle(billingCycle, new Date(), pricingOptsFromPolicy(commercePolicy));
       const tools = quote.lines.map((l) => l.toolId);
       if (promoCodeRaw) {
         await recordPromoRedemption({
@@ -1076,7 +1089,7 @@ router.post("/trial", requireBilling, async (req, res) => {
     });
 
     const subscription = await getSubscription(profileId);
-    const [freshSkus, freshLicenses, freshConsumed, packs, items, entitlements, recordCounts, profileMeta] =
+    const [freshSkus, freshLicenses, freshConsumed, packs, items, entitlements, recordCounts, profileMeta, commercePolicy] =
       await Promise.all([
         listToolSkus(),
         listActiveLicenses(profileId),
@@ -1086,6 +1099,7 @@ router.post("/trial", requireBilling, async (req, res) => {
         listProfileEntitlements(profileId),
         fetchProfileRecordCounts(profileId),
         fetchProfileCategoryMeta(profileId, orgId),
+        getCommercePolicy(),
       ]);
     let personalUsageMap: Record<string, boolean> = {};
     try {
@@ -1118,6 +1132,7 @@ router.post("/trial", requireBilling, async (req, res) => {
           personalUsageMap,
           usageByTool: usageTelemetry.byTool,
           erpEditions,
+          pricingPolicy: pricingOptsFromPolicy(commercePolicy),
         }),
         erpEditions,
         packs: packs.map((p) => publicBundlePayload(p, { skus: freshSkus, personalUsageMap })),

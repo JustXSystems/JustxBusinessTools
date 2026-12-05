@@ -338,6 +338,7 @@ export async function quoteBundleCart(
   bundleId: string,
   licensedIds: Set<string>,
   billingCycle: BillingCycle = "month",
+  policyOpts?: import("./pricing-engine.js").PricingPolicyOpts,
 ): Promise<BundleCartQuote> {
   const cycle = normalizeBillingCycle(billingCycle);
   const bundle = await getProductBundle(bundleId);
@@ -366,6 +367,7 @@ export async function quoteBundleCart(
     fixedPriceInr: bundle.fixedPriceInr,
     cycle,
     remainingToolIds: remaining,
+    policy: policyOpts,
   });
   const monthlyEquivalentQuote =
     cycle === "year"
@@ -376,6 +378,7 @@ export async function quoteBundleCart(
           fixedPriceInr: bundle.fixedPriceInr,
           cycle: "month",
           remainingToolIds: remaining,
+          policy: policyOpts,
         })
       : null;
 
@@ -387,11 +390,11 @@ export async function quoteBundleCart(
   // Distribute payable total across lines so checkout UIs stay line-item based.
   const lines = remaining.map((id, index) => {
     const sku = byId.get(id)!;
-    const skuCycle = resolveSkuPricing(sku, cycle);
+    const skuCycle = resolveSkuPricing(sku, cycle, policyOpts);
     let priceInr: number;
     if (index === remaining.length - 1) {
       const prior = remaining.slice(0, -1).reduce((sum, tid) => {
-        const list = resolveSkuPricing(byId.get(tid)!, cycle).unitPriceInr;
+        const list = resolveSkuPricing(byId.get(tid)!, cycle, policyOpts).unitPriceInr;
         return sum + (listPriceInr > 0 ? Math.floor((totalInr * list) / listPriceInr) : 0);
       }, 0);
       priceInr = Math.max(0, totalInr - prior);
@@ -415,9 +418,9 @@ export async function quoteBundleCart(
     totalInr,
     billingInterval: cycle,
     billingCycle: cycle,
-    durationDays: cycleDurationDays(cycle),
+    durationDays: cycleDurationDays(cycle, policyOpts),
     annualSavingsInr,
-    periodEndPreview: periodEndForCycle(cycle).toISOString(),
+    periodEndPreview: periodEndForCycle(cycle, new Date(), policyOpts).toISOString(),
     bundleId: bundle.id,
     packName: bundle.name,
     listPriceInr,

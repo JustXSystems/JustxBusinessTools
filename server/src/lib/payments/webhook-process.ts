@@ -128,9 +128,12 @@ export async function applyWebhookEvent(
     const amountInr = intent?.amountInr ?? event.amountInr ?? PRO_PRICE_INR;
     // Cart/checkout activations: prefer intent billingCycle. Provider stubs often hardcode +30d
     // (Razorpay/Stripe/Cashfree), which incorrectly shortens annual IMS/BOS seats.
+    const { getCommercePolicy, pricingOptsFromPolicy } = await import("../config/commerce-policy.js");
+    const commercePolicy = await getCommercePolicy();
+    const durationOpts = pricingOptsFromPolicy(commercePolicy);
     const periodEnd = intent?.billingCycle
-      ? periodEndForCycle(intent.billingCycle)
-      : (event.periodEnd ?? periodEndForCycle("month"));
+      ? periodEndForCycle(intent.billingCycle, new Date(), durationOpts)
+      : (event.periodEnd ?? periodEndForCycle("month", new Date(), durationOpts));
     const planId = event.planId ?? (toolIds ? "cart" : "pro");
 
     // Live providers should activate only against a known pending/completed intent.

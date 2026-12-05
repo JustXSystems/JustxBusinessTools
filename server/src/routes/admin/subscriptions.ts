@@ -276,6 +276,7 @@ router.get("/active", async (_req, res) => {
 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
+  const commercePolicy = await getCommercePolicy();
 
   const tenants = list.map((item) => {
     const r = item as Record<string, unknown>;
@@ -290,6 +291,7 @@ router.get("/active", async (_req, res) => {
     const userCategory = resolveUserCategory({
       gstin: meta?.hasValidGstin ? "27ABCDE1234F1Z5" : null,
       branchCount,
+      enterpriseMinBranches: commercePolicy.enterpriseMinBranches,
     });
     return {
       organizationId: orgId,

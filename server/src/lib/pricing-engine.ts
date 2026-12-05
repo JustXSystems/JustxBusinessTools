@@ -43,6 +43,21 @@ export const DEFAULT_ANNUAL_MONTHS = 10;
 /** Paid licenses within this many days of expiry may be renewed early in self-serve checkout. */
 export const RENEWAL_WINDOW_DAYS = 7;
 
+/** Optional overrides from Admin → Commerce policy (keep plain to avoid circular imports). */
+export type PricingPolicyOpts = {
+  defaultAnnualMonths?: number;
+  monthlyDurationDays?: number;
+  annualDurationDays?: number;
+  earlyRenewalWindowDays?: number;
+  enterpriseMinBranches?: number;
+};
+
+export function clampAnnualMonths(raw: unknown, fallback = DEFAULT_ANNUAL_MONTHS): number {
+  const n = Math.round(Number(raw));
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(1, Math.min(12, n));
+}
+
 export function isLicenseConvertibleOrRenewable(input: {
   isTrial?: boolean;
   periodEnd?: string | null;
@@ -132,8 +147,10 @@ export function resolveUserCategory(input: {
 export function resolveSkuPricing(
   sku: Pick<PricingSkuInput, "priceInr" | "annualPriceInr" | "billingInterval" | "includedFree">,
   cycle: BillingCycle = "month",
+  opts?: PricingPolicyOpts,
 ): ResolvedSkuPricing {
-  const durationDays = cycleDurationDays(cycle);
+  const durationDays = cycleDurationDays(cycle, opts);
+  const annualMonths = clampAnnualMonths(opts?.defaultAnnualMonths, DEFAULT_ANNUAL_MONTHS);
   if (sku.includedFree || sku.priceInr <= 0) {
     return {
       monthlyPriceInr: 0,
@@ -157,7 +174,7 @@ export function resolveSkuPricing(
       ? Math.round(sku.annualPriceInr)
       : isNativeAnnual
         ? Math.round(sku.priceInr)
-        : Math.round(monthlyPriceInr * DEFAULT_ANNUAL_MONTHS);
+        : Math.round(monthlyPriceInr * annualMonths);
 
   const fullYearList = monthlyPriceInr * 12;
   const annualSavingsInr = Math.max(0, fullYearList - annualPriceInr);
@@ -192,6 +209,7 @@ export function resolveBundleCyclePricing(input: {
   cycle: BillingCycle;
   /** Optional subset of tools actually being purchased (e.g. excluding already licensed). */
   remainingToolIds?: string[];
+  policy?: PricingPolicyOpts;
 }): {
   fullListPriceInr: number;
   listPriceInr: number;
@@ -200,13 +218,15 @@ export function resolveBundleCyclePricing(input: {
   durationDays: number;
 } {
   const { toolIds, skusById, discountPct, fixedPriceInr, cycle } = input;
+  const policy = input.policy;
+  const annualMonths = clampAnnualMonths(policy?.defaultAnnualMonths, DEFAULT_ANNUAL_MONTHS);
   const activeIds = input.remainingToolIds ?? toolIds;
 
   const sumCycle = (ids: string[]) =>
     ids.reduce((sum, id) => {
       const sku = skusById.get(id);
       if (!sku || !sku.available || sku.includedFree || sku.priceInr <= 0) return sum;
-      return sum + resolveSkuPricing(sku, cycle).unitPriceInr;
+      return sum + resolveSkuPricing(sku, cycle, policy).unitPriceInr;
     }, 0);
 
   const fullListPriceInr = sumCycle(toolIds);
@@ -215,7 +235,7 @@ export function resolveBundleCyclePricing(input: {
   let totalInr: number;
   if (fixedPriceInr != null && fixedPriceInr >= 0) {
     const cycleFixed =
-      cycle === "year" ? Math.round(fixedPriceInr * DEFAULT_ANNUAL_MONTHS) : Math.round(fixedPriceInr);
+      cycle === "year" ? Math.round(fixedPriceInr * annualMonths) : Math.round(fixedPriceInr);
     const ratio = fullListPriceInr > 0 ? listPriceInr / fullListPriceInr : 1;
     totalInr = Math.round(cycleFixed * ratio);
   } else {
@@ -228,7 +248,7 @@ export function resolveBundleCyclePricing(input: {
     listPriceInr,
     totalInr,
     savingsInr: Math.max(0, listPriceInr - totalInr),
-    durationDays: cycleDurationDays(cycle),
+    durationDays: cycleDurationDays(cycle, policy),
   };
 }
 

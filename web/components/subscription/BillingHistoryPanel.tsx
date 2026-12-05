@@ -40,10 +40,12 @@ function openPrintableReceipt(
       ? entry.toolNames.map((n) => `<li>${escapeHtml(n)}</li>`).join("")
       : `<li>Workspace subscription charge</li>`;
   const gstRate = policy.gstRatePct / 100;
+  // Paid amount is always the customer payable (inclusive of GST when exclusive pricing added tax at checkout).
   const taxableValue = showGst
     ? Math.round((entry.amountInr / (1 + gstRate)) * 100) / 100
     : entry.amountInr;
   const gstAmount = showGst ? Math.round((entry.amountInr - taxableValue) * 100) / 100 : 0;
+  const gstModeLabel = policy.gstPricingMode === "exclusive" ? "Exclusive" : "Inclusive";
 
   const html = `<!doctype html>
 <html lang="en">
@@ -104,7 +106,7 @@ function openPrintableReceipt(
     showGst
       ? `<div class="box" style="margin-top:14px">
            <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px"><span>Taxable Value (SAC ${escapeHtml(policy.sacCode)})</span><span>₹${taxableValue.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
-           <div style="display:flex;justify-content:space-between;font-size:13px"><span>GST @ ${policy.gstRatePct}% (Inclusive)</span><span>₹${gstAmount.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
+           <div style="display:flex;justify-content:space-between;font-size:13px"><span>GST @ ${policy.gstRatePct}% (${gstModeLabel})</span><span>₹${gstAmount.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
          </div>`
       : ""
   }

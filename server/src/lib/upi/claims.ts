@@ -212,7 +212,13 @@ export async function reviewClaim(
   );
 
   if (action === "approved") {
-    const periodEnd = periodEndForCycle(claim.billingCycle);
+    const { getCommercePolicy, pricingOptsFromPolicy } = await import("../config/commerce-policy.js");
+    const commercePolicy = await getCommercePolicy();
+    const periodEnd = periodEndForCycle(
+      claim.billingCycle,
+      new Date(),
+      pricingOptsFromPolicy(commercePolicy),
+    );
     const { activateToolCommerce, activateAllToolsPack } = await import("../commerce.js");
     if (claim.planId === "pack:all_tools" || claim.planId === "pro" || claim.toolIds.length === 0) {
       await activateAllToolsPack({
