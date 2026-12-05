@@ -52,10 +52,12 @@ export default function SubscriptionCheckoutPage() {
   const pending = subscription?.pendingClaim;
   const gateways = subscription?.gateways ?? [];
   const policy = subscription?.commercePolicy ?? DEFAULT_COMMERCE_POLICY;
-  const priceFingerprint = useMemo(
-    () => catalogPriceFingerprint(catalog, packs),
-    [catalog, packs],
-  );
+  const priceFingerprint = useMemo(() => {
+    const base = catalogPriceFingerprint(catalog, packs);
+    const op = subscription?.onpremPricing;
+    if (op == null) return `${base}::op:hidden`;
+    return `${base}::op:${op.ims.monthlyInr}:${op.ims.yearlyInr}:${op.bos.monthlyInr}:${op.bos.yearlyInr}:${op.suite.monthlyInr}:${op.suite.yearlyInr}`;
+  }, [catalog, packs, subscription?.onpremPricing]);
 
   // Hydrate deep-link parameters (?tool=..., ?tools=a,b, ?pack=..., ?cycle=year|month, ?promo=CODE)
   useEffect(() => {
@@ -113,7 +115,14 @@ export default function SubscriptionCheckoutPage() {
     }
     setQuoting(true);
     try {
-      const data = await fetchCartQuote(ids, packId || undefined, cycle, promo || undefined);
+      const { readErpDeploymentMode } = await import("@/lib/erp-deployment");
+      const data = await fetchCartQuote(
+        ids,
+        packId || undefined,
+        cycle,
+        promo || undefined,
+        readErpDeploymentMode(),
+      );
       setQuote(data);
       setQuoteError("");
     } catch (err) {

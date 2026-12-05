@@ -1,0 +1,97 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ErpMarketCard } from "@/components/market/ErpMarketCard";
+import { DEFAULT_ONPREM_PRICING, type ToolCatalogSku } from "@/lib/types/subscription";
+
+vi.mock("@/components/common/ToolIconMark", () => ({ ToolIconMark: () => null }));
+vi.mock("@/components/market/OpenToolButton", () => ({
+  OpenToolButton: () => null,
+}));
+vi.mock("@/config/tools.config", () => ({
+  getToolDefinition: () => ({ icon: "📦" }),
+}));
+
+afterEach(cleanup);
+
+const sku: ToolCatalogSku = {
+  toolId: "imsdealer",
+  name: "IMS",
+  category: "ERP",
+  priceInr: 3_000,
+  billingInterval: "month",
+  includedFree: false,
+  licensed: false,
+  trialEligible: true,
+  trialDays: 14,
+  erp: {
+    saas: { held: false, until: null },
+    onprem: { held: false, until: null },
+  },
+};
+
+describe("ErpMarketCard", () => {
+  it("shows On-Prem list price when On-Premise is selected", () => {
+    render(
+      <ErpMarketCard
+        sku={sku}
+        cycle="month"
+        inCart={false}
+        billingAllowed
+        businessLocked={false}
+        erpMode="onprem"
+        onpremPricing={DEFAULT_ONPREM_PRICING}
+        trialBusy={false}
+        unlockBusy={false}
+        onTrial={vi.fn()}
+        onToggleCart={vi.fn()}
+        onUnlockOnPrem={vi.fn()}
+      />,
+    );
+    expect(screen.getByText(/5,000|₹5,000/)).toBeTruthy();
+    expect(screen.getByText(/On-Premise list price/i)).toBeTruthy();
+  });
+
+  it("shows Custom quote when list price is hidden or zero", () => {
+    render(
+      <ErpMarketCard
+        sku={sku}
+        cycle="month"
+        inCart={false}
+        billingAllowed
+        businessLocked={false}
+        erpMode="onprem"
+        onpremPricing={null}
+        trialBusy={false}
+        unlockBusy={false}
+        onTrial={vi.fn()}
+        onToggleCart={vi.fn()}
+        onUnlockOnPrem={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("Custom quote")).toBeTruthy();
+  });
+
+  it("adds the chosen deployment mode to the cart", () => {
+    const onToggleCart = vi.fn();
+    render(
+      <ErpMarketCard
+        sku={sku}
+        cycle="month"
+        inCart={false}
+        billingAllowed
+        businessLocked={false}
+        erpMode="saas"
+        onpremPricing={DEFAULT_ONPREM_PRICING}
+        trialBusy={false}
+        unlockBusy={false}
+        onTrial={vi.fn()}
+        onToggleCart={onToggleCart}
+        onUnlockOnPrem={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("radio", { name: "On-Premise" }));
+    fireEvent.click(screen.getByRole("button", { name: /Add On-Premise to cart/i }));
+    expect(onToggleCart).toHaveBeenCalledWith("onprem");
+  });
+});

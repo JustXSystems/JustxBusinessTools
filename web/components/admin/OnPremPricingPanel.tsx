@@ -6,6 +6,7 @@ import { AdminSection } from "@/components/admin/ui";
 import { SwitchField, TextField, TextareaField } from "@/components/admin/ui/AdminFields";
 import { Alert, Badge, Button, Card, FormGrid } from "@/components/bos";
 import { api } from "@/lib/api";
+import { bumpCommerceRevision } from "@/lib/commerce-revision";
 import {
   analyzeOnPremPricing,
   DEFAULT_ONPREM_PRICING,
@@ -98,6 +99,7 @@ export function OnPremPricingPanel({ onMessage, onError }: Props) {
         body: JSON.stringify(pricing),
       });
       if (res.pricing) setPricing(res.pricing);
+      bumpCommerceRevision();
       onMessage("On-Premise pricing saved. Customer store and install kit will use these list prices.");
     } catch (err) {
       onError(err instanceof Error ? err.message : "Could not save On-Premise pricing");
@@ -113,6 +115,7 @@ export function OnPremPricingPanel({ onMessage, onError }: Props) {
         method: "POST",
       });
       if (res.pricing) setPricing(res.pricing);
+      bumpCommerceRevision();
       onMessage("On-Premise pricing reset to defaults (₹5k/mo · ₹50k/yr per product).");
     } catch (err) {
       onError(err instanceof Error ? err.message : "Could not reset On-Premise pricing");

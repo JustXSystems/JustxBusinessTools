@@ -126,10 +126,12 @@ export default function SubscriptionPage() {
     [userCategory, subscription?.branchCount, user?.branches?.length],
   );
 
-  const priceFingerprint = useMemo(
-    () => catalogPriceFingerprint(catalog, packs),
-    [catalog, packs],
-  );
+  const priceFingerprint = useMemo(() => {
+    const base = catalogPriceFingerprint(catalog, packs);
+    const op = subscription?.onpremPricing;
+    if (op == null) return `${base}::op:hidden`;
+    return `${base}::op:${op.ims.monthlyInr}:${op.ims.yearlyInr}:${op.bos.monthlyInr}:${op.bos.yearlyInr}:${op.suite.monthlyInr}:${op.suite.yearlyInr}:${op.showOnPublicStore ? 1 : 0}`;
+  }, [catalog, packs, subscription?.onpremPricing]);
 
   // Always pull latest catalog & telemetry when opening the storefront.
   useEffect(() => {
@@ -211,14 +213,14 @@ export default function SubscriptionPage() {
   }, [catalog.length, payableIds, cart.length]);
 
   const loadQuote = useCallback(
-    async (ids: string[], packId: string | null, cycle: BillingCycle) => {
+    async (ids: string[], packId: string | null, cycle: BillingCycle, mode: ErpDeploymentMode) => {
       if (ids.length === 0 && !packId) {
         setQuote(null);
         setQuoteError("");
         return;
       }
       try {
-        const data = await fetchCartQuote(ids, packId || undefined, cycle);
+        const data = await fetchCartQuote(ids, packId || undefined, cycle, undefined, mode);
         setQuote(data);
         setQuoteError("");
       } catch (err) {
@@ -230,8 +232,8 @@ export default function SubscriptionPage() {
   );
 
   useEffect(() => {
-    void loadQuote(payableIds, activePack, billingCycle);
-  }, [payableIds, activePack, billingCycle, priceFingerprint, loadQuote]);
+    void loadQuote(payableIds, activePack, billingCycle, erpMode);
+  }, [payableIds, activePack, billingCycle, erpMode, priceFingerprint, loadQuote]);
 
   const visiblePacks = useMemo(
     () => filterStorePacks(packs, { userCategory, scope: effectiveScope }),
@@ -651,6 +653,7 @@ export default function SubscriptionPage() {
                 cycle={billingCycle}
                 billingAllowed={billingAllowed}
                 erpMode={erpMode}
+                onpremPricing={subscription ? subscription.onpremPricing ?? null : undefined}
                 trialBusy={trialBusy}
                 freeBusy={freeBusy}
                 allowBatchTrials={policy.allowBatchStartAllTrials}

@@ -215,12 +215,14 @@ export async function fetchCartQuote(
   bundleId?: string,
   billingCycle: "month" | "year" = "month",
   promoCode?: string,
+  erpDeploymentMode?: "saas" | "onprem" | "both",
 ): Promise<CartQuote> {
   const params = new URLSearchParams();
   if (bundleId) params.set("bundleId", bundleId);
   else params.set("tools", toolIds.join(","));
   params.set("cycle", billingCycle);
   if (promoCode?.trim()) params.set("promo", promoCode.trim().toUpperCase());
+  if (erpDeploymentMode) params.set("erpMode", erpDeploymentMode);
   return api<CartQuote>(`/subscription/quote?${params.toString()}`);
 }
 

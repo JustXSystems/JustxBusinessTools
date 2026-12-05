@@ -10,12 +10,13 @@ import {
   erpEditionLabel,
   erpModeForOption,
   erpOptions,
+  erpProductFromToolId,
   erpScenario,
   type ErpDeploymentMode,
   type ErpOptionId,
 } from "@/lib/erp-deployment";
 import { formatInr, resolveClientSkuPrice } from "@/lib/subscription-store-helpers";
-import type { BillingCycle, ToolCatalogSku } from "@/lib/types/subscription";
+import type { BillingCycle, OnPremPricing, ToolCatalogSku } from "@/lib/types/subscription";
 
 type Props = {
   sku: ToolCatalogSku;
@@ -25,6 +26,8 @@ type Props = {
   businessLocked: boolean;
   /** Last deployment choice (remembered across the session). */
   erpMode: ErpDeploymentMode;
+  /** Admin list prices for On-Premise (null when hidden from store). */
+  onpremPricing?: OnPremPricing | null;
   trialBusy: boolean;
   unlockBusy: boolean;
   onTrial: () => void;
@@ -54,6 +57,7 @@ export function ErpMarketCard({
   billingAllowed,
   businessLocked,
   erpMode,
+  onpremPricing = null,
   trialBusy,
   unlockBusy,
   onTrial,
@@ -62,7 +66,15 @@ export function ErpMarketCard({
 }: Props) {
   const scenario = erpScenario(sku.erp);
   const options = erpOptions(scenario);
-  const price = resolveClientSkuPrice(sku, cycle);
+  const cloudPrice = resolveClientSkuPrice(sku, cycle);
+  const product = erpProductFromToolId(sku.toolId);
+  const onpremSku = product && onpremPricing ? onpremPricing[product] : null;
+  const onpremUnit =
+    onpremSku && onpremSku.available
+      ? cycle === "year"
+        ? onpremSku.yearlyInr
+        : onpremSku.monthlyInr
+      : null;
   const icon = getToolDefinition(sku.toolId)?.icon ?? "🧩";
   const ownerOnly = !billingAllowed;
   const saasHeld = Boolean(sku.erp?.saas.held);
@@ -75,6 +87,17 @@ export function ErpMarketCard({
   );
   const chosen = buyOptions.find((o) => o.id === choice) ?? buyOptions[0];
   const chosenMode = chosen ? erpModeForOption(chosen.id) : null;
+
+  const needsOnPremPrice = chosenMode === "onprem" || chosenMode === "both";
+  const displayPriceInr =
+    chosenMode === "onprem" && onpremUnit != null
+      ? onpremUnit
+      : chosenMode === "both" && onpremUnit != null
+        ? cloudPrice.priceInr + onpremUnit
+        : cloudPrice.priceInr;
+  const periodSuffix = cloudPrice.periodSuffix;
+  // Zero list price, unpublished SKU, or prices hidden from the public store → sales quote.
+  const priceIsQuote = needsOnPremPrice && (onpremUnit == null || onpremUnit === 0);
 
   const purchasable = scenario === "none" || scenario === "onprem_only";
   const canTrial = scenario === "none" && sku.trialEligible && chosenMode !== "onprem";
@@ -149,20 +172,34 @@ export function ErpMarketCard({
             {purchasable ? (
               <>
                 <strong>
-                  {formatInr(price.priceInr)}
-                  <small>{price.periodSuffix}</small>
+                  {priceIsQuote ? (
+                    "Custom quote"
+                  ) : (
+                    <>
+                      {formatInr(displayPriceInr)}
+                      <small>{periodSuffix}</small>
+                    </>
+                  )}
                 </strong>
                 <span>
                   {scenario === "onprem_only"
                     ? options[0]?.hint
-                    : chosenMode
-                      ? erpDeploymentCopy(chosenMode).blurb
-                      : null}
+                    : chosenMode === "onprem"
+                      ? "On-Premise list price from your Justxsystems plan"
+                      : chosenMode === "both"
+                        ? "Cloud seat + On-Premise list price"
+                        : chosenMode
+                          ? erpDeploymentCopy(chosenMode).blurb
+                          : null}
                 </span>
               </>
             ) : (
               <>
-                <strong>{saasHeld && sku.usage?.isTrial ? "₹0 during trial" : `${formatInr(price.monthlyPriceInr)}/mo`}</strong>
+                <strong>
+                  {saasHeld && sku.usage?.isTrial
+                    ? "₹0 during trial"
+                    : `${formatInr(cloudPrice.monthlyPriceInr)}/mo`}
+                </strong>
                 <span>
                   {scenario === "saas_only"
                     ? options[0]?.hint

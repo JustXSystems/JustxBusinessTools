@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   analyzeOnPremPricing,
+  applyOnPremListPricesToLines,
   DEFAULT_ONPREM_PRICING,
   normalizeOnPremPricing,
+  onPremSelfServeBlockReason,
   publicOnPremPricing,
   skuPrice,
   yearlySavingInr,
@@ -67,5 +69,52 @@ describe("onprem-pricing", () => {
       suite: { ...DEFAULT_ONPREM_PRICING.suite, available: false },
     });
     expect(zero.some((w) => w.code === "ZERO_PRICE")).toBe(true);
+  });
+
+  it("overrides cart lines for onprem / both and applies Suite when cheaper", () => {
+    const lines = [
+      { toolId: "imsdealer", name: "IMS", priceInr: 999, monthlyPriceInr: 999, annualSavingsInr: 0 },
+      { toolId: "bos", name: "BOS", priceInr: 999, monthlyPriceInr: 999, annualSavingsInr: 0 },
+    ];
+    const onprem = applyOnPremListPricesToLines(lines, {
+      mode: "onprem",
+      cycle: "month",
+      pricing: DEFAULT_ONPREM_PRICING,
+    });
+    // Suite 8000 < 5000+5000 → split
+    expect(onprem.totalInr).toBe(8_000);
+    expect(onprem.lines[0]!.name).toMatch(/On-Premise/);
+
+    const both = applyOnPremListPricesToLines(
+      [{ toolId: "imsdealer", name: "IMS", priceInr: 3_000, monthlyPriceInr: 3_000, annualSavingsInr: 0 }],
+      { mode: "both", cycle: "month", pricing: DEFAULT_ONPREM_PRICING },
+    );
+    expect(both.totalInr).toBe(3_000 + 5_000);
+    expect(both.lines[0]!.name).toMatch(/Cloud \+ On-Premise/);
+
+    const saas = applyOnPremListPricesToLines(lines, {
+      mode: "saas",
+      cycle: "month",
+      pricing: DEFAULT_ONPREM_PRICING,
+    });
+    expect(saas.applied).toBe(false);
+    expect(saas.totalInr).toBe(1_998);
+  });
+
+  it("blocks self-serve when On-Prem list price is ₹0 or unpublished", () => {
+    expect(onPremSelfServeBlockReason(["imsdealer"], "saas", "month", DEFAULT_ONPREM_PRICING)).toBeNull();
+    expect(onPremSelfServeBlockReason(["imsdealer"], "onprem", "month", DEFAULT_ONPREM_PRICING)).toBeNull();
+
+    const zero = {
+      ...DEFAULT_ONPREM_PRICING,
+      ims: { ...DEFAULT_ONPREM_PRICING.ims, monthlyInr: 0, yearlyInr: 0 },
+    };
+    expect(onPremSelfServeBlockReason(["imsdealer"], "onprem", "month", zero)).toMatch(/custom quote/i);
+
+    const off = {
+      ...DEFAULT_ONPREM_PRICING,
+      bos: { ...DEFAULT_ONPREM_PRICING.bos, available: false },
+    };
+    expect(onPremSelfServeBlockReason(["bos"], "both", "month", off)).toMatch(/not available/i);
   });
 });

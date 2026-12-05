@@ -13,7 +13,13 @@ import {
 } from "@/lib/market-helpers";
 import type { CatalogScope } from "@/lib/subscription-store-helpers";
 import { formatInr } from "@/lib/subscription-store-helpers";
-import type { BillingCycle, PackRecommendation, ToolCatalogSku, UserCategory } from "@/lib/types/subscription";
+import type {
+  BillingCycle,
+  OnPremPricing,
+  PackRecommendation,
+  ToolCatalogSku,
+  UserCategory,
+} from "@/lib/types/subscription";
 
 type Props = {
   catalog: ToolCatalogSku[];
@@ -33,6 +39,7 @@ type Props = {
   cycle: BillingCycle;
   billingAllowed: boolean;
   erpMode: ErpDeploymentMode;
+  onpremPricing?: OnPremPricing | null;
   trialBusy: string | null;
   freeBusy: string | null;
   allowBatchTrials: boolean;
@@ -224,6 +231,7 @@ export function DiscoverTab(p: Props) {
                       billingAllowed={p.billingAllowed}
                       businessLocked={businessLocked(sku)}
                       erpMode={p.erpMode}
+                      onpremPricing={p.onpremPricing}
                       trialBusy={p.trialBusy === sku.toolId}
                       unlockBusy={p.unlockBusy === sku.toolId}
                       onTrial={() => p.onTrial(sku)}

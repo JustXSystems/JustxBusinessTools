@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { api } from "@/lib/api";
 import {
   Alert,
@@ -164,6 +164,7 @@ export default function AdminOnPremLicensesPage() {
   const [submitting, setSubmitting] = useState(false);
   const [issuedKey, setIssuedKey] = useState<{ key: string; license: LicenseRow } | null>(null);
   const [listPricing, setListPricing] = useState<OnPremPricing>(DEFAULT_ONPREM_PRICING);
+  const seatsSeededRef = useRef(false);
 
   // Detail / Edit / Audit dialog
   const [selected, setSelected] = useState<{ license: LicenseRow; audit: AuditRow[] } | null>(null);
@@ -222,7 +223,12 @@ export default function AdminOnPremLicensesPage() {
       }
       if (priceRes?.pricing) {
         setListPricing(priceRes.pricing);
-        applySkuDefaults(priceRes.pricing, product);
+        // Seed seats once from list prices; product onChange re-applies when switching SKU.
+        // Avoid tying `load` to `product` so refreshing the table does not wipe seat edits.
+        if (!seatsSeededRef.current) {
+          applySkuDefaults(priceRes.pricing, product);
+          seatsSeededRef.current = true;
+        }
       }
       if (relRes?.release) {
         setRelVersion(relRes.release.version || "");
@@ -237,7 +243,10 @@ export default function AdminOnPremLicensesPage() {
     } finally {
       setLoading(false);
     }
-  }, [applySkuDefaults, product]);
+    // product / listPricing intentionally omitted: product changes apply seats via the select onChange;
+    // listPricing is updated inside this callback and must not retrigger a full reload.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [applySkuDefaults]);
 
   const handlePublishRelease = async (e: FormEvent) => {
     e.preventDefault();

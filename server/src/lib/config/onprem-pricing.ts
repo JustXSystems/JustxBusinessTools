@@ -294,3 +294,185 @@ export async function resetOnPremPricing(): Promise<OnPremPricing> {
 export function publicOnPremPricing(pricing: OnPremPricing): OnPremPricing | null {
   return pricing.showOnPublicStore ? pricing : null;
 }
+
+function erpProductForToolId(toolId: string): OnPremSkuKey | null {
+  const id = toolId.toLowerCase();
+  if (id === "imsdealer" || id === "ims") return "ims";
+  if (id === "bos") return "bos";
+  return null;
+}
+
+export type QuoteLineLike = {
+  toolId: string;
+  name: string;
+  priceInr: number;
+  monthlyPriceInr?: number;
+  annualSavingsInr?: number;
+};
+
+/**
+ * Apply admin On-Prem list prices to cart lines when the buyer chose On-Premise or Cloud+On-Prem.
+ * - onprem: replace the cloud SKU price with the IMS/BOS (or Suite) list price
+ * - both: charge cloud SKU + On-Prem list price (add-on)
+ * - saas / null: unchanged
+ * If both IMS and BOS are in an onprem cart and Suite is cheaper, Suite pricing is used (split across lines).
+ */
+export function applyOnPremListPricesToLines<T extends QuoteLineLike>(
+  lines: T[],
+  opts: {
+    mode: "saas" | "onprem" | "both" | null;
+    cycle: "month" | "year";
+    pricing: OnPremPricing;
+  },
+): { lines: T[]; totalInr: number; annualSavingsInr: number; applied: boolean } {
+  const mode = opts.mode;
+  if (!mode || mode === "saas") {
+    const totalInr = lines.reduce((s, l) => s + l.priceInr, 0);
+    const annualSavingsInr = lines.reduce((s, l) => s + (l.annualSavingsInr ?? 0), 0);
+    return { lines, totalInr, annualSavingsInr, applied: false };
+  }
+
+  const cycle = opts.cycle;
+  const pricing = opts.pricing;
+  const erpLines = lines.filter((l) => erpProductForToolId(l.toolId));
+  const products = [...new Set(erpLines.map((l) => erpProductForToolId(l.toolId)!))];
+
+  // Suite deal only for pure On-Prem carts that include both products.
+  let suiteUnit: number | null = null;
+  if (
+    mode === "onprem" &&
+    products.includes("ims") &&
+    products.includes("bos") &&
+    pricing.suite.available
+  ) {
+    const imsP = skuPrice(pricing, "ims", cycle);
+    const bosP = skuPrice(pricing, "bos", cycle);
+    const suiteP = skuPrice(pricing, "suite", cycle);
+    if (pricing.ims.available && pricing.bos.available && suiteP < imsP + bosP) {
+      suiteUnit = suiteP;
+    }
+  }
+
+  let annualSavingsInr = 0;
+  const next = lines.map((line) => {
+    const product = erpProductForToolId(line.toolId);
+    if (!product) {
+      annualSavingsInr += line.annualSavingsInr ?? 0;
+      return line;
+    }
+    const sku = pricing[product];
+    if (!sku.available && mode === "onprem") {
+      // Unpublished mid-flight → ₹0 so checkout can refuse self-serve (custom quote).
+      return {
+        ...line,
+        name: `${line.name} (On-Premise — quote)`,
+        priceInr: 0,
+        monthlyPriceInr: 0,
+        annualSavingsInr: 0,
+      };
+    }
+    if (!sku.available && mode === "both") {
+      // Cloud seat still charges; On-Prem add-on needs a sales quote.
+      annualSavingsInr += line.annualSavingsInr ?? 0;
+      return {
+        ...line,
+        name: `${line.name} (Cloud; On-Premise quote)`,
+      };
+    }
+    const listMonthly = sku.monthlyInr;
+    const listYearly = sku.yearlyInr;
+    let onpremUnit = cycle === "year" ? listYearly : listMonthly;
+    if (suiteUnit != null) {
+      // Split Suite evenly across the two product lines so totals and line items stay consistent.
+      onpremUnit = Math.round(suiteUnit / products.length);
+    }
+    const onpremMonthly = suiteUnit != null ? Math.round(skuPrice(pricing, "suite", "month") / products.length) : listMonthly;
+    const onpremYearly = suiteUnit != null ? Math.round(skuPrice(pricing, "suite", "year") / products.length) : listYearly;
+    const onpremAnnualSave = Math.max(0, onpremMonthly * 12 - onpremYearly);
+
+    if (mode === "onprem") {
+      const unit = onpremUnit;
+      const save = cycle === "year" ? onpremAnnualSave : 0;
+      annualSavingsInr += save;
+      return {
+        ...line,
+        name: `${line.name} (On-Premise)`,
+        priceInr: unit,
+        monthlyPriceInr: onpremMonthly,
+        annualSavingsInr: save,
+      };
+    }
+
+    // both = cloud seat + on-prem add-on
+    const cloudUnit = line.priceInr;
+    const cloudMonthly = line.monthlyPriceInr ?? cloudUnit;
+    const combined = cloudUnit + onpremUnit;
+    const combinedMonthly = cloudMonthly + onpremMonthly;
+    const cloudSave = line.annualSavingsInr ?? 0;
+    const save = cycle === "year" ? cloudSave + onpremAnnualSave : 0;
+    annualSavingsInr += save;
+    return {
+      ...line,
+      name: `${line.name} (Cloud + On-Premise)`,
+      priceInr: combined,
+      monthlyPriceInr: combinedMonthly,
+      annualSavingsInr: save,
+    };
+  });
+
+  // Fix rounding so Suite split lines still sum to suiteUnit.
+  if (suiteUnit != null && mode === "onprem") {
+    const erpIdx = next.map((l, i) => (erpProductForToolId(l.toolId) ? i : -1)).filter((i) => i >= 0);
+    const sum = erpIdx.reduce((s, i) => s + next[i]!.priceInr, 0);
+    const drift = suiteUnit - sum;
+    if (drift !== 0 && erpIdx.length > 0) {
+      const last = erpIdx[erpIdx.length - 1]!;
+      next[last] = { ...next[last]!, priceInr: next[last]!.priceInr + drift };
+    }
+  }
+
+  const totalInr = next.reduce((s, l) => s + l.priceInr, 0);
+  return { lines: next, totalInr, annualSavingsInr, applied: true };
+}
+
+/**
+ * Self-serve checkout / UPI must not proceed when On-Prem list price is ₹0 (custom quote)
+ * or the SKU was unpublished. Returns an error message, or null when checkout is allowed.
+ */
+export function onPremSelfServeBlockReason(
+  toolIds: string[],
+  mode: "saas" | "onprem" | "both" | null | undefined,
+  cycle: "month" | "year",
+  pricing: OnPremPricing,
+): string | null {
+  if (!mode || mode === "saas") return null;
+  const products = [
+    ...new Set(toolIds.map((id) => erpProductForToolId(id)).filter((p): p is "ims" | "bos" => Boolean(p))),
+  ];
+  if (products.length === 0) return null;
+
+  const useSuite =
+    mode === "onprem" &&
+    products.includes("ims") &&
+    products.includes("bos") &&
+    pricing.suite.available &&
+    skuPrice(pricing, "suite", cycle) < skuPrice(pricing, "ims", cycle) + skuPrice(pricing, "bos", cycle);
+
+  if (useSuite) {
+    if (skuPrice(pricing, "suite", cycle) === 0) {
+      return "IMS + BOS Suite On-Premise needs a custom quote. Contact Justxsystems sales.";
+    }
+    return null;
+  }
+
+  for (const product of products) {
+    const sku = pricing[product];
+    if (!sku.available) {
+      return `${product.toUpperCase()} On-Premise is not available for online purchase. Contact Justxsystems sales.`;
+    }
+    if (skuPrice(pricing, product, cycle) === 0) {
+      return `${product.toUpperCase()} On-Premise needs a custom quote. Contact Justxsystems sales.`;
+    }
+  }
+  return null;
+}
