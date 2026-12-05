@@ -85,9 +85,11 @@ describe("buildWorkspaceUsageTelemetry", () => {
 
     expect(byTool.paymenttracker.status).toBe("near_limit");
     expect(byTool.paymenttracker.utilizationPct).toBe(89);
+    expect(byTool.paymenttracker.nearLimit).toBe(true);
 
     expect(byTool.vendors.status).toBe("at_limit");
     expect(byTool.vendors.utilizationPct).toBe(100);
+    expect(byTool.vendors.nearLimit).toBe(false);
 
     expect(byTool.amc.status).toBe("freemium");
 
@@ -98,5 +100,39 @@ describe("buildWorkspaceUsageTelemetry", () => {
     expect(summary.toolsNearLimit).toBe(1);
     expect(summary.toolsAtLimit).toBe(1);
     expect(summary.hardLockedCount).toBe(1);
+  });
+
+  it("uses nearLimitThresholdPct (not legacy limit-4) for near_limit", () => {
+    const skus: ToolSku[] = [makeSku({ toolId: "vendors", name: "Vendors" })];
+
+    const lowThreshold = buildWorkspaceUsageTelemetry({
+      skus,
+      licenses: [],
+      recordCounts: { vendors: 22 }, // 79% of 28
+      freemiumRecordLimit: 28,
+      nearLimitThresholdPct: 75,
+    });
+    expect(lowThreshold.byTool.vendors.status).toBe("near_limit");
+    expect(lowThreshold.byTool.vendors.utilizationPct).toBe(79);
+
+    const highThreshold = buildWorkspaceUsageTelemetry({
+      skus,
+      licenses: [],
+      recordCounts: { vendors: 24 }, // 86% of 28
+      freemiumRecordLimit: 28,
+      nearLimitThresholdPct: 90,
+    });
+    expect(highThreshold.byTool.vendors.status).toBe("freemium");
+    expect(highThreshold.byTool.vendors.nearLimit).toBe(false);
+
+    const atCap = buildWorkspaceUsageTelemetry({
+      skus,
+      licenses: [],
+      recordCounts: { vendors: 28 },
+      freemiumRecordLimit: 28,
+      nearLimitThresholdPct: 80,
+    });
+    expect(atCap.byTool.vendors.status).toBe("at_limit");
+    expect(atCap.byTool.vendors.nearLimit).toBe(false);
   });
 });

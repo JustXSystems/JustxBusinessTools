@@ -21,6 +21,7 @@ import {
   writeBillingCycle,
   writeToolCart,
 } from "@/lib/tool-cart";
+import { SALES_QUOTE_MAILTO, salesQuoteMailto } from "@/lib/sales-contact";
 import { formatInr } from "@/lib/subscription-store-helpers";
 import {
   DEFAULT_COMMERCE_POLICY,
@@ -40,6 +41,7 @@ export default function SubscriptionCheckoutPage() {
   const [quote, setQuote] = useState<CartQuote | null>(null);
   const [quoteError, setQuoteError] = useState("");
   const [quoting, setQuoting] = useState(true);
+  const [salesMailto, setSalesMailto] = useState(SALES_QUOTE_MAILTO);
   const [method, setMethod] = useState<PayMethod>("upi");
   const [bundleId, setBundleId] = useState<string | null>(null);
   const [billingCycle, setBillingCycle] = useState<BillingCycle>("month");
@@ -58,6 +60,10 @@ export default function SubscriptionCheckoutPage() {
     if (op == null) return `${base}::op:hidden`;
     return `${base}::op:${op.ims.monthlyInr}:${op.ims.yearlyInr}:${op.bos.monthlyInr}:${op.bos.yearlyInr}:${op.suite.monthlyInr}:${op.suite.yearlyInr}`;
   }, [catalog, packs, subscription?.onpremPricing]);
+
+  useEffect(() => {
+    setSalesMailto(salesQuoteMailto());
+  }, []);
 
   // Hydrate deep-link parameters (?tool=..., ?tools=a,b, ?pack=..., ?cycle=year|month, ?promo=CODE)
   useEffect(() => {
@@ -492,7 +498,7 @@ export default function SubscriptionCheckoutPage() {
               <h2>Custom On-Premise quote</h2>
               <p>{quote.onpremQuoteRequired}</p>
               <div className="opp-quote-gate-actions">
-                <a className="btn btn-primary" href="mailto:hello@justxsystems.com?subject=On-Premise%20quote%20request">
+                <a className="btn btn-primary" href={salesMailto}>
                   Email sales
                 </a>
                 <Link href="/subscription" className="btn btn-secondary">

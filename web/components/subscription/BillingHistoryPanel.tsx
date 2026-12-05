@@ -159,8 +159,6 @@ export function BillingHistoryPanel({
   }, [refreshKey]);
 
   const entries = data?.entries ?? [];
-  if (!loading && entries.length === 0) return null;
-
   const isPaid = (s: string) => s === "approved" || s === "success";
   const totalPaidInr = entries
     .filter((e) => isPaid(e.status))
@@ -209,6 +207,8 @@ export function BillingHistoryPanel({
 
       {loading ? (
         <p className="muted">Loading billing history…</p>
+      ) : entries.length === 0 ? (
+        <p className="muted">No billing history yet. Receipts appear here after a successful payment.</p>
       ) : visible.length === 0 ? (
         <p className="muted">No billing records match this filter.</p>
       ) : (

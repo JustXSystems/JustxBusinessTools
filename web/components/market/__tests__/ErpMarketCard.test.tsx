@@ -94,4 +94,47 @@ describe("ErpMarketCard", () => {
     fireEvent.click(screen.getByRole("button", { name: /Add On-Premise to cart/i }));
     expect(onToggleCart).toHaveBeenCalledWith("onprem");
   });
+
+  it("disables On-Premise unlock while Cloud SaaS is still on trial", () => {
+    const onUnlockOnPrem = vi.fn();
+    render(
+      <ErpMarketCard
+        sku={{
+          ...sku,
+          licensed: true,
+          usage: {
+            toolId: "imsdealer",
+            recordCount: 0,
+            limit: null,
+            utilizationPct: null,
+            nearLimit: false,
+            atLimit: false,
+            status: "trial",
+            isTrial: true,
+            daysLeft: 10,
+            periodEnd: "2027-01-01T00:00:00Z",
+          },
+          erp: {
+            saas: { held: true, until: "2027-01-01T00:00:00Z" },
+            onprem: { held: false, until: null },
+          },
+        }}
+        cycle="year"
+        inCart={false}
+        billingAllowed
+        businessLocked={false}
+        erpMode="saas"
+        onpremPricing={DEFAULT_ONPREM_PRICING}
+        trialBusy={false}
+        unlockBusy={false}
+        onTrial={vi.fn()}
+        onToggleCart={vi.fn()}
+        onUnlockOnPrem={onUnlockOnPrem}
+      />,
+    );
+    const unlock = screen.getByRole("button", { name: /Unlock On-Premise after converting trial/i });
+    expect(unlock).toHaveProperty("disabled", true);
+    fireEvent.click(unlock);
+    expect(onUnlockOnPrem).not.toHaveBeenCalled();
+  });
 });

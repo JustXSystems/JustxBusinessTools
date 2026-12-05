@@ -81,6 +81,7 @@ export default function SubscriptionPage() {
   const [billingCycle, setBillingCycle] = useState<BillingCycle>("month");
   const [quote, setQuote] = useState<CartQuote | null>(null);
   const [quoteError, setQuoteError] = useState("");
+  const [quoting, setQuoting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [cancelingToolId, setCancelingToolId] = useState<string | null>(null);
   const [trialBusy, setTrialBusy] = useState<string | null>(null);
@@ -226,8 +227,10 @@ export default function SubscriptionPage() {
       if (ids.length === 0 && !packId) {
         setQuote(null);
         setQuoteError("");
+        setQuoting(false);
         return;
       }
+      setQuoting(true);
       try {
         const data = await fetchCartQuote(ids, packId || undefined, cycle, undefined, mode);
         setQuote(data);
@@ -235,6 +238,8 @@ export default function SubscriptionPage() {
       } catch (err) {
         setQuote(null);
         setQuoteError(err instanceof Error ? err.message : "Could not price the cart");
+      } finally {
+        setQuoting(false);
       }
     },
     [],
@@ -467,18 +472,24 @@ export default function SubscriptionPage() {
     }
   }
 
-  const dueNow = quote
-    ? quote.totalInr
-    : payableIds.reduce((sum, id) => {
-        const sku = catalog.find((s) => s.toolId === id);
-        return sum + (sku ? resolveClientSkuPrice(sku, effectiveBillingCycle).priceInr : 0);
-      }, 0);
+  // Prefer server quote totals only — never invent a SaaS-only client sum while ERP/on-prem quoting.
+  const dueNow = quote ? quote.totalInr : null;
+  const totalLabel = quoting
+    ? "Pricing…"
+    : dueNow != null
+      ? formatInr(dueNow)
+      : payableIds.length === 0
+        ? formatInr(0)
+        : "—";
 
   const cartLines = payableIds
     .map((id) => {
       const sku = catalog.find((s) => s.toolId === id);
       const line = quote?.lines.find((l) => l.toolId === id);
       if (!sku) return null;
+      if (!line && quoting) {
+        return { id, name: sku.name, priceLabel: "…" };
+      }
       const displayPrice =
         activePack && line
           ? line.priceInr
@@ -486,7 +497,9 @@ export default function SubscriptionPage() {
       const priceLabel =
         quote?.onpremQuoteRequired && (displayPrice === 0 || /quote/i.test(line?.name ?? ""))
           ? "Custom quote"
-          : formatInr(displayPrice);
+          : line
+            ? formatInr(displayPrice)
+            : "—";
       return { id, name: line?.name ?? sku.name, priceLabel };
     })
     .filter(Boolean) as { id: string; name: string; priceLabel: string }[];
@@ -501,7 +514,7 @@ export default function SubscriptionPage() {
     <div className="billing-page billing-store tm-page">
       <StoreCartDock
         itemCount={payableIds.length}
-        totalLabel={formatInr(dueNow)}
+        totalLabel={totalLabel}
         billingCycle={effectiveBillingCycle}
         onBillingCycleChange={handleCycleChange}
         annualEnabled={policy.annualEnabled}
@@ -682,6 +695,8 @@ export default function SubscriptionPage() {
                 trialBusy={trialBusy}
                 freeBusy={freeBusy}
                 allowBatchTrials={policy.allowBatchStartAllTrials}
+                maxConcurrentTrialsPerOrg={policy.maxConcurrentTrialsPerOrg}
+                activeTrialCount={usageSummary?.trialCount ?? 0}
                 recommendation={!activePack && quote?.recommendedPack ? quote.recommendedPack : null}
                 onApplyRecommendation={applyRecommendedPack}
                 onAddFree={(ids) => void handleAddFree(ids)}

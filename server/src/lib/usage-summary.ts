@@ -57,6 +57,11 @@ export function buildWorkspaceUsageTelemetry(input: {
   billingItems?: SubscriptionItem[];
   recordCounts: Record<string, number>;
   freemiumRecordLimit: number;
+  /**
+   * Utilization % at which unlicensed freemium tools flip to near_limit.
+   * Defaults to ~86 to approximate the legacy `limit - 4` heuristic for a 28-record freemium cap.
+   */
+  nearLimitThresholdPct?: number;
   now?: Date;
 }): {
   byTool: Record<string, ToolUsageTelemetry>;
@@ -65,6 +70,10 @@ export function buildWorkspaceUsageTelemetry(input: {
   const { skus, licenses, entitlements = [], billingItems = [], recordCounts, freemiumRecordLimit } =
     input;
   const now = input.now ?? new Date();
+  const nearLimitThresholdPct = Math.max(
+    1,
+    Math.min(99, Math.round(input.nearLimitThresholdPct ?? 86)),
+  );
 
   const activeLicenseByTool = new Map(licenses.map((l) => [l.toolId, l]));
   const entitlementByTool = new Map(entitlements.map((e) => [e.toolId, e]));
@@ -150,9 +159,9 @@ export function buildWorkspaceUsageTelemetry(input: {
     }
 
     const atLimit = recordCount >= limit;
-    const nearLimit = limit > 0 && recordCount >= Math.max(1, limit - 4);
     const utilizationPct =
       limit > 0 ? Math.min(100, Math.round((recordCount / limit) * 100)) : 100;
+    const nearLimit = !atLimit && limit > 0 && utilizationPct >= nearLimitThresholdPct;
 
     let status: ToolUsageStatus;
     if (limit === 0) {

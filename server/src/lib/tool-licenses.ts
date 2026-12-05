@@ -696,7 +696,7 @@ export function catalogPayload(
   return skus
     .filter((s) => s.available)
     .map((s) => {
-      const includedFree = s.includedFree || s.priceInr <= 0;
+      const includedFree = s.includedFree;
       const isLicensed = licensed.has(s.toolId) || includedFree;
       const annualPricing = resolveSkuPricing(s, "year", pricingPolicy);
       const personalUsage = opts?.personalUsageMap

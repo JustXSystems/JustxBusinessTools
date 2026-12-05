@@ -43,6 +43,10 @@ type Props = {
   trialBusy: string | null;
   freeBusy: string | null;
   allowBatchTrials: boolean;
+  /** When set, caps how many concurrent free trials this org may hold (incl. active ones). */
+  maxConcurrentTrialsPerOrg?: number | null;
+  /** Active trial seats already held (from usageSummary.trialCount). */
+  activeTrialCount?: number;
   recommendation: PackRecommendation | null;
   onApplyRecommendation: (packId: string) => void;
   onAddFree: (toolIds: string[]) => void;
@@ -80,7 +84,13 @@ export function DiscoverTab(p: Props) {
 
   const businessLocked = (sku: ToolCatalogSku) => isIndividual && sku.personalUsage === false;
   const addableFree = results.filter((s) => s.includedFree && !s.licenseHeld && !businessLocked(s));
-  const trialable = results.filter((s) => s.trialEligible && !businessLocked(s));
+  const trialableAll = results.filter((s) => s.trialEligible && !businessLocked(s));
+  const maxConcurrent = p.maxConcurrentTrialsPerOrg ?? null;
+  const activeTrials = Math.max(0, p.activeTrialCount ?? 0);
+  const remainingTrialSlots =
+    maxConcurrent == null ? trialableAll.length : Math.max(0, maxConcurrent - activeTrials);
+  const trialable = trialableAll.slice(0, remainingTrialSlots);
+  const trialsCapped = maxConcurrent != null && trialableAll.length > remainingTrialSlots;
 
   const groups = useMemo(() => {
     if (!p.grouped || p.category) return [{ category: null as string | null, skus: results }];
@@ -183,14 +193,29 @@ export function DiscoverTab(p: Props) {
                 {p.freeBusy === "__all__" ? "Adding…" : `Add all ${addableFree.length} free tools`}
               </button>
             ) : null}
-            {p.allowBatchTrials && trialable.length >= 2 ? (
+            {p.allowBatchTrials && trialableAll.length >= 2 ? (
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
-                disabled={p.trialBusy === "__all__" || !p.billingAllowed}
+                disabled={
+                  p.trialBusy === "__all__" || !p.billingAllowed || trialable.length === 0
+                }
+                title={
+                  trialable.length === 0
+                    ? `Workspace reached the maximum of ${maxConcurrent} concurrent free trial(s)`
+                    : trialsCapped
+                      ? `Limited to ${trialable.length} more concurrent trial(s) (cap: ${maxConcurrent})`
+                      : undefined
+                }
                 onClick={() => p.onStartAllTrials(trialable)}
               >
-                {p.trialBusy === "__all__" ? "Starting…" : `Start ${trialable.length} free trials`}
+                {p.trialBusy === "__all__"
+                  ? "Starting…"
+                  : trialable.length === 0
+                    ? "Trial limit reached"
+                    : trialsCapped
+                      ? `Start ${trialable.length} of ${trialableAll.length} free trials`
+                      : `Start ${trialable.length} free trials`}
               </button>
             ) : null}
           </div>

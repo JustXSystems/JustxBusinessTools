@@ -334,6 +334,7 @@ router.get("/", async (_req, res) => {
       billingItems: items,
       recordCounts,
       freemiumRecordLimit: subscription.recordLimit ?? 28,
+      nearLimitThresholdPct: commercePolicy.nearLimitThresholdPct,
     });
 
     const licensed = new Set(licenses.map((l) => l.toolId));
@@ -1114,6 +1115,7 @@ router.post("/trial", requireBilling, async (req, res) => {
       billingItems: items,
       recordCounts,
       freemiumRecordLimit: subscription.recordLimit ?? 28,
+      nearLimitThresholdPct: commercePolicy.nearLimitThresholdPct,
     });
     const licensedSet = new Set(freshLicenses.map((l) => l.toolId));
     const erpEditions = await loadErpEditions(orgId, freshLicenses);

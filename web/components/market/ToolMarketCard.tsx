@@ -89,7 +89,11 @@ export function ToolMarketCard({
           </>
         ) : owned ? (
           <>
-            <strong>{sku.usage?.isTrial ? "₹0 during trial" : `${formatInr(price.monthlyPriceInr)}/mo`}</strong>
+            <strong>
+              {sku.usage?.isTrial
+                ? "₹0 during trial"
+                : `${formatInr(price.priceInr)}${price.periodSuffix}`}
+            </strong>
             {sku.usage?.periodEnd ? <span>until {sku.usage.periodEnd.slice(0, 10)}</span> : null}
           </>
         ) : (

@@ -223,7 +223,7 @@ export function ErpMarketCard({
                 <strong>
                   {saasHeld && sku.usage?.isTrial
                     ? "₹0 during trial"
-                    : `${formatInr(cloudPrice.monthlyPriceInr)}/mo`}
+                    : `${formatInr(cloudPrice.priceInr)}${cloudPrice.periodSuffix}`}
                 </strong>
                 <span>
                   {scenario === "saas_only"
@@ -260,8 +260,19 @@ export function ErpMarketCard({
             ) : null}
 
             {scenario === "saas_only" ? (
-              <button type="button" className="btn btn-primary btn-sm" disabled={unlockBusy || ownerOnly} onClick={onUnlockOnPrem}>
-                {ownerOnly ? "Owner/Admin only" : unlockBusy ? "Unlocking…" : "Unlock On-Premise (included)"}
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                disabled={unlockBusy || ownerOnly || Boolean(sku.usage?.isTrial)}
+                onClick={onUnlockOnPrem}
+              >
+                {ownerOnly
+                  ? "Owner/Admin only"
+                  : unlockBusy
+                    ? "Unlocking…"
+                    : sku.usage?.isTrial
+                      ? "Unlock On-Premise after converting trial"
+                      : "Unlock On-Premise (included)"}
               </button>
             ) : null}
 

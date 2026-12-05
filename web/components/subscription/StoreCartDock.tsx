@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
+import { SALES_QUOTE_MAILTO, salesQuoteMailto } from "@/lib/sales-contact";
 import type { BillingCycle, PackRecommendation } from "@/lib/types/subscription";
 import { formatInr } from "@/lib/subscription-store-helpers";
 
@@ -92,6 +93,11 @@ export function StoreCartDock({
   }, [open]);
 
   const cycleSuffix = billingCycle === "year" ? "/yr" : "/mo";
+  const showCycleSuffix = !quoteRequiredMessage && totalLabel !== "Pricing…" && totalLabel !== "—";
+  const [salesMailto, setSalesMailto] = useState(SALES_QUOTE_MAILTO);
+  useEffect(() => {
+    setSalesMailto(salesQuoteMailto());
+  }, []);
 
   return (
     <div
@@ -125,7 +131,7 @@ export function StoreCartDock({
               ? "Empty"
               : quoteRequiredMessage
                 ? `${itemCount} item${itemCount === 1 ? "" : "s"} · Custom quote`
-                : `${itemCount} item${itemCount === 1 ? "" : "s"} · ${totalLabel}${cycleSuffix}`}
+                : `${itemCount} item${itemCount === 1 ? "" : "s"} · ${totalLabel}${showCycleSuffix ? cycleSuffix : ""}`}
           </em>
         </span>
         {itemCount > 0 ? <span className="store-cart-fab-badge">{itemCount}</span> : null}
@@ -230,7 +236,7 @@ export function StoreCartDock({
           </div>
           <strong>
             {quoteRequiredMessage ? "Custom quote" : totalLabel}
-            {quoteRequiredMessage ? null : <small>{cycleSuffix}</small>}
+            {showCycleSuffix ? <small>{cycleSuffix}</small> : null}
           </strong>
         </div>
 
@@ -244,7 +250,7 @@ export function StoreCartDock({
 
         <div className="store-cart-panel-actions">
           {quoteRequiredMessage ? (
-            <a className="btn btn-primary" href="mailto:hello@justxsystems.com?subject=On-Premise%20quote%20request">
+            <a className="btn btn-primary" href={salesMailto}>
               Request sales quote
             </a>
           ) : canCheckout ? (
