@@ -1145,7 +1145,7 @@ router.post("/trial", requireBilling, async (req, res) => {
     });
 
     const subscription = await getSubscription(profileId);
-    const [freshSkus, freshLicenses, freshConsumed, packs, items, entitlements, recordCounts, profileMeta, commercePolicy] =
+    const [freshSkus, freshLicenses, freshConsumed, packs, items, entitlements, recordCounts, profileMeta] =
       await Promise.all([
         listToolSkus(),
         listActiveLicenses(profileId),
@@ -1155,7 +1155,6 @@ router.post("/trial", requireBilling, async (req, res) => {
         listProfileEntitlements(profileId),
         fetchProfileRecordCounts(profileId),
         fetchProfileCategoryMeta(profileId, orgId),
-        getCommercePolicy(),
       ]);
     let personalUsageMap: Record<string, boolean> = {};
     try {
