@@ -25,6 +25,8 @@ type Props = {
   lines: StoreCartLine[];
   quoteError?: string;
   canCheckout: boolean;
+  /** On-Prem custom-quote cart — hide pay CTA and show sales guidance. */
+  quoteRequiredMessage?: string | null;
   emptyHint?: string;
   onDownloadProforma?: () => void;
   onRemove?: (id: string) => void;
@@ -49,6 +51,7 @@ export function StoreCartDock({
   lines,
   quoteError,
   canCheckout,
+  quoteRequiredMessage = null,
   emptyHint = "Select tools or a pack to build your subscription.",
   onDownloadProforma,
   onRemove,
@@ -113,7 +116,9 @@ export function StoreCartDock({
           <em>
             {itemCount === 0
               ? "Empty"
-              : `${itemCount} item${itemCount === 1 ? "" : "s"} · ${totalLabel}${cycleSuffix}`}
+              : quoteRequiredMessage
+                ? `${itemCount} item${itemCount === 1 ? "" : "s"} · Custom quote`
+                : `${itemCount} item${itemCount === 1 ? "" : "s"} · ${totalLabel}${cycleSuffix}`}
           </em>
         </span>
         {itemCount > 0 ? <span className="store-cart-fab-badge">{itemCount}</span> : null}
@@ -209,19 +214,29 @@ export function StoreCartDock({
 
         <div className="store-cart-total">
           <div>
-            <span>Due now</span>
+            <span>{quoteRequiredMessage ? "List total" : "Due now"}</span>
             {coverageLabel ? <em className="store-cart-coverage">{coverageLabel}</em> : null}
           </div>
           <strong>
-            {totalLabel}
-            <small>{cycleSuffix}</small>
+            {quoteRequiredMessage ? "Custom quote" : totalLabel}
+            {quoteRequiredMessage ? null : <small>{cycleSuffix}</small>}
           </strong>
         </div>
+
+        {quoteRequiredMessage ? (
+          <p className="store-cart-quote-note" role="status">
+            {quoteRequiredMessage}
+          </p>
+        ) : null}
 
         {quoteError ? <p className="field-error">{quoteError}</p> : null}
 
         <div className="store-cart-panel-actions">
-          {canCheckout ? (
+          {quoteRequiredMessage ? (
+            <a className="btn btn-primary" href="mailto:hello@justxsystems.com?subject=On-Premise%20quote%20request">
+              Request sales quote
+            </a>
+          ) : canCheckout ? (
             <Link
               className="btn btn-primary"
               href="/subscription/checkout"
@@ -234,7 +249,7 @@ export function StoreCartDock({
               Proceed to checkout
             </button>
           )}
-          {canCheckout && onDownloadProforma ? (
+          {canCheckout && !quoteRequiredMessage && onDownloadProforma ? (
             <button
               type="button"
               className="btn btn-secondary btn-sm"

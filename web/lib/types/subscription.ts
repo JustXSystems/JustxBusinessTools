@@ -184,7 +184,9 @@ export type CartQuote = {
   recommendedPack?: PackRecommendation | null;
   categoryDiscountInr?: number;
   categoryDiscountPct?: number;
-  upi?: UpiPayInfo;
+  /** When set, On-Prem list price is ₹0/unpublished — self-serve checkout is blocked. */
+  onpremQuoteRequired?: string | null;
+  upi?: UpiPayInfo | null;
 };
 
 export type GstPricingMode = "inclusive" | "exclusive";

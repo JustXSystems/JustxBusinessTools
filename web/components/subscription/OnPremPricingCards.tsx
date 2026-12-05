@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
 import { apiUrl } from "@/lib/api-base";
 import type { OnPremPricing, OnPremSkuPricing } from "@/lib/types/subscription";
@@ -9,35 +9,20 @@ function inr(n: number): string {
   return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(n);
 }
 
-function priceLabel(sku: OnPremSkuPricing): { primary: ReactNode; secondary: ReactNode } {
-  const freeOrQuote = sku.monthlyInr === 0 && sku.yearlyInr === 0;
-  if (freeOrQuote) {
-    return {
-      primary: <strong style={{ fontSize: 16 }}>Custom quote</strong>,
-      secondary: <span style={{ fontSize: 12, opacity: 0.7 }}>Contact sales for pricing</span>,
-    };
-  }
-  return {
-    primary: (
-      <span>
-        <strong style={{ fontSize: 18 }}>{inr(sku.monthlyInr)}</strong>
-        <span style={{ fontSize: 12, opacity: 0.7 }}>/mo</span>
-      </span>
-    ),
-    secondary: (
-      <span style={{ fontSize: 13 }}>
-        or <strong>{sku.yearlyInr === 0 ? "custom yearly" : inr(sku.yearlyInr)}</strong>
-        {sku.yearlyInr > 0 ? <span style={{ opacity: 0.7 }}>/yr</span> : null}
-      </span>
-    ),
-  };
-}
-
-const SKUS: ReadonlyArray<{ key: "ims" | "bos" | "suite"; title: string; blurb: string }> = [
-  { key: "ims", title: "IMS On-Premise", blurb: "Dealer / inventory ERP on your servers" },
-  { key: "bos", title: "BOS On-Premise", blurb: "Business ops suite on your servers" },
-  { key: "suite", title: "IMS + BOS Suite", blurb: "Both products, one appliance" },
+const SKUS: ReadonlyArray<{
+  key: "ims" | "bos" | "suite";
+  title: string;
+  blurb: string;
+  mark: string;
+}> = [
+  { key: "ims", title: "IMS On-Premise", blurb: "Dealer / inventory ERP on your servers", mark: "IMS" },
+  { key: "bos", title: "BOS On-Premise", blurb: "Business ops suite on your servers", mark: "BOS" },
+  { key: "suite", title: "IMS + BOS Suite", blurb: "Both products, one appliance", mark: "SUITE" },
 ];
+
+function isQuote(sku: OnPremSkuPricing): boolean {
+  return sku.monthlyInr === 0 && sku.yearlyInr === 0;
+}
 
 type Props = {
   /** Prefer the authenticated subscription payload when available. Pass `null` when store is hidden. */
@@ -77,77 +62,143 @@ export function OnPremPricingCards({ pricing: pricingProp, className, compact, h
     };
   }, [pricingProp]);
 
+  const skus = useMemo(() => (pricing ? SKUS.filter((s) => pricing[s.key].available) : []), [pricing]);
+  const fromMo = useMemo(() => {
+    if (!pricing || skus.length === 0) return null;
+    const vals = skus.map((s) => pricing[s.key].monthlyInr).filter((n) => n > 0);
+    return vals.length ? Math.min(...vals) : null;
+  }, [pricing, skus]);
+
   if (!loaded) {
     return heading ? (
-      <div className={className} aria-busy="true" style={{ opacity: 0.6, fontSize: 13 }}>
-        Loading On-Premise prices…
+      <div className={`opp-shell ${className ?? ""}`.trim()} aria-busy="true">
+        <div className="opp-hero">
+          <div className="opp-hero-inner">
+            <div>
+              <p className="opp-kicker">Self-hosted ERP</p>
+              <h2 className="opp-hero-title">Loading On-Premise prices…</h2>
+            </div>
+          </div>
+        </div>
       </div>
     ) : null;
   }
 
   if (!pricing) return null;
 
-  const skus = SKUS.filter((s) => pricing[s.key].available);
   const showExtras = (pricing.supportAvailable || pricing.servicesAvailable) && !compact;
   if (skus.length === 0 && !showExtras && !pricing.notes) return null;
 
   const body = (
-    <div style={{ display: "grid", gap: compact ? 10 : 14 }}>
+    <div className="opp-shell">
+      {heading ? (
+        <header className="opp-hero">
+          <div className="opp-hero-inner">
+            <div>
+              <p className="opp-kicker">Self-hosted ERP</p>
+              <h2 className="opp-hero-title">{heading}</h2>
+              {subheading ? <p className="opp-hero-sub">{subheading}</p> : null}
+            </div>
+            <div className="opp-kpi-row" aria-hidden={fromMo == null}>
+              {fromMo != null ? (
+                <div className="opp-kpi">
+                  <strong>{inr(fromMo)}</strong>
+                  <span>From / mo</span>
+                </div>
+              ) : (
+                <div className="opp-kpi">
+                  <strong>Quote</strong>
+                  <span>Enterprise</span>
+                </div>
+              )}
+              <div className="opp-kpi">
+                <strong>{skus.length || "—"}</strong>
+                <span>Editions</span>
+              </div>
+              {pricing.supportAvailable ? (
+                <div className="opp-kpi">
+                  <strong>24×7</strong>
+                  <span>Support add-on</span>
+                </div>
+              ) : null}
+            </div>
+          </div>
+        </header>
+      ) : null}
+
       {skus.length > 0 ? (
-        <div
-          style={{
-            display: "grid",
-            gap: 10,
-            gridTemplateColumns: compact ? "1fr" : "repeat(auto-fit, minmax(200px, 1fr))",
-          }}
-        >
-          {skus.map(({ key, title, blurb }) => {
+        <div className={`opp-grid${compact ? " is-compact" : ""}`}>
+          {skus.map(({ key, title, blurb, mark }) => {
             const sku = pricing[key];
             const save = Math.max(0, sku.monthlyInr * 12 - sku.yearlyInr);
-            const labels = priceLabel(sku);
+            const quote = isQuote(sku);
             return (
-              <div
-                key={key}
-                style={{
-                  border: "1px solid color-mix(in srgb, var(--bos-blue, #5B8DEF) 35%, transparent)",
-                  borderRadius: 14,
-                  padding: compact ? "12px 14px" : "14px 16px",
-                  background: "color-mix(in srgb, var(--bos-blue, #5B8DEF) 8%, transparent)",
-                }}
-              >
-                <div style={{ fontWeight: 700, fontSize: 14 }}>{title}</div>
-                <div style={{ fontSize: 12, opacity: 0.75, marginTop: 2 }}>{blurb}</div>
-                <div style={{ marginTop: 10, display: "flex", flexWrap: "wrap", gap: "6px 14px", alignItems: "baseline" }}>
-                  {labels.primary}
-                  {labels.secondary}
+              <article key={key} className={`opp-card${key === "suite" ? " is-suite" : ""}`}>
+                <div className="opp-card-top">
+                  <div style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
+                    <span className="opp-card-mark" aria-hidden>
+                      {mark.slice(0, 4)}
+                    </span>
+                    <div>
+                      <h3>{title}</h3>
+                      <p className="opp-card-blurb">{blurb}</p>
+                    </div>
+                  </div>
+                  {quote ? (
+                    <span className="opp-pill is-quote">Quote</span>
+                  ) : save > 0 ? (
+                    <span className="opp-pill is-save">Save {inr(save)}</span>
+                  ) : key === "suite" ? (
+                    <span className="opp-pill">Bundle</span>
+                  ) : null}
                 </div>
-                <div style={{ marginTop: 6, fontSize: 11, opacity: 0.7 }}>
-                  {sku.includedUsers} seats · {sku.includedBranches} branch{sku.includedBranches === 1 ? "" : "es"}
-                  {save > 0 ? ` · save ${inr(save)} yearly` : ""}
+
+                <div className="opp-price">
+                  {quote ? (
+                    <strong>Custom quote</strong>
+                  ) : (
+                    <>
+                      <strong>
+                        {inr(sku.monthlyInr)}
+                        <small>/mo</small>
+                      </strong>
+                      <em>
+                        or {sku.yearlyInr === 0 ? "custom yearly" : inr(sku.yearlyInr)}
+                        {sku.yearlyInr > 0 ? "/yr" : ""}
+                      </em>
+                    </>
+                  )}
                 </div>
-              </div>
+
+                <div className="opp-meta">
+                  <span className="opp-chip">{sku.includedUsers} seats</span>
+                  <span className="opp-chip">
+                    {sku.includedBranches} branch{sku.includedBranches === 1 ? "" : "es"}
+                  </span>
+                  {quote ? <span className="opp-chip">Contact sales</span> : null}
+                </div>
+              </article>
             );
           })}
         </div>
       ) : null}
 
       {showExtras ? (
-        <div style={{ display: "grid", gap: 8, fontSize: 13 }}>
+        <div className="opp-extras">
           {pricing.supportAvailable ? (
             <div>
               <strong>{pricing.supportLabel}</strong>
               {pricing.supportMonthlyInr === 0 && pricing.supportYearlyInr === 0
                 ? ": Custom quote"
                 : `: ${inr(pricing.supportMonthlyInr)}/mo or ${inr(pricing.supportYearlyInr)}/yr`}
-              {pricing.supportDescription ? (
-                <span style={{ opacity: 0.7 }}> — {pricing.supportDescription}</span>
-              ) : null}
+              {pricing.supportDescription ? ` — ${pricing.supportDescription}` : ""}
             </div>
           ) : null}
           {pricing.servicesAvailable ? (
-            <div style={{ opacity: 0.85 }}>
-              Services (one-time): Install {pricing.servicesInstallInr ? inr(pricing.servicesInstallInr) : "quote"} ·
-              Migration {pricing.servicesMigrationInr ? inr(pricing.servicesMigrationInr) : "quote"} · SSO{" "}
+            <div>
+              <strong>Professional services</strong> (one-time): Install{" "}
+              {pricing.servicesInstallInr ? inr(pricing.servicesInstallInr) : "quote"} · Migration{" "}
+              {pricing.servicesMigrationInr ? inr(pricing.servicesMigrationInr) : "quote"} · SSO{" "}
               {pricing.servicesSsoInr ? inr(pricing.servicesSsoInr) : "quote"} · Training{" "}
               {pricing.servicesTrainingInr ? inr(pricing.servicesTrainingInr) : "quote"}
             </div>
@@ -155,9 +206,7 @@ export function OnPremPricingCards({ pricing: pricingProp, className, compact, h
         </div>
       ) : null}
 
-      {pricing.notes ? (
-        <p style={{ margin: 0, fontSize: 12, opacity: 0.65 }}>{pricing.notes}</p>
-      ) : null}
+      {pricing.notes ? <p className="opp-notes">{pricing.notes}</p> : null}
     </div>
   );
 
@@ -171,12 +220,6 @@ export function OnPremPricingCards({ pricing: pricingProp, className, compact, h
 
   return (
     <section className={className} aria-label={heading} data-testid="onprem-pricing-section">
-      <div style={{ marginBottom: 12 }}>
-        <h2 style={{ margin: 0, fontSize: "1.25rem" }}>{heading}</h2>
-        {subheading ? (
-          <p style={{ margin: "4px 0 0", fontSize: 13, opacity: 0.75 }}>{subheading}</p>
-        ) : null}
-      </div>
       {body}
     </section>
   );

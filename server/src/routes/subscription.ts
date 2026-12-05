@@ -620,6 +620,13 @@ router.get("/quote", async (req, res) => {
     const label = isBundleQuote(quote)
       ? `${BRAND_DEFAULTS.appName} ${quote.packName}${cycleSuffix}`.slice(0, 50)
       : `${BRAND_DEFAULTS.appName} ${quote.lines.length} tool${quote.lines.length === 1 ? "" : "s"}${cycleSuffix}`.slice(0, 50);
+    const onpremPricingForGate = await getOnPremPricing();
+    const onpremQuoteRequired = onPremSelfServeBlockReason(
+      quote.lines.map((l) => l.toolId),
+      erpDeploymentMode,
+      billingCycle,
+      onpremPricingForGate,
+    );
     res.json({
       ...quote,
       subtotalInr,
@@ -630,11 +637,14 @@ router.get("/quote", async (req, res) => {
       promoError,
       availablePromos,
       recommendedPack,
-      upi: {
-        ...publicPayee(payee),
-        amountInr: finalTotalInr,
-        intent: payee.enabled && payee.vpa ? buildUpiIntent(payee, finalTotalInr, label) : null,
-      },
+      onpremQuoteRequired: onpremQuoteRequired ?? null,
+      upi: onpremQuoteRequired
+        ? null
+        : {
+            ...publicPayee(payee),
+            amountInr: finalTotalInr,
+            intent: payee.enabled && payee.vpa ? buildUpiIntent(payee, finalTotalInr, label) : null,
+          },
     });
   } catch (err) {
     const status = Number((err as { status?: number }).status) || 400;

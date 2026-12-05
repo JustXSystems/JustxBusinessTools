@@ -168,7 +168,7 @@ export function ErpMarketCard({
             </div>
           ) : null}
 
-          <div className="tm-card-price">
+          <div className={`tm-card-price${priceIsQuote ? " is-quote" : ""}`}>
             {purchasable ? (
               <>
                 <strong>
@@ -192,6 +192,26 @@ export function ErpMarketCard({
                           ? erpDeploymentCopy(chosenMode).blurb
                           : null}
                 </span>
+                {chosenMode === "both" && onpremUnit != null && !priceIsQuote ? (
+                  <div className="tm-price-break" aria-label="Price breakdown">
+                    <span>Cloud {formatInr(cloudPrice.priceInr)}</span>
+                    <span>On-Prem {formatInr(onpremUnit)}</span>
+                  </div>
+                ) : null}
+                {chosenMode === "onprem" && onpremSku && !priceIsQuote ? (
+                  <div className="tm-price-break" aria-label="Included capacity">
+                    <span>{onpremSku.includedUsers} seats</span>
+                    <span>
+                      {onpremSku.includedBranches} branch{onpremSku.includedBranches === 1 ? "" : "es"}
+                    </span>
+                  </div>
+                ) : null}
+                {priceIsQuote ? (
+                  <div className="tm-price-break">
+                    <span>Enterprise sales</span>
+                    <span>Not self-serve</span>
+                  </div>
+                ) : null}
               </>
             ) : (
               <>

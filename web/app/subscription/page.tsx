@@ -474,7 +474,11 @@ export default function SubscriptionPage() {
         activePack && line
           ? line.priceInr
           : line?.priceInr ?? resolveClientSkuPrice(sku, billingCycle).priceInr;
-      return { id, name: sku.name, priceLabel: formatInr(displayPrice) };
+      const priceLabel =
+        quote?.onpremQuoteRequired && (displayPrice === 0 || /quote/i.test(line?.name ?? ""))
+          ? "Custom quote"
+          : formatInr(displayPrice);
+      return { id, name: line?.name ?? sku.name, priceLabel };
     })
     .filter(Boolean) as { id: string; name: string; priceLabel: string }[];
 
@@ -509,9 +513,10 @@ export default function SubscriptionPage() {
         onApplyRecommendedPack={applyRecommendedPack}
         lines={cartLines}
         quoteError={quoteError}
-        canCheckout={Boolean(quote && payableIds.length > 0)}
+        canCheckout={Boolean(quote && payableIds.length > 0 && !quote.onpremQuoteRequired)}
+        quoteRequiredMessage={quote?.onpremQuoteRequired ?? null}
         onDownloadProforma={
-          policy.proformaQuoteEnabled && quote && payableIds.length > 0
+          policy.proformaQuoteEnabled && quote && payableIds.length > 0 && !quote.onpremQuoteRequired
             ? () => {
                 const opened = openProformaQuotePrint({
                   sellerAppName: appName,

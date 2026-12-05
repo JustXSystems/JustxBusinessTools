@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { AdminSection } from "@/components/admin/ui";
 import { SwitchField, TextField, TextareaField } from "@/components/admin/ui/AdminFields";
-import { Alert, Badge, Button, Card, FormGrid } from "@/components/bos";
+import { Alert, Badge, Button, FormGrid } from "@/components/bos";
 import { api } from "@/lib/api";
 import { bumpCommerceRevision } from "@/lib/commerce-revision";
 import {
@@ -21,10 +21,10 @@ type Props = {
 
 type SkuKey = "ims" | "bos" | "suite";
 
-const SKUS: ReadonlyArray<{ key: SkuKey; label: string; hint: string }> = [
-  { key: "ims", label: "IMS On-Premise", hint: "Inventory / dealer ERP on customer servers" },
-  { key: "bos", label: "BOS On-Premise", hint: "Business ops suite on customer servers" },
-  { key: "suite", label: "IMS + BOS Suite", hint: "Both products, one appliance (recommend slight discount)" },
+const SKUS: ReadonlyArray<{ key: SkuKey; label: string; hint: string; mark: string }> = [
+  { key: "ims", label: "IMS On-Premise", hint: "Inventory / dealer ERP on customer servers", mark: "IMS" },
+  { key: "bos", label: "BOS On-Premise", hint: "Business ops suite on customer servers", mark: "BOS" },
+  { key: "suite", label: "IMS + BOS Suite", hint: "Both products, one appliance (recommend slight discount)", mark: "SUITE" },
 ];
 
 function inr(n: number): string {
@@ -40,8 +40,13 @@ function parseMoney(raw: string): number {
   return Number.isFinite(n) ? Math.max(0, Math.round(n)) : 0;
 }
 
+function fingerprint(p: OnPremPricing): string {
+  return JSON.stringify(p);
+}
+
 export function OnPremPricingPanel({ onMessage, onError }: Props) {
   const [pricing, setPricing] = useState<OnPremPricing>(DEFAULT_ONPREM_PRICING);
+  const [savedFp, setSavedFp] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -50,13 +55,15 @@ export function OnPremPricingPanel({ onMessage, onError }: Props) {
     void api<{ pricing: OnPremPricing }>("/admin/subscriptions/onprem-pricing")
       .then((res) => {
         if (res.pricing) {
-          setPricing({
+          const next = {
             ...DEFAULT_ONPREM_PRICING,
             ...res.pricing,
             ims: { ...DEFAULT_ONPREM_PRICING.ims, ...res.pricing.ims },
             bos: { ...DEFAULT_ONPREM_PRICING.bos, ...res.pricing.bos },
             suite: { ...DEFAULT_ONPREM_PRICING.suite, ...res.pricing.suite },
-          });
+          };
+          setPricing(next);
+          setSavedFp(fingerprint(next));
         }
       })
       .catch((err) => onError(err instanceof Error ? err.message : "Could not load On-Premise pricing"))
@@ -64,8 +71,15 @@ export function OnPremPricingPanel({ onMessage, onError }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const dirty = savedFp !== "" && fingerprint(pricing) !== savedFp;
+
   const patchSku = (key: SkuKey, patch: Partial<OnPremSkuPricing>) => {
     setPricing((p) => ({ ...p, [key]: { ...p[key], ...patch } }));
+  };
+
+  const applyTenMonthYearly = (key: SkuKey) => {
+    const mo = pricing[key].monthlyInr;
+    patchSku(key, { yearlyInr: mo * 10 });
   };
 
   const yearlyHints = useMemo(() => {
@@ -91,6 +105,8 @@ export function OnPremPricingPanel({ onMessage, onError }: Props) {
     return { comboMo, save };
   }, [pricing]);
 
+  const listedCount = SKUS.filter(({ key }) => pricing[key].available).length;
+
   const save = async () => {
     setSaving(true);
     try {
@@ -98,7 +114,10 @@ export function OnPremPricingPanel({ onMessage, onError }: Props) {
         method: "PUT",
         body: JSON.stringify(pricing),
       });
-      if (res.pricing) setPricing(res.pricing);
+      if (res.pricing) {
+        setPricing(res.pricing);
+        setSavedFp(fingerprint(res.pricing));
+      }
       bumpCommerceRevision();
       onMessage("On-Premise pricing saved. Customer store and install kit will use these list prices.");
     } catch (err) {
@@ -114,7 +133,10 @@ export function OnPremPricingPanel({ onMessage, onError }: Props) {
       const res = await api<{ pricing: OnPremPricing }>("/admin/subscriptions/onprem-pricing/reset", {
         method: "POST",
       });
-      if (res.pricing) setPricing(res.pricing);
+      if (res.pricing) {
+        setPricing(res.pricing);
+        setSavedFp(fingerprint(res.pricing));
+      }
       bumpCommerceRevision();
       onMessage("On-Premise pricing reset to defaults (₹5k/mo · ₹50k/yr per product).");
     } catch (err) {
@@ -135,26 +157,57 @@ export function OnPremPricingPanel({ onMessage, onError }: Props) {
   }
 
   return (
-    <div style={{ display: "grid", gap: 16 }}>
+    <div className="opp-admin">
+      <div className="opp-hero">
+        <div className="opp-hero-inner">
+          <div>
+            <p className="opp-kicker">Commerce control</p>
+            <h2 className="opp-hero-title">On-Premise list prices</h2>
+            <p className="opp-hero-sub">
+              Configure IMS, BOS and Suite separately. These amounts drive Tool Market quotes, UPI and checkout — not
+              display-only cards.
+            </p>
+          </div>
+          <div className="opp-kpi-row">
+            <div className="opp-kpi">
+              <strong>{listedCount}</strong>
+              <span>Listed SKUs</span>
+            </div>
+            <div className="opp-kpi">
+              <strong>{inr(pricing.ims.monthlyInr)}</strong>
+              <span>IMS / mo</span>
+            </div>
+            <div className="opp-kpi">
+              <strong>{suiteVsCombo.save > 0 ? inr(suiteVsCombo.save) : "—"}</strong>
+              <span>Suite save</span>
+            </div>
+            <div className="opp-kpi">
+              <strong>{pricing.showOnPublicStore ? "Live" : "Hidden"}</strong>
+              <span>Storefront</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <AdminSection
-        title="On-Premise pricing"
-        description="Set list prices for IMS, BOS and Suite separately. Support and professional services stay optional add-ons."
+        title="Publication & actions"
+        description="Most buyers take one product. Suite is the discounted IMS+BOS appliance."
         actions={
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <div className="opp-admin-actions">
+            {dirty ? <span className="opp-dirty">Unsaved</span> : null}
             <Button variant="secondary" disabled={saving} onClick={() => void reset()}>
               Reset defaults
             </Button>
-            <Button variant="primary" disabled={saving} onClick={() => void save()}>
+            <Button variant="primary" disabled={saving || !dirty} onClick={() => void save()}>
               {saving ? "Saving…" : "Save prices"}
             </Button>
           </div>
         }
       >
         <Alert tone="blue" title="How this works">
-          Most buyers take one product (IMS or BOS). Suite is a discounted bundle (IMS+BOS monthly today ={" "}
-          {inr(suiteVsCombo.comboMo)}
-          {suiteVsCombo.save > 0 ? `, Suite saves ${inr(suiteVsCombo.save)}/mo` : ""}). Support and install /
-          migration / SSO / training are sold separately. Issuing a license in{" "}
+          IMS+BOS monthly today = {inr(suiteVsCombo.comboMo)}
+          {suiteVsCombo.save > 0 ? ` · Suite saves ${inr(suiteVsCombo.save)}/mo` : ""}. Support and install / migration /
+          SSO / training stay optional. Issuing a license in{" "}
           <Link href="/admin/onprem-licenses">On-Prem licenses</Link> prefills seats/branches from these cards.
         </Alert>
 
@@ -168,21 +221,26 @@ export function OnPremPricingPanel({ onMessage, onError }: Props) {
           label="Show prices on customer store & install kit"
           checked={pricing.showOnPublicStore}
           onChange={(v) => setPricing((p) => ({ ...p, showOnPublicStore: v }))}
-          hint="When off, only admins see these figures. Licenses can still be issued manually."
+          hint="When off, only admins see these figures. Checkout still uses the real list prices for authenticated buyers."
         />
       </AdminSection>
 
-      <div style={{ display: "grid", gap: 12, gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))" }}>
-        {SKUS.map(({ key, label, hint }) => {
+      <div className="opp-grid">
+        {SKUS.map(({ key, label, hint, mark }) => {
           const sku = pricing[key];
           return (
-            <Card key={key} style={{ display: "grid", gap: 12, padding: 16 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "start" }}>
-                <div>
-                  <h3 style={{ margin: 0, fontSize: 15 }}>{label}</h3>
-                  <p className="bos-text-muted" style={{ margin: "4px 0 0", fontSize: 12 }}>
-                    {hint}
-                  </p>
+            <div key={key} className={`opp-admin-sku${key === "suite" ? " is-suite" : ""}`}>
+              <div className="opp-admin-sku-head">
+                <div style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
+                  <span className="opp-card-mark" aria-hidden>
+                    {mark.slice(0, 4)}
+                  </span>
+                  <div>
+                    <h3>{label}</h3>
+                    <p className="bos-text-muted" style={{ margin: "4px 0 0", fontSize: 12 }}>
+                      {hint}
+                    </p>
+                  </div>
                 </div>
                 <Badge tone={sku.available ? "emerald" : "coral"}>{sku.available ? "Listed" : "Hidden"}</Badge>
               </div>
@@ -218,11 +276,20 @@ export function OnPremPricingPanel({ onMessage, onError }: Props) {
                   inputMode="numeric"
                 />
               </FormGrid>
-              <p className="bos-text-muted" style={{ margin: 0, fontSize: 12 }}>
-                Preview: <strong>{inr(sku.monthlyInr)}</strong>/mo · <strong>{inr(sku.yearlyInr)}</strong>/yr ·{" "}
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                <button type="button" className="opp-quick" onClick={() => applyTenMonthYearly(key)}>
+                  Set yearly = 10× monthly
+                </button>
+                <button type="button" className="opp-quick" onClick={() => patchSku(key, { yearlyInr: sku.monthlyInr * 12 })}>
+                  Set yearly = 12× monthly
+                </button>
+              </div>
+              <p className="opp-admin-preview">
+                Live preview: <strong>{inr(sku.monthlyInr)}</strong>/mo · <strong>{inr(sku.yearlyInr)}</strong>/yr ·{" "}
                 {sku.includedUsers} seats · {sku.includedBranches} branch{sku.includedBranches === 1 ? "" : "es"}
+                {sku.monthlyInr === 0 && sku.yearlyInr === 0 ? " · shows as Custom quote" : ""}
               </p>
-            </Card>
+            </div>
           );
         })}
       </div>
@@ -302,11 +369,12 @@ export function OnPremPricingPanel({ onMessage, onError }: Props) {
           full
           hint="e.g. GST exclusive, seat upgrades quoted separately."
         />
-        <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 8 }}>
+        <div className="opp-admin-actions" style={{ marginTop: 8 }}>
+          {dirty ? <span className="opp-dirty">Unsaved</span> : null}
           <Button variant="secondary" disabled={saving} onClick={() => void reset()}>
             Reset defaults
           </Button>
-          <Button variant="primary" disabled={saving} onClick={() => void save()}>
+          <Button variant="primary" disabled={saving || !dirty} onClick={() => void save()}>
             {saving ? "Saving…" : "Save prices"}
           </Button>
         </div>

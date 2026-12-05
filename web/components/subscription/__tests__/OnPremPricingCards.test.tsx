@@ -13,7 +13,8 @@ afterEach(() => {
 
 describe("OnPremPricingCards", () => {
   it("renders monthly/yearly for available SKUs and hides when pricing is null", () => {
-    const { rerender } = render(<OnPremPricingCards pricing={DEFAULT_ONPREM_PRICING} />);
+    const { rerender } = render(<OnPremPricingCards pricing={DEFAULT_ONPREM_PRICING} heading="On-Premise list prices" />);
+    expect(screen.getByText("On-Premise list prices")).toBeTruthy();
     expect(screen.getByText("IMS On-Premise")).toBeTruthy();
     expect(screen.getByText("BOS On-Premise")).toBeTruthy();
     expect(screen.getByText("IMS + BOS Suite")).toBeTruthy();

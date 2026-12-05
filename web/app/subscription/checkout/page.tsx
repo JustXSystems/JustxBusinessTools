@@ -397,9 +397,14 @@ export default function SubscriptionCheckoutPage() {
           {quote?.promoError ? <p className="field-error">{quote.promoError}</p> : null}
 
           <div className="store-cart-total">
-            <span>Amount payable</span>
-            <strong>{formatInr(amount)}</strong>
+            <span>{quote?.onpremQuoteRequired ? "List total" : "Amount payable"}</span>
+            <strong>{quote?.onpremQuoteRequired ? "Custom quote" : formatInr(amount)}</strong>
           </div>
+          {quote?.onpremQuoteRequired ? (
+            <p className="store-cart-quote-note" role="status">
+              {quote.onpremQuoteRequired}
+            </p>
+          ) : null}
           <dl className="billing-dl">
             <div>
               <dt>Billing cycle</dt>
@@ -461,65 +466,83 @@ export default function SubscriptionCheckoutPage() {
         </aside>
 
         <section className="co-pay card">
-          <p className="card-label">Payment method</p>
-          <h2>How would you like to pay?</h2>
-          <div className="co-method-tabs" role="tablist" aria-label="Payment methods">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={method === "upi"}
-              className={method === "upi" ? "is-active" : ""}
-              onClick={() => setMethod("upi")}
-            >
-              <strong>UPI</strong>
-              <span>Recommended</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={method === "debit"}
-              className={method === "debit" ? "is-active" : ""}
-              onClick={() => setMethod("debit")}
-            >
-              <strong>Debit card</strong>
-              <span>Via PG</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={method === "credit"}
-              className={method === "credit" ? "is-active" : ""}
-              onClick={() => setMethod("credit")}
-            >
-              <strong>Credit card</strong>
-              <span>Via PG</span>
-            </button>
-          </div>
-
-          {method === "upi" ? (
-            <UpiPayMethod
-              toolIds={toolIds}
-              amountInr={amount}
-              billingCycle={effectiveCycle}
-              promoCode={quote?.promo?.code}
-              bundleId={bundleId || quote?.bundleId}
-              upi={quote?.upi ?? subscription?.upi}
-              pendingClaim={pending}
-              onDone={onPaid}
-              onToast={showToast}
-            />
+          {quote?.onpremQuoteRequired ? (
+            <div className="opp-quote-gate">
+              <p className="card-label">Enterprise sales</p>
+              <h2>Custom On-Premise quote</h2>
+              <p>{quote.onpremQuoteRequired}</p>
+              <div className="opp-quote-gate-actions">
+                <a className="btn btn-primary" href="mailto:hello@justxsystems.com?subject=On-Premise%20quote%20request">
+                  Email sales
+                </a>
+                <Link href="/subscription" className="btn btn-secondary">
+                  Back to Tool Market
+                </Link>
+              </div>
+            </div>
           ) : (
-            <CardPayMethod
-              kind={method}
-              toolIds={toolIds}
-              amountInr={amount}
-              billingCycle={effectiveCycle}
-              promoCode={quote?.promo?.code}
-              bundleId={bundleId || quote?.bundleId}
-              gateways={gateways}
-              onDone={onPaid}
-              onToast={showToast}
-            />
+            <>
+              <p className="card-label">Payment method</p>
+              <h2>How would you like to pay?</h2>
+              <div className="co-method-tabs" role="tablist" aria-label="Payment methods">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={method === "upi"}
+                  className={method === "upi" ? "is-active" : ""}
+                  onClick={() => setMethod("upi")}
+                >
+                  <strong>UPI</strong>
+                  <span>Recommended</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={method === "debit"}
+                  className={method === "debit" ? "is-active" : ""}
+                  onClick={() => setMethod("debit")}
+                >
+                  <strong>Debit card</strong>
+                  <span>Via PG</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={method === "credit"}
+                  className={method === "credit" ? "is-active" : ""}
+                  onClick={() => setMethod("credit")}
+                >
+                  <strong>Credit card</strong>
+                  <span>Via PG</span>
+                </button>
+              </div>
+
+              {method === "upi" ? (
+                <UpiPayMethod
+                  toolIds={toolIds}
+                  amountInr={amount}
+                  billingCycle={effectiveCycle}
+                  promoCode={quote?.promo?.code}
+                  bundleId={bundleId || quote?.bundleId}
+                  upi={quote?.upi ?? subscription?.upi ?? undefined}
+                  pendingClaim={pending}
+                  onDone={onPaid}
+                  onToast={showToast}
+                />
+              ) : (
+                <CardPayMethod
+                  kind={method}
+                  toolIds={toolIds}
+                  amountInr={amount}
+                  billingCycle={effectiveCycle}
+                  promoCode={quote?.promo?.code}
+                  bundleId={bundleId || quote?.bundleId}
+                  gateways={gateways}
+                  onDone={onPaid}
+                  onToast={showToast}
+                />
+              )}
+            </>
           )}
         </section>
       </div>
