@@ -16,9 +16,13 @@ type Props = {
   totalLabel: string;
   billingCycle?: BillingCycle;
   onBillingCycleChange?: (cycle: BillingCycle) => void;
+  /** When false, Yearly stays visible but disabled with an explanation. */
+  annualEnabled?: boolean;
   packLabel?: string | null;
   savingsLabel?: string | null;
   annualSavingsLabel?: string | null;
+  categoryDiscountLabel?: string | null;
+  gstLabel?: string | null;
   coverageLabel?: string | null;
   recommendedPack?: PackRecommendation | null;
   onApplyRecommendedPack?: (packId: string) => void;
@@ -42,9 +46,12 @@ export function StoreCartDock({
   totalLabel,
   billingCycle = "month",
   onBillingCycleChange,
+  annualEnabled = true,
   packLabel,
   savingsLabel,
   annualSavingsLabel,
+  categoryDiscountLabel = null,
+  gstLabel = null,
   coverageLabel,
   recommendedPack,
   onApplyRecommendedPack,
@@ -158,7 +165,9 @@ export function StoreCartDock({
             <button
               type="button"
               className={billingCycle === "year" ? "is-active" : ""}
-              onClick={() => onBillingCycleChange("year")}
+              disabled={!annualEnabled}
+              title={annualEnabled ? "Annual billing saves about 2 months" : "Annual billing is disabled"}
+              onClick={() => annualEnabled && onBillingCycleChange("year")}
             >
               Yearly <span>Save 17%</span>
             </button>
@@ -211,6 +220,8 @@ export function StoreCartDock({
 
         {savingsLabel ? <p className="store-cart-savings">{savingsLabel}</p> : null}
         {annualSavingsLabel ? <p className="store-cart-savings">{annualSavingsLabel}</p> : null}
+        {categoryDiscountLabel ? <p className="store-cart-savings">{categoryDiscountLabel}</p> : null}
+        {gstLabel ? <p className="store-cart-savings">{gstLabel}</p> : null}
 
         <div className="store-cart-total">
           <div>

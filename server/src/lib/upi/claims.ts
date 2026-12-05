@@ -243,6 +243,18 @@ export async function reviewClaim(
       "upi",
       claim.utr,
     );
+    // Record promo only after payment is verified (not on claim submit).
+    const promoMatch = String(claim.notes ?? "").match(/\[Promo\s+([A-Z0-9_-]+):\s*-₹(\d+)\]/i);
+    if (promoMatch?.[1]) {
+      const { recordPromoRedemption } = await import("../promo-codes.js");
+      await recordPromoRedemption({
+        code: promoMatch[1],
+        orgId: claim.organizationId,
+        discountInr: Number(promoMatch[2] ?? 0),
+        orderTotalInr: claim.amountInr,
+        billingCycle: claim.billingCycle,
+      });
+    }
   }
 
   await logAudit(`upi.claim.${action}`, "upi_claim", String(id), { utr: claim.utr }, reqIp);

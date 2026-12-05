@@ -63,6 +63,7 @@ import {
 } from "../lib/promo-codes.js";
 import {
   applyCategoryDiscountInr,
+  applyCommerceGst,
   enforcePromoPolicyGuardrails,
   getCommercePolicy,
 } from "../lib/config/commerce-policy.js";
@@ -600,6 +601,13 @@ router.get("/quote", async (req, res) => {
       }
     }
 
+    const gst = applyCommerceGst({
+      netInr: finalTotalInr,
+      policy: commercePolicy,
+      hasGstin: profileMeta.hasGstin,
+    });
+    finalTotalInr = gst.payableInr;
+
     const availablePromos =
       commercePolicy.promosEnabled &&
       commercePolicy.showFeaturedPromoChips &&
@@ -630,6 +638,9 @@ router.get("/quote", async (req, res) => {
     res.json({
       ...quote,
       subtotalInr,
+      preTaxInr: gst.preTaxInr,
+      gstInr: gst.gstInr,
+      gstPricingMode: gst.gstPricingMode,
       totalInr: finalTotalInr,
       categoryDiscountInr: catDisc.discountInr,
       categoryDiscountPct: catDisc.discountPct,
@@ -726,6 +737,12 @@ router.post("/upi-claims", requireBilling, async (req, res) => {
         .filter(Boolean)
         .join(" ");
     }
+    const gst = applyCommerceGst({
+      netInr: finalTotalInr,
+      policy: commercePolicy,
+      hasGstin: profileMeta.hasGstin,
+    });
+    finalTotalInr = gst.payableInr;
     const payerEmail = String(req.body?.payerEmail ?? "").trim();
     const payerName = String(req.body?.payerName ?? "").trim();
     const utr = String(req.body?.utr ?? "").trim();
@@ -759,15 +776,7 @@ router.post("/upi-claims", requireBilling, async (req, res) => {
       notes: combinedNotes,
       orgName,
     });
-    if (promoCodeRaw) {
-      await recordPromoRedemption({
-        code: promoCodeRaw,
-        orgId,
-        discountInr: appliedPromoDiscount,
-        orderTotalInr: finalTotalInr,
-        billingCycle,
-      });
-    }
+    // Promo redemption is recorded only when the claim is approved (see reviewClaim).
     res.status(201).json({
       claim,
       message: `Submitted. ${BRAND_DEFAULTS.appName} will verify this UPI payment and notify you.`,
@@ -845,6 +854,12 @@ router.post("/checkout", requireBilling, async (req, res) => {
       finalTotalInr = Math.max(0, catDisc.finalInr - guard.discountInr);
       appliedPromoDiscount = guard.discountInr;
     }
+    const gst = applyCommerceGst({
+      netInr: finalTotalInr,
+      policy: commercePolicy,
+      hasGstin: profileMeta.hasGstin,
+    });
+    finalTotalInr = gst.payableInr;
     const gatewayId = Number(req.body?.gatewayId ?? 0);
     let providerName = getConfiguredProviderName();
     if (gatewayId) {
@@ -882,21 +897,23 @@ router.post("/checkout", requireBilling, async (req, res) => {
       provider: provider.name,
       billingCycle,
       erpDeploymentMode,
+      promoCode: promoCodeRaw || null,
+      promoDiscountInr: appliedPromoDiscount,
     });
-    if (promoCodeRaw) {
-      await recordPromoRedemption({
-        code: promoCodeRaw,
-        orgId,
-        discountInr: appliedPromoDiscount,
-        orderTotalInr: finalTotalInr,
-        billingCycle,
-      });
-    }
 
     const autoComplete = process.env.PAYMENT_AUTO_COMPLETE === "true";
     if (autoComplete && provider.name === "mock") {
       const periodEnd = periodEndForCycle(billingCycle);
       const tools = quote.lines.map((l) => l.toolId);
+      if (promoCodeRaw) {
+        await recordPromoRedemption({
+          code: promoCodeRaw,
+          orgId,
+          discountInr: appliedPromoDiscount,
+          orderTotalInr: finalTotalInr,
+          billingCycle,
+        });
+      }
       if (bundleId === "all_tools") {
         const { activateAllToolsPack } = await import("../lib/commerce.js");
         await activateAllToolsPack({

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   applyCategoryDiscountInr,
+  applyCommerceGst,
   DEFAULT_COMMERCE_POLICY,
   enforcePromoPolicyGuardrails,
   normalizeCommercePolicy,
@@ -76,5 +77,32 @@ describe("commerce-policy", () => {
       rawDiscountInr: 400,
     });
     expect(capped).toEqual({ allowed: true, discountInr: 200, capped: true });
+  });
+
+  it("adds GST on exclusive mode for GSTIN accounts and leaves inclusive payable unchanged", () => {
+    const exclusive = applyCommerceGst({
+      netInr: 1000,
+      hasGstin: true,
+      policy: { ...DEFAULT_COMMERCE_POLICY, gstEnabled: true, gstRatePct: 18, gstPricingMode: "exclusive" },
+    });
+    expect(exclusive.payableInr).toBe(1180);
+    expect(exclusive.gstInr).toBe(180);
+    expect(exclusive.preTaxInr).toBe(1000);
+
+    const inclusive = applyCommerceGst({
+      netInr: 1180,
+      hasGstin: true,
+      policy: { ...DEFAULT_COMMERCE_POLICY, gstEnabled: true, gstRatePct: 18, gstPricingMode: "inclusive" },
+    });
+    expect(inclusive.payableInr).toBe(1180);
+    expect(inclusive.gstInr).toBeGreaterThan(0);
+
+    const personal = applyCommerceGst({
+      netInr: 1000,
+      hasGstin: false,
+      policy: { ...DEFAULT_COMMERCE_POLICY, gstPricingMode: "exclusive" },
+    });
+    expect(personal.payableInr).toBe(1000);
+    expect(personal.gstInr).toBe(0);
   });
 });

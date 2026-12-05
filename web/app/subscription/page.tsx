@@ -47,6 +47,7 @@ import {
 } from "@/lib/subscription-store-helpers";
 import {
   addToToolCart,
+  clearActivePack,
   clearToolCart,
   readActivePack,
   readBillingCycle,
@@ -208,9 +209,17 @@ export default function SubscriptionPage() {
     if (payableIds.length !== cart.length) {
       writeToolCart(payableIds);
       setCart(payableIds);
-      if (payableIds.length === 0) setActivePack(null);
+      if (payableIds.length === 0) {
+        clearActivePack();
+        setActivePack(null);
+      }
     }
   }, [catalog.length, payableIds, cart.length]);
+
+  // Keep session pack key in sync when React state is cleared (e.g. empty cart / remove).
+  useEffect(() => {
+    if (payableIds.length === 0 && !activePack) clearActivePack();
+  }, [payableIds.length, activePack]);
 
   const loadQuote = useCallback(
     async (ids: string[], packId: string | null, cycle: BillingCycle, mode: ErpDeploymentMode) => {
@@ -232,8 +241,8 @@ export default function SubscriptionPage() {
   );
 
   useEffect(() => {
-    void loadQuote(payableIds, activePack, billingCycle, erpMode);
-  }, [payableIds, activePack, billingCycle, erpMode, priceFingerprint, loadQuote]);
+    void loadQuote(payableIds, activePack, effectiveBillingCycle, erpMode);
+  }, [payableIds, activePack, effectiveBillingCycle, erpMode, priceFingerprint, loadQuote]);
 
   const visiblePacks = useMemo(
     () => filterStorePacks(packs, { userCategory, scope: effectiveScope }),
@@ -462,7 +471,7 @@ export default function SubscriptionPage() {
     ? quote.totalInr
     : payableIds.reduce((sum, id) => {
         const sku = catalog.find((s) => s.toolId === id);
-        return sum + (sku ? resolveClientSkuPrice(sku, billingCycle).priceInr : 0);
+        return sum + (sku ? resolveClientSkuPrice(sku, effectiveBillingCycle).priceInr : 0);
       }, 0);
 
   const cartLines = payableIds
@@ -473,7 +482,7 @@ export default function SubscriptionPage() {
       const displayPrice =
         activePack && line
           ? line.priceInr
-          : line?.priceInr ?? resolveClientSkuPrice(sku, billingCycle).priceInr;
+          : line?.priceInr ?? resolveClientSkuPrice(sku, effectiveBillingCycle).priceInr;
       const priceLabel =
         quote?.onpremQuoteRequired && (displayPrice === 0 || /quote/i.test(line?.name ?? ""))
           ? "Custom quote"
@@ -483,10 +492,10 @@ export default function SubscriptionPage() {
     .filter(Boolean) as { id: string; name: string; priceLabel: string }[];
 
   const coverageLabel = quote?.periodEndPreview
-    ? `${quote.durationDays ?? (billingCycle === "year" ? 365 : 30)} days · until ${quote.periodEndPreview.slice(0, 10)}`
-    : billingCycle === "year"
-      ? "365 days coverage"
-      : "30 days coverage";
+    ? `${quote.durationDays ?? (effectiveBillingCycle === "year" ? policy.annualDurationDays : policy.monthlyDurationDays)} days · until ${quote.periodEndPreview.slice(0, 10)}`
+    : effectiveBillingCycle === "year"
+      ? `${policy.annualDurationDays} days coverage`
+      : `${policy.monthlyDurationDays} days coverage`;
 
   return (
     <div className="billing-page billing-store tm-page">
@@ -494,7 +503,8 @@ export default function SubscriptionPage() {
         itemCount={payableIds.length}
         totalLabel={formatInr(dueNow)}
         billingCycle={effectiveBillingCycle}
-        onBillingCycleChange={policy.annualEnabled ? handleCycleChange : undefined}
+        onBillingCycleChange={handleCycleChange}
+        annualEnabled={policy.annualEnabled}
         packLabel={activePack && quote?.packName ? quote.packName : null}
         savingsLabel={
           quote?.savingsInr && quote.savingsInr > 0
@@ -504,6 +514,16 @@ export default function SubscriptionPage() {
         annualSavingsLabel={
           effectiveBillingCycle === "year" && quote?.annualSavingsInr && quote.annualSavingsInr > 0
             ? `Annual savings ${formatInr(quote.annualSavingsInr)} (2 months free)`
+            : null
+        }
+        categoryDiscountLabel={
+          quote?.categoryDiscountInr && quote.categoryDiscountInr > 0
+            ? `Tier discount (${quote.categoryDiscountPct ?? 0}%): −${formatInr(quote.categoryDiscountInr)}`
+            : null
+        }
+        gstLabel={
+          quote?.gstInr && quote.gstInr > 0
+            ? `GST @ ${policy.gstRatePct}% (${quote.gstPricingMode === "exclusive" ? "exclusive" : "inclusive"}): ${quote.gstPricingMode === "exclusive" ? "" : "incl. "}${formatInr(quote.gstInr)}`
             : null
         }
         coverageLabel={coverageLabel}
@@ -655,7 +675,7 @@ export default function SubscriptionPage() {
                 canPreviewBusiness={policy.allowPersonalBusinessPreview}
                 onScope={setScope}
                 cart={cart}
-                cycle={billingCycle}
+                cycle={effectiveBillingCycle}
                 billingAllowed={billingAllowed}
                 erpMode={erpMode}
                 onpremPricing={subscription ? subscription.onpremPricing ?? null : undefined}
@@ -679,7 +699,7 @@ export default function SubscriptionPage() {
               <PacksTab
                 packs={visiblePacks}
                 catalog={catalog}
-                cycle={billingCycle}
+                cycle={effectiveBillingCycle}
                 activePack={activePack}
                 isIndividual={isIndividual}
                 billingAllowed={billingAllowed}

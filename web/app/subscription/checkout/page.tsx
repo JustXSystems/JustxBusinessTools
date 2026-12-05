@@ -73,8 +73,9 @@ export default function SubscriptionCheckoutPage() {
     const multiTools = params.get("tools")?.trim();
     const packParam = params.get("pack")?.trim();
     if (packParam) {
-      setPackCart(packParam, []);
+      // Pack tools are filled once catalog loads (see effect below).
       setBundleId(packParam);
+      if (!readActivePack()) setPackCart(packParam, readToolCart());
     } else if (singleTool || multiTools) {
       const ids = Array.from(
         new Set(
@@ -101,6 +102,19 @@ export default function SubscriptionCheckoutPage() {
     }
     setHydratedParams(true);
   }, []);
+
+  // Fill pack tool ids once subscription catalog is available (deep-link ?pack=).
+  useEffect(() => {
+    if (!hydratedParams || !bundleId || catalog.length === 0) return;
+    const pack = packs.find((p) => p.id === bundleId);
+    if (!pack) return;
+    if (readToolCart().length > 0) return;
+    const remaining = pack.toolIds.filter((id) => {
+      const sku = catalog.find((s) => s.toolId === id);
+      return sku && !sku.includedFree && sku.priceInr > 0 && (!sku.licensed || sku.canConvertOrRenew);
+    });
+    if (remaining.length > 0) setPackCart(pack.id, remaining);
+  }, [hydratedParams, bundleId, packs, catalog]);
 
   const loadQuote = useCallback(async (cycleOverride?: BillingCycle, promoOverride?: string) => {
     const ids = readToolCart();
@@ -171,7 +185,7 @@ export default function SubscriptionCheckoutPage() {
     if (!pack) return;
     const remaining = pack.toolIds.filter((id) => {
       const sku = catalog.find((s) => s.toolId === id);
-      return sku && !sku.includedFree && !sku.licensed && sku.priceInr > 0;
+      return sku && !sku.includedFree && sku.priceInr > 0 && (!sku.licensed || sku.canConvertOrRenew);
     });
     if (remaining.length === 0) return;
     setPackCart(pack.id, remaining);
@@ -396,6 +410,12 @@ export default function SubscriptionCheckoutPage() {
           ) : null}
           {quote?.promoError ? <p className="field-error">{quote.promoError}</p> : null}
 
+          {quote?.gstInr && quote.gstInr > 0 && !quote.onpremQuoteRequired ? (
+            <p className="store-cart-savings">
+              GST @ {policy.gstRatePct}% ({quote.gstPricingMode === "exclusive" ? "exclusive" : "inclusive"}):{" "}
+              {formatInr(quote.gstInr)}
+            </p>
+          ) : null}
           <div className="store-cart-total">
             <span>{quote?.onpremQuoteRequired ? "List total" : "Amount payable"}</span>
             <strong>{quote?.onpremQuoteRequired ? "Custom quote" : formatInr(amount)}</strong>
@@ -431,7 +451,7 @@ export default function SubscriptionCheckoutPage() {
               <dd>{quote?.upi?.payeeName || subscription?.upi?.payeeName || legalName}</dd>
             </div>
           </dl>
-          {policy.proformaQuoteEnabled && quote && lines.length > 0 ? (
+          {policy.proformaQuoteEnabled && quote && lines.length > 0 && !quote.onpremQuoteRequired ? (
             <button
               type="button"
               className="btn btn-secondary btn-sm"

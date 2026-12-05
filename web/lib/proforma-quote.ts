@@ -81,18 +81,26 @@ export function buildProformaQuoteHtml(input: ProformaQuoteInput): string {
     Number(input.quote.subtotalInr ?? totalInr + (input.quote.promo?.discountInr ?? 0)),
   );
   const gstRate = policy.gstRatePct / 100;
-  const taxableValue = showGst
-    ? policy.gstPricingMode === "inclusive"
-      ? Math.round((totalInr / (1 + gstRate)) * 100) / 100
-      : totalInr
-    : totalInr;
-  const gstAmount = showGst
-    ? policy.gstPricingMode === "inclusive"
-      ? Math.round((totalInr - taxableValue) * 100) / 100
-      : Math.round(totalInr * gstRate * 100) / 100
-    : 0;
-  const payableTotal =
-    showGst && policy.gstPricingMode === "exclusive"
+  // Prefer server-computed GST so exclusive mode is not double-added on payable totals.
+  const serverGst = Number(input.quote.gstInr);
+  const hasServerGst = Number.isFinite(serverGst) && serverGst >= 0 && input.quote.gstInr != null;
+  const taxableValue = hasServerGst
+    ? Math.max(0, Number(input.quote.preTaxInr ?? totalInr - serverGst))
+    : showGst
+      ? policy.gstPricingMode === "inclusive"
+        ? Math.round((totalInr / (1 + gstRate)) * 100) / 100
+        : totalInr
+      : totalInr;
+  const gstAmount = hasServerGst
+    ? serverGst
+    : showGst
+      ? policy.gstPricingMode === "inclusive"
+        ? Math.round((totalInr - taxableValue) * 100) / 100
+        : Math.round(totalInr * gstRate * 100) / 100
+      : 0;
+  const payableTotal = hasServerGst
+    ? totalInr
+    : showGst && policy.gstPricingMode === "exclusive"
       ? Math.round((totalInr + gstAmount) * 100) / 100
       : totalInr;
 
@@ -331,7 +339,7 @@ export function buildProformaQuoteHtml(input: ProformaQuoteInput): string {
       ${
         showGst
           ? `<div class="totals-row"><span>Taxable Value (SAC ${esc(sacCode)})</span><span>₹${taxableValue.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
-             <div class="totals-row"><span>GST @ ${policy.gstRatePct}% (${policy.gstPricingMode === "exclusive" ? "Exclusive" : "Inclusive"})</span><span>₹${gstAmount.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>`
+             <div class="totals-row"><span>GST @ ${policy.gstRatePct}% (${(input.quote.gstPricingMode ?? policy.gstPricingMode) === "exclusive" ? "Exclusive" : "Inclusive"})</span><span>₹${gstAmount.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>`
           : ""
       }
       <div class="totals-row grand">

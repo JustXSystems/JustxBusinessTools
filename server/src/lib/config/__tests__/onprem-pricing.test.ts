@@ -101,7 +101,7 @@ describe("onprem-pricing", () => {
     expect(saas.totalInr).toBe(1_998);
   });
 
-  it("blocks self-serve when On-Prem list price is ₹0 or unpublished", () => {
+  it("blocks self-serve when On-Prem list price is ₹0, unpublished, or hidden from store", () => {
     expect(onPremSelfServeBlockReason(["imsdealer"], "saas", "month", DEFAULT_ONPREM_PRICING)).toBeNull();
     expect(onPremSelfServeBlockReason(["imsdealer"], "onprem", "month", DEFAULT_ONPREM_PRICING)).toBeNull();
 
@@ -116,5 +116,8 @@ describe("onprem-pricing", () => {
       bos: { ...DEFAULT_ONPREM_PRICING.bos, available: false },
     };
     expect(onPremSelfServeBlockReason(["bos"], "both", "month", off)).toMatch(/not available/i);
+
+    const hidden = { ...DEFAULT_ONPREM_PRICING, showOnPublicStore: false };
+    expect(onPremSelfServeBlockReason(["imsdealer"], "onprem", "month", hidden)).toMatch(/hidden/i);
   });
 });

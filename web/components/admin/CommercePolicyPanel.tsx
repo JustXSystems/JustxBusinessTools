@@ -5,6 +5,7 @@ import { AdminSection } from "@/components/admin/ui";
 import { SelectField, SwitchField, TextField, TextareaField } from "@/components/admin/ui/AdminFields";
 import { Badge, Button, FormGrid } from "@/components/bos";
 import { api } from "@/lib/api";
+import { bumpCommerceRevision } from "@/lib/commerce-revision";
 import {
   DEFAULT_COMMERCE_POLICY,
   type BillingCycle,
@@ -104,6 +105,7 @@ export function CommercePolicyPanel({ onMessage, onError }: Props) {
         body: JSON.stringify(policy),
       });
       if (res.policy) setPolicy(res.policy);
+      bumpCommerceRevision();
       onMessage("Commerce policy saved. Pricing, checkout, tax receipts, and renewals updated live.");
     } catch (err) {
       onError(err instanceof Error ? err.message : "Could not save commerce policy");
@@ -119,6 +121,7 @@ export function CommercePolicyPanel({ onMessage, onError }: Props) {
         method: "POST",
       });
       setPolicy(res.policy ?? DEFAULT_COMMERCE_POLICY);
+      bumpCommerceRevision();
       onMessage("Commerce policy reset to defaults.");
     } catch (err) {
       onError(err instanceof Error ? err.message : "Could not reset commerce policy");

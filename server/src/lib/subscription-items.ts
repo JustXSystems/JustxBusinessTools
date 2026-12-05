@@ -80,6 +80,18 @@ export async function ensureSubscriptionItemsSchema(): Promise<void> {
       } catch {
         /* column already exists */
       }
+      try {
+        await pool.query(`ALTER TABLE checkout_intents ADD COLUMN promo_code VARCHAR(40) NULL`);
+      } catch {
+        /* column already exists */
+      }
+      try {
+        await pool.query(
+          `ALTER TABLE checkout_intents ADD COLUMN promo_discount_inr DECIMAL(12, 2) NOT NULL DEFAULT 0`,
+        );
+      } catch {
+        /* column already exists */
+      }
     })().catch((err: unknown) => {
       schemaReady = null;
       throw err;
@@ -282,19 +294,25 @@ export async function createCheckoutIntent(input: {
   provider: string;
   billingCycle?: BillingCycle;
   erpDeploymentMode?: string | null;
+  promoCode?: string | null;
+  promoDiscountInr?: number;
 }): Promise<void> {
   await ensureSubscriptionItemsSchema();
   const billingCycle = normalizeBillingCycle(input.billingCycle);
   const erpMode = input.erpDeploymentMode ? String(input.erpDeploymentMode).slice(0, 16) : null;
+  const promoCode = input.promoCode ? String(input.promoCode).trim().toUpperCase().slice(0, 40) : null;
+  const promoDiscountInr = Math.max(0, Number(input.promoDiscountInr) || 0);
   await pool.query(
     `INSERT INTO checkout_intents
-       (organization_id, profile_id, session_id, tool_ids, amount_inr, provider, billing_cycle, erp_deployment_mode, status)
-     VALUES (:orgId, :profileId, :sessionId, :toolIds, :amount, :provider, :billingCycle, :erpMode, 'pending')
+       (organization_id, profile_id, session_id, tool_ids, amount_inr, provider, billing_cycle, erp_deployment_mode, promo_code, promo_discount_inr, status)
+     VALUES (:orgId, :profileId, :sessionId, :toolIds, :amount, :provider, :billingCycle, :erpMode, :promoCode, :promoDiscount, 'pending')
      ON DUPLICATE KEY UPDATE
        tool_ids = VALUES(tool_ids),
        amount_inr = VALUES(amount_inr),
        billing_cycle = VALUES(billing_cycle),
        erp_deployment_mode = VALUES(erp_deployment_mode),
+       promo_code = VALUES(promo_code),
+       promo_discount_inr = VALUES(promo_discount_inr),
        status = 'pending',
        completed_at = NULL`,
     {
@@ -306,6 +324,8 @@ export async function createCheckoutIntent(input: {
       provider: input.provider,
       billingCycle,
       erpMode,
+      promoCode,
+      promoDiscount: promoDiscountInr,
     },
   );
 }
@@ -333,11 +353,14 @@ export async function getCheckoutIntent(sessionId: string): Promise<{
   amountInr: number;
   billingCycle: BillingCycle;
   erpDeploymentMode: string | null;
+  promoCode: string | null;
+  promoDiscountInr: number;
   status: string;
 } | null> {
   await ensureSubscriptionItemsSchema();
   const [rows] = await pool.query(
-    `SELECT organization_id, profile_id, tool_ids, amount_inr, billing_cycle, erp_deployment_mode, status
+    `SELECT organization_id, profile_id, tool_ids, amount_inr, billing_cycle, erp_deployment_mode,
+            promo_code, promo_discount_inr, status
      FROM checkout_intents WHERE session_id = :sessionId LIMIT 1`,
     { sessionId },
   );
@@ -350,6 +373,8 @@ export async function getCheckoutIntent(sessionId: string): Promise<{
     amountInr: Number(row.amount_inr ?? 0),
     billingCycle: normalizeBillingCycle(row.billing_cycle),
     erpDeploymentMode: row.erp_deployment_mode == null ? null : String(row.erp_deployment_mode),
+    promoCode: row.promo_code == null ? null : String(row.promo_code),
+    promoDiscountInr: Math.max(0, Number(row.promo_discount_inr ?? 0)),
     status: String(row.status ?? ""),
   };
 }

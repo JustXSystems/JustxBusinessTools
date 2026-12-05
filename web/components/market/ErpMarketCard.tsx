@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ToolIconMark } from "@/components/common/ToolIconMark";
 import { OpenToolButton } from "@/components/market/OpenToolButton";
 import { getToolDefinition } from "@/config/tools.config";
@@ -85,6 +85,11 @@ export function ErpMarketCard({
   const [choice, setChoice] = useState<ErpOptionId>(
     erpMode === "saas" ? "buy_saas" : erpMode === "onprem" ? "buy_onprem" : "buy_both",
   );
+  useEffect(() => {
+    const next: ErpOptionId =
+      erpMode === "saas" ? "buy_saas" : erpMode === "onprem" ? "buy_onprem" : "buy_both";
+    if (buyOptions.some((o) => o.id === next)) setChoice(next);
+  }, [erpMode, scenario]); // eslint-disable-line react-hooks/exhaustive-deps -- buyOptions derived from scenario
   const chosen = buyOptions.find((o) => o.id === choice) ?? buyOptions[0];
   const chosenMode = chosen ? erpModeForOption(chosen.id) : null;
 

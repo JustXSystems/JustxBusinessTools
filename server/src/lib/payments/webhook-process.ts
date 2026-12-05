@@ -183,6 +183,16 @@ export async function applyWebhookEvent(
           duplicate: true,
         };
       }
+      if (intentPreview?.promoCode) {
+        const { recordPromoRedemption } = await import("../promo-codes.js");
+        await recordPromoRedemption({
+          code: intentPreview.promoCode,
+          orgId,
+          discountInr: intentPreview.promoDiscountInr,
+          orderTotalInr: amountInr,
+          billingCycle: intentPreview.billingCycle,
+        });
+      }
       notifySubscriptionActivated({
         organizationId: orgId,
         profileId,

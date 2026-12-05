@@ -451,6 +451,11 @@ export function onPremSelfServeBlockReason(
   ];
   if (products.length === 0) return null;
 
+  // Hidden storefront prices must not silently charge list rates while the UI says “Custom quote”.
+  if (!pricing.showOnPublicStore) {
+    return "On-Premise list prices are hidden. Contact Justxsystems sales for a custom quote.";
+  }
+
   const useSuite =
     mode === "onprem" &&
     products.includes("ims") &&

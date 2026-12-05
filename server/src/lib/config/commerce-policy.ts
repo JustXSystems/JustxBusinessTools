@@ -255,6 +255,43 @@ export function applyCategoryDiscountInr(
   };
 }
 
+/**
+ * Apply commerce GST to a post-discount net amount.
+ * - exclusive: payable = net + GST (what UPI/card must charge)
+ * - inclusive: payable stays net; gstInr is the embedded tax for receipts
+ * Individual / non-GSTIN accounts never get GST on SaaS subscriptions.
+ */
+export function applyCommerceGst(input: {
+  netInr: number;
+  policy: Pick<CommercePolicy, "gstEnabled" | "gstRatePct" | "gstPricingMode">;
+  hasGstin: boolean;
+}): {
+  preTaxInr: number;
+  gstInr: number;
+  payableInr: number;
+  gstPricingMode: GstPricingMode;
+  applied: boolean;
+} {
+  const net = Math.max(0, Math.round(Number(input.netInr) || 0));
+  const mode: GstPricingMode = input.policy.gstPricingMode === "exclusive" ? "exclusive" : "inclusive";
+  if (!input.hasGstin || !input.policy.gstEnabled || input.policy.gstRatePct <= 0) {
+    return { preTaxInr: net, gstInr: 0, payableInr: net, gstPricingMode: mode, applied: false };
+  }
+  const rate = Math.max(0, Number(input.policy.gstRatePct) || 0) / 100;
+  if (mode === "exclusive") {
+    const gstInr = Math.round(net * rate);
+    return { preTaxInr: net, gstInr, payableInr: net + gstInr, gstPricingMode: mode, applied: true };
+  }
+  const preTaxInr = Math.round(net / (1 + rate));
+  return {
+    preTaxInr,
+    gstInr: Math.max(0, net - preTaxInr),
+    payableInr: net,
+    gstPricingMode: mode,
+    applied: true,
+  };
+}
+
 /** Enforce policy promo guardrails (kill-switch, pack/annual stacking, and combined discount safety cap). */
 export function enforcePromoPolicyGuardrails(input: {
   policy: CommercePolicy;

@@ -184,6 +184,11 @@ export type CartQuote = {
   recommendedPack?: PackRecommendation | null;
   categoryDiscountInr?: number;
   categoryDiscountPct?: number;
+  /** Pre-GST amount after category + promo discounts. */
+  preTaxInr?: number;
+  /** GST component (0 when not applied). */
+  gstInr?: number;
+  gstPricingMode?: GstPricingMode;
   /** When set, On-Prem list price is ₹0/unpublished — self-serve checkout is blocked. */
   onpremQuoteRequired?: string | null;
   upi?: UpiPayInfo | null;
