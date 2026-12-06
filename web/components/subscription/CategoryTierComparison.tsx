@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { annualSavingsFromMonths } from "@/lib/annual-savings";
 import type { BillingCycle, UserCategory } from "@/lib/types/subscription";
 
 type Props = {
@@ -8,6 +9,8 @@ type Props = {
   branchCount: number;
   billingCycle: BillingCycle;
   onSelectCycle: (cycle: BillingCycle) => void;
+  /** From commercePolicy.defaultAnnualMonths — drives "Save X%" copy. */
+  annualMonths?: number;
 };
 
 type TierSpec = {
@@ -31,7 +34,7 @@ const TIERS: TierSpec[] = [
     highlights: [
       "Personal-eligible tools & curated packs",
       "Free trials with ₹0 MRR & clean consumer estimates",
-      "Modular pay-per-tool pricing + 17% yearly savings",
+      "Modular pay-per-tool pricing + annual billing savings",
       "Instant upgrade to Business anytime by adding GSTIN",
     ],
     ctaLabel: "Personal workspace active",
@@ -73,7 +76,9 @@ export function CategoryTierComparison({
   branchCount,
   billingCycle,
   onSelectCycle,
+  annualMonths = 10,
 }: Props) {
+  const annual = annualSavingsFromMonths(annualMonths);
   return (
     <section className="sub-tier-matrix card" aria-label="Workspace tier comparison">
       <div className="sub-tier-matrix-head">
@@ -91,10 +96,12 @@ export function CategoryTierComparison({
             className="btn btn-secondary btn-sm"
             onClick={() => onSelectCycle("year")}
           >
-            Preview yearly savings (−17%)
+            Preview yearly savings (−{annual.savingsPct}%)
           </button>
         ) : (
-          <span className="sub-tier-pill is-emerald">Yearly active · 2 months free</span>
+          <span className="sub-tier-pill is-emerald">
+            Yearly active · {annual.freeMonthsLabel}
+          </span>
         )}
       </div>
 

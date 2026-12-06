@@ -80,6 +80,15 @@ export function ToolMarketCard({
       </header>
 
       {sku.tagline ? <p className="tm-card-tagline">{sku.tagline}</p> : null}
+      {!sku.includedFree &&
+      !owned &&
+      sku.accessPolicy !== "hard_lock" &&
+      sku.unlicensedRecordLimit != null &&
+      sku.unlicensedRecordLimit > 0 ? (
+        <p className="tm-card-note">
+          Freemium: up to {sku.unlicensedRecordLimit} records before a paid licence
+        </p>
+      ) : null}
 
       <div className="tm-card-price">
         {sku.includedFree ? (

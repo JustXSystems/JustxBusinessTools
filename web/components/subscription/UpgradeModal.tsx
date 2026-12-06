@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Modal } from "@/components/common/Modal";
+import { annualSavingsFromMonths } from "@/lib/annual-savings";
 import { describeUserCategory } from "@/lib/subscription-store-helpers";
 import type { SubscriptionInfo } from "@/lib/types/subscription";
 import { useBrandCopy } from "@/lib/use-brand-copy";
@@ -17,6 +18,7 @@ type Props = {
 export function UpgradeModal({ open, onClose, subscription }: Props) {
   const { appName } = useBrandCopy();
   const meta = describeUserCategory(subscription?.userCategory, subscription?.branchCount ?? 1);
+  const annual = annualSavingsFromMonths(subscription?.commercePolicy?.defaultAnnualMonths ?? 10);
   const alerts =
     (subscription?.usageSummary?.toolsNearLimit ?? 0) +
     (subscription?.usageSummary?.toolsAtLimit ?? 0) +
@@ -28,8 +30,8 @@ export function UpgradeModal({ open, onClose, subscription }: Props) {
       <div className="sub-modal-body">
         <span className={`sub-tier-pill is-${meta.tone}`}>{meta.badge}</span>
         <p className="modal-msg">
-          Choose individual tools or discounted packs on {appName}. Start eligible free trials with ₹0 MRR or save 17%
-          (2 months free) with annual billing.
+          Choose individual tools or discounted packs on {appName}. Start eligible free trials with ₹0 MRR or{" "}
+          {annual.saveLabel.toLowerCase()} ({annual.freeMonthsLabel}) with annual billing.
         </p>
         {alerts > 0 || trialReadyCount > 0 ? (
           <div className="sub-modal-stats">
@@ -40,7 +42,7 @@ export function UpgradeModal({ open, onClose, subscription }: Props) {
       </div>
       <div className="modal-btns">
         <Link className="btn btn-primary" href="/subscription?cycle=year" onClick={onClose}>
-          Explore annual plans (Save 17%)
+          Explore annual plans ({annual.saveLabel})
         </Link>
         <Link className="btn btn-secondary btn-sm" href="/subscription" onClick={onClose}>
           Monthly catalog

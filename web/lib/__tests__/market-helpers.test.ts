@@ -7,6 +7,7 @@ import {
   isMyTool,
   marketCardState,
   parseMarketTab,
+  sortFeaturedFirst,
 } from "@/lib/market-helpers";
 import type { ToolCatalogSku } from "@/lib/types/subscription";
 
@@ -76,6 +77,22 @@ describe("tool market helpers", () => {
     expect(filterDiscover(CATALOG, { ...base, filter: "paid" })).toHaveLength(5);
     expect(filterDiscover(CATALOG, { ...base, category: "Calculators" })).toHaveLength(2);
     expect(filterDiscover(CATALOG, { ...base, query: "procure" }).map((s) => s.toolId)).toEqual(["po"]);
+  });
+
+  it("sorts featured SKUs ahead of the rest while keeping relative order", () => {
+    const cat = [
+      sku("a"),
+      sku("b", { featured: true }),
+      sku("c"),
+      sku("d", { featured: true }),
+    ];
+    expect(sortFeaturedFirst(cat).map((s) => s.toolId)).toEqual(["b", "d", "a", "c"]);
+    expect(filterDiscover(cat, { query: "", filter: "all", category: null, scope: "all" }).map((s) => s.toolId)).toEqual([
+      "b",
+      "d",
+      "a",
+      "c",
+    ]);
   });
 
   it("hides business-only tools from a personal workspace", () => {

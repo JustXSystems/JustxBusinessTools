@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useToast } from "@/components/common/ToastProvider";
 import { useSubscription } from "@/hooks/useSubscription";
+import { annualSavingsFromMonths } from "@/lib/annual-savings";
 import { formatInr, resolveClientSkuPrice } from "@/lib/subscription-store-helpers";
 import { DEFAULT_COMMERCE_POLICY } from "@/lib/types/subscription";
 import type { ToolUsage } from "@/lib/types/tool-record";
@@ -50,6 +51,7 @@ export function UsageLimitBanner({
 
   const sku = subscription?.catalog?.find((s) => s.toolId === usage.toolId);
   const policy = subscription?.commercePolicy ?? DEFAULT_COMMERCE_POLICY;
+  const annual = annualSavingsFromMonths(policy.defaultAnnualMonths);
   const nudgeCycle = policy.annualEnabled ? policy.defaultCheckoutCycleFromNudge : "month";
   const trialEligible = Boolean(sku?.trialEligible && (sku.trialDays ?? 0) > 0);
   const priced = sku ? resolveClientSkuPrice(sku, "month") : null;
@@ -64,7 +66,7 @@ export function UsageLimitBanner({
     nudgeCycle === "year"
       ? pricedYearly && pricedYearly.annualSavingsInr > 0
         ? `Yearly (${formatInr(pricedYearly.priceInr)}/yr · save ${formatInr(pricedYearly.annualSavingsInr)})`
-        : "Subscribe yearly (−17%)"
+        : `Subscribe yearly (−${annual.savingsPct}%)`
       : `Subscribe${priceHint}`;
 
   async function onTrial() {
@@ -90,7 +92,7 @@ export function UsageLimitBanner({
             {subscription?.pendingClaim?.status === "pending"
               ? ` Your UPI payment is waiting for ${appName} verification.`
               : trialEligible
-                ? ` Start a ${sku!.trialDays}-day free trial or subscribe${priceHint} (save 17% yearly).`
+                ? ` Start a ${sku!.trialDays}-day free trial or subscribe${priceHint} (${annual.saveLabel.toLowerCase()} yearly).`
                 : ` Delete a record or subscribe${priceHint} for unlimited records.`}
           </span>
           {!hardLocked ? (

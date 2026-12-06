@@ -39,6 +39,7 @@ export function ProductPacksPanel({
     fixedPriceInr: "",
     available: true,
     highlighted: false,
+    sortOrder: "0",
     toolIds: [] as string[],
   });
   const [creating, setCreating] = useState(false);
@@ -74,6 +75,7 @@ export function ProductPacksPanel({
       fixedPriceInr: b.fixedPriceInr == null ? "" : String(b.fixedPriceInr),
       available: b.available !== false,
       highlighted: Boolean(b.highlighted),
+      sortOrder: String(b.sortOrder ?? 0),
       toolIds: b.id === "all_tools" ? [] : [...b.toolIds],
     });
   }
@@ -90,6 +92,7 @@ export function ProductPacksPanel({
       fixedPriceInr: "",
       available: true,
       highlighted: false,
+      sortOrder: "10",
       toolIds: [],
     });
   }
@@ -106,6 +109,7 @@ export function ProductPacksPanel({
         fixedPriceInr: form.fixedPriceInr.trim() === "" ? null : Number(form.fixedPriceInr),
         available: form.available,
         highlighted: form.highlighted,
+        sortOrder: Math.max(0, Number(form.sortOrder) || 0),
         toolIds: form.id === "all_tools" || editingId === "all_tools" ? [] : form.toolIds,
       };
       if (creating) {
@@ -260,6 +264,14 @@ export function ProductPacksPanel({
                 value={form.fixedPriceInr}
                 placeholder="Overrides sum − discount"
                 onChange={(e) => setForm({ ...form, fixedPriceInr: e.target.value })}
+              />
+              <TextField
+                label="Sort order"
+                type="number"
+                min={0}
+                value={form.sortOrder}
+                hint="Lower numbers appear first in Packs"
+                onChange={(e) => setForm({ ...form, sortOrder: e.target.value })}
               />
               <SelectField
                 label="Available"

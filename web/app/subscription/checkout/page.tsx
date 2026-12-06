@@ -22,6 +22,7 @@ import {
   writeBillingCycle,
   writeToolCart,
 } from "@/lib/tool-cart";
+import { annualSavingsFromMonths } from "@/lib/annual-savings";
 import { SALES_QUOTE_MAILTO, salesQuoteMailto } from "@/lib/sales-contact";
 import { formatInr } from "@/lib/subscription-store-helpers";
 import {
@@ -277,7 +278,8 @@ export default function SubscriptionCheckoutPage() {
                 className={billingCycle === "year" ? "is-active" : ""}
                 onClick={() => handleCycleSwitch("year")}
               >
-                Yearly (365d) <span>Save 17%</span>
+                Yearly (365d){" "}
+                <span>{annualSavingsFromMonths(policy.defaultAnnualMonths).saveLabel}</span>
               </button>
             </div>
           ) : null}
@@ -287,7 +289,8 @@ export default function SubscriptionCheckoutPage() {
           ) : null}
           {effectiveCycle === "year" && quote?.annualSavingsInr && quote.annualSavingsInr > 0 ? (
             <p className="store-cart-savings">
-              Annual savings {formatInr(quote.annualSavingsInr)} (2 months free)
+              Annual savings {formatInr(quote.annualSavingsInr)} (
+              {annualSavingsFromMonths(policy.defaultAnnualMonths).freeMonthsLabel})
             </p>
           ) : null}
           {quote?.suiteApplied && quote.suiteSavingsInr && quote.suiteSavingsInr > 0 ? (

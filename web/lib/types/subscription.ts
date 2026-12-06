@@ -59,6 +59,9 @@ export type SubscriptionPlan = {
   billingInterval?: string;
   accessMode: AccessMode;
   features: string[];
+  available?: boolean;
+  trialDays?: number;
+  tierLabel?: string | null;
 };
 
 /** One deployment edition of an ERP product (IMS / BOS). */
@@ -84,6 +87,8 @@ export type ToolCatalogSku = {
   billingInterval: string;
   includedFree: boolean;
   accessPolicy?: "soft_cap" | "hard_lock";
+  /** Soft-cap freemium record limit while unlicensed (null = platform default). */
+  unlicensedRecordLimit?: number | null;
   featured?: boolean;
   trialDays?: number;
   licensed: boolean;

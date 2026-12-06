@@ -728,6 +728,7 @@ export function catalogPayload(
         billingInterval: s.billingInterval,
         includedFree,
         accessPolicy: s.accessPolicy,
+        unlicensedRecordLimit: s.unlicensedRecordLimit,
         featured: s.featured,
         trialDays: s.trialDays,
         licensed: isLicensed,

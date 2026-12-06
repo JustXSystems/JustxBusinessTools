@@ -39,6 +39,7 @@ import {
   quoteBundleCart,
   type BundleCartQuote,
 } from "../lib/product-bundles.js";
+import { listOrgCatalog } from "../lib/home-tools.js";
 import { type CartQuote } from "../lib/tool-skus.js";
 import {
   normalizeBillingCycle,
@@ -355,6 +356,14 @@ router.get("/", async (_req, res) => {
 
     const licensed = new Set(licenses.map((l) => l.toolId));
     const erpEditions = await loadErpEditions(orgId, licenses);
+    // Org Placement "Hidden" tools stay out of Tool Market unless already licensed (My Tools).
+    let hiddenFromOrgCatalog = new Set<string>();
+    try {
+      const orgCat = await listOrgCatalog(orgId);
+      hiddenFromOrgCatalog = new Set(orgCat.filter((t) => !t.available).map((t) => t.id));
+    } catch {
+      /* catalog table optional */
+    }
     const pendingClaim =
       claim && (claim.status === "pending" || claim.status === "rejected")
         ? {
@@ -369,6 +378,16 @@ router.get("/", async (_req, res) => {
           }
         : null;
 
+    const fullCatalog = catalogPayload(skus, licensed, trialConsumed, {
+      personalUsageMap,
+      usageByTool: usageTelemetry.byTool,
+      erpEditions,
+      pricingPolicy: pricingOptsFromPolicy(commercePolicy),
+    });
+    const marketCatalog = fullCatalog.filter(
+      (row) => !hiddenFromOrgCatalog.has(row.toolId) || Boolean(row.licenseHeld) || Boolean(row.licensed && !row.includedFree),
+    );
+
     res.json({
       ...subscription,
       provider: "upi",
@@ -377,12 +396,7 @@ router.get("/", async (_req, res) => {
       gstin: profileMeta.gstin,
       branchCount: profileMeta.branchCount,
       plans: plans.filter((p) => p.available).map(publicPlanPayload),
-      catalog: catalogPayload(skus, licensed, trialConsumed, {
-        personalUsageMap,
-        usageByTool: usageTelemetry.byTool,
-        erpEditions,
-        pricingPolicy: pricingOptsFromPolicy(commercePolicy),
-      }),
+      catalog: marketCatalog,
       erpEditions,
       packs: packs.map((p) => publicBundlePayload(p, { skus, personalUsageMap })),
       licenses,

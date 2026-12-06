@@ -1,3 +1,4 @@
+import { annualSavingsFromMonths } from "@/lib/annual-savings";
 import type {
   BillingCycle,
   ProductPack,
@@ -142,7 +143,7 @@ export function describeUserCategory(
     badge: "Business Workspace · GSTIN Verified",
     headline: "Modular business tools, zero bloat",
     description:
-      "Subscribe only to the tools your team runs daily, bundle into discounted packs, or switch to annual billing to save 2 months free.",
+      `Subscribe only to the tools your team runs daily, bundle into discounted packs, or switch to annual billing for ${annualSavingsFromMonths().freeMonthsLabel}.`,
     tone: "emerald",
   };
 }

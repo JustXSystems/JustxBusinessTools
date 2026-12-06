@@ -133,6 +133,17 @@ async function loadBundleItems(bundleId: string): Promise<string[]> {
   return (Array.isArray(rows) ? rows : []).map((r) => String((r as { tool_id: string }).tool_id));
 }
 
+async function proPlanListPriceInr(): Promise<number | null> {
+  try {
+    const { getUnlimitedPlan } = await import("./subscription-plans.js");
+    const plan = await getUnlimitedPlan();
+    const price = Number(plan.priceInr ?? 0);
+    return price > 0 ? price : null;
+  } catch {
+    return null;
+  }
+}
+
 async function mapBundle(
   r: Record<string, unknown>,
   skus: ToolSku[],
@@ -144,7 +155,11 @@ async function mapBundle(
     toolIds = paidSkuIds(skus);
   }
   const discountPct = Number(r.discount_pct ?? 0);
-  const fixedPriceInr = r.fixed_price_inr == null ? null : Number(r.fixed_price_inr);
+  let fixedPriceInr = r.fixed_price_inr == null ? null : Number(r.fixed_price_inr);
+  // When All Tools Pack has no explicit fixed price, inherit Admin → Pro plan list price.
+  if (id === "all_tools" && fixedPriceInr == null) {
+    fixedPriceInr = await proPlanListPriceInr();
+  }
   const { listPriceInr, priceInr } = resolvePrice(toolIds, skus, discountPct, fixedPriceInr);
   return {
     id,

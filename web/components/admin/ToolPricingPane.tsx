@@ -47,6 +47,7 @@ export type BundleState = {
   fixedPriceInr: number | null;
   available: boolean;
   highlighted: boolean;
+  sortOrder?: number;
   toolIds: string[];
 };
 

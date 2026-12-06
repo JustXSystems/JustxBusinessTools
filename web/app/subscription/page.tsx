@@ -11,7 +11,9 @@ import { OnPremLicensesPanel } from "@/components/subscription/OnPremLicensesPan
 import { OnPremPricingCards } from "@/components/subscription/OnPremPricingCards";
 import { ErpInstallKitCard } from "@/components/subscription/ErpInstallKitCard";
 import { CategoryTierComparison } from "@/components/subscription/CategoryTierComparison";
+import { CatalogPlansPanel } from "@/components/subscription/CatalogPlansPanel";
 import { StoreCartDock } from "@/components/subscription/StoreCartDock";
+import { annualSavingsFromMonths } from "@/lib/annual-savings";
 import { DiscoverTab } from "@/components/market/DiscoverTab";
 import { MarketStatusStrip } from "@/components/market/MarketStatusStrip";
 import { MyToolsTab } from "@/components/market/MyToolsTab";
@@ -568,6 +570,7 @@ export default function SubscriptionPage() {
         billingCycle={effectiveBillingCycle}
         onBillingCycleChange={handleCycleChange}
         annualEnabled={policy.annualEnabled}
+        annualSaveLabel={annualSavingsFromMonths(policy.defaultAnnualMonths).saveLabel}
         packLabel={activePack && quote?.packName ? quote.packName : null}
         savingsLabel={
           quote?.savingsInr && quote.savingsInr > 0
@@ -576,7 +579,7 @@ export default function SubscriptionPage() {
         }
         annualSavingsLabel={
           effectiveBillingCycle === "year" && quote?.annualSavingsInr && quote.annualSavingsInr > 0
-            ? `Annual savings ${formatInr(quote.annualSavingsInr)} (2 months free)`
+            ? `Annual savings ${formatInr(quote.annualSavingsInr)} (${annualSavingsFromMonths(policy.defaultAnnualMonths).freeMonthsLabel})`
             : null
         }
         categoryDiscountLabel={
@@ -678,7 +681,10 @@ export default function SubscriptionPage() {
             title={policy.annualEnabled ? "Annual billing grants 365 days and saves about 2 months" : "Annual billing is disabled"}
             onClick={() => handleCycleChange("year")}
           >
-            Yearly {policy.annualEnabled ? <em>Save 17%</em> : null}
+            Yearly{" "}
+            {policy.annualEnabled ? (
+              <em>{annualSavingsFromMonths(policy.defaultAnnualMonths).saveLabel}</em>
+            ) : null}
           </button>
         </div>
       </header>
@@ -865,14 +871,23 @@ export default function SubscriptionPage() {
                   <OnPremLicensesPanel />
                 </section>
 
+                <section className="tm-billing-block">
+                  <CatalogPlansPanel
+                    plans={subscription.plans ?? []}
+                    currentAccessMode={subscription.accessMode}
+                    billingCycle={effectiveBillingCycle}
+                  />
+                </section>
+
                 {policy.showTierComparisonMatrix ? (
                   <section className="tm-billing-block">
-                    <h2>Compare plans</h2>
+                    <h2>Workspace categories</h2>
                     <CategoryTierComparison
                       currentCategory={userCategory}
                       branchCount={subscription.branchCount ?? user?.branches?.length ?? 1}
                       billingCycle={effectiveBillingCycle}
                       onSelectCycle={handleCycleChange}
+                      annualMonths={policy.defaultAnnualMonths}
                     />
                   </section>
                 ) : null}

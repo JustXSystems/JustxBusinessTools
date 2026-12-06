@@ -1,0 +1,46 @@
+/**
+ * @vitest-environment jsdom
+ */
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import { CatalogPlansPanel } from "@/components/subscription/CatalogPlansPanel";
+import type { SubscriptionPlan } from "@/lib/types/subscription";
+
+afterEach(cleanup);
+
+const plans: SubscriptionPlan[] = [
+  {
+    id: "free",
+    name: "Freemium",
+    tagline: "Try with a record cap",
+    recordLimit: 28,
+    priceInr: 0,
+    accessMode: "limited",
+    features: ["Per-tool freemium"],
+    trialDays: 0,
+    tierLabel: "Starter",
+  },
+  {
+    id: "pro",
+    name: "All Tools Pack",
+    tagline: "Every paid tool",
+    recordLimit: null,
+    priceInr: 4999,
+    accessMode: "unlimited",
+    features: ["All paid SKUs"],
+    trialDays: 14,
+    tierLabel: "Growth",
+  },
+];
+
+describe("CatalogPlansPanel", () => {
+  it("renders admin catalog plan names, prices, and features", () => {
+    render(<CatalogPlansPanel plans={plans} currentAccessMode="limited" />);
+    expect(screen.getByRole("heading", { name: "Freemium" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "All Tools Pack" })).toBeTruthy();
+    expect(screen.getByText(/₹4,999/)).toBeTruthy();
+    expect(screen.getByText("28 records / tool freemium cap")).toBeTruthy();
+    expect(screen.getByText("14-day trial when assigned by admin")).toBeTruthy();
+    expect(screen.getByText("Per-tool freemium")).toBeTruthy();
+  });
+});

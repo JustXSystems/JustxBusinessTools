@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useSubscription } from "@/hooks/useSubscription";
+import { annualSavingsFromMonths } from "@/lib/annual-savings";
 import { formatInr } from "@/lib/subscription-store-helpers";
 import { DEFAULT_COMMERCE_POLICY } from "@/lib/types/subscription";
 
@@ -15,6 +16,7 @@ export function SubscriptionStatusStrip() {
   if (!subscription) return null;
   const policy = subscription.commercePolicy ?? DEFAULT_COMMERCE_POLICY;
   if (!policy.showHomeSubscriptionStrip) return null;
+  const annual = annualSavingsFromMonths(policy.defaultAnnualMonths);
   const nudgeCycle = policy.annualEnabled ? policy.defaultCheckoutCycleFromNudge : "month";
 
   const pending = subscription.pendingClaim;
@@ -51,7 +53,7 @@ export function SubscriptionStatusStrip() {
           </strong>
           <span>
             {isTrial
-              ? "Convert to a paid subscription now to keep uninterrupted access — save 17% on annual."
+              ? `Convert to a paid subscription now to keep uninterrupted access — ${annual.saveLabel.toLowerCase()} on annual.`
               : "Renew early to extend your active license without downtime."}
           </span>
         </div>
@@ -62,8 +64,8 @@ export function SubscriptionStatusStrip() {
           >
             {nudgeCycle === "year"
               ? isTrial
-                ? "Convert yearly (-17%)"
-                : "Renew yearly (-17%)"
+                ? `Convert yearly (−${annual.savingsPct}%)`
+                : `Renew yearly (−${annual.savingsPct}%)`
               : isTrial
                 ? "Convert to paid"
                 : "Renew now"}

@@ -122,7 +122,7 @@ export function filterDiscover(
 ): ToolCatalogSku[] {
   const q = opts.query.trim().toLowerCase();
   const restrictPersonal = opts.userCategory === "individual" && opts.scope === "personal";
-  return catalog.filter((sku) => {
+  const filtered = catalog.filter((sku) => {
     if (restrictPersonal && sku.personalUsage === false) return false;
     if (opts.category && (sku.category || "General") !== opts.category) return false;
     if (q) {
@@ -142,6 +142,12 @@ export function filterDiscover(
         return true;
     }
   });
+  return sortFeaturedFirst(filtered);
+}
+
+/** Featured SKUs (admin flag) float to the top while preserving relative order. */
+export function sortFeaturedFirst<T extends { featured?: boolean }>(items: ReadonlyArray<T>): T[] {
+  return [...items].sort((a, b) => Number(Boolean(b.featured)) - Number(Boolean(a.featured)));
 }
 
 /** Category list for the Discover side rail, in first-seen order (the server already orders the catalog). */
