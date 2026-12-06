@@ -79,6 +79,7 @@ export type ToolCatalogSku = {
   name: string;
   category: string;
   tagline?: string | null;
+  description?: string | null;
   priceInr: number;
   annualPriceInr?: number | null;
   resolvedAnnualPriceInr?: number;

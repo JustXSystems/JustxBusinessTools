@@ -720,6 +720,7 @@ export function catalogPayload(
         name: s.name,
         category: s.category,
         tagline: s.tagline,
+        description: s.description ?? null,
         priceInr: s.priceInr,
         annualPriceInr: s.annualPriceInr,
         resolvedAnnualPriceInr: annualPricing.annualPriceInr,

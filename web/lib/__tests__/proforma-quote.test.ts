@@ -43,6 +43,7 @@ describe("proforma-quote", () => {
     expect(html).toContain("Promo ANNUAL20");
     expect(html).toContain("justx@icici");
     expect(html).toContain("3 branches");
+    expect(html).toContain("Annual Savings (2 months free)");
   });
 
   it("renders clean Personal estimate without GSTIN or SAC for individual accounts and escapes HTML", () => {

@@ -11,7 +11,8 @@ import { cancelProSubscription } from "@/lib/api";
 import { canManageBilling } from "@/lib/auth-access";
 import { withBasePath } from "@/lib/base-path";
 import { isErpSaasToolId } from "@/lib/erp-deployment";
-import { describeToolUsage, formatInr } from "@/lib/subscription-store-helpers";
+import { describeToolUsage, formatInr, resolveClientSkuPrice } from "@/lib/subscription-store-helpers";
+import { DEFAULT_COMMERCE_POLICY } from "@/lib/types/subscription";
 import { openStandaloneAppWindow, resolveToolLaunch } from "@/lib/tool-launch";
 import { ToolIconMark } from "@/components/common/ToolIconMark";
 
@@ -29,6 +30,13 @@ export function ToolCard({ tool }: { tool: ToolDefinition }) {
   const usageMeta = describeToolUsage(sku?.usage);
   const billingAllowed = canManageBilling(user);
   const canRenew = Boolean(sku?.canConvertOrRenew);
+  const policy = subscription?.commercePolicy ?? DEFAULT_COMMERCE_POLICY;
+  const nudgeCycle =
+    policy.annualEnabled && policy.defaultCheckoutCycleFromNudge === "year" ? "year" : "month";
+  const priced = sku ? resolveClientSkuPrice(sku, nudgeCycle) : null;
+  const subscribeLabel = priced
+    ? `Subscribe · ${formatInr(priced.priceInr)}${priced.periodSuffix || (nudgeCycle === "year" ? "/yr" : "/mo")}`
+    : null;
 
   const catalogRow = config?.catalog?.find((c) => c.id === tool.id);
   const launch = resolveToolLaunch(tool.id, catalogRow, tool.route);
@@ -176,7 +184,7 @@ export function ToolCard({ tool }: { tool: ToolDefinition }) {
               disabled={!billingAllowed}
               onClick={() => openUpgrade(tool.id)}
             >
-              Subscribe · {formatInr(sku!.priceInr)}/mo
+              {subscribeLabel ?? `Subscribe · ${formatInr(sku!.priceInr)}/mo`}
             </button>
           </div>
         ) : (
@@ -186,7 +194,9 @@ export function ToolCard({ tool }: { tool: ToolDefinition }) {
             disabled={!billingAllowed}
             onClick={() => openUpgrade(tool.id)}
           >
-            {billingAllowed ? `Subscribe · ${formatInr(sku!.priceInr)}/mo` : "Owner/Admin to subscribe"}
+            {billingAllowed
+              ? (subscribeLabel ?? `Subscribe · ${formatInr(sku!.priceInr)}/mo`)
+              : "Owner/Admin to subscribe"}
           </button>
         )
       ) : null}

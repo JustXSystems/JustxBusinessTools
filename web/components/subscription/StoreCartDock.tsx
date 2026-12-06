@@ -21,6 +21,8 @@ type Props = {
   annualEnabled?: boolean;
   /** e.g. "Save 17%" from commercePolicy.defaultAnnualMonths */
   annualSaveLabel?: string;
+  /** e.g. "2 months free" from commercePolicy.defaultAnnualMonths */
+  annualFreeMonthsLabel?: string;
   packLabel?: string | null;
   savingsLabel?: string | null;
   annualSavingsLabel?: string | null;
@@ -54,6 +56,7 @@ export function StoreCartDock({
   onBillingCycleChange,
   annualEnabled = true,
   annualSaveLabel = "Save 17%",
+  annualFreeMonthsLabel = "2 months free",
   packLabel,
   savingsLabel,
   annualSavingsLabel,
@@ -180,7 +183,11 @@ export function StoreCartDock({
               type="button"
               className={billingCycle === "year" ? "is-active" : ""}
               disabled={!annualEnabled}
-              title={annualEnabled ? "Annual billing saves about 2 months" : "Annual billing is disabled"}
+              title={
+                annualEnabled
+                  ? `Annual billing saves about ${annualFreeMonthsLabel}`
+                  : "Annual billing is disabled"
+              }
               onClick={() => annualEnabled && onBillingCycleChange("year")}
             >
               Yearly <span>{annualSaveLabel}</span>

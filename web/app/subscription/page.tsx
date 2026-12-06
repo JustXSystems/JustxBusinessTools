@@ -571,6 +571,7 @@ export default function SubscriptionPage() {
         onBillingCycleChange={handleCycleChange}
         annualEnabled={policy.annualEnabled}
         annualSaveLabel={annualSavingsFromMonths(policy.defaultAnnualMonths).saveLabel}
+        annualFreeMonthsLabel={annualSavingsFromMonths(policy.defaultAnnualMonths).freeMonthsLabel}
         packLabel={activePack && quote?.packName ? quote.packName : null}
         savingsLabel={
           quote?.savingsInr && quote.savingsInr > 0
@@ -678,7 +679,11 @@ export default function SubscriptionPage() {
             type="button"
             className={effectiveBillingCycle === "year" ? "is-active" : ""}
             disabled={!policy.annualEnabled}
-            title={policy.annualEnabled ? "Annual billing grants 365 days and saves about 2 months" : "Annual billing is disabled"}
+            title={
+              policy.annualEnabled
+                ? `Annual billing grants ${policy.annualDurationDays} days and ${annualSavingsFromMonths(policy.defaultAnnualMonths).freeMonthsLabel}`
+                : "Annual billing is disabled"
+            }
             onClick={() => handleCycleChange("year")}
           >
             Yearly{" "}
@@ -876,6 +881,7 @@ export default function SubscriptionPage() {
                     plans={subscription.plans ?? []}
                     currentAccessMode={subscription.accessMode}
                     billingCycle={effectiveBillingCycle}
+                    annualMonths={policy.defaultAnnualMonths}
                   />
                 </section>
 
@@ -888,6 +894,9 @@ export default function SubscriptionPage() {
                       billingCycle={effectiveBillingCycle}
                       onSelectCycle={handleCycleChange}
                       annualMonths={policy.defaultAnnualMonths}
+                      gstRatePct={policy.gstRatePct}
+                      gstPricingMode={policy.gstPricingMode}
+                      sacCode={policy.sacCode}
                     />
                   </section>
                 ) : null}

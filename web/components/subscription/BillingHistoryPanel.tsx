@@ -158,6 +158,7 @@ export function BillingHistoryPanel({
     };
   }, [refreshKey]);
 
+  const effectivePolicy = { ...DEFAULT_COMMERCE_POLICY, ...(policy ?? {}) };
   const entries = data?.entries ?? [];
   const isPaid = (s: string) => s === "approved" || s === "success";
   const totalPaidInr = entries
@@ -229,7 +230,9 @@ export function BillingHistoryPanel({
                       {entry.status}
                     </span>
                     <span className="sub-status-chip is-cyan">
-                      {entry.billingCycle === "year" ? "Yearly · 365d" : "Monthly · 30d"}
+                      {entry.billingCycle === "year"
+                        ? `Yearly · ${effectivePolicy.annualDurationDays}d`
+                        : `Monthly · ${effectivePolicy.monthlyDurationDays}d`}
                     </span>
                   </div>
                   <span className="sub-active-meta">

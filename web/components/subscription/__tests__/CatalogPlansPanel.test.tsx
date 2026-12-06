@@ -43,4 +43,26 @@ describe("CatalogPlansPanel", () => {
     expect(screen.getByText("14-day trial when assigned by admin")).toBeTruthy();
     expect(screen.getByText("Per-tool freemium")).toBeTruthy();
   });
+
+  it("annualizes list price when yearly cycle is selected", () => {
+    render(
+      <CatalogPlansPanel
+        plans={plans}
+        billingCycle="year"
+        annualMonths={10}
+        currentAccessMode="limited"
+      />,
+    );
+    expect(screen.getByText(/₹49,990/)).toBeTruthy();
+    expect(screen.getByText("list /yr")).toBeTruthy();
+  });
+
+  it("shows plan description from admin catalog", () => {
+    const withDesc = [
+      { ...plans[0], description: "Soft-cap freemium for exploration" },
+      plans[1],
+    ];
+    render(<CatalogPlansPanel plans={withDesc} />);
+    expect(screen.getByText("Soft-cap freemium for exploration")).toBeTruthy();
+  });
 });

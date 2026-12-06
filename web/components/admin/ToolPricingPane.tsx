@@ -141,6 +141,7 @@ export const ToolPricingPane = forwardRef<
   );
   const [personalUsage, setPersonalUsage] = useState<boolean | null>(null);
   const [personalBusy, setPersonalBusy] = useState(false);
+  const [defaultAnnualMonths, setDefaultAnnualMonths] = useState(10);
   const savedSnap = useRef("");
   const syncedToolIdRef = useRef(toolId);
   const formRef = useRef(form);
@@ -182,6 +183,23 @@ export const ToolPricingPane = forwardRef<
     };
   }, [toolId]);
 
+  useEffect(() => {
+    let alive = true;
+    void api<{ policy?: { defaultAnnualMonths?: number } }>("/admin/subscriptions/policy")
+      .then((res) => {
+        const months = Number(res.policy?.defaultAnnualMonths);
+        if (alive && Number.isFinite(months) && months > 0) {
+          setDefaultAnnualMonths(Math.max(1, Math.min(12, Math.round(months))));
+        }
+      })
+      .catch(() => {
+        /* keep default 10 */
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
   async function togglePersonalEligibility(next: boolean) {
     setPersonalBusy(true);
     try {
@@ -203,15 +221,15 @@ export const ToolPricingPane = forwardRef<
     }
   }
 
-  function applyAnnualPreset(multiplierOrDiscount: "10x" | "15pct" | "20pct" | "clear") {
+  function applyAnnualPreset(multiplierOrDiscount: "policy" | "15pct" | "20pct" | "clear") {
     const monthly = Math.max(0, Number(form.priceInr || 0));
     if (multiplierOrDiscount === "clear" || monthly <= 0) {
       setForm((f) => ({ ...f, annualPriceInr: "" }));
       return;
     }
     const annual =
-      multiplierOrDiscount === "10x"
-        ? Math.round(monthly * 10)
+      multiplierOrDiscount === "policy"
+        ? Math.round(monthly * defaultAnnualMonths)
         : multiplierOrDiscount === "15pct"
           ? Math.round(monthly * 12 * 0.85)
           : Math.round(monthly * 12 * 0.8);
@@ -224,19 +242,21 @@ export const ToolPricingPane = forwardRef<
     const annual =
       form.annualPriceInr.trim() !== ""
         ? Math.max(0, Number(form.annualPriceInr))
-        : Math.round(monthly * 10);
+        : Math.round(monthly * defaultAnnualMonths);
     const fullYear = monthly * 12;
     const savings = Math.max(0, fullYear - annual);
     const pct = fullYear > 0 ? Math.round((savings / fullYear) * 100) : 0;
     const effectiveMo = Math.round(annual / 12);
+    const freeMonths = Math.max(0, 12 - defaultAnnualMonths);
     return {
       annual,
       savings,
       pct,
       effectiveMo,
       isDerived: form.annualPriceInr.trim() === "",
+      freeMonths,
     };
-  }, [form.priceInr, form.annualPriceInr, form.includedFree, form.billingInterval]);
+  }, [form.priceInr, form.annualPriceInr, form.includedFree, form.billingInterval, defaultAnnualMonths]);
 
   useEffect(() => {
     const next = recordLimitOverride == null ? "" : String(recordLimitOverride);
@@ -548,13 +568,17 @@ export const ToolPricingPane = forwardRef<
           {annualPreview ? (
             <div className="admin-cc-actions" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
               <span className="admin-cc-note-text" style={{ margin: 0 }}>
-                Annual preview ({annualPreview.isDerived ? "auto 10× default" : "custom"}):{" "}
-                <strong>{inr(annualPreview.annual)}/yr</strong> (~{inr(annualPreview.effectiveMo)}/mo · Save{" "}
-                {inr(annualPreview.savings)} / {annualPreview.pct}%)
+                Annual preview (
+                {annualPreview.isDerived
+                  ? `auto ${defaultAnnualMonths}× policy`
+                  : "custom"}
+                ): <strong>{inr(annualPreview.annual)}/yr</strong> (~{inr(annualPreview.effectiveMo)}
+                /mo · Save {inr(annualPreview.savings)} / {annualPreview.pct}%)
               </span>
               <div className="admin-cc-actions">
-                <Button type="button" variant="ghost" size="sm" onClick={() => applyAnnualPreset("10x")}>
-                  10× mo (2m free)
+                <Button type="button" variant="ghost" size="sm" onClick={() => applyAnnualPreset("policy")}>
+                  {defaultAnnualMonths}× mo
+                  {annualPreview.freeMonths > 0 ? ` (${annualPreview.freeMonths}m free)` : ""}
                 </Button>
                 <Button type="button" variant="ghost" size="sm" onClick={() => applyAnnualPreset("15pct")}>
                   15% off

@@ -80,6 +80,9 @@ export function ToolMarketCard({
       </header>
 
       {sku.tagline ? <p className="tm-card-tagline">{sku.tagline}</p> : null}
+      {sku.description && sku.description !== sku.tagline ? (
+        <p className="tm-card-tagline muted">{sku.description}</p>
+      ) : null}
       {!sku.includedFree &&
       !owned &&
       sku.accessPolicy !== "hard_lock" &&

@@ -8,15 +8,23 @@ type Props = {
   plans: SubscriptionPlan[];
   currentAccessMode?: AccessMode;
   billingCycle?: BillingCycle;
+  /** commercePolicy.defaultAnnualMonths — used when yearly cycle is selected. */
+  annualMonths?: number;
 };
 
 /**
  * Freemium + All Tools Pack from admin-editable subscription_plans
  * (not the Personal/Business/Enterprise workspace category matrix).
  */
-export function CatalogPlansPanel({ plans, currentAccessMode, billingCycle = "month" }: Props) {
+export function CatalogPlansPanel({
+  plans,
+  currentAccessMode,
+  billingCycle = "month",
+  annualMonths = 10,
+}: Props) {
   const visible = plans.filter((p) => p.available !== false);
   if (visible.length === 0) return null;
+  const billedMonths = Math.max(1, Math.min(12, Math.round(annualMonths || 10)));
 
   return (
     <section className="tm-catalog-plans" aria-label="Subscription plans">
@@ -33,6 +41,9 @@ export function CatalogPlansPanel({ plans, currentAccessMode, billingCycle = "mo
             (unlimited
               ? currentAccessMode === "unlimited"
               : currentAccessMode === "limited");
+          const monthly = Math.max(0, Math.round(plan.priceInr));
+          const displayPrice =
+            billingCycle === "year" && monthly > 0 ? Math.round(monthly * billedMonths) : monthly;
           const cycleLabel = billingCycle === "year" ? "/yr" : "/mo";
           return (
             <article
@@ -44,15 +55,10 @@ export function CatalogPlansPanel({ plans, currentAccessMode, billingCycle = "mo
                 {isCurrent ? <span className="tm-badge is-trial">Current</span> : null}
                 <h3>{plan.name}</h3>
                 {plan.tagline ? <p className="muted">{plan.tagline}</p> : null}
+                {plan.description ? <p className="muted tm-catalog-plan-desc">{plan.description}</p> : null}
               </header>
               <div className="tm-catalog-plan-price">
-                <strong>
-                  {unlimited && plan.priceInr > 0
-                    ? formatInr(plan.priceInr)
-                    : plan.priceInr > 0
-                      ? formatInr(plan.priceInr)
-                      : "₹0"}
-                </strong>
+                <strong>{displayPrice > 0 ? formatInr(displayPrice) : "₹0"}</strong>
                 <span>
                   {unlimited
                     ? `list ${cycleLabel}`

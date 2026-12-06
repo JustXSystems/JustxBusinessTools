@@ -24,7 +24,7 @@ import {
 } from "@/lib/tool-cart";
 import { annualSavingsFromMonths } from "@/lib/annual-savings";
 import { SALES_QUOTE_MAILTO, salesQuoteMailto } from "@/lib/sales-contact";
-import { formatInr } from "@/lib/subscription-store-helpers";
+import { formatInr, resolveClientSkuPrice } from "@/lib/subscription-store-helpers";
 import {
   DEFAULT_COMMERCE_POLICY,
   type BillingCycle,
@@ -221,17 +221,20 @@ export default function SubscriptionCheckoutPage() {
     quote?.lines ??
     (pending?.toolIds ?? []).map((id) => {
       const sku = catalog.find((s) => s.toolId === id);
+      const priced = sku ? resolveClientSkuPrice(sku, effectiveCycle) : null;
       return {
         toolId: id,
         name: sku?.name ?? id,
         category: sku?.category ?? "",
-        priceInr: sku?.priceInr ?? 0,
+        priceInr: priced?.priceInr ?? sku?.priceInr ?? 0,
         billingInterval: effectiveCycle,
       };
     });
   const toolIds = lines.map((l) => l.toolId);
   const step: 2 | 3 = pending?.status === "pending" ? 3 : 2;
-  const durationDays = quote?.durationDays ?? (effectiveCycle === "year" ? 365 : 30);
+  const durationDays =
+    quote?.durationDays ??
+    (effectiveCycle === "year" ? policy.annualDurationDays : policy.monthlyDurationDays);
 
   return (
     <div className="billing-page billing-checkout-page">
@@ -271,14 +274,14 @@ export default function SubscriptionCheckoutPage() {
                 className={billingCycle === "month" ? "is-active" : ""}
                 onClick={() => handleCycleSwitch("month")}
               >
-                Monthly (30d)
+                Monthly ({policy.monthlyDurationDays}d)
               </button>
               <button
                 type="button"
                 className={billingCycle === "year" ? "is-active" : ""}
                 onClick={() => handleCycleSwitch("year")}
               >
-                Yearly (365d){" "}
+                Yearly ({policy.annualDurationDays}d){" "}
                 <span>{annualSavingsFromMonths(policy.defaultAnnualMonths).saveLabel}</span>
               </button>
             </div>
@@ -556,6 +559,9 @@ export default function SubscriptionCheckoutPage() {
                   toolIds={toolIds}
                   amountInr={amount}
                   billingCycle={effectiveCycle}
+                  durationDays={durationDays}
+                  monthlyDurationDays={policy.monthlyDurationDays}
+                  annualDurationDays={policy.annualDurationDays}
                   promoCode={quote?.promo?.code}
                   bundleId={bundleId || quote?.bundleId}
                   upi={quote?.upi ?? subscription?.upi ?? undefined}

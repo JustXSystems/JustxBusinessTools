@@ -1,3 +1,4 @@
+import { annualSavingsFromMonths } from "./annual-savings";
 import {
   DEFAULT_COMMERCE_POLICY,
   type BillingCycle,
@@ -330,7 +331,7 @@ export function buildProformaQuoteHtml(input: ProformaQuoteInput): string {
         input.billingCycle === "year" &&
         input.quote.annualSavingsInr &&
         input.quote.annualSavingsInr > 0
-          ? `<div class="totals-row savings"><span>Annual Savings (2 mo free)</span><span>−${formatInr(input.quote.annualSavingsInr)}</span></div>`
+          ? `<div class="totals-row savings"><span>Annual Savings (${annualSavingsFromMonths(policy.defaultAnnualMonths).freeMonthsLabel})</span><span>−${formatInr(input.quote.annualSavingsInr)}</span></div>`
           : ""
       }
       ${

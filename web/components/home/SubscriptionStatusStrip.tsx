@@ -97,7 +97,11 @@ export function SubscriptionStatusStrip() {
               ? `${firstAlert.name} is ${firstAlert.usage?.atLimit ? "at" : "near"} its free record limit`
               : `${limitAlerts} tools are near or at their free record cap`}
           </strong>
-          <span>Start a free trial or unlock unlimited records &amp; exports on your workspace.</span>
+          <span>
+            {firstAlert?.trialEligible
+              ? "Start a free trial or unlock unlimited records & exports on your workspace."
+              : "Unlock unlimited records & exports on your workspace."}
+          </span>
         </div>
         <div className="home-sub-strip-actions">
           {firstAlert ? (

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { annualSavingsFromMonths } from "@/lib/annual-savings";
-import type { BillingCycle, UserCategory } from "@/lib/types/subscription";
+import type { BillingCycle, GstPricingMode, UserCategory } from "@/lib/types/subscription";
 
 type Props = {
   currentCategory: UserCategory;
@@ -11,6 +11,9 @@ type Props = {
   onSelectCycle: (cycle: BillingCycle) => void;
   /** From commercePolicy.defaultAnnualMonths — drives "Save X%" copy. */
   annualMonths?: number;
+  gstRatePct?: number;
+  gstPricingMode?: GstPricingMode;
+  sacCode?: string;
 };
 
 type TierSpec = {
@@ -47,7 +50,7 @@ const TIERS: TierSpec[] = [
     audience: "Registered businesses running invoicing, inventory, GST compliance, and operations.",
     highlights: [
       "Full business tool catalog & Auto-Save bundle packs",
-      "GST 18% inclusive Proforma Quotes & Tax Receipts (SAC 998314)",
+      "GST Proforma Quotes & Tax Receipts",
       "Early renewal day-stacking & promo code support",
       "Real-time per-tool quota telemetry & usage alerts",
     ],
@@ -77,8 +80,12 @@ export function CategoryTierComparison({
   billingCycle,
   onSelectCycle,
   annualMonths = 10,
+  gstRatePct = 18,
+  gstPricingMode = "inclusive",
+  sacCode = "998314",
 }: Props) {
   const annual = annualSavingsFromMonths(annualMonths);
+  const gstHighlight = `GST ${gstRatePct}% ${gstPricingMode} Proforma Quotes & Tax Receipts (SAC ${sacCode})`;
   return (
     <section className="sub-tier-matrix card" aria-label="Workspace tier comparison">
       <div className="sub-tier-matrix-head">
@@ -111,6 +118,12 @@ export function CategoryTierComparison({
           const isLower =
             (currentCategory === "business" && tier.id === "individual") ||
             (currentCategory === "enterprise" && tier.id !== "enterprise");
+          const highlights =
+            tier.id === "business"
+              ? tier.highlights.map((item) =>
+                  item.startsWith("GST ") ? gstHighlight : item,
+                )
+              : tier.highlights;
 
           return (
             <article
@@ -124,7 +137,7 @@ export function CategoryTierComparison({
               <h3>{tier.title}</h3>
               <p className="muted sub-tier-audience">{tier.audience}</p>
               <ul className="sub-tier-list">
-                {tier.highlights.map((item) => (
+                {highlights.map((item) => (
                   <li key={item}>{item}</li>
                 ))}
               </ul>

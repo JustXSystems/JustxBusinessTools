@@ -17,6 +17,9 @@ export function UpiPayMethod({
   toolIds,
   amountInr,
   billingCycle = "month",
+  durationDays,
+  monthlyDurationDays = 30,
+  annualDurationDays = 365,
   promoCode,
   upi,
   pendingClaim,
@@ -27,6 +30,10 @@ export function UpiPayMethod({
   toolIds: string[];
   amountInr: number;
   billingCycle?: BillingCycle;
+  /** Coverage days for this order (from quote when available). */
+  durationDays?: number;
+  monthlyDurationDays?: number;
+  annualDurationDays?: number;
   promoCode?: string;
   upi?: UpiPayInfo;
   pendingClaim?: PendingUpiClaim | null;
@@ -34,6 +41,11 @@ export function UpiPayMethod({
   onDone: () => Promise<void>;
   onToast: (msg: string) => void;
 }) {
+  const coverageDays =
+    durationDays ??
+    (billingCycle === "year" ? annualDurationDays : monthlyDurationDays);
+  const pendingCoverageDays =
+    pendingClaim?.billingCycle === "year" ? annualDurationDays : monthlyDurationDays;
   const { user } = useAuth();
   const { appName, legalName } = useBrandCopy();
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -119,7 +131,9 @@ export function UpiPayMethod({
         <h3>Matching UTR {pendingClaim.utr}</h3>
         <p className="muted">
           Amount {formatInr(pendingClaim.amountInr)}
-          {pendingClaim.billingCycle === "year" ? " · Yearly (365d)" : " · Monthly (30d)"}
+          {pendingClaim.billingCycle === "year"
+            ? ` · Yearly (${pendingCoverageDays}d)`
+            : ` · Monthly (${pendingCoverageDays}d)`}
           {pendingClaim.toolIds?.length ? ` · ${pendingClaim.toolIds.length} tool(s)` : ""}.
           Licensed access starts automatically after {appName} approves this payment.
         </p>
@@ -173,7 +187,7 @@ export function UpiPayMethod({
             ) : null}
           </div>
           <p className="muted billing-qr-hint">
-            Pay exactly {formatInr(amountInr)} ({billingCycle === "year" ? "365 days" : "30 days"}). Do not change the amount.
+            Pay exactly {formatInr(amountInr)} ({coverageDays} days). Do not change the amount.
           </p>
         </div>
 
