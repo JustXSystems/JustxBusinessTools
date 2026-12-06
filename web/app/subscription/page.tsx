@@ -172,6 +172,10 @@ export default function SubscriptionPage() {
       setErpMode(writeErpDeploymentMode(erpParam));
     }
     if (addParam) {
+      if (erpParam === "saas" || erpParam === "onprem" || erpParam === "both") {
+        setCartErpMode(addParam, erpParam);
+        setCartErpModesKey(serializeCartErpModes(readCartErpModes()));
+      }
       setCart(addToToolCart(addParam));
       setActivePack(null);
       return;
@@ -179,6 +183,29 @@ export default function SubscriptionPage() {
     setCart(stored);
     setActivePack(readActivePack());
   }, []);
+
+  // Seed billing cycle from commerce policy when URL/session have no explicit preference.
+  useEffect(() => {
+    if (!subscription?.commercePolicy) return;
+    try {
+      if (sessionStorage.getItem("jbt.billing-cycle")) return;
+      const params = new URLSearchParams(window.location.search);
+      const cycleParam = params.get("cycle");
+      if (cycleParam === "year" || cycleParam === "month") return;
+      const policy = subscription.commercePolicy;
+      if (!policy.annualEnabled) {
+        setBillingCycle(writeBillingCycle("month"));
+        return;
+      }
+      const seed =
+        policy.defaultBillingCycle === "year" || policy.defaultBillingCycle === "month"
+          ? policy.defaultBillingCycle
+          : policy.defaultCheckoutCycleFromNudge;
+      if (seed === "year" || seed === "month") setBillingCycle(writeBillingCycle(seed));
+    } catch {
+      /* ignore */
+    }
+  }, [subscription?.commercePolicy]);
 
   useEffect(() => {
     const onSync = () => {
@@ -300,6 +327,19 @@ export default function SubscriptionPage() {
     }
   }
 
+  useEffect(() => {
+    const onPop = () => {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        setTab(parseMarketTab(params.get("tab")));
+      } catch {
+        /* ignore */
+      }
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
   function showAvailable() {
     setFilter("available");
     setCategory(null);
@@ -349,12 +389,41 @@ export default function SubscriptionPage() {
       showToast("Add a Business GSTIN in Profile to subscribe to business-only tools");
       return;
     }
+    const inCart = cart.includes(sku.toolId);
+    const currentMode = readCartErpModes()[sku.toolId];
+    // Already in cart with a different edition → update mode only (don't remove).
+    if (inCart && currentMode && currentMode !== mode) {
+      setCartErpMode(sku.toolId, mode);
+      setErpMode(writeErpDeploymentMode(mode));
+      setCartErpModesKey(serializeCartErpModes(readCartErpModes()));
+      setActivePack(null);
+      showToast(`${sku.name}: switched to ${erpDeploymentCopy(mode).title}`);
+      return;
+    }
     // Per-tool mode for quote/checkout; global mode stays the default preference for new adds.
     setCartErpMode(sku.toolId, mode);
-    if (!cart.includes(sku.toolId)) setErpMode(writeErpDeploymentMode(mode));
-    const next = cart.includes(sku.toolId) ? removeFromToolCart(sku.toolId) : addToToolCart(sku.toolId);
+    if (!inCart) setErpMode(writeErpDeploymentMode(mode));
+    const next = inCart ? removeFromToolCart(sku.toolId) : addToToolCart(sku.toolId);
     setCart(next);
+    setCartErpModesKey(serializeCartErpModes(readCartErpModes()));
     setActivePack(null);
+  }
+
+  /** Idempotent ERP add (My Tools / deep-links) — never removes an existing cart line. */
+  function ensureErpInCart(sku: ToolCatalogSku, mode: ErpDeploymentMode) {
+    if (cartLockedByPending()) return;
+    if (!billingAllowed) {
+      showToast("Only Owners or Admins can buy or modify subscriptions");
+      return;
+    }
+    if (sku.includedFree || (sku.licensed && !sku.canConvertOrRenew)) return;
+    setCartErpMode(sku.toolId, mode);
+    setErpMode(writeErpDeploymentMode(mode));
+    if (!cart.includes(sku.toolId)) {
+      setCart(addToToolCart(sku.toolId));
+      setActivePack(null);
+    }
+    setCartErpModesKey(serializeCartErpModes(readCartErpModes()));
   }
 
   /** IMS / BOS: the On-Premise edition is included with an active Cloud SaaS licence — unlock it with one click. */
@@ -816,7 +885,10 @@ export default function SubscriptionPage() {
                 cancellingAll={busy}
                 onRenew={(sku) => {
                   if (cartLockedByPending()) return;
-                  if (!cart.includes(sku.toolId)) {
+                  if (isErpSaasToolId(sku.toolId)) {
+                    const onpremHeld = Boolean(sku.erp?.onprem?.held);
+                    ensureErpInCart(sku, onpremHeld ? "both" : "saas");
+                  } else if (!cart.includes(sku.toolId)) {
                     setCart(addToToolCart(sku.toolId));
                     setActivePack(null);
                   }
@@ -830,7 +902,7 @@ export default function SubscriptionPage() {
                 onUnlockOnPrem={(sku) => void handleUnlockOnPrem(sku)}
                 onAddCloud={(sku) => {
                   // On-Premise already held: buying Cloud SaaS keeps it (mode "both" also extends its validity).
-                  toggleErp(sku, "both");
+                  ensureErpInCart(sku, "both");
                   changeTab("discover");
                 }}
                 onManageOnPrem={() => changeTab("billing")}
@@ -848,14 +920,25 @@ export default function SubscriptionPage() {
                   <section className="tm-billing-block">
                     <h2>IMS &amp; BOS deployment</h2>
                     <div className="tm-deploy">
-                      <p>{erpDeploymentCopy(erpMode).blurb}</p>
+                      <p>
+                        {erpDeploymentCopy(erpMode).blurb} Applies as the default for new cart adds; tools already in
+                        the cart keep their per-line edition unless you update them below.
+                      </p>
                       <div className="tm-cycle" role="group" aria-label="IMS BOS deployment mode">
                         {(["saas", "onprem", "both"] as ErpDeploymentMode[]).map((mode) => (
                           <button
                             key={mode}
                             type="button"
                             className={erpMode === mode ? "is-active" : ""}
-                            onClick={() => setErpMode(writeErpDeploymentMode(mode))}
+                            onClick={() => {
+                              setErpMode(writeErpDeploymentMode(mode));
+                              // Rebind ERP tools currently in the cart to the selected edition.
+                              for (const id of cart) {
+                                if (!isErpSaasToolId(id)) continue;
+                                setCartErpMode(id, mode);
+                              }
+                              setCartErpModesKey(serializeCartErpModes(readCartErpModes()));
+                            }}
                           >
                             {erpDeploymentCopy(mode).title}
                           </button>

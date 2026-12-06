@@ -102,23 +102,38 @@ export const UpiPaymentsPanel = forwardRef<
   const [messageTone, setMessageTone] = useState<"ok" | "error">("ok");
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [monthlyDurationDays, setMonthlyDurationDays] = useState(30);
+  const [annualDurationDays, setAnnualDurationDays] = useState(365);
 
   const say = useCallback((text: string, tone: "ok" | "error" = "ok") => {
     setMessageTone(tone);
     setMessage(text);
   }, []);
 
+  const coverageLabel = useCallback(
+    (cycle?: "month" | "year") =>
+      cycle === "year" ? `${annualDurationDays}d` : `${monthlyDurationDays}d`,
+    [annualDurationDays, monthlyDurationDays],
+  );
+
   const load = useCallback(async () => {
-    const [cfg, cl, ob] = await Promise.all([
+    const [cfg, cl, ob, policyRes] = await Promise.all([
       api<{ payee: Payee; notify: Notify }>("/admin/payments/upi/config"),
       api<{ claims: Claim[] }>(`/admin/payments/upi/claims?status=${filter}`),
       api<{ events: Outbox[] }>("/admin/payments/upi/outbox"),
+      api<{ policy?: { monthlyDurationDays?: number; annualDurationDays?: number } }>(
+        "/admin/subscriptions/policy",
+      ).catch(() => ({ policy: undefined })),
     ]);
     setPayee(cfg.payee);
     setNotify(cfg.notify);
     savedSnap.current = snapshot(cfg.payee, cfg.notify);
     setClaims(cl.claims);
     setOutbox(ob.events);
+    const mo = Number(policyRes.policy?.monthlyDurationDays);
+    const yr = Number(policyRes.policy?.annualDurationDays);
+    if (Number.isFinite(mo) && mo > 0) setMonthlyDurationDays(Math.round(mo));
+    if (Number.isFinite(yr) && yr > 0) setAnnualDurationDays(Math.round(yr));
     setSelectedId((cur) => {
       if (focusClaimId && cl.claims.some((c) => c.id === focusClaimId)) return focusClaimId;
       if (cur && cl.claims.some((c) => c.id === cur)) return cur;
@@ -364,7 +379,7 @@ export const UpiPaymentsPanel = forwardRef<
                     </div>
                     <div className="admin-cc-row-badges">
                       <Badge auto tone={c.billingCycle === "year" ? "blue" : "neutral"}>
-                        {c.billingCycle === "year" ? "365d" : "30d"}
+                        {coverageLabel(c.billingCycle)}
                       </Badge>
                       <Badge auto tone={statusTone(c.status)}>
                         {c.status}
@@ -424,7 +439,9 @@ export const UpiPaymentsPanel = forwardRef<
               <li>
                 <span>Billing cycle</span>
                 <strong>
-                  {selected.billingCycle === "year" ? "Yearly (365 days)" : "Monthly (30 days)"}
+                  {selected.billingCycle === "year"
+                    ? `Yearly (${annualDurationDays} days)`
+                    : `Monthly (${monthlyDurationDays} days)`}
                 </strong>
               </li>
               <li>
@@ -447,7 +464,7 @@ export const UpiPaymentsPanel = forwardRef<
                 />
                 <div className="admin-cc-form-actions">
                   <Button variant="primary" disabled={busy} onClick={() => void review("approve")}>
-                    Approve &amp; license ({selected.billingCycle === "year" ? "365d" : "30d"})
+                    Approve &amp; license ({coverageLabel(selected.billingCycle)})
                   </Button>
                   <Button variant="destructive" disabled={busy} onClick={() => void review("reject")}>
                     Reject

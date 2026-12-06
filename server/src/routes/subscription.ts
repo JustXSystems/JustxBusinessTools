@@ -398,7 +398,13 @@ router.get("/", async (_req, res) => {
       plans: plans.filter((p) => p.available).map(publicPlanPayload),
       catalog: marketCatalog,
       erpEditions,
-      packs: packs.map((p) => publicBundlePayload(p, { skus, personalUsageMap })),
+      packs: packs.map((p) =>
+        publicBundlePayload(p, {
+          skus,
+          personalUsageMap,
+          policy: pricingOptsFromPolicy(commercePolicy),
+        }),
+      ),
       licenses,
       licensedToolIds: [...licensed],
       billingItems: items,
@@ -1205,7 +1211,13 @@ router.post("/trial", requireBilling, async (req, res) => {
           pricingPolicy: pricingOptsFromPolicy(commercePolicy),
         }),
         erpEditions,
-        packs: packs.map((p) => publicBundlePayload(p, { skus: freshSkus, personalUsageMap })),
+        packs: packs.map((p) =>
+          publicBundlePayload(p, {
+            skus: freshSkus,
+            personalUsageMap,
+            policy: pricingOptsFromPolicy(commercePolicy),
+          }),
+        ),
         licenses: freshLicenses,
         licensedToolIds: [...licensedSet],
         billingItems: items,

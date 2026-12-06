@@ -32,6 +32,7 @@ export function resolveClientSkuPrice(
     "priceInr" | "annualPriceInr" | "resolvedAnnualPriceInr" | "annualSavingsInr" | "annualSavingsPct" | "includedFree"
   >,
   cycle: BillingCycle,
+  annualMonths = 10,
 ): {
   priceInr: number;
   monthlyPriceInr: number;
@@ -50,13 +51,14 @@ export function resolveClientSkuPrice(
       periodSuffix: "",
     };
   }
+  const billedMonths = Math.max(1, Math.min(12, Math.round(annualMonths || 10)));
   const monthlyPriceInr = Math.round(sku.priceInr);
   const annualPriceInr =
     sku.resolvedAnnualPriceInr && sku.resolvedAnnualPriceInr > 0
       ? Math.round(sku.resolvedAnnualPriceInr)
       : sku.annualPriceInr && sku.annualPriceInr > 0
         ? Math.round(sku.annualPriceInr)
-        : monthlyPriceInr * 10;
+        : monthlyPriceInr * billedMonths;
   const annualSavingsInr =
     sku.annualSavingsInr != null
       ? Math.max(0, Math.round(sku.annualSavingsInr))
@@ -82,6 +84,7 @@ export function resolveClientSkuPrice(
 export function resolveClientPackPrice(
   pack: Pick<ProductPack, "priceInr" | "listPriceInr" | "savingsInr" | "annualPriceInr" | "annualListPriceInr" | "annualSavingsInr">,
   cycle: BillingCycle,
+  annualMonths = 10,
 ): {
   priceInr: number;
   listPriceInr: number;
@@ -89,9 +92,13 @@ export function resolveClientPackPrice(
   periodSuffix: string;
 } {
   if (cycle === "year") {
-    const priceInr = pack.annualPriceInr != null ? Math.round(pack.annualPriceInr) : Math.round(pack.priceInr * 10);
+    const billedMonths = Math.max(1, Math.min(12, Math.round(annualMonths || 10)));
+    const priceInr =
+      pack.annualPriceInr != null ? Math.round(pack.annualPriceInr) : Math.round(pack.priceInr * billedMonths);
     const listPriceInr =
-      pack.annualListPriceInr != null ? Math.round(pack.annualListPriceInr) : Math.round(pack.listPriceInr * 12);
+      pack.annualListPriceInr != null
+        ? Math.round(pack.annualListPriceInr)
+        : Math.round(pack.listPriceInr * 12);
     return {
       priceInr,
       listPriceInr,

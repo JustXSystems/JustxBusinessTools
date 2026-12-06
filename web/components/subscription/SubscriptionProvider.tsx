@@ -161,9 +161,22 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
     (toolId?: string) => {
       trackUpgradeClick();
       if (toolId) addToToolCart(toolId);
-      router.push(toolId ? `/subscription?add=${encodeURIComponent(toolId)}` : "/subscription");
+      const policy = subscription?.commercePolicy;
+      const nudge =
+        policy?.annualEnabled === false
+          ? "month"
+          : policy?.defaultCheckoutCycleFromNudge === "year"
+            ? "year"
+            : policy?.defaultBillingCycle === "year"
+              ? "year"
+              : "month";
+      const params = new URLSearchParams();
+      if (toolId) params.set("add", toolId);
+      if (nudge === "year") params.set("cycle", "year");
+      const qs = params.toString();
+      router.push(qs ? `/subscription?${qs}` : "/subscription");
     },
-    [router],
+    [router, subscription?.commercePolicy],
   );
 
   const startTrial = useCallback(

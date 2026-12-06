@@ -21,6 +21,7 @@ export function CardPayMethod({
   toolIds,
   amountInr,
   billingCycle = "month",
+  durationDays,
   promoCode,
   gateways,
   bundleId,
@@ -31,12 +32,15 @@ export function CardPayMethod({
   toolIds: string[];
   amountInr: number;
   billingCycle?: BillingCycle;
+  /** Coverage days for this order (from quote / commerce policy). */
+  durationDays?: number;
   promoCode?: string;
   gateways: PayGatewayOption[];
   bundleId?: string | null;
   onDone: () => Promise<void>;
   onToast: (msg: string) => void;
 }) {
+  const coverageDays = durationDays ?? (billingCycle === "year" ? 365 : 30);
   const { appName } = useBrandCopy();
   const eligible = useMemo(() => gateways.filter(supportsCards), [gateways]);
   const [gatewayId, setGatewayId] = useState<number | null>(eligible[0]?.id ?? null);
@@ -93,7 +97,7 @@ export function CardPayMethod({
       <h3>Pay by {title.toLowerCase()}</h3>
       <p className="muted">
         Card numbers are entered on the payment gateway — not on {appName}. Choose a processor, then continue to a
-        PCI-compliant hosted checkout for {formatInr(amountInr)}.
+        PCI-compliant hosted checkout for {formatInr(amountInr)} ({coverageDays} days coverage).
       </p>
 
       <fieldset className="co-gw-list">
@@ -124,7 +128,9 @@ export function CardPayMethod({
       </ul>
 
       <button type="button" className="btn btn-primary" disabled={busy || !selected} onClick={() => void pay()}>
-        {busy ? "Opening gateway…" : `Pay ${formatInr(amountInr)} with ${selected?.displayName ?? "gateway"}`}
+        {busy
+          ? "Opening gateway…"
+          : `Pay ${formatInr(amountInr)} (${coverageDays}d) with ${selected?.displayName ?? "gateway"}`}
       </button>
     </div>
   );

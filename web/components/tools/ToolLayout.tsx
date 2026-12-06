@@ -7,6 +7,8 @@ import { useToast } from "@/components/common/ToastProvider";
 import { ToolIconMark } from "@/components/common/ToolIconMark";
 import { ToolUsageCounter, UsageLimitBanner } from "@/components/subscription/UsageLimitBanner";
 import { useSubscription } from "@/hooks/useSubscription";
+import { resolveClientSkuPrice } from "@/lib/subscription-store-helpers";
+import { DEFAULT_COMMERCE_POLICY } from "@/lib/types/subscription";
 import type { ToolUsage } from "@/lib/types/tool-record";
 
 function inr(n: number) {
@@ -48,6 +50,13 @@ export function ToolLayout({
   const showSubscribe =
     !tool.subscriptionExempt && Boolean(sku && !sku.includedFree && sku.priceInr > 0 && !licensed);
   const trialEligible = Boolean(showSubscribe && sku?.trialEligible && (sku.trialDays ?? 0) > 0);
+  const policy = subscription?.commercePolicy ?? DEFAULT_COMMERCE_POLICY;
+  const nudgeCycle =
+    policy.annualEnabled && policy.defaultCheckoutCycleFromNudge === "year" ? "year" : "month";
+  const priced = sku ? resolveClientSkuPrice(sku, nudgeCycle) : null;
+  const subscribeLabel = priced
+    ? `Subscribe · ${inr(priced.priceInr)}${priced.periodSuffix}`
+    : null;
 
   async function onTrial() {
     setBusy(true);
@@ -90,7 +99,7 @@ export function ToolLayout({
                 className="btn btn-secondary btn-sm"
                 onClick={() => openUpgrade(tool.id)}
               >
-                Subscribe · {inr(sku.priceInr)}/mo
+                {subscribeLabel ?? `Subscribe · ${inr(sku.priceInr)}/mo`}
               </button>
             </>
           ) : (
@@ -99,7 +108,7 @@ export function ToolLayout({
               className="btn btn-secondary btn-sm"
               onClick={() => openUpgrade(tool.id)}
             >
-              Subscribe · {inr(sku.priceInr)}/mo
+              {subscribeLabel ?? `Subscribe · ${inr(sku.priceInr)}/mo`}
             </button>
           )
         ) : null}

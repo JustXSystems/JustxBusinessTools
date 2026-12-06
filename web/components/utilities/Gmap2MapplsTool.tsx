@@ -830,8 +830,9 @@ export function Gmap2MapplsTool({
               </Button>
             ) : null}
             <Button variant="secondary" onClick={() => openUpgrade(PINWAY_TOOL_ID)}>
-              Subscribe · {inr(pinwaySku?.priceInr ?? 100)}/mo
-              {pinwaySku?.annualPriceInr ? ` or ${inr(pinwaySku.annualPriceInr)}/yr` : ""}
+              Subscribe · {inr(pinwaySku?.resolvedAnnualPriceInr || pinwaySku?.annualPriceInr || (pinwaySku?.priceInr ?? 100) * 10)}/yr
+              {" · "}
+              {inr(pinwaySku?.priceInr ?? 100)}/mo
             </Button>
           </div>
         </section>

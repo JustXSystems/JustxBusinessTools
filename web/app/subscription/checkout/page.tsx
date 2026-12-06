@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useToast } from "@/components/common/ToastProvider";
 import { BillingStepper } from "@/components/subscription/BillingStepper";
 import { CardPayMethod } from "@/components/subscription/CardPayMethod";
@@ -13,6 +13,7 @@ import { fetchCartQuote } from "@/lib/api";
 import { catalogPriceFingerprint } from "@/lib/commerce-revision";
 import { openProformaQuotePrint } from "@/lib/proforma-quote";
 import {
+  clearActivePack,
   clearToolCart,
   readActivePack,
   readBillingCycle,
@@ -50,6 +51,9 @@ export default function SubscriptionCheckoutPage() {
   const [promoInput, setPromoInput] = useState("");
   const [appliedPromo, setAppliedPromo] = useState("");
   const [hydratedParams, setHydratedParams] = useState(false);
+  /** Pack id from ?pack= deep-link — fill cart once catalog is ready. */
+  const deepLinkPackRef = useRef<string | null>(null);
+  const quoteSeqRef = useRef(0);
 
   const catalog = subscription?.catalog ?? [];
   const packs = subscription?.packs ?? [];
@@ -82,9 +86,13 @@ export default function SubscriptionCheckoutPage() {
     const packParam = params.get("pack")?.trim();
     if (packParam) {
       // Pack tools are filled once catalog loads (see effect below).
+      // Clear leftover cart so we don't discount unrelated tools under this pack id.
+      clearActivePack();
+      writeToolCart([]);
+      deepLinkPackRef.current = packParam;
       setBundleId(packParam);
-      if (!readActivePack()) setPackCart(packParam, readToolCart());
     } else if (singleTool || multiTools) {
+      deepLinkPackRef.current = null;
       const ids = Array.from(
         new Set(
           [
@@ -96,6 +104,8 @@ export default function SubscriptionCheckoutPage() {
         ),
       );
       if (ids.length > 0) {
+        // Tool deep-links must not keep a stale pack discount from a prior session.
+        clearActivePack();
         writeToolCart(ids);
         setBundleId(null);
       }
@@ -111,19 +121,6 @@ export default function SubscriptionCheckoutPage() {
     setHydratedParams(true);
   }, []);
 
-  // Fill pack tool ids once subscription catalog is available (deep-link ?pack=).
-  useEffect(() => {
-    if (!hydratedParams || !bundleId || catalog.length === 0) return;
-    const pack = packs.find((p) => p.id === bundleId);
-    if (!pack) return;
-    if (readToolCart().length > 0) return;
-    const remaining = pack.toolIds.filter((id) => {
-      const sku = catalog.find((s) => s.toolId === id);
-      return sku && !sku.includedFree && sku.priceInr > 0 && (!sku.licensed || sku.canConvertOrRenew);
-    });
-    if (remaining.length > 0) setPackCart(pack.id, remaining);
-  }, [hydratedParams, bundleId, packs, catalog]);
-
   const loadQuote = useCallback(async (cycleOverride?: BillingCycle, promoOverride?: string) => {
     const ids = readToolCart();
     const packId = readActivePack();
@@ -135,6 +132,7 @@ export default function SubscriptionCheckoutPage() {
       setQuoting(false);
       return;
     }
+    const seq = ++quoteSeqRef.current;
     setQuoting(true);
     try {
       const { readErpDeploymentMode } = await import("@/lib/erp-deployment");
@@ -146,15 +144,41 @@ export default function SubscriptionCheckoutPage() {
         readErpDeploymentMode(),
         readCartErpModes(),
       );
+      if (seq !== quoteSeqRef.current) return;
       setQuote(data);
       setQuoteError("");
     } catch (err) {
+      if (seq !== quoteSeqRef.current) return;
       setQuote(null);
       setQuoteError(err instanceof Error ? err.message : "Could not load this order");
     } finally {
-      setQuoting(false);
+      if (seq === quoteSeqRef.current) setQuoting(false);
     }
   }, [appliedPromo]);
+
+  // Fill pack tool ids once subscription catalog is available (deep-link ?pack= only).
+  useEffect(() => {
+    if (!hydratedParams || catalog.length === 0) return;
+    const packId = deepLinkPackRef.current;
+    if (!packId) return;
+    const pack = packs.find((p) => p.id === packId);
+    if (!pack) {
+      deepLinkPackRef.current = null;
+      clearActivePack();
+      setBundleId(null);
+      setQuoteError("That pack is not available");
+      return;
+    }
+    const remaining = pack.toolIds.filter((id) => {
+      const sku = catalog.find((s) => s.toolId === id);
+      return sku && !sku.includedFree && sku.priceInr > 0 && (!sku.licensed || sku.canConvertOrRenew);
+    });
+    // Always replace cart with this pack's remaining tools (never reuse leftover cart lines).
+    setPackCart(pack.id, remaining);
+    deepLinkPackRef.current = null;
+    setBundleId(pack.id);
+    void loadQuote(readBillingCycle());
+  }, [hydratedParams, packs, catalog, loadQuote]);
 
   useEffect(() => {
     void refresh();
@@ -575,6 +599,7 @@ export default function SubscriptionCheckoutPage() {
                   toolIds={toolIds}
                   amountInr={amount}
                   billingCycle={effectiveCycle}
+                  durationDays={durationDays}
                   promoCode={quote?.promo?.code}
                   bundleId={bundleId || quote?.bundleId}
                   gateways={gateways}

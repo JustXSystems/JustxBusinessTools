@@ -282,9 +282,14 @@ export async function listAvailableProductBundles(): Promise<ProductBundle[]> {
 
 export function publicBundlePayload(
   bundle: ProductBundle,
-  opts?: { skus?: ToolSku[]; personalUsageMap?: Record<string, boolean> },
+  opts?: {
+    skus?: ToolSku[];
+    personalUsageMap?: Record<string, boolean>;
+    policy?: Parameters<typeof resolveBundleCyclePricing>[0]["policy"];
+  },
 ) {
   const skusById = opts?.skus ? new Map(opts.skus.map((s) => [s.toolId, s])) : null;
+  const annualMonths = Math.max(1, Math.min(12, Math.round(opts?.policy?.defaultAnnualMonths ?? 10)));
   const annualPricing = skusById
     ? resolveBundleCyclePricing({
         toolIds: bundle.toolIds,
@@ -292,9 +297,12 @@ export function publicBundlePayload(
         discountPct: bundle.discountPct,
         fixedPriceInr: bundle.fixedPriceInr,
         cycle: "year",
+        policy: opts?.policy,
       })
     : null;
-  const annualPriceInr = annualPricing ? annualPricing.totalInr : Math.round(bundle.priceInr * 10);
+  const annualPriceInr = annualPricing
+    ? annualPricing.totalInr
+    : Math.round(bundle.priceInr * annualMonths);
   const annualListPriceInr = annualPricing
     ? annualPricing.listPriceInr
     : Math.round(bundle.listPriceInr * 12);
