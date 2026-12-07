@@ -118,4 +118,28 @@ describe("SubscriptionStatusStrip", () => {
     const link = screen.getByRole("link", { name: /Convert to paid/i });
     expect(link.getAttribute("href")).toBe("/subscription/checkout?tool=invoice&cycle=month");
   });
+
+  it("omits yearly savings claims when annual billing is disabled", () => {
+    mockSub = {
+      pendingClaim: null,
+      commercePolicy: {
+        showHomeSubscriptionStrip: true,
+        annualEnabled: false,
+        defaultCheckoutCycleFromNudge: "year",
+        defaultAnnualMonths: 10,
+      },
+      catalog: [
+        {
+          toolId: "invoice",
+          name: "Invoice & Billing",
+          usage: { status: "expiring_soon", isTrial: true, daysLeft: 2 },
+        },
+      ],
+    };
+    render(<SubscriptionStatusStrip />);
+    expect(screen.getByText(/Convert to a paid subscription now to keep uninterrupted access\.$/)).toBeTruthy();
+    expect(screen.queryByText(/on annual/i)).toBeNull();
+    const cta = screen.getByRole("link", { name: /^Convert to paid$/i });
+    expect(cta.getAttribute("href")).toBe("/subscription/checkout?tool=invoice&cycle=month");
+  });
 });

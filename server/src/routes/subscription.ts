@@ -11,7 +11,7 @@ import { recordSaasTransaction } from "../lib/payments/saas.js";
 import { cancelSubscription, getSubscription } from "../lib/subscription.js";
 import { listCatalogPlans, publicPlanPayload } from "../lib/subscription-plans.js";
 import { buildUpiIntent, getUpiPayee, publicPayee } from "../lib/upi/config.js";
-import { createClaim, getLatestClaimForOrg } from "../lib/upi/claims.js";
+import { createClaim, getLatestClaimForOrg, publicPendingClaimPayload } from "../lib/upi/claims.js";
 import { parseToolIds, quoteToolCart, listToolSkus } from "../lib/tool-skus.js";
 import {
   catalogPayload,
@@ -352,6 +352,7 @@ router.get("/", async (_req, res) => {
       recordCounts,
       freemiumRecordLimit: subscription.recordLimit ?? 28,
       nearLimitThresholdPct: commercePolicy.nearLimitThresholdPct,
+      earlyRenewalWindowDays: commercePolicy.earlyRenewalWindowDays,
     });
 
     const licensed = new Set(licenses.map((l) => l.toolId));
@@ -366,16 +367,7 @@ router.get("/", async (_req, res) => {
     }
     const pendingClaim =
       claim && (claim.status === "pending" || claim.status === "rejected")
-        ? {
-            id: claim.id,
-            status: claim.status,
-            utr: claim.utr,
-            amountInr: claim.amountInr,
-            billingCycle: claim.billingCycle,
-            toolIds: claim.toolIds,
-            createdAt: claim.createdAt,
-            reviewNote: claim.reviewNote,
-          }
+        ? publicPendingClaimPayload(claim)
         : null;
 
     const fullCatalog = catalogPayload(skus, licensed, trialConsumed, {
@@ -417,19 +409,7 @@ router.get("/", async (_req, res) => {
         intent: null,
       },
       pendingClaim,
-      latestClaim:
-        claim
-          ? {
-              id: claim.id,
-              status: claim.status,
-              utr: claim.utr,
-              amountInr: claim.amountInr,
-              billingCycle: claim.billingCycle,
-              toolIds: claim.toolIds,
-              createdAt: claim.createdAt,
-              reviewNote: claim.reviewNote,
-            }
-          : null,
+      latestClaim: claim ? publicPendingClaimPayload(claim) : null,
       gateways,
       commercePolicy,
       onpremPricing,
@@ -864,6 +844,14 @@ router.post("/checkout", requireBilling, async (req, res) => {
   try {
     const profileId = getActiveProfileId();
     const orgId = getActiveOrgId();
+    const existingClaim = await getLatestClaimForOrg(orgId);
+    if (existingClaim?.status === "pending") {
+      res.status(409).json({
+        error: `A payment is already waiting for ${BRAND_DEFAULTS.appName} verification`,
+        pendingClaim: publicPendingClaimPayload(existingClaim),
+      });
+      return;
+    }
     const commercePolicy = await getCommercePolicy();
     const bundleId = String(req.body?.bundleId ?? req.body?.packId ?? "").trim();
     const requestedCycle = normalizeBillingCycle(req.body?.billingCycle ?? req.body?.cycle);
@@ -1190,6 +1178,7 @@ router.post("/trial", requireBilling, async (req, res) => {
       recordCounts,
       freemiumRecordLimit: subscription.recordLimit ?? 28,
       nearLimitThresholdPct: commercePolicy.nearLimitThresholdPct,
+      earlyRenewalWindowDays: commercePolicy.earlyRenewalWindowDays,
     });
     const licensedSet = new Set(freshLicenses.map((l) => l.toolId));
     const erpEditions = await loadErpEditions(orgId, freshLicenses);

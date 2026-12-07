@@ -16,6 +16,7 @@ import { erpCloudLineLabel, erpSafeCloudCartMode, isErpSaasToolId } from "@/lib/
 import {
   clearActivePack,
   clearToolCart,
+  ensureDefaultCartErpModes,
   readActivePack,
   readBillingCycle,
   readCartErpModes,
@@ -23,6 +24,7 @@ import {
   setCartErpMode,
   setPackCart,
   writeBillingCycle,
+  writeCartErpModes,
   writeToolCart,
 } from "@/lib/tool-cart";
 import { annualSavingsFromMonths } from "@/lib/annual-savings";
@@ -86,6 +88,9 @@ export default function SubscriptionCheckoutPage() {
     const singleTool = params.get("tool")?.trim();
     const multiTools = params.get("tools")?.trim();
     const packParam = params.get("pack")?.trim();
+    const erpParam = params.get("erp");
+    const deepLinkErp =
+      erpParam === "saas" || erpParam === "onprem" || erpParam === "both" ? erpParam : "saas";
     if (packParam) {
       // Pack tools are filled once catalog loads (see effect below).
       // Clear leftover cart so we don't discount unrelated tools under this pack id.
@@ -109,9 +114,9 @@ export default function SubscriptionCheckoutPage() {
         // Tool deep-links must not keep a stale pack discount from a prior session.
         clearActivePack();
         writeToolCart(ids);
-        // Stamp ERP tools to Cloud SaaS so empty modes never fall back to legacy Hybrid.
+        // Honor ?erp= when present; default Cloud SaaS so empty modes never inherit Hybrid.
         for (const id of ids) {
-          if (isErpSaasToolId(id)) setCartErpMode(id, "saas");
+          if (isErpSaasToolId(id)) setCartErpMode(id, deepLinkErp);
         }
         setBundleId(null);
       }
@@ -218,9 +223,33 @@ export default function SubscriptionCheckoutPage() {
     if (pending?.status === "pending") return;
     if (quote || quoteError) return;
     if (readToolCart().length === 0 && !readActivePack()) {
+      try {
+        sessionStorage.setItem("jbt_toast", "Cart was empty — pick a tool or pack");
+      } catch {
+        /* ignore */
+      }
       router.replace("/subscription");
     }
   }, [hydratedParams, loading, quoting, pending, quote, quoteError, router]);
+
+  // Pending UPI: restore claimed ERP modes / pack and force UPI (no card double-pay).
+  useEffect(() => {
+    if (pending?.status !== "pending") return;
+    setMethod("upi");
+    if (pending.erpModesByTool && Object.keys(pending.erpModesByTool).length > 0) {
+      writeCartErpModes(pending.erpModesByTool);
+    } else {
+      ensureDefaultCartErpModes(pending.toolIds ?? [], "saas");
+    }
+    if (pending.bundleId) {
+      setBundleId(pending.bundleId);
+      try {
+        sessionStorage.setItem("jbt.active-pack", pending.bundleId);
+      } catch {
+        /* ignore */
+      }
+    }
+  }, [pending]);
 
   function handleCycleSwitch(next: BillingCycle) {
     const saved = writeBillingCycle(next);
@@ -257,23 +286,32 @@ export default function SubscriptionCheckoutPage() {
     router.push("/subscription");
   }
 
+  const isPendingUpi = pending?.status === "pending";
   const effectiveCycle: BillingCycle =
-    quote?.billingCycle ?? pending?.billingCycle ?? billingCycle;
-  const amount = quote?.totalInr ?? pending?.amountInr ?? 0;
-  const cartErpModes = readCartErpModes();
-  const rawLines =
-    quote?.lines ??
-    (pending?.toolIds ?? []).map((id) => {
-      const sku = catalog.find((s) => s.toolId === id);
-      const priced = sku ? resolveClientSkuPrice(sku, effectiveCycle) : null;
-      return {
-        toolId: id,
-        name: sku?.name ?? id,
-        category: sku?.category ?? "",
-        priceInr: priced?.priceInr ?? sku?.priceInr ?? 0,
-        billingInterval: effectiveCycle,
-      };
-    });
+    (isPendingUpi ? pending?.billingCycle : undefined) ??
+    quote?.billingCycle ??
+    pending?.billingCycle ??
+    billingCycle;
+  // While UPI is pending, lock the charged amount to the submitted claim (no live re-quote drift).
+  const amount = isPendingUpi
+    ? pending?.amountInr ?? 0
+    : quote?.totalInr ?? pending?.amountInr ?? 0;
+  const cartErpModes = {
+    ...readCartErpModes(),
+    ...(isPendingUpi ? pending?.erpModesByTool ?? {} : {}),
+  };
+  const pendingLines = (pending?.toolIds ?? []).map((id) => {
+    const sku = catalog.find((s) => s.toolId === id);
+    const priced = sku ? resolveClientSkuPrice(sku, effectiveCycle) : null;
+    return {
+      toolId: id,
+      name: sku?.name ?? id,
+      category: sku?.category ?? "",
+      priceInr: priced?.priceInr ?? sku?.priceInr ?? 0,
+      billingInterval: effectiveCycle,
+    };
+  });
+  const rawLines = isPendingUpi ? pendingLines : quote?.lines ?? pendingLines;
   const lines = rawLines.map((line) => {
     if (!isErpSaasToolId(line.toolId)) return line;
     const mode = cartErpModes[line.toolId] ?? "saas";
@@ -584,31 +622,41 @@ export default function SubscriptionCheckoutPage() {
                   onClick={() => setMethod("upi")}
                 >
                   <strong>UPI</strong>
-                  <span>Recommended</span>
+                  <span>{isPendingUpi ? "Awaiting verification" : "Recommended"}</span>
                 </button>
                 <button
                   type="button"
                   role="tab"
                   aria-selected={method === "debit"}
                   className={method === "debit" ? "is-active" : ""}
-                  onClick={() => setMethod("debit")}
+                  disabled={isPendingUpi}
+                  title={isPendingUpi ? "Card checkout is locked while a UPI payment awaits verification" : undefined}
+                  onClick={() => {
+                    if (isPendingUpi) return;
+                    setMethod("debit");
+                  }}
                 >
                   <strong>Debit card</strong>
-                  <span>Via PG</span>
+                  <span>{isPendingUpi ? "Locked" : "Via PG"}</span>
                 </button>
                 <button
                   type="button"
                   role="tab"
                   aria-selected={method === "credit"}
                   className={method === "credit" ? "is-active" : ""}
-                  onClick={() => setMethod("credit")}
+                  disabled={isPendingUpi}
+                  title={isPendingUpi ? "Card checkout is locked while a UPI payment awaits verification" : undefined}
+                  onClick={() => {
+                    if (isPendingUpi) return;
+                    setMethod("credit");
+                  }}
                 >
                   <strong>Credit card</strong>
-                  <span>Via PG</span>
+                  <span>{isPendingUpi ? "Locked" : "Via PG"}</span>
                 </button>
               </div>
 
-              {method === "upi" ? (
+              {isPendingUpi || method === "upi" ? (
                 <UpiPayMethod
                   toolIds={toolIds}
                   amountInr={amount}
@@ -616,8 +664,8 @@ export default function SubscriptionCheckoutPage() {
                   durationDays={durationDays}
                   monthlyDurationDays={policy.monthlyDurationDays}
                   annualDurationDays={policy.annualDurationDays}
-                  promoCode={quote?.promo?.code}
-                  bundleId={bundleId || quote?.bundleId}
+                  promoCode={pending?.promoCode ?? quote?.promo?.code}
+                  bundleId={pending?.bundleId || bundleId || quote?.bundleId}
                   upi={quote?.upi ?? subscription?.upi ?? undefined}
                   pendingClaim={pending}
                   onDone={onPaid}

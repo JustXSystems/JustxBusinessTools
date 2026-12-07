@@ -438,6 +438,21 @@
   font-size: 14px;
   color: var(--text-hi);
 }
+.tm-save-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.tm-hybrid-disclose {
+  margin-top: 6px;
+  align-self: flex-start;
+}
+.tm-cycle-hint {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--text-low);
+}
 
 .tm-results-bar {
   display: flex;

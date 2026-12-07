@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ErpMarketCard } from "@/components/market/ErpMarketCard";
 import { ToolMarketCard } from "@/components/market/ToolMarketCard";
 import { isErpSaasToolId, type ErpDeploymentMode } from "@/lib/erp-deployment";
@@ -20,6 +20,8 @@ import type {
   ToolCatalogSku,
   UserCategory,
 } from "@/lib/types/subscription";
+
+const AUTOSAVE_DISMISS_KEY = "jbt.autosave-nudge-dismissed";
 
 type Props = {
   catalog: ToolCatalogSku[];
@@ -58,11 +60,22 @@ type Props = {
   onToggleErpCart: (sku: ToolCatalogSku, mode: ErpDeploymentMode) => void;
   onUnlockOnPrem: (sku: ToolCatalogSku) => void;
   unlockBusy: string | null;
+  /** Commerce policy: allow Hybrid ERP purchase (progressive disclosure when true). */
+  hybridEnabled?: boolean;
 };
 
 export function DiscoverTab(p: Props) {
   const isIndividual = p.userCategory === "individual";
   const effectiveScope: CatalogScope = isIndividual ? p.scope : "all";
+  const [autosaveDismissed, setAutosaveDismissed] = useState(false);
+
+  useEffect(() => {
+    try {
+      setAutosaveDismissed(sessionStorage.getItem(AUTOSAVE_DISMISS_KEY) === "1");
+    } catch {
+      /* ignore */
+    }
+  }, []);
 
   // Everything the person may see (scope applied), used for the category rail counts.
   const visibleCatalog = useMemo(
@@ -98,7 +111,16 @@ export function DiscoverTab(p: Props) {
     return order.map((category) => ({ category, skus: results.filter((s) => (s.category || "General") === category) }));
   }, [results, p.grouped, p.category]);
 
-  const rec = p.recommendation;
+  const rec = !autosaveDismissed ? p.recommendation : null;
+
+  function dismissAutosave() {
+    try {
+      sessionStorage.setItem(AUTOSAVE_DISMISS_KEY, "1");
+    } catch {
+      /* ignore */
+    }
+    setAutosaveDismissed(true);
+  }
 
   return (
     <div className="tm-discover">
@@ -171,9 +193,14 @@ export function DiscoverTab(p: Props) {
                 {rec.billingCycle === "year" ? "/yr" : "/mo"}.
               </span>
             </div>
-            <button type="button" className="btn btn-primary btn-sm" onClick={() => p.onApplyRecommendation(rec.packId)}>
-              Switch to {rec.packName}
-            </button>
+            <div className="tm-save-banner-actions">
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => p.onApplyRecommendation(rec.packId)}>
+                Switch to {rec.packName}
+              </button>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={dismissAutosave}>
+                Dismiss
+              </button>
+            </div>
           </div>
         ) : null}
 
@@ -262,6 +289,7 @@ export function DiscoverTab(p: Props) {
                       onTrial={() => p.onTrial(sku)}
                       onToggleCart={(mode) => p.onToggleErpCart(sku, mode)}
                       onUnlockOnPrem={() => p.onUnlockOnPrem(sku)}
+                      hybridEnabled={p.hybridEnabled !== false}
                     />
                   ) : (
                   <ToolMarketCard

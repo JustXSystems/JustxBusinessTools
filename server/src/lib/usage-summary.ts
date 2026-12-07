@@ -62,6 +62,8 @@ export function buildWorkspaceUsageTelemetry(input: {
    * Defaults to ~86 to approximate the legacy `limit - 4` heuristic for a 28-record freemium cap.
    */
   nearLimitThresholdPct?: number;
+  /** Days-left window for `expiring_soon` (commercePolicy.earlyRenewalWindowDays). Default 7. */
+  earlyRenewalWindowDays?: number;
   now?: Date;
 }): {
   byTool: Record<string, ToolUsageTelemetry>;
@@ -73,6 +75,10 @@ export function buildWorkspaceUsageTelemetry(input: {
   const nearLimitThresholdPct = Math.max(
     1,
     Math.min(99, Math.round(input.nearLimitThresholdPct ?? 86)),
+  );
+  const earlyRenewalWindowDays = Math.max(
+    1,
+    Math.min(60, Math.round(input.earlyRenewalWindowDays ?? 7)),
   );
 
   const activeLicenseByTool = new Map(licenses.map((l) => [l.toolId, l]));
@@ -122,7 +128,7 @@ export function buildWorkspaceUsageTelemetry(input: {
     if (lic) {
       const isTrial = billingItem?.source === "trial";
       const daysLeft = computeDaysLeft(lic.periodEnd, now);
-      const expiringSoon = daysLeft != null && daysLeft <= 7;
+      const expiringSoon = daysLeft != null && daysLeft <= earlyRenewalWindowDays;
       if (isTrial) {
         summary.trialCount += 1;
         if (expiringSoon) summary.trialsExpiringSoon += 1;

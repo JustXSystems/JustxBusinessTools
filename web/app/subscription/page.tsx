@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { useToast } from "@/components/common/ToastProvider";
 import { usePlatformConfig } from "@/components/config/ConfigProvider";
@@ -63,6 +64,7 @@ import {
   setCartErpMode,
   setPackCart,
   writeBillingCycle,
+  writeCartErpModes,
   writeToolCart,
 } from "@/lib/tool-cart";
 import {
@@ -76,6 +78,7 @@ import {
 import { useBrandCopy } from "@/lib/use-brand-copy";
 
 export default function SubscriptionPage() {
+  const router = useRouter();
   const { user } = useAuth();
   const { config } = usePlatformConfig();
   const { appName, legalName } = useBrandCopy();
@@ -97,6 +100,8 @@ export default function SubscriptionPage() {
   const [unlockBusy, setUnlockBusy] = useState<string | null>(null);
   const [erpMode, setErpMode] = useState<ErpDeploymentMode>("saas");
   const [cartErpModesKey, setCartErpModesKey] = useState("");
+  const [appliedPromo, setAppliedPromo] = useState("");
+  const deepLinkPackRef = useRef<string | null>(null);
 
   const [tab, setTab] = useState<MarketTab>("discover");
   const [searchQuery, setSearchQuery] = useState("");
@@ -167,8 +172,17 @@ export default function SubscriptionPage() {
     const params = new URLSearchParams(window.location.search);
     setTab(parseMarketTab(params.get("tab")));
     const addParam = params.get("add");
+    const packParam = params.get("pack")?.trim();
     const cycleParam = params.get("cycle");
-    const promoParam = params.get("promo")?.trim().toUpperCase();
+    const promoParam =
+      params.get("promo")?.trim().toUpperCase() ||
+      (() => {
+        try {
+          return sessionStorage.getItem("jbt_promo_code")?.trim().toUpperCase() || "";
+        } catch {
+          return "";
+        }
+      })();
     if (cycleParam === "year" || cycleParam === "month") {
       setBillingCycle(writeBillingCycle(cycleParam));
     }
@@ -178,12 +192,33 @@ export default function SubscriptionPage() {
       } catch {
         /* ignore */
       }
-      showToast(`Promo code ${promoParam} ready — it will apply automatically at checkout`);
+      setAppliedPromo(promoParam);
+      if (params.get("promo")?.trim()) {
+        showToast(`Promo code ${promoParam} ready — it will apply automatically at checkout`);
+      }
+    }
+    try {
+      const toastMsg = sessionStorage.getItem("jbt_toast");
+      if (toastMsg) {
+        sessionStorage.removeItem("jbt_toast");
+        showToast(toastMsg);
+      }
+    } catch {
+      /* ignore */
     }
     const erpParam = params.get("erp");
     if (erpParam === "saas" || erpParam === "onprem" || erpParam === "both") {
       // Deep link from the profile tab / My Tools: "Get Cloud SaaS / On-Premise / both".
       setErpMode(writeErpDeploymentMode(erpParam));
+    }
+    if (packParam) {
+      clearActivePack();
+      writeToolCart([]);
+      deepLinkPackRef.current = packParam;
+      setCart([]);
+      setActivePack(packParam);
+      if (!params.get("tab")) setTab("packs");
+      return;
     }
     if (addParam) {
       if (erpParam === "saas" || erpParam === "onprem" || erpParam === "both") {
@@ -277,7 +312,13 @@ export default function SubscriptionPage() {
   }, [payableIds.length, activePack]);
 
   const loadQuote = useCallback(
-    async (ids: string[], packId: string | null, cycle: BillingCycle, mode: ErpDeploymentMode) => {
+    async (
+      ids: string[],
+      packId: string | null,
+      cycle: BillingCycle,
+      mode: ErpDeploymentMode,
+      promo?: string,
+    ) => {
       if (ids.length === 0 && !packId) {
         setQuote(null);
         setQuoteError("");
@@ -295,7 +336,7 @@ export default function SubscriptionPage() {
           ids,
           packId || undefined,
           cycle,
-          undefined,
+          promo || undefined,
           mode,
           modes,
         );
@@ -312,8 +353,45 @@ export default function SubscriptionPage() {
   );
 
   useEffect(() => {
-    void loadQuote(payableIds, activePack, effectiveBillingCycle, erpMode);
-  }, [payableIds, activePack, effectiveBillingCycle, erpMode, cartErpModesKey, priceFingerprint, loadQuote]);
+    void loadQuote(payableIds, activePack, effectiveBillingCycle, erpMode, appliedPromo);
+  }, [
+    payableIds,
+    activePack,
+    effectiveBillingCycle,
+    erpMode,
+    cartErpModesKey,
+    priceFingerprint,
+    appliedPromo,
+    loadQuote,
+  ]);
+
+  // Deep-link ?pack=: fill remaining tools once catalog/packs are ready.
+  useEffect(() => {
+    const packId = deepLinkPackRef.current;
+    if (!packId || catalog.length === 0) return;
+    if (packs.length === 0) return;
+    const pack = packs.find((p) => p.id === packId);
+    deepLinkPackRef.current = null;
+    if (!pack) {
+      clearActivePack();
+      setActivePack(null);
+      showToast("That pack is not available");
+      return;
+    }
+    const remaining = pack.toolIds.filter((id) => {
+      const sku = catalog.find((s) => s.toolId === id);
+      return sku && !sku.includedFree && sku.priceInr > 0 && (!sku.licensed || sku.canConvertOrRenew);
+    });
+    for (const id of remaining) {
+      if (!isErpSaasToolId(id)) continue;
+      const sku = catalog.find((s) => s.toolId === id);
+      setCartErpMode(id, erpSafeCloudCartMode(sku?.erp, "saas"));
+    }
+    const next = setPackCart(pack.id, remaining);
+    setCart(next);
+    setCartErpModesKey(serializeCartErpModes(readCartErpModes()));
+    setActivePack(pack.id);
+  }, [catalog, packs, showToast]);
 
   // While a UPI claim is pending, prefer the claimed tool set so the cart can't diverge.
   useEffect(() => {
@@ -322,15 +400,28 @@ export default function SubscriptionPage() {
     const current = readToolCart();
     const same =
       current.length === claimed.length && claimed.every((id) => current.includes(id));
+    if (pending.erpModesByTool && Object.keys(pending.erpModesByTool).length > 0) {
+      writeCartErpModes(pending.erpModesByTool);
+    } else {
+      ensureDefaultCartErpModes(claimed, "saas");
+    }
+    setCartErpModesKey(serializeCartErpModes(readCartErpModes()));
     if (!same) {
       writeToolCart(claimed);
-      ensureDefaultCartErpModes(claimed, "saas");
-      setCartErpModesKey(serializeCartErpModes(readCartErpModes()));
       setCart(claimed);
+    }
+    if (pending.bundleId) {
+      setActivePack(pending.bundleId);
+      try {
+        sessionStorage.setItem("jbt.active-pack", pending.bundleId);
+      } catch {
+        /* ignore */
+      }
+    } else if (!same) {
       setActivePack(null);
       clearActivePack();
     }
-  }, [pending?.status, pending?.toolIds]);
+  }, [pending?.status, pending?.toolIds, pending?.erpModesByTool, pending?.bundleId]);
 
   // Backfill SaaS for any ERP cart lines still missing a per-tool mode (stale sessions).
   useEffect(() => {
@@ -725,11 +816,53 @@ export default function SubscriptionPage() {
         onApplyRecommendedPack={applyRecommendedPack}
         lines={cartLines}
         quoteError={quoteError}
+        quoting={quoting}
+        onRetryQuote={() =>
+          void loadQuote(payableIds, activePack, effectiveBillingCycle, erpMode, appliedPromo)
+        }
+        promoCode={
+          policy.promosEnabled
+            ? quote?.promo?.code || appliedPromo || null
+            : null
+        }
+        onClearPromo={
+          policy.promosEnabled
+            ? () => {
+                setAppliedPromo("");
+                try {
+                  sessionStorage.removeItem("jbt_promo_code");
+                } catch {
+                  /* ignore */
+                }
+              }
+            : undefined
+        }
+        featuredPromos={
+          policy.promosEnabled && policy.showFeaturedPromoChips
+            ? (quote?.availablePromos ?? [])
+                .slice(0, policy.maxFeaturedPromoChips)
+                .map((p) => ({ code: p.code, label: p.label }))
+            : undefined
+        }
+        onApplyPromo={
+          policy.promosEnabled
+            ? (code) => {
+                const next = code.trim().toUpperCase();
+                setAppliedPromo(next);
+                try {
+                  sessionStorage.setItem("jbt_promo_code", next);
+                } catch {
+                  /* ignore */
+                }
+              }
+            : undefined
+        }
         canCheckout={Boolean(
           quote &&
             payableIds.length > 0 &&
             !quote.onpremQuoteRequired &&
-            pending?.status !== "pending",
+            pending?.status !== "pending" &&
+            !quoting,
         )}
         quoteRequiredMessage={quote?.onpremQuoteRequired ?? null}
         pendingCheckoutMessage={
@@ -785,30 +918,35 @@ export default function SubscriptionPage() {
             joins <strong>My Tools</strong> and can be shown on Home.
           </p>
         </div>
-        <div className="tm-cycle" role="group" aria-label="Billing frequency">
-          <button
-            type="button"
-            className={effectiveBillingCycle === "month" ? "is-active" : ""}
-            onClick={() => handleCycleChange("month")}
-          >
-            Monthly
-          </button>
-          <button
-            type="button"
-            className={effectiveBillingCycle === "year" ? "is-active" : ""}
-            disabled={!policy.annualEnabled}
-            title={
-              policy.annualEnabled
-                ? `Annual billing grants ${policy.annualDurationDays} days and ${annualSavingsFromMonths(policy.defaultAnnualMonths).freeMonthsLabel}`
-                : "Annual billing is disabled"
-            }
-            onClick={() => handleCycleChange("year")}
-          >
-            Yearly{" "}
-            {policy.annualEnabled ? (
-              <em>{annualSavingsFromMonths(policy.defaultAnnualMonths).saveLabel}</em>
-            ) : null}
-          </button>
+        <div>
+          <div className="tm-cycle" role="group" aria-label="Billing frequency">
+            <button
+              type="button"
+              className={effectiveBillingCycle === "month" ? "is-active" : ""}
+              onClick={() => handleCycleChange("month")}
+            >
+              Monthly
+            </button>
+            <button
+              type="button"
+              className={effectiveBillingCycle === "year" ? "is-active" : ""}
+              disabled={!policy.annualEnabled}
+              title={
+                policy.annualEnabled
+                  ? `Annual billing grants ${policy.annualDurationDays} days and ${annualSavingsFromMonths(policy.defaultAnnualMonths).freeMonthsLabel}`
+                  : "Annual billing is disabled"
+              }
+              onClick={() => handleCycleChange("year")}
+            >
+              Yearly{" "}
+              {policy.annualEnabled ? (
+                <em>{annualSavingsFromMonths(policy.defaultAnnualMonths).saveLabel}</em>
+              ) : null}
+            </button>
+          </div>
+          {!policy.annualEnabled ? (
+            <p className="tm-cycle-hint muted">Monthly billing only for this workspace</p>
+          ) : null}
         </div>
       </header>
 
@@ -899,7 +1037,14 @@ export default function SubscriptionPage() {
                 allowBatchTrials={policy.allowBatchStartAllTrials}
                 maxConcurrentTrialsPerOrg={policy.maxConcurrentTrialsPerOrg}
                 activeTrialCount={usageSummary?.trialCount ?? 0}
-                recommendation={!activePack && quote?.recommendedPack ? quote.recommendedPack : null}
+                recommendation={
+                  policy.autoSavePackNudgeEnabled &&
+                  !activePack &&
+                  pending?.status !== "pending" &&
+                  quote?.recommendedPack
+                    ? quote.recommendedPack
+                    : null
+                }
                 onApplyRecommendation={applyRecommendedPack}
                 onAddFree={(ids) => void handleAddFree(ids)}
                 onRemoveFree={(sku) => void handleRemoveFree(sku)}
@@ -909,6 +1054,7 @@ export default function SubscriptionPage() {
                 onToggleErpCart={toggleErp}
                 onUnlockOnPrem={(sku) => void handleUnlockOnPrem(sku)}
                 unlockBusy={unlockBusy}
+                hybridEnabled={policy.erpHybridPurchaseEnabled}
               />
             ) : null}
 
@@ -934,13 +1080,17 @@ export default function SubscriptionPage() {
                 cancellingAll={busy}
                 onRenew={(sku) => {
                   if (cartLockedByPending()) return;
+                  const cycle = policy.defaultCheckoutCycleFromNudge;
                   if (isErpSaasToolId(sku.toolId)) {
-                    ensureErpInCart(sku, erpSafeCloudCartMode(sku.erp));
-                  } else if (!cart.includes(sku.toolId)) {
-                    setCart(addToToolCart(sku.toolId));
-                    setActivePack(null);
+                    setCartErpMode(sku.toolId, erpSafeCloudCartMode(sku.erp));
+                    setErpMode(writeErpDeploymentMode("saas"));
+                    setCartErpModesKey(serializeCartErpModes(readCartErpModes()));
                   }
-                  showToast(`${sku.name} added to cart for ${sku.usage?.isTrial ? "paid conversion" : "early renewal"}`);
+                  router.push(
+                    `/subscription/checkout?tool=${encodeURIComponent(sku.toolId)}&cycle=${cycle}${
+                      isErpSaasToolId(sku.toolId) ? "&erp=saas" : ""
+                    }`,
+                  );
                 }}
                 onCancel={(sku) => void handleCancelSingleTool(sku.toolId, sku.name)}
                 onRemoveFree={(sku) => void handleRemoveFree(sku)}
@@ -969,11 +1119,16 @@ export default function SubscriptionPage() {
                     <h2>IMS &amp; BOS deployment</h2>
                     <div className="tm-deploy">
                       <p>
-                        {erpDeploymentCopy(erpMode).blurb} Default for new cart adds (prefer one edition; Hybrid is
-                        advanced). Tools already in the cart keep their per-line edition unless you update them below.
+                        {erpDeploymentCopy(erpMode).blurb} Default for new cart adds (prefer one edition
+                        {policy.erpHybridPurchaseEnabled ? "; Hybrid is advanced" : ""}). Tools already in the cart keep
+                        their per-line edition unless you change them on the card.
                       </p>
                       <div className="tm-cycle" role="group" aria-label="IMS BOS deployment mode">
-                        {(["saas", "onprem", "both"] as ErpDeploymentMode[]).map((mode) => (
+                        {(
+                          (policy.erpHybridPurchaseEnabled
+                            ? ["saas", "onprem", "both"]
+                            : ["saas", "onprem"]) as ErpDeploymentMode[]
+                        ).map((mode) => (
                           <button
                             key={mode}
                             type="button"
@@ -984,25 +1139,8 @@ export default function SubscriptionPage() {
                                 : erpDeploymentCopy(mode).blurb
                             }
                             onClick={() => {
+                              // Seeds the default for new cart adds only — existing lines keep their edition.
                               setErpMode(writeErpDeploymentMode(mode));
-                              // Rebind cart ERP lines for the new default — but never force Hybrid onto a
-                              // tool whose On-Premise edition is already held (additive Cloud must stay saas).
-                              for (const id of cart) {
-                                if (!isErpSaasToolId(id)) continue;
-                                const sku = catalog.find((s) => s.toolId === id);
-                                const onpremHeld = Boolean(sku?.erp?.onprem?.held);
-                                if (mode === "both" && onpremHeld) {
-                                  setCartErpMode(id, "saas");
-                                  continue;
-                                }
-                                if (mode === "onprem" && onpremHeld) {
-                                  // Already licensed On-Prem — keep additive Cloud as saas if present.
-                                  const current = readCartErpModes()[id];
-                                  if (current === "saas") continue;
-                                }
-                                setCartErpMode(id, mode);
-                              }
-                              setCartErpModesKey(serializeCartErpModes(readCartErpModes()));
                             }}
                           >
                             {erpDeploymentCopy(mode).title}
@@ -1022,7 +1160,7 @@ export default function SubscriptionPage() {
                     subheading="IMS, BOS or Suite — priced separately. Support and services are optional extras."
                   />
                   <ErpInstallKitCard />
-                  <OnPremLicensesPanel />
+                  <OnPremLicensesPanel annualDurationDays={policy.annualDurationDays} />
                 </section>
 
                 <section className="tm-billing-block">
@@ -1046,6 +1184,10 @@ export default function SubscriptionPage() {
                       gstRatePct={policy.gstRatePct}
                       gstPricingMode={policy.gstPricingMode}
                       sacCode={policy.sacCode}
+                      categoryDiscountPct={policy.categoryDiscountPct}
+                      enterpriseMinBranches={policy.enterpriseMinBranches}
+                      stackEarlyRenewalDays={policy.stackEarlyRenewalDays}
+                      annualEnabled={policy.annualEnabled}
                     />
                   </section>
                 ) : null}

@@ -5,6 +5,14 @@ import { AdminEmpty, AdminSection } from "@/components/admin/ui";
 import { SelectField, SwitchField, TextField } from "@/components/admin/ui/AdminFields";
 import { Badge, Button, DataTable, FormGrid, type BosColumn } from "@/components/bos";
 import { api } from "@/lib/api";
+import { DEFAULT_COMMERCE_POLICY, type CommercePolicy } from "@/lib/types/subscription";
+
+function emptyForm(maxPerOrg: number | null = DEFAULT_COMMERCE_POLICY.defaultMaxPerOrg) {
+  return {
+    ...EMPTY_FORM,
+    maxPerOrg: maxPerOrg == null ? "" : String(maxPerOrg),
+  };
+}
 
 type PromoRow = {
   code: string;
@@ -47,7 +55,10 @@ export function PromoCodesPanel({
 }) {
   const fail = onError ?? onMessage;
   const [promos, setPromos] = useState<PromoRow[]>([]);
-  const [form, setForm] = useState(EMPTY_FORM);
+  const [defaultMaxPerOrg, setDefaultMaxPerOrg] = useState<number | null>(
+    DEFAULT_COMMERCE_POLICY.defaultMaxPerOrg,
+  );
+  const [form, setForm] = useState(() => emptyForm());
   const [saving, setSaving] = useState(false);
 
   async function reload() {
@@ -57,6 +68,19 @@ export function PromoCodesPanel({
 
   useEffect(() => {
     void reload().catch((e) => fail(e instanceof Error ? e.message : "Could not load promo codes"));
+    void api<{ policy: CommercePolicy }>("/admin/subscriptions/policy")
+      .then((res) => {
+        const max = res.policy?.defaultMaxPerOrg ?? DEFAULT_COMMERCE_POLICY.defaultMaxPerOrg;
+        setDefaultMaxPerOrg(max);
+        setForm((prev) =>
+          prev.code.trim()
+            ? prev
+            : { ...prev, maxPerOrg: max == null ? "" : String(max) },
+        );
+      })
+      .catch(() => {
+        /* keep defaults */
+      });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -82,7 +106,7 @@ export function PromoCodesPanel({
         }),
       });
       onMessage(`Promo code ${form.code.trim().toUpperCase()} saved.`);
-      setForm(EMPTY_FORM);
+      setForm(emptyForm(defaultMaxPerOrg));
       await reload();
     } catch (err) {
       fail(err instanceof Error ? err.message : "Could not save promo code");

@@ -19,6 +19,7 @@ describe("commerce-policy", () => {
       annualEnabled: false,
       defaultBillingCycle: "year",
       defaultCheckoutCycleFromNudge: "year",
+      erpHybridPurchaseEnabled: false,
     });
 
     expect(p.defaultAnnualMonths).toBe(12);
@@ -30,6 +31,8 @@ describe("commerce-policy", () => {
     // When annual billing is disabled globally, default cycles coerce back to month
     expect(p.defaultBillingCycle).toBe("month");
     expect(p.defaultCheckoutCycleFromNudge).toBe("month");
+    expect(p.erpHybridPurchaseEnabled).toBe(false);
+    expect(DEFAULT_COMMERCE_POLICY.erpHybridPurchaseEnabled).toBe(true);
   });
 
   it("computes category discount cleanly", () => {

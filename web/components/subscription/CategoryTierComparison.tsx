@@ -14,15 +14,24 @@ type Props = {
   gstRatePct?: number;
   gstPricingMode?: GstPricingMode;
   sacCode?: string;
+  categoryDiscountPct?: {
+    individual: number;
+    business: number;
+    enterprise: number;
+  };
+  enterpriseMinBranches?: number;
+  stackEarlyRenewalDays?: boolean;
+  annualEnabled?: boolean;
 };
+
+type TierTone = "cyan" | "emerald" | "violet";
 
 type TierSpec = {
   id: UserCategory;
-  tone: "cyan" | "emerald" | "violet";
+  tone: TierTone;
   badge: string;
   title: string;
   audience: string;
-  highlights: string[];
   ctaLabel: string;
   ctaHref?: string;
 };
@@ -34,12 +43,6 @@ const TIERS: TierSpec[] = [
     badge: "Personal · No GSTIN",
     title: "Solo & Freelancer",
     audience: "Individuals, creators, and personal productivity without GST overhead.",
-    highlights: [
-      "Personal-eligible tools & curated packs",
-      "Free trials with ₹0 MRR & clean consumer estimates",
-      "Modular pay-per-tool pricing + annual billing savings",
-      "Instant upgrade to Business anytime by adding GSTIN",
-    ],
     ctaLabel: "Personal workspace active",
   },
   {
@@ -48,12 +51,6 @@ const TIERS: TierSpec[] = [
     badge: "Business · Single GSTIN",
     title: "SME & GST Operations",
     audience: "Registered businesses running invoicing, inventory, GST compliance, and operations.",
-    highlights: [
-      "Full business tool catalog & Auto-Save bundle packs",
-      "GST Proforma Quotes & Tax Receipts",
-      "Early renewal day-stacking & promo code support",
-      "Real-time per-tool quota telemetry & usage alerts",
-    ],
     ctaLabel: "Add GSTIN in Profile →",
     ctaHref: "/profile",
   },
@@ -63,16 +60,57 @@ const TIERS: TierSpec[] = [
     badge: "Enterprise · Multi-Branch",
     title: "Multi-Branch & Multi-GSTIN",
     audience: "Growing organizations operating across multiple branches, locations, or GSTINs.",
-    highlights: [
-      "Shared org-level licenses across all workspace branches",
-      "Centralized billing, proforma approvals & consolidated receipts",
-      "Enterprise-targeted promo campaigns & dedicated packs",
-      "Per-branch access control & consolidated usage radar",
-    ],
     ctaLabel: "Add another branch →",
     ctaHref: "/profile",
   },
 ];
+
+function buildHighlights(
+  tierId: UserCategory,
+  opts: {
+    annualEnabled: boolean;
+    annualMonths: number;
+    gstHighlight: string;
+    categoryDiscountPct: { individual: number; business: number; enterprise: number };
+    enterpriseMinBranches: number;
+    stackEarlyRenewalDays: boolean;
+  },
+): string[] {
+  const discount = opts.categoryDiscountPct[tierId] ?? 0;
+  const discountLine =
+    discount > 0 ? `${discount}% automatic category discount on eligible SaaS lines` : null;
+  const annualLine = opts.annualEnabled
+    ? `Modular pay-per-tool pricing + annual billing savings (−${annualSavingsFromMonths(opts.annualMonths).savingsPct}%)`
+    : "Modular pay-per-tool monthly pricing";
+
+  if (tierId === "individual") {
+    return [
+      "Personal-eligible tools & curated packs",
+      "Free trials with ₹0 MRR & clean consumer estimates",
+      annualLine,
+      ...(discountLine ? [discountLine] : []),
+      "Instant upgrade to Business anytime by adding GSTIN",
+    ];
+  }
+  if (tierId === "business") {
+    return [
+      "Full business tool catalog & Auto-Save bundle packs",
+      opts.gstHighlight,
+      ...(opts.stackEarlyRenewalDays
+        ? ["Early renewal day-stacking & promo code support"]
+        : ["Early renewal window & promo code support"]),
+      ...(discountLine ? [discountLine] : []),
+      "Real-time per-tool quota telemetry & usage alerts",
+    ];
+  }
+  return [
+    `Shared org-level licenses across ${opts.enterpriseMinBranches}+ workspace branches`,
+    "Centralized billing, proforma approvals & consolidated receipts",
+    "Enterprise-targeted promo campaigns & dedicated packs",
+    ...(discountLine ? [discountLine] : []),
+    "Per-branch access control & consolidated usage radar",
+  ];
+}
 
 export function CategoryTierComparison({
   currentCategory,
@@ -83,6 +121,10 @@ export function CategoryTierComparison({
   gstRatePct = 18,
   gstPricingMode = "inclusive",
   sacCode = "998314",
+  categoryDiscountPct = { individual: 0, business: 0, enterprise: 0 },
+  enterpriseMinBranches = 2,
+  stackEarlyRenewalDays = true,
+  annualEnabled = true,
 }: Props) {
   const annual = annualSavingsFromMonths(annualMonths);
   const gstHighlight = `GST ${gstRatePct}% ${gstPricingMode} Proforma Quotes & Tax Receipts (SAC ${sacCode})`;
@@ -97,18 +139,22 @@ export function CategoryTierComparison({
             seat fees.
           </p>
         </div>
-        {billingCycle === "month" ? (
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() => onSelectCycle("year")}
-          >
-            Preview yearly savings (−{annual.savingsPct}%)
-          </button>
+        {annualEnabled ? (
+          billingCycle === "month" ? (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => onSelectCycle("year")}
+            >
+              Preview yearly savings (−{annual.savingsPct}%)
+            </button>
+          ) : (
+            <span className="sub-tier-pill is-emerald">
+              Yearly active · {annual.freeMonthsLabel}
+            </span>
+          )
         ) : (
-          <span className="sub-tier-pill is-emerald">
-            Yearly active · {annual.freeMonthsLabel}
-          </span>
+          <span className="sub-tier-pill is-cyan">Monthly billing only</span>
         )}
       </div>
 
@@ -118,12 +164,18 @@ export function CategoryTierComparison({
           const isLower =
             (currentCategory === "business" && tier.id === "individual") ||
             (currentCategory === "enterprise" && tier.id !== "enterprise");
-          const highlights =
-            tier.id === "business"
-              ? tier.highlights.map((item) =>
-                  item.startsWith("GST ") ? gstHighlight : item,
-                )
-              : tier.highlights;
+          const highlights = buildHighlights(tier.id, {
+            annualEnabled,
+            annualMonths,
+            gstHighlight,
+            categoryDiscountPct,
+            enterpriseMinBranches,
+            stackEarlyRenewalDays,
+          });
+          const badge =
+            tier.id === "enterprise"
+              ? `Enterprise · ${enterpriseMinBranches}+ branches`
+              : tier.badge;
 
           return (
             <article
@@ -131,7 +183,7 @@ export function CategoryTierComparison({
               className={`sub-tier-card is-${tier.tone}${isCurrent ? " is-current" : ""}`}
             >
               <div className="sub-tier-card-top">
-                <span className={`sub-tier-pill is-${tier.tone}`}>{tier.badge}</span>
+                <span className={`sub-tier-pill is-${tier.tone}`}>{badge}</span>
                 {isCurrent ? <span className="sub-tier-current-tag">Current tier</span> : null}
               </div>
               <h3>{tier.title}</h3>
@@ -145,7 +197,7 @@ export function CategoryTierComparison({
                 {isCurrent ? (
                   <span className="muted">
                     {tier.id === "enterprise"
-                      ? `Active across ${Math.max(2, branchCount)} branches`
+                      ? `Active across ${Math.max(enterpriseMinBranches, branchCount)} branches`
                       : "Active on this workspace"}
                   </span>
                 ) : isLower ? (

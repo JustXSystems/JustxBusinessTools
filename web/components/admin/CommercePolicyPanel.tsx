@@ -424,6 +424,13 @@ export function CommercePolicyPanel({ onMessage, onError }: Props) {
               setPolicy((p) => ({ ...p, stackEarlyRenewalDays }))
             }
           />
+          <SwitchField
+            label="Allow Hybrid ERP purchase in storefront"
+            checked={policy.erpHybridPurchaseEnabled}
+            onChange={(erpHybridPurchaseEnabled) =>
+              setPolicy((p) => ({ ...p, erpHybridPurchaseEnabled }))
+            }
+          />
           <TextField
             label="Renewal sweep lookahead (days)"
             type="number"

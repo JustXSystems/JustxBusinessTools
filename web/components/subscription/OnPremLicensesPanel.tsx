@@ -3,8 +3,10 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { useToast } from "@/components/common/ToastProvider";
+import { useSubscription } from "@/hooks/useSubscription";
 import { api } from "@/lib/api";
 import { canManageBilling } from "@/lib/auth-access";
+import { DEFAULT_COMMERCE_POLICY } from "@/lib/types/subscription";
 
 type CustomerLicense = {
   id: number;
@@ -27,9 +29,19 @@ type CustomerLicense = {
 
 type PublicKeyInfo = { kid: string; publicKeyPem: string } | null;
 
-export function OnPremLicensesPanel() {
+export function OnPremLicensesPanel({
+  annualDurationDays,
+}: {
+  /** Override from parent; otherwise read from subscription commerce policy. */
+  annualDurationDays?: number;
+} = {}) {
   const { user } = useAuth();
   const { showToast } = useToast();
+  const { subscription } = useSubscription();
+  const extendDays =
+    annualDurationDays ??
+    subscription?.commercePolicy?.annualDurationDays ??
+    DEFAULT_COMMERCE_POLICY.annualDurationDays;
   const [licenses, setLicenses] = useState<CustomerLicense[]>([]);
   const [publicKey, setPublicKey] = useState<PublicKeyInfo>(null);
   const [loaded, setLoaded] = useState(false);
@@ -72,7 +84,7 @@ export function OnPremLicensesPanel() {
         note: note.trim() || null,
       };
       if (requestType === "renewal") {
-        payload.extendDays = 365;
+        payload.extendDays = extendDays;
       } else if (requestType === "upgrade") {
         payload.desiredProduct = desiredProduct;
         if (desiredSeats.trim()) payload.desiredMaxUsers = Number(desiredSeats);

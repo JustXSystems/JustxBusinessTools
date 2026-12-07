@@ -102,6 +102,60 @@ describe("buildWorkspaceUsageTelemetry", () => {
     expect(summary.hardLockedCount).toBe(1);
   });
 
+  it("uses earlyRenewalWindowDays for expiring_soon (not hardcoded 7)", () => {
+    const now = new Date("2026-12-01T12:00:00.000Z");
+    const skus: ToolSku[] = [makeSku({ toolId: "quotation", name: "Quotation" })];
+    const licenses: ToolLicense[] = [
+      {
+        toolId: "quotation",
+        name: "Quotation",
+        status: "active",
+        periodEnd: "2026-12-06T00:00:00.000Z", // 5 days left
+        sourceClaimId: null,
+        recordLimitOverride: null,
+        businessProfileId: 1,
+      },
+    ];
+    const billingItems: SubscriptionItem[] = [
+      {
+        toolId: "quotation",
+        name: "Quotation",
+        unitPriceInr: 199,
+        quantity: 1,
+        status: "active",
+        source: "paid",
+        externalRef: "txn:1",
+        periodEnd: "2026-12-06T00:00:00.000Z",
+        createdAt: null,
+        updatedAt: null,
+      },
+    ];
+
+    const tight = buildWorkspaceUsageTelemetry({
+      skus,
+      licenses,
+      billingItems,
+      recordCounts: { quotation: 1 },
+      freemiumRecordLimit: 28,
+      earlyRenewalWindowDays: 3,
+      now,
+    });
+    expect(tight.byTool.quotation.status).toBe("licensed");
+    expect(tight.summary.licensesExpiringSoon).toBe(0);
+
+    const wide = buildWorkspaceUsageTelemetry({
+      skus,
+      licenses,
+      billingItems,
+      recordCounts: { quotation: 1 },
+      freemiumRecordLimit: 28,
+      earlyRenewalWindowDays: 14,
+      now,
+    });
+    expect(wide.byTool.quotation.status).toBe("expiring_soon");
+    expect(wide.summary.licensesExpiringSoon).toBe(1);
+  });
+
   it("uses nearLimitThresholdPct (not legacy limit-4) for near_limit", () => {
     const skus: ToolSku[] = [makeSku({ toolId: "vendors", name: "Vendors" })];
 

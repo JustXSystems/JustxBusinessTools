@@ -53,7 +53,9 @@ export function SubscriptionStatusStrip() {
           </strong>
           <span>
             {isTrial
-              ? `Convert to a paid subscription now to keep uninterrupted access — ${annual.saveLabel.toLowerCase()} on annual.`
+              ? policy.annualEnabled
+                ? `Convert to a paid subscription now to keep uninterrupted access — ${annual.saveLabel.toLowerCase()} on annual.`
+                : "Convert to a paid subscription now to keep uninterrupted access."
               : "Renew early to extend your active license without downtime."}
           </span>
         </div>
@@ -62,7 +64,7 @@ export function SubscriptionStatusStrip() {
             href={`/subscription/checkout?tool=${encodeURIComponent(expiringTool.toolId)}&cycle=${nudgeCycle}`}
             className="btn btn-primary btn-sm"
           >
-            {nudgeCycle === "year"
+            {nudgeCycle === "year" && policy.annualEnabled
               ? isTrial
                 ? `Convert yearly (−${annual.savingsPct}%)`
                 : `Renew yearly (−${annual.savingsPct}%)`

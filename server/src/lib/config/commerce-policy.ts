@@ -31,6 +31,8 @@ export type CommercePolicy = {
   stackEarlyRenewalDays: boolean;
   renewalSweepDays: number;
   urgentWarningDays: number;
+  /** When false, Hybrid purchase stays hidden behind progressive disclosure (or fully off in store). */
+  erpHybridPurchaseEnabled: boolean;
 
   // 4. Tax, Proforma Quote & Receipt Controls
   gstEnabled: boolean;
@@ -80,6 +82,7 @@ export const DEFAULT_COMMERCE_POLICY: CommercePolicy = {
   stackEarlyRenewalDays: true,
   renewalSweepDays: 14,
   urgentWarningDays: 3,
+  erpHybridPurchaseEnabled: true,
 
   gstEnabled: true,
   gstRatePct: 18,
@@ -209,6 +212,7 @@ export function normalizeCommercePolicy(raw: unknown): CommercePolicy {
     stackEarlyRenewalDays: boolVal(src.stackEarlyRenewalDays, d.stackEarlyRenewalDays),
     renewalSweepDays: clampInt(src.renewalSweepDays, 1, 90, d.renewalSweepDays),
     urgentWarningDays: clampInt(src.urgentWarningDays, 1, 14, d.urgentWarningDays),
+    erpHybridPurchaseEnabled: boolVal(src.erpHybridPurchaseEnabled, d.erpHybridPurchaseEnabled),
 
     gstEnabled: boolVal(src.gstEnabled, d.gstEnabled),
     gstRatePct: clampPct(src.gstRatePct, 0, 28, d.gstRatePct),

@@ -8,12 +8,56 @@ import {
   periodEndForCycle,
   type BillingCycle,
 } from "../pricing-engine.js";
+import { parseErpModesByTool, type ErpMode } from "../config/onprem-pricing.js";
 import { parseToolIds } from "../tool-skus.js";
 import { ensureUpiSchema } from "./config.js";
 import { notifyClaimDecision, notifyClaimSubmitted } from "./notify.js";
 import { publishNotification } from "../notification-publish.js";
 import { getActiveOrgId } from "../request-context.js";
 import { isPlatformAdmin, orgEqualsSql, orgScopeParams } from "../platform-admin.js";
+
+/** Commerce metadata embedded in claim notes at submit time. */
+export function parseUpiClaimCommerceNotes(notes: string | null | undefined): {
+  erpDeploymentMode: ErpMode | null;
+  erpModesByTool: Record<string, ErpMode>;
+  suiteApplied: boolean;
+  promoCode: string | null;
+} {
+  const text = String(notes ?? "");
+  const modeMatch = text.match(/\[erpMode:(saas|onprem|both)\]/i);
+  const modesMatch = text.match(/\[erpModes:([^\]]+)\]/i);
+  const suiteMatch = text.match(/\[suiteApplied:1\]/i);
+  const promoMatch = text.match(/\[Promo\s+([A-Z0-9_-]+):/i);
+  const modeRaw = modeMatch?.[1]?.toLowerCase();
+  const erpDeploymentMode: ErpMode | null =
+    modeRaw === "saas" || modeRaw === "onprem" || modeRaw === "both" ? modeRaw : null;
+  return {
+    erpDeploymentMode,
+    erpModesByTool: parseErpModesByTool(modesMatch?.[1] ?? ""),
+    suiteApplied: Boolean(suiteMatch),
+    promoCode: promoMatch?.[1] ? String(promoMatch[1]).toUpperCase() : null,
+  };
+}
+
+export function publicPendingClaimPayload(claim: UpiClaim) {
+  const commerce = parseUpiClaimCommerceNotes(claim.notes);
+  const packMatch = /^pack:(.+)$/i.exec(claim.planId);
+  return {
+    id: claim.id,
+    status: claim.status,
+    utr: claim.utr,
+    amountInr: claim.amountInr,
+    billingCycle: claim.billingCycle,
+    toolIds: claim.toolIds,
+    createdAt: claim.createdAt,
+    reviewNote: claim.reviewNote,
+    bundleId: packMatch?.[1] ? String(packMatch[1]) : null,
+    erpDeploymentMode: commerce.erpDeploymentMode,
+    erpModesByTool: commerce.erpModesByTool,
+    suiteApplied: commerce.suiteApplied,
+    promoCode: commerce.promoCode,
+  };
+}
 
 export type UpiClaim = {
   id: number;
@@ -228,12 +272,8 @@ export async function reviewClaim(
         externalRef: claim.utr,
       });
     } else {
-      const notes = String(claim.notes ?? "");
-      const modeMatch = notes.match(/\[erpMode:(saas|onprem|both)\]/i);
-      const modesMatch = notes.match(/\[erpModes:([^\]]+)\]/i);
-      const suiteMatch = notes.match(/\[suiteApplied:1\]/i);
+      const commerce = parseUpiClaimCommerceNotes(claim.notes);
       const { normalizeErpDeploymentMode } = await import("../commerce.js");
-      const { parseErpModesByTool } = await import("../config/onprem-pricing.js");
       await activateToolCommerce({
         profileId: claim.profileId,
         orgId: claim.organizationId,
@@ -242,9 +282,9 @@ export async function reviewClaim(
         sourceClaimId: claim.id,
         externalRef: claim.utr,
         periodEnd,
-        erpDeploymentMode: normalizeErpDeploymentMode(modeMatch?.[1] ?? null),
-        erpModesByTool: parseErpModesByTool(modesMatch?.[1] ?? ""),
-        onPremSuiteApplied: Boolean(suiteMatch),
+        erpDeploymentMode: normalizeErpDeploymentMode(commerce.erpDeploymentMode),
+        erpModesByTool: commerce.erpModesByTool,
+        onPremSuiteApplied: commerce.suiteApplied,
       });
     }
     await recordSaasTransaction(

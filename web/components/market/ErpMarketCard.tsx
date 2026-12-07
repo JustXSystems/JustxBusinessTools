@@ -37,6 +37,8 @@ type Props = {
   /** Add to / remove from the cart with the chosen deployment mode. */
   onToggleCart: (mode: ErpDeploymentMode) => void;
   onUnlockOnPrem: () => void;
+  /** When false, Hybrid is not offered. Default true with progressive disclosure. */
+  hybridEnabled?: boolean;
 };
 
 function EditionRow({ title, held, label }: { title: string; held: boolean; label: string }) {
@@ -66,6 +68,7 @@ export function ErpMarketCard({
   onTrial,
   onToggleCart,
   onUnlockOnPrem,
+  hybridEnabled = true,
 }: Props) {
   const scenario = erpScenario(sku.erp);
   const options = erpOptions(scenario);
@@ -85,13 +88,23 @@ export function ErpMarketCard({
   const hybridCopy = erpHybridAddSaasCopy();
 
   const buyOptions = options.filter((o) => erpModeForOption(o.id) !== null);
+  const hybridOption = buyOptions.find((o) => o.id === "buy_both");
+  const primaryBuyOptions = buyOptions.filter((o) => o.id !== "buy_both");
+  const [hybridOpen, setHybridOpen] = useState(false);
+  const showHybrid = Boolean(hybridEnabled && hybridOption && (hybridOpen || erpMode === "both"));
+  const visibleBuyOptions =
+    hybridEnabled && hybridOption
+      ? showHybrid
+        ? [...primaryBuyOptions, hybridOption]
+        : primaryBuyOptions
+      : primaryBuyOptions;
   const [choice, setChoice] = useState<ErpOptionId>(erpBuyChoiceFromMode(erpMode));
   useEffect(() => {
     const next = erpBuyChoiceFromMode(erpMode);
-    if (buyOptions.some((o) => o.id === next)) setChoice(next);
-    else if (buyOptions[0]) setChoice(buyOptions[0].id);
-  }, [erpMode, scenario]); // eslint-disable-line react-hooks/exhaustive-deps -- buyOptions derived from scenario
-  const chosen = buyOptions.find((o) => o.id === choice) ?? buyOptions[0];
+    if (visibleBuyOptions.some((o) => o.id === next)) setChoice(next);
+    else if (visibleBuyOptions[0]) setChoice(visibleBuyOptions[0].id);
+  }, [erpMode, scenario, showHybrid, hybridEnabled]); // eslint-disable-line react-hooks/exhaustive-deps -- options derived from scenario
+  const chosen = visibleBuyOptions.find((o) => o.id === choice) ?? visibleBuyOptions[0];
   const chosenMode = chosen ? erpModeForOption(chosen.id) : null;
 
   const needsOnPremPrice = chosenMode === "onprem" || chosenMode === "both";
@@ -193,23 +206,37 @@ export function ErpMarketCard({
         </div>
       ) : (
         <>
-          {scenario === "none" && buyOptions.length > 0 ? (
-            <div className="tm-modes" role="radiogroup" aria-label="Choose how to run it">
-              {buyOptions.map((o) => (
+          {scenario === "none" && visibleBuyOptions.length > 0 ? (
+            <>
+              <div className="tm-modes" role="radiogroup" aria-label="Choose how to run it">
+                {visibleBuyOptions.map((o) => (
+                  <button
+                    key={o.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={choice === o.id}
+                    className={`${choice === o.id ? "is-active" : ""}${o.advanced ? " is-advanced" : ""}`}
+                    title={o.hint}
+                    onClick={() => setChoice(o.id)}
+                  >
+                    {o.label}
+                    {o.advanced ? <em> advanced</em> : null}
+                  </button>
+                ))}
+              </div>
+              {hybridEnabled && hybridOption && !showHybrid ? (
                 <button
-                  key={o.id}
                   type="button"
-                  role="radio"
-                  aria-checked={choice === o.id}
-                  className={`${choice === o.id ? "is-active" : ""}${o.advanced ? " is-advanced" : ""}`}
-                  title={o.hint}
-                  onClick={() => setChoice(o.id)}
+                  className="btn btn-ghost btn-sm tm-hybrid-disclose"
+                  onClick={() => {
+                    setHybridOpen(true);
+                    setChoice("buy_both");
+                  }}
                 >
-                  {o.label}
-                  {o.advanced ? <em> advanced</em> : null}
+                  Need both?
                 </button>
-              ))}
-            </div>
+              ) : null}
+            </>
           ) : null}
 
           {scenario === "onprem_only" ? (

@@ -12,6 +12,8 @@ type Props = {
   isIndividual: boolean;
   billingAllowed: boolean;
   onAddPack: (pack: ProductPack) => void;
+  /** Optional override when selected pack should leave the storefront for checkout. */
+  onCheckout?: () => void;
 };
 
 /**
@@ -27,7 +29,16 @@ export function packRemainingToolIds(pack: ProductPack, catalog: ReadonlyArray<T
   });
 }
 
-export function PacksTab({ packs, catalog, cycle, activePack, isIndividual, billingAllowed, onAddPack }: Props) {
+export function PacksTab({
+  packs,
+  catalog,
+  cycle,
+  activePack,
+  isIndividual,
+  billingAllowed,
+  onAddPack,
+  onCheckout,
+}: Props) {
   if (packs.length === 0) {
     return (
       <div className="tm-empty">
@@ -88,10 +99,20 @@ export function PacksTab({ packs, catalog, cycle, activePack, isIndividual, bill
                 <Link href="/profile" className="btn btn-secondary btn-sm">
                   Requires Business GSTIN
                 </Link>
+              ) : selected && remaining.length > 0 && billingAllowed ? (
+                onCheckout ? (
+                  <button type="button" className="btn btn-primary btn-sm" onClick={onCheckout}>
+                    Checkout pack
+                  </button>
+                ) : (
+                  <Link href="/subscription/checkout" className="btn btn-primary btn-sm">
+                    Checkout pack
+                  </Link>
+                )
               ) : (
                 <button
                   type="button"
-                  className={selected ? "btn btn-secondary btn-sm" : "btn btn-primary btn-sm"}
+                  className="btn btn-primary btn-sm"
                   disabled={remaining.length === 0 || !billingAllowed}
                   onClick={() => onAddPack(pack)}
                 >
@@ -99,9 +120,7 @@ export function PacksTab({ packs, catalog, cycle, activePack, isIndividual, bill
                     ? "You own all of these"
                     : !billingAllowed
                       ? "Owner/Admin only"
-                      : selected
-                        ? "Pack in cart"
-                        : "Add pack to cart"}
+                      : "Add pack to cart"}
                 </button>
               )}
             </footer>

@@ -97,6 +97,27 @@ describe("CategoryTierComparison", () => {
     expect(screen.getByText("Active across 4 branches")).toBeTruthy();
     expect(screen.getByText(/Yearly active/i)).toBeTruthy();
   });
+
+  it("surfaces category discount and omits yearly savings when annual is disabled", () => {
+    render(
+      <CategoryTierComparison
+        currentCategory="business"
+        branchCount={1}
+        billingCycle="month"
+        onSelectCycle={vi.fn()}
+        annualEnabled={false}
+        categoryDiscountPct={{ individual: 0, business: 8, enterprise: 12 }}
+        stackEarlyRenewalDays={false}
+        enterpriseMinBranches={3}
+      />,
+    );
+    expect(screen.getByText("Monthly billing only")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Preview yearly savings/i })).toBeNull();
+    expect(screen.getByText(/8% automatic category discount/i)).toBeTruthy();
+    expect(screen.getByText(/Early renewal window & promo code support/i)).toBeTruthy();
+    expect(screen.queryByText(/day-stacking/i)).toBeNull();
+    expect(screen.getByText(/Enterprise · 3\+ branches/i)).toBeTruthy();
+  });
 });
 
 describe("StoreCartDock", () => {
@@ -147,6 +168,36 @@ describe("StoreCartDock", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Clear cart/i }));
     expect(onClear).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows Updating price… while quoting and Retry pricing when quote fails", () => {
+    const onRetry = vi.fn();
+    const { rerender } = render(
+      <StoreCartDock
+        itemCount={1}
+        totalLabel="Pricing…"
+        lines={[{ id: "invoice", name: "Invoice", priceLabel: "…" }]}
+        canCheckout={false}
+        quoting={true}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Cart/i }));
+    expect(screen.getByRole("button", { name: /Updating price/i })).toBeDisabled();
+
+    rerender(
+      <StoreCartDock
+        itemCount={1}
+        totalLabel="—"
+        lines={[{ id: "invoice", name: "Invoice", priceLabel: "—" }]}
+        canCheckout={false}
+        quoting={false}
+        quoteError="Could not price the cart"
+        onRetryQuote={onRetry}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Retry pricing/i }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
   });
 });
 

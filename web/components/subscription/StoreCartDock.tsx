@@ -15,6 +15,8 @@ export type StoreCartLine = {
   priceLabel: string;
 };
 
+type FeaturedPromo = { code: string; label?: string };
+
 type Props = {
   itemCount: number;
   totalLabel: string;
@@ -37,6 +39,12 @@ type Props = {
   onApplyRecommendedPack?: (packId: string) => void;
   lines: StoreCartLine[];
   quoteError?: string;
+  quoting?: boolean;
+  onRetryQuote?: () => void;
+  promoCode?: string | null;
+  onClearPromo?: () => void;
+  featuredPromos?: FeaturedPromo[];
+  onApplyPromo?: (code: string) => void;
   canCheckout: boolean;
   /** On-Prem custom-quote cart — hide pay CTA and show sales guidance. */
   quoteRequiredMessage?: string | null;
@@ -71,6 +79,12 @@ export function StoreCartDock({
   onApplyRecommendedPack,
   lines,
   quoteError,
+  quoting = false,
+  onRetryQuote,
+  promoCode = null,
+  onClearPromo,
+  featuredPromos,
+  onApplyPromo,
   canCheckout,
   quoteRequiredMessage = null,
   pendingCheckoutMessage = null,
@@ -112,6 +126,60 @@ export function StoreCartDock({
   useEffect(() => {
     setSalesMailto(salesQuoteMailto());
   }, []);
+
+  const appliedPromo = promoCode?.trim() || null;
+  const featured = featuredPromos?.filter((p) => p.code?.trim()) ?? [];
+
+  function renderPrimaryCta() {
+    if (quoteRequiredMessage) {
+      return (
+        <a className="btn btn-primary" href={salesMailto}>
+          Request sales quote
+        </a>
+      );
+    }
+    if (pendingCheckoutMessage) {
+      return (
+        <Link
+          className="btn btn-primary"
+          href="/subscription/checkout"
+          onClick={() => setOpen(false)}
+        >
+          View pending checkout
+        </Link>
+      );
+    }
+    if (quoting) {
+      return (
+        <button type="button" className="btn btn-primary" disabled aria-busy="true">
+          Updating price…
+        </button>
+      );
+    }
+    if (quoteError && onRetryQuote) {
+      return (
+        <button type="button" className="btn btn-primary" onClick={() => onRetryQuote()}>
+          Retry pricing
+        </button>
+      );
+    }
+    if (canCheckout) {
+      return (
+        <Link
+          className="btn btn-primary"
+          href="/subscription/checkout"
+          onClick={() => setOpen(false)}
+        >
+          Proceed to checkout
+        </Link>
+      );
+    }
+    return (
+      <button type="button" className="btn btn-primary" disabled>
+        Proceed to checkout
+      </button>
+    );
+  }
 
   return (
     <div
@@ -242,6 +310,35 @@ export function StoreCartDock({
           </div>
         ) : null}
 
+        {appliedPromo || (featured.length > 0 && onApplyPromo) ? (
+          <div className="co-promo-chips" aria-label="Promo codes">
+            {appliedPromo ? (
+              <button
+                type="button"
+                className="co-promo-chip is-applied"
+                onClick={() => onClearPromo?.()}
+                title={onClearPromo ? "Clear promo" : undefined}
+              >
+                <strong>{appliedPromo}</strong>
+                <span>{onClearPromo ? "Clear" : "Applied"}</span>
+              </button>
+            ) : null}
+            {!appliedPromo && onApplyPromo
+              ? featured.map((offer) => (
+                  <button
+                    key={offer.code}
+                    type="button"
+                    className="co-promo-chip"
+                    onClick={() => onApplyPromo(offer.code)}
+                  >
+                    <strong>{offer.code}</strong>
+                    <span>{offer.label || "Apply"}</span>
+                  </button>
+                ))
+              : null}
+          </div>
+        ) : null}
+
         {savingsLabel ? <p className="store-cart-savings">{savingsLabel}</p> : null}
         {annualSavingsLabel ? <p className="store-cart-savings">{annualSavingsLabel}</p> : null}
         {categoryDiscountLabel ? <p className="store-cart-savings">{categoryDiscountLabel}</p> : null}
@@ -274,32 +371,13 @@ export function StoreCartDock({
         {quoteError ? <p className="field-error">{quoteError}</p> : null}
 
         <div className="store-cart-panel-actions">
-          {quoteRequiredMessage ? (
-            <a className="btn btn-primary" href={salesMailto}>
-              Request sales quote
-            </a>
-          ) : pendingCheckoutMessage ? (
-            <Link
-              className="btn btn-primary"
-              href="/subscription/checkout"
-              onClick={() => setOpen(false)}
-            >
-              View pending checkout
-            </Link>
-          ) : canCheckout ? (
-            <Link
-              className="btn btn-primary"
-              href="/subscription/checkout"
-              onClick={() => setOpen(false)}
-            >
-              Proceed to checkout
-            </Link>
-          ) : (
-            <button type="button" className="btn btn-primary" disabled>
-              Proceed to checkout
-            </button>
-          )}
-          {canCheckout && !quoteRequiredMessage && !pendingCheckoutMessage && onDownloadProforma ? (
+          {renderPrimaryCta()}
+          {canCheckout &&
+          !quoting &&
+          !quoteError &&
+          !quoteRequiredMessage &&
+          !pendingCheckoutMessage &&
+          onDownloadProforma ? (
             <button
               type="button"
               className="btn btn-secondary btn-sm"

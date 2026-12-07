@@ -229,6 +229,8 @@ export type CommercePolicy = {
   stackEarlyRenewalDays: boolean;
   renewalSweepDays: number;
   urgentWarningDays: number;
+  /** When false, storefront hides Hybrid until "Need both?" disclosure (or keeps it off). */
+  erpHybridPurchaseEnabled: boolean;
 
   gstEnabled: boolean;
   gstRatePct: number;
@@ -382,6 +384,7 @@ export const DEFAULT_COMMERCE_POLICY: CommercePolicy = {
   stackEarlyRenewalDays: true,
   renewalSweepDays: 14,
   urgentWarningDays: 3,
+  erpHybridPurchaseEnabled: true,
   gstEnabled: true,
   gstRatePct: 18,
   gstPricingMode: "inclusive",
@@ -420,6 +423,12 @@ export type PendingUpiClaim = {
   toolIds?: string[];
   createdAt: string;
   reviewNote: string | null;
+  /** Pack/bundle id when claim was a pack checkout (`pack:<id>`). */
+  bundleId?: string | null;
+  erpDeploymentMode?: "saas" | "onprem" | "both" | null;
+  erpModesByTool?: Record<string, "saas" | "onprem" | "both">;
+  suiteApplied?: boolean;
+  promoCode?: string | null;
 };
 
 export type PayGatewayOption = {

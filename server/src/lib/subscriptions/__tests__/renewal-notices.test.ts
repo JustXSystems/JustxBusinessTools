@@ -104,6 +104,27 @@ describe("renewal-notices copy & deep links", () => {
     expect(renew.body).not.toMatch(/save \d+%/i);
   });
 
+  it("omits stacking copy when stackEarlyRenewalDays is false", () => {
+    const renew = buildRenewalNotificationCopy(
+      {
+        organizationId: 9,
+        organizationName: "Solo Studio",
+        planId: "tool:ims",
+        planName: "Inventory",
+        toolId: "ims",
+        toolName: "Inventory",
+        isTrial: false,
+        periodEnd: "2026-12-03",
+        daysLeft: 7,
+        mrrInr: 499,
+      },
+      { stackEarlyRenewalDays: false, annualEnabled: true },
+    );
+    expect(renew.body).toMatch(/keep uninterrupted access/i);
+    expect(renew.body).not.toMatch(/stack remaining days/i);
+    expect(renew.body).toMatch(/save 17% yearly/i);
+  });
+
   it("builds org-level renewal copy pointing to annual storefront", () => {
     const out = buildRenewalNotificationCopy({
       organizationId: 3,

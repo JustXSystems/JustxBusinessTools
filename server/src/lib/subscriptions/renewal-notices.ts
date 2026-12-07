@@ -27,6 +27,7 @@ export function buildRenewalNotificationCopy(
     defaultCycle?: "month" | "year";
     annualEnabled?: boolean;
     defaultAnnualMonths?: number;
+    stackEarlyRenewalDays?: boolean;
   },
 ): {
   kind: "renewal" | "trial_ending";
@@ -40,6 +41,7 @@ export function buildRenewalNotificationCopy(
   const orgLabel = c.organizationName || `Org ${c.organizationId}`;
   const urgentDays = opts?.urgentWarningDays ?? 3;
   const annualEnabled = opts?.annualEnabled !== false;
+  const stackEarlyRenewalDays = opts?.stackEarlyRenewalDays !== false;
   const cycle = annualEnabled ? (opts?.defaultCycle ?? "year") : "month";
   const annual = annualSavingsFromMonths(opts?.defaultAnnualMonths ?? 10);
   const showYearlySavings = annualEnabled && annual.savingsPct > 0;
@@ -63,10 +65,13 @@ export function buildRenewalNotificationCopy(
     const savingsClause = showYearlySavings
       ? ` (or ${annual.saveLabel.toLowerCase()} yearly)`
       : "";
+    const renewAction = stackEarlyRenewalDays
+      ? `Renew early to stack remaining days${savingsClause}.`
+      : `Renew early to keep uninterrupted access${savingsClause}.`;
     return {
       kind: "renewal",
       title: `${label} renews ${when}`,
-      body: `${orgLabel} · ${label} license ends on ${c.periodEnd}. Renew early to stack remaining days${savingsClause}.`,
+      body: `${orgLabel} · ${label} license ends on ${c.periodEnd}. ${renewAction}`,
       href,
       severity,
       dedupeKey: `tool_renewal:${c.organizationId}:${c.toolId}:${c.periodEnd}`,
@@ -233,6 +238,7 @@ export async function runRenewalNoticeJob(withinDays?: number): Promise<{
       defaultCycle: policy.defaultCheckoutCycleFromNudge,
       annualEnabled: policy.annualEnabled,
       defaultAnnualMonths: policy.defaultAnnualMonths,
+      stackEarlyRenewalDays: policy.stackEarlyRenewalDays,
     });
     if (await existingNotice(c.organizationId, c.periodEnd, copy.kind, c.toolId ? copy.title : undefined)) {
       skipped += 1;
