@@ -17,7 +17,11 @@ type Props = {
 /** Smart upgrade overview modal with category awareness and Monthly vs Annual fast-track links. */
 export function UpgradeModal({ open, onClose, subscription }: Props) {
   const { appName } = useBrandCopy();
-  const meta = describeUserCategory(subscription?.userCategory, subscription?.branchCount ?? 1);
+  const meta = describeUserCategory(
+    subscription?.userCategory,
+    subscription?.branchCount ?? 1,
+    subscription?.commercePolicy?.defaultAnnualMonths ?? 10,
+  );
   const annualEnabled = subscription?.commercePolicy?.annualEnabled !== false;
   const annual = annualSavingsFromMonths(subscription?.commercePolicy?.defaultAnnualMonths ?? 10);
   const alerts =

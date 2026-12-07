@@ -118,6 +118,7 @@ export function resolveClientPackPrice(
 export function describeUserCategory(
   category: UserCategory | undefined,
   branchCount = 1,
+  defaultAnnualMonths = 10,
 ): {
   category: UserCategory;
   badge: string;
@@ -145,12 +146,13 @@ export function describeUserCategory(
       tone: "violet",
     };
   }
+  const freeMonthsLabel = annualSavingsFromMonths(defaultAnnualMonths).freeMonthsLabel;
   return {
     category: "business",
     badge: "Business Workspace · GSTIN Verified",
     headline: "Modular business tools, zero bloat",
     description:
-      `Subscribe only to the tools your team runs daily, bundle into discounted packs, or switch to annual billing for ${annualSavingsFromMonths().freeMonthsLabel}.`,
+      `Subscribe only to the tools your team runs daily, bundle into discounted packs, or switch to annual billing for ${freeMonthsLabel}.`,
     tone: "emerald",
   };
 }

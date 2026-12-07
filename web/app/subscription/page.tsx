@@ -53,6 +53,7 @@ import {
   addToToolCart,
   clearActivePack,
   clearToolCart,
+  ensureDefaultCartErpModes,
   readActivePack,
   readBillingCycle,
   readCartErpModes,
@@ -132,8 +133,19 @@ export default function SubscriptionPage() {
   const effectiveScope: CatalogScope =
     isIndividual ? (policy.allowPersonalBusinessPreview ? scope : "personal") : "all";
   const categoryMeta = useMemo(
-    () => describeUserCategory(userCategory, subscription?.branchCount ?? user?.branches?.length ?? 1),
-    [userCategory, subscription?.branchCount, user?.branches?.length],
+    () =>
+      describeUserCategory(
+        userCategory,
+        subscription?.branchCount ?? user?.branches?.length ?? 1,
+        subscription?.commercePolicy?.defaultAnnualMonths ?? policy.defaultAnnualMonths,
+      ),
+    [
+      userCategory,
+      subscription?.branchCount,
+      user?.branches?.length,
+      subscription?.commercePolicy?.defaultAnnualMonths,
+      policy.defaultAnnualMonths,
+    ],
   );
 
   const priceFingerprint = useMemo(() => {
@@ -176,12 +188,17 @@ export default function SubscriptionPage() {
     if (addParam) {
       if (erpParam === "saas" || erpParam === "onprem" || erpParam === "both") {
         setCartErpMode(addParam, erpParam);
-        setCartErpModesKey(serializeCartErpModes(readCartErpModes()));
+      } else if (isErpSaasToolId(addParam)) {
+        // Bare ?add=imsdealer without erp= must not inherit a stale global Hybrid mode.
+        setCartErpMode(addParam, "saas");
       }
+      setCartErpModesKey(serializeCartErpModes(readCartErpModes()));
       setCart(addToToolCart(addParam));
       setActivePack(null);
       return;
     }
+    ensureDefaultCartErpModes(stored, "saas");
+    setCartErpModesKey(serializeCartErpModes(readCartErpModes()));
     setCart(stored);
     setActivePack(readActivePack());
   }, []);
@@ -269,13 +286,18 @@ export default function SubscriptionPage() {
       }
       setQuoting(true);
       try {
+        // Never let empty per-tool modes inherit a stale global Hybrid for ERP pricing.
+        ensureDefaultCartErpModes(ids, "saas");
+        const modes = readCartErpModes();
+        const modesKey = serializeCartErpModes(modes);
+        setCartErpModesKey((prev) => (prev === modesKey ? prev : modesKey));
         const data = await fetchCartQuote(
           ids,
           packId || undefined,
           cycle,
           undefined,
           mode,
-          readCartErpModes(),
+          modes,
         );
         setQuote(data);
         setQuoteError("");
@@ -302,11 +324,22 @@ export default function SubscriptionPage() {
       current.length === claimed.length && claimed.every((id) => current.includes(id));
     if (!same) {
       writeToolCart(claimed);
+      ensureDefaultCartErpModes(claimed, "saas");
+      setCartErpModesKey(serializeCartErpModes(readCartErpModes()));
       setCart(claimed);
       setActivePack(null);
       clearActivePack();
     }
   }, [pending?.status, pending?.toolIds]);
+
+  // Backfill SaaS for any ERP cart lines still missing a per-tool mode (stale sessions).
+  useEffect(() => {
+    if (payableIds.length === 0) return;
+    const before = serializeCartErpModes(readCartErpModes());
+    ensureDefaultCartErpModes(payableIds, "saas");
+    const after = serializeCartErpModes(readCartErpModes());
+    if (after !== before) setCartErpModesKey(after);
+  }, [payableIds]);
 
   const visiblePacks = useMemo(
     () => filterStorePacks(packs, { userCategory, scope: effectiveScope }),
@@ -618,7 +651,7 @@ export default function SubscriptionPage() {
       const sku = catalog.find((s) => s.toolId === id);
       const line = quote?.lines.find((l) => l.toolId === id);
       if (!sku) return null;
-      const lineMode = cartErpModes[id] ?? (isErpSaasToolId(id) ? erpMode : null);
+      const lineMode = cartErpModes[id] ?? (isErpSaasToolId(id) ? "saas" : null);
       const baseName = line?.name ?? sku.name;
       const displayName =
         isErpSaasToolId(id) && lineMode === "saas"

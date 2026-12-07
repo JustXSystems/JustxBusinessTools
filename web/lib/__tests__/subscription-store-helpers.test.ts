@@ -163,6 +163,8 @@ describe("subscription-store-helpers", () => {
   it("formats user category badges and urgent usage metadata", () => {
     expect(describeUserCategory("individual").badge).toContain("Personal");
     expect(describeUserCategory("business").badge).toContain("GSTIN");
+    expect(describeUserCategory("business").description).toMatch(/2 months free/);
+    expect(describeUserCategory("business", 1, 11).description).toMatch(/1 month free/);
     expect(describeUserCategory("enterprise", 4).badge).toContain("4 Branches");
 
     const near = describeToolUsage(SKUS[1].usage);

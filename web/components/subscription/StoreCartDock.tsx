@@ -2,9 +2,12 @@
 
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
+import { annualSavingsFromMonths } from "@/lib/annual-savings";
 import { SALES_QUOTE_MAILTO, salesQuoteMailto } from "@/lib/sales-contact";
 import type { BillingCycle, PackRecommendation } from "@/lib/types/subscription";
 import { formatInr } from "@/lib/subscription-store-helpers";
+
+const DEFAULT_ANNUAL = annualSavingsFromMonths();
 
 export type StoreCartLine = {
   id: string;
@@ -19,9 +22,9 @@ type Props = {
   onBillingCycleChange?: (cycle: BillingCycle) => void;
   /** When false, Yearly stays visible but disabled with an explanation. */
   annualEnabled?: boolean;
-  /** e.g. "Save 17%" from commercePolicy.defaultAnnualMonths */
+  /** From commercePolicy.defaultAnnualMonths via annualSavingsFromMonths */
   annualSaveLabel?: string;
-  /** e.g. "2 months free" from commercePolicy.defaultAnnualMonths */
+  /** From commercePolicy.defaultAnnualMonths via annualSavingsFromMonths */
   annualFreeMonthsLabel?: string;
   packLabel?: string | null;
   savingsLabel?: string | null;
@@ -55,8 +58,8 @@ export function StoreCartDock({
   billingCycle = "month",
   onBillingCycleChange,
   annualEnabled = true,
-  annualSaveLabel = "Save 17%",
-  annualFreeMonthsLabel = "2 months free",
+  annualSaveLabel = DEFAULT_ANNUAL.saveLabel,
+  annualFreeMonthsLabel = DEFAULT_ANNUAL.freeMonthsLabel,
   packLabel,
   savingsLabel,
   annualSavingsLabel,

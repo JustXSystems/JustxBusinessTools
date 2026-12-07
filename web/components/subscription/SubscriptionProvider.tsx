@@ -15,7 +15,6 @@ import { fetchSubscription, startToolTrial } from "@/lib/api";
 import {
   erpSafeCloudCartMode,
   isErpSaasToolId,
-  readErpDeploymentMode,
 } from "@/lib/erp-deployment";
 import { addToToolCart, setCartErpMode } from "@/lib/tool-cart";
 import { trackUpgradeClick } from "@/lib/analytics";
@@ -194,7 +193,8 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
   const startTrial = useCallback(
     async (toolId: string) => {
       trackUpgradeClick();
-      const result = await startToolTrial(toolId, { erpDeploymentMode: readErpDeploymentMode() });
+      // Trials are Cloud SaaS only — never honor a stored Hybrid/On-Prem erpMode.
+      const result = await startToolTrial(toolId);
       writeSubscriptionSnapshot(result.subscription);
       prevRef.current = result.subscription;
       liveConfirmedRef.current = true;

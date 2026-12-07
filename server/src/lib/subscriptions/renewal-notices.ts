@@ -3,6 +3,7 @@ import { orgEqualsSql, orgScopeParams, isPlatformAdmin } from "../platform-admin
 import { publishNotificationAsync } from "../notification-publish.js";
 import { notifySubscriptionExpired } from "../notification-billing.js";
 import { getCommercePolicy } from "../config/commerce-policy.js";
+import { annualSavingsFromMonths } from "../annual-savings.js";
 
 export type RenewalCandidate = {
   organizationId: number;
@@ -21,7 +22,12 @@ export type RenewalCandidate = {
 /** Pure copy + deep-link builder for org-level and per-tool paid/trial renewal notices. */
 export function buildRenewalNotificationCopy(
   c: RenewalCandidate,
-  opts?: { urgentWarningDays?: number; defaultCycle?: "month" | "year" },
+  opts?: {
+    urgentWarningDays?: number;
+    defaultCycle?: "month" | "year";
+    annualEnabled?: boolean;
+    defaultAnnualMonths?: number;
+  },
 ): {
   kind: "renewal" | "trial_ending";
   title: string;
@@ -33,25 +39,34 @@ export function buildRenewalNotificationCopy(
   const when = c.daysLeft <= 0 ? "today" : `in ${c.daysLeft} day(s)`;
   const orgLabel = c.organizationName || `Org ${c.organizationId}`;
   const urgentDays = opts?.urgentWarningDays ?? 3;
-  const cycle = opts?.defaultCycle ?? "year";
+  const annualEnabled = opts?.annualEnabled !== false;
+  const cycle = annualEnabled ? (opts?.defaultCycle ?? "year") : "month";
+  const annual = annualSavingsFromMonths(opts?.defaultAnnualMonths ?? 10);
+  const showYearlySavings = annualEnabled && annual.savingsPct > 0;
   const severity: "urgent" | "attention" = c.daysLeft <= urgentDays ? "urgent" : "attention";
   if (c.toolId) {
     const label = c.toolName || c.planName || c.toolId;
     const href = `/subscription/checkout?tool=${encodeURIComponent(c.toolId)}&cycle=${cycle}`;
     if (c.isTrial) {
+      const savingsClause = showYearlySavings
+        ? ` and ${annual.saveLabel.toLowerCase()} on yearly billing`
+        : "";
       return {
         kind: "trial_ending",
         title: `${label} trial ends ${when}`,
-        body: `${orgLabel} · Your free trial for ${label} ends on ${c.periodEnd}. Convert to paid now and save 17% on yearly billing.`,
+        body: `${orgLabel} · Your free trial for ${label} ends on ${c.periodEnd}. Convert to paid now${savingsClause}.`,
         href,
         severity,
         dedupeKey: `trial_end:${c.organizationId}:${c.toolId}:${c.periodEnd}`,
       };
     }
+    const savingsClause = showYearlySavings
+      ? ` (or ${annual.saveLabel.toLowerCase()} yearly)`
+      : "";
     return {
       kind: "renewal",
       title: `${label} renews ${when}`,
-      body: `${orgLabel} · ${label} license ends on ${c.periodEnd}. Renew early to stack remaining days (or save 17% yearly).`,
+      body: `${orgLabel} · ${label} license ends on ${c.periodEnd}. Renew early to stack remaining days${savingsClause}.`,
       href,
       severity,
       dedupeKey: `tool_renewal:${c.organizationId}:${c.toolId}:${c.periodEnd}`,
@@ -216,6 +231,8 @@ export async function runRenewalNoticeJob(withinDays?: number): Promise<{
     const copy = buildRenewalNotificationCopy(c, {
       urgentWarningDays: policy.urgentWarningDays,
       defaultCycle: policy.defaultCheckoutCycleFromNudge,
+      annualEnabled: policy.annualEnabled,
+      defaultAnnualMonths: policy.defaultAnnualMonths,
     });
     if (await existingNotice(c.organizationId, c.periodEnd, copy.kind, c.toolId ? copy.title : undefined)) {
       skipped += 1;

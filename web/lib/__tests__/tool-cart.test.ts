@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   addToToolCart,
   clearToolCart,
+  ensureDefaultCartErpModes,
   readActivePack,
   readBillingCycle,
   readCartErpModes,
@@ -86,5 +87,19 @@ describe("tool-cart storage & cycle state", () => {
   it("ignores invalid ERP mode payloads in sessionStorage", () => {
     sessionStorage.setItem("jbt.cart-erp-modes", JSON.stringify({ imsdealer: "cloud", bos: "onprem" }));
     expect(readCartErpModes()).toEqual({ bos: "onprem" });
+  });
+
+  it("backfills saas for unstamped ERP cart lines without clobbering explicit modes", () => {
+    writeToolCart(["imsdealer", "bos", "invoice"]);
+    setCartErpMode("bos", "onprem");
+    expect(ensureDefaultCartErpModes(["imsdealer", "bos", "invoice"], "saas")).toEqual({
+      imsdealer: "saas",
+      bos: "onprem",
+    });
+    // Second call is a no-op for already-stamped lines.
+    expect(ensureDefaultCartErpModes(["imsdealer", "bos"], "both")).toEqual({
+      imsdealer: "saas",
+      bos: "onprem",
+    });
   });
 });

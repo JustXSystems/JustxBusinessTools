@@ -70,7 +70,11 @@ export function buildProformaQuoteHtml(input: ProformaQuoteInput): string {
   const hasGstin = Boolean(input.customerGstin && input.customerGstin.trim().length > 0);
   const showGst = hasGstin && policy.gstEnabled && policy.gstRatePct > 0;
   const sacCode = policy.sacCode || "998314";
-  const category = describeUserCategory(input.userCategory, input.branchCount ?? 1);
+  const category = describeUserCategory(
+    input.userCategory,
+    input.branchCount ?? 1,
+    policy.defaultAnnualMonths,
+  );
   const durationDays =
     input.quote.durationDays ??
     (input.billingCycle === "year" ? policy.annualDurationDays : policy.monthlyDurationDays);

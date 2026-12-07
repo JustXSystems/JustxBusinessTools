@@ -1,4 +1,4 @@
-import type { ErpDeploymentMode } from "@/lib/erp-deployment";
+import { isErpSaasToolId, type ErpDeploymentMode } from "@/lib/erp-deployment";
 import type { BillingCycle } from "@/lib/types/subscription";
 
 const KEY = "jbt.tool-cart";
@@ -51,6 +51,28 @@ export function setCartErpMode(toolId: string, mode: ErpDeploymentMode): CartErp
   const next = { ...readCartErpModes(), [id]: mode };
   writeCartErpModes(next);
   return next;
+}
+
+/**
+ * Stamp missing per-tool ERP modes so pricing never inherits a stale global Hybrid mode.
+ * Existing explicit modes are left untouched.
+ */
+export function ensureDefaultCartErpModes(
+  toolIds: string[],
+  defaultMode: ErpDeploymentMode = "saas",
+): CartErpModesMap {
+  const mode = isErpMode(defaultMode) ? defaultMode : "saas";
+  const current = readCartErpModes();
+  let changed = false;
+  const next: CartErpModesMap = { ...current };
+  for (const raw of toolIds) {
+    const id = String(raw || "").trim();
+    if (!id || !isErpSaasToolId(id) || next[id]) continue;
+    next[id] = mode;
+    changed = true;
+  }
+  if (changed) writeCartErpModes(next);
+  return changed ? next : current;
 }
 
 /** Serialize per-tool modes for API query/body (`imsdealer:onprem,bos:saas`). */

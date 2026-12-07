@@ -20,6 +20,7 @@ describe("renewal-notices copy & deep links", () => {
     expect(out.severity).toBe("urgent");
     expect(out.href).toBe("/subscription/checkout?tool=invoice&cycle=year");
     expect(out.title).toContain("Invoice & Billing trial ends in 2 day(s)");
+    expect(out.body).toMatch(/save 17% on yearly billing/i);
     expect(out.dedupeKey).toBe("trial_end:7:invoice:2026-11-28");
   });
 
@@ -41,6 +42,66 @@ describe("renewal-notices copy & deep links", () => {
     expect(out.severity).toBe("attention");
     expect(out.href).toBe("/subscription/checkout?tool=ims&cycle=year");
     expect(out.body).toMatch(/stack remaining days/i);
+    expect(out.body).toMatch(/save 17% yearly/i);
+  });
+
+  it("derives yearly savings % from commerce policy months (not hardcoded 17%)", () => {
+    const out = buildRenewalNotificationCopy(
+      {
+        organizationId: 7,
+        organizationName: "Acme Steel",
+        planId: "trial:invoice",
+        planName: "Invoice & Billing (Trial)",
+        toolId: "invoice",
+        toolName: "Invoice & Billing",
+        isTrial: true,
+        periodEnd: "2026-11-28",
+        daysLeft: 2,
+        mrrInr: 0,
+      },
+      { defaultAnnualMonths: 11, annualEnabled: true, defaultCycle: "year" },
+    );
+    expect(out.body).toMatch(/save 8% on yearly billing/i);
+    expect(out.body).not.toMatch(/17%/);
+  });
+
+  it("omits yearly savings claims when annual billing is disabled", () => {
+    const trial = buildRenewalNotificationCopy(
+      {
+        organizationId: 7,
+        organizationName: "Acme Steel",
+        planId: "trial:invoice",
+        planName: "Invoice & Billing (Trial)",
+        toolId: "invoice",
+        toolName: "Invoice & Billing",
+        isTrial: true,
+        periodEnd: "2026-11-28",
+        daysLeft: 2,
+        mrrInr: 0,
+      },
+      { annualEnabled: false, defaultAnnualMonths: 10 },
+    );
+    expect(trial.href).toBe("/subscription/checkout?tool=invoice&cycle=month");
+    expect(trial.body).toMatch(/Convert to paid now\.$/);
+    expect(trial.body).not.toMatch(/save \d+%/i);
+
+    const renew = buildRenewalNotificationCopy(
+      {
+        organizationId: 9,
+        organizationName: "Solo Studio",
+        planId: "tool:ims",
+        planName: "Inventory",
+        toolId: "ims",
+        toolName: "Inventory",
+        isTrial: false,
+        periodEnd: "2026-12-03",
+        daysLeft: 7,
+        mrrInr: 499,
+      },
+      { annualEnabled: false },
+    );
+    expect(renew.body).toMatch(/stack remaining days\.$/);
+    expect(renew.body).not.toMatch(/save \d+%/i);
   });
 
   it("builds org-level renewal copy pointing to annual storefront", () => {
