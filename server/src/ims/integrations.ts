@@ -50,6 +50,7 @@ import {
   type TallyCashVoucher,
   type TallyImportResult,
   type TallyVoucher,
+  docSeriesCode,
 } from "./logic.js";
 import { isGstin, pingGsp, validateGspConfig, type GspConfig as GspRuntimeConfig } from "./einvoice/gsp.js";
 import { getSettings, type ImsSettings } from "./settings.js";
@@ -874,7 +875,7 @@ async function commitTallyPurchases(
       }
       const id = randomUUID();
       const supplierBillNo = inv.invoiceNo.slice(0, 64);
-      const billNo = await nextDocNo(conn, actor.tenantId, "bill", settings.billPrefix, inv.invoiceDate, settings.businessName);
+      const billNo = await nextDocNo(conn, actor.tenantId, "bill", settings.billPrefix, inv.invoiceDate, docSeriesCode(settings));
       const dueDate = dueDateFor(inv.invoiceDate, null, settings.paymentTermsDays);
       const notesText = [inv.notes, inv.reference ? `Ref ${inv.reference}` : null, "Imported from Tally purchase"].filter(Boolean).join(" · ");
       try {

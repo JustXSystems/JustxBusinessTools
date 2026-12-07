@@ -10,6 +10,13 @@ import {
   type OnPremProduct,
   type OnPremProductMode,
 } from "../lib/onprem-license-crypto.js";
+import {
+  applyHybridChange,
+  envelopeFromOutbox,
+  listPendingHybridOutbox,
+  markHybridOutboxStatus,
+  type HybridChangeEnvelope,
+} from "../lib/hybrid-sync/index.js";
 import { normalizeOnPremRelease, type OnPremReleaseInfo } from "../lib/onprem-release.js";
 import type { OnPremCompanyProfilePush } from "../lib/onprem-licenses.js";
 import { decryptOnPremSecret, encryptOnPremSecret } from "./secrets.js";
@@ -1067,11 +1074,111 @@ export class OnPremLicenseClient {
   startHeartbeatScheduler(intervalMinutes = Number(process.env.ONPREM_LICENSE_HEARTBEAT_MINUTES ?? 240)): NodeJS.Timeout {
     const ms = Math.max(5, intervalMinutes) * 60_000;
     const timer = setInterval(() => {
-      void this.verifyForLogin("heartbeat").catch((err) => {
-        console.warn("[onprem-license] periodic heartbeat failed:", err instanceof Error ? err.message : err);
-      });
+      void this.verifyForLogin("heartbeat")
+        .then(() => this.syncHybridIfEnabled())
+        .catch((err) => {
+          console.warn("[onprem-license] periodic heartbeat failed:", err instanceof Error ? err.message : err);
+        });
     }, ms);
     timer.unref?.();
     return timer;
+  }
+
+  /**
+   * Selective Hybrid sync: push local party/item outbox to SaaS, then pull SaaS changes.
+   * No-ops when HYBRID_SYNC is off or the SaaS link is not enabled (409).
+   */
+  async syncHybridIfEnabled(): Promise<{ pushed: number; pulled: number } | null> {
+    if (process.env.ONPREM_HYBRID_SYNC === "0") return null;
+    const inst = await this.ensureInstance();
+    const [instRows] = await this.db.query<RowDataPacket[]>(
+      `SELECT license_key_enc, license_server_url FROM onprem_instance WHERE id = 1 LIMIT 1`,
+    );
+    const instRow = Array.isArray(instRows) ? instRows[0] : null;
+    if (!instRow?.license_key_enc) return null;
+    const licenseKey = decryptOnPremSecret(String(instRow.license_key_enc), this.encryptionKey);
+    const serverUrl = String(instRow.license_server_url || inst.licenseServerUrl || this.defaultServerUrl).replace(/\/+$/, "");
+    const localTenantId = Number(process.env.ONPREM_HYBRID_TENANT_ID ?? 1);
+    const authBase = {
+      licenseKey,
+      installationId: inst.installationId,
+      fingerprintHash: inst.fingerprintHash,
+      hostname: os.hostname(),
+      product: inst.product,
+      appVersion: this.appVersion,
+    };
+
+    let pushed = 0;
+    try {
+      const localPending = await listPendingHybridOutbox(this.db, localTenantId, 100);
+      if (localPending.length) {
+        const res = await this.fetchImpl(`${serverUrl}/api/license/v1/hybrid/push`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify({
+            ...authBase,
+            nonce: randomBytes(16).toString("hex"),
+            changes: localPending.map((row) => ({ ...envelopeFromOutbox(row), outboxId: row.id })),
+          }),
+        });
+        if (res.status === 409) return null;
+        if (res.ok) {
+          const body = (await res.json().catch(() => ({}))) as { results?: Array<{ decision: string }> };
+          const okIds = localPending
+            .filter((_, i) => {
+              const d = body.results?.[i]?.decision ?? "";
+              return d === "applied" || d.startsWith("skipped");
+            })
+            .map((r) => r.id);
+          if (okIds.length) await markHybridOutboxStatus(this.db, okIds, "acked");
+          pushed = okIds.length;
+        }
+      }
+    } catch (err) {
+      console.warn("[hybrid-sync] push failed:", err instanceof Error ? err.message : err);
+    }
+
+    let pulled = 0;
+    try {
+      const qs = new URLSearchParams({
+        licenseKey: authBase.licenseKey,
+        installationId: authBase.installationId,
+        fingerprintHash: authBase.fingerprintHash,
+        product: String(authBase.product),
+        nonce: randomBytes(16).toString("hex"),
+        limit: "100",
+      });
+      const res = await this.fetchImpl(`${serverUrl}/api/license/v1/hybrid/pull?${qs}`, {
+        method: "GET",
+        headers: { Accept: "application/json" },
+      });
+      if (res.status === 409) return pushed ? { pushed, pulled: 0 } : null;
+      if (!res.ok) return { pushed, pulled: 0 };
+      const body = (await res.json().catch(() => ({}))) as {
+        changes?: Array<HybridChangeEnvelope & { outboxId?: string }>;
+      };
+      const changes = body.changes ?? [];
+      const acked: string[] = [];
+      for (const change of changes) {
+        const decision = await applyHybridChange(this.db, localTenantId, change);
+        if (change.outboxId && (decision === "applied" || decision.startsWith("skipped"))) acked.push(change.outboxId);
+        if (decision === "applied") pulled += 1;
+      }
+      if (acked.length) {
+        await this.fetchImpl(`${serverUrl}/api/license/v1/hybrid/ack`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify({
+            ...authBase,
+            nonce: randomBytes(16).toString("hex"),
+            outboxIds: acked,
+            status: "acked",
+          }),
+        }).catch(() => undefined);
+      }
+    } catch (err) {
+      console.warn("[hybrid-sync] pull failed:", err instanceof Error ? err.message : err);
+    }
+    return { pushed, pulled };
   }
 }

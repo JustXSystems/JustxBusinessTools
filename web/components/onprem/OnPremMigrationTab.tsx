@@ -1,5 +1,6 @@
 "use client";
 
+import { DrPlaybookPanel } from "@/components/migration/DrPlaybookPanel";
 import { TenantMigrationWizard } from "@/components/migration/TenantMigrationWizard";
 
 type Props = {
@@ -8,5 +9,10 @@ type Props = {
 
 /** On-Prem IT Admin → Data Migration tab. */
 export function OnPremMigrationTab({ tenantId }: Props) {
-  return <TenantMigrationWizard surface="onprem" tenantId={tenantId} />;
+  return (
+    <div style={{ display: "grid", gap: 24 }}>
+      <TenantMigrationWizard surface="onprem" tenantId={tenantId} />
+      <DrPlaybookPanel surface="onprem" />
+    </div>
+  );
 }

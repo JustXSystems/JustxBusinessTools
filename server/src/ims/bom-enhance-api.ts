@@ -32,7 +32,7 @@ import {
 import { actorName, actorOf, isoDate, optText, parse, recordEvent, requireAnyPerm, requirePerm, type ImsDeps } from "./context.js";
 import { exec, isoOf, money, one, rows, tsOf, tx, type Queryable } from "./db.js";
 import { badRequest, conflict, notFound } from "./host.js";
-import { computeTotals, formatINR, isIntraStateSupply, round2, round3, todayISO } from "./logic.js";
+import { computeTotals, formatINR, isIntraStateSupply, round2, round3, todayISO, docSeriesCode } from "./logic.js";
 import { loadParty } from "./parties.js";
 import { getSettings } from "./settings.js";
 import { bomHasLiveDcs, committedDcQtyByBomLine, syncBomIssuedFromDcs } from "./bom-dc.js";
@@ -1162,7 +1162,7 @@ export function registerBomEnhance(router: Router, deps: ImsDeps, loaders: BomEn
       );
       const poLines = totals.lines.map((l) => ({ ...l, receivedQty: l.receivedQty ?? 0 }));
       const poId = randomUUID();
-      const poNo = await nextDocNo(deps.db, actor.tenantId, "po", settings.poPrefix, orderDate, settings.businessName);
+      const poNo = await nextDocNo(deps.db, actor.tenantId, "po", settings.poPrefix, orderDate, docSeriesCode(settings));
       await exec(
         deps.db,
         `INSERT INTO ims_purchase_orders

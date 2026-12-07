@@ -42,6 +42,7 @@ import {
   type PayMethod,
   type ReminderChannel,
   type ReminderRuleKey,
+  docSeriesCode,
 } from "./logic.js";
 import { GspError, buildIrnPayload, cancelIrn, pushIrn, type IrnResult } from "./einvoice/gsp.js";
 import { loadGsp, logSync, noteGspOutcome } from "./integrations.js";
@@ -891,7 +892,7 @@ async function issueDraft(
             : docKind === "retainer"
               ? "retainer"
               : "invoice";
-    invoiceNo = await nextDocNo(conn, actor.tenantId, seqKey, prefix, invoiceDate, settings.businessName);
+    invoiceNo = await nextDocNo(conn, actor.tenantId, seqKey, prefix, invoiceDate, docSeriesCode(settings));
   }
 
   /** Credit notes, debit notes, proformas and retainers never post sales stock OUT. */
@@ -1053,6 +1054,8 @@ async function issueDraft(
   await exec(
     conn,
     `UPDATE ims_invoices SET status = 'issued', invoice_no = :invoiceNo, stock_posted = :stockPosted, issued_at = CURRENT_TIMESTAMP,
+       seller_gstin = COALESCE(seller_gstin, :sellerGstin),
+       series_code = COALESCE(series_code, :seriesCode),
        einv_status = COALESCE(einv_status, :einvStatus)
        ${fromApproval ? ", approved_by = :userId, approved_by_name = :userName, approved_at = CURRENT_TIMESTAMP" : ""}
      WHERE tenant_id = :tenantId AND id = :id`,
@@ -1062,6 +1065,8 @@ async function issueDraft(
       invoiceNo,
       stockPosted,
       einvStatus,
+      sellerGstin: settings.gstin ?? null,
+      seriesCode: docSeriesCode(settings) || null,
       ...(fromApproval ? { userId: actor.userId, userName: actorName(actor) } : {}),
     },
   );

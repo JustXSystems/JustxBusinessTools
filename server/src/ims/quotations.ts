@@ -7,7 +7,7 @@ import { draftInvoiceNo, insertImsInvoice, upsertParty } from "./connect.js";
 import { actorName, actorOf, isOwner, parse, qstr, recordEvent, requireAnyPerm, requirePerm, type ImsDeps } from "./context.js";
 import { exec, isoOf, json, money, one, rows, tsOf, tx, type Queryable } from "./db.js";
 import { badRequest, conflict, forbidden, normalizeImsWhatsAppPhone, notFound } from "./host.js";
-import { addDaysISO, computeTotals, isIntraState, nameKey, round2, round3, todayISO, type ImsLineInput } from "./logic.js";
+import { addDaysISO, computeTotals, isIntraState, nameKey, round2, round3, todayISO, type ImsLineInput, docSeriesCode } from "./logic.js";
 import {
   computeQuoteTotals,
   formatV1QuoteNo,
@@ -252,7 +252,7 @@ export async function allocateQuoteNo(
   quoteDate: string,
 ): Promise<string> {
   if (settings.quoteSettings.numberingMode === "ims_fy") {
-    return nextDocNo(conn, tenantId, "quotation", settings.quoteSettings.quotePrefix || "QTN", quoteDate, settings.businessName);
+    return nextDocNo(conn, tenantId, "quotation", settings.quoteSettings.quotePrefix || "QTN", quoteDate, docSeriesCode(settings));
   }
   const ym = /^\d{4}-\d{2}/.test(quoteDate) ? quoteDate.slice(0, 7) : todayISO().slice(0, 7);
   const seqKey = `qtn:${category}:${engagement}`;
@@ -1001,6 +1001,12 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
         rejectedBy: clip(body.rejectedBy, 120) ?? existing?.rejected_by ?? null,
       };
 
+      const sellerParams = {
+        ...params,
+        sellerGstin: settings.gstin ?? null,
+        seriesCode: docSeriesCode(settings) || null,
+      };
+
       if (isNew) {
         await exec(
           conn,
@@ -1008,6 +1014,7 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
              id, tenant_id, quote_no, revision, category, engagement, category_custom_label, status,
              quote_date, valid_until, follow_up_date, party_id,
              customer_name, customer_company, customer_city, customer_state, customer_gstin, customer_phone, customer_email, customer_address,
+             seller_gstin, series_code,
              subtotal, discount_total, taxable, cgst, sgst, igst, total_gst, buyback_less, round_off, grand_total,
              lines_json, extra_charge_json, gst_override_json, display_json, notes, company_snapshot_json, history_json,
              prepared_by, prepared_by_phone, prepared_by_email, created_by_user_id,
@@ -1016,12 +1023,13 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
              :id, :tenantId, :quoteNo, 1, :category, :engagement, :catCustom, :status,
              :quoteDate, :validUntil, :followUpDate, :partyId,
              :cName, :cCompany, :cCity, :cState, :cGstin, :cPhone, :cEmail, :cAddress,
+             :sellerGstin, :seriesCode,
              :subtotal, :discountTotal, :taxable, :cgst, :sgst, :igst, :totalGst, :buybackLess, :roundOff, :grandTotal,
              :linesJson, :extraJson, :gstJson, :displayJson, :notes, :snapshotJson, :historyJson,
              :preparedBy, :preparedByPhone, :preparedByEmail, :createdByUserId,
              :approvalToken, :financeSent, :approvedBy, :rejectedBy
            )`,
-          params,
+          sellerParams,
         );
       } else {
         await exec(
@@ -1031,6 +1039,8 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
              quote_date = :quoteDate, valid_until = :validUntil, follow_up_date = :followUpDate, party_id = :partyId,
              customer_name = :cName, customer_company = :cCompany, customer_city = :cCity, customer_state = :cState,
              customer_gstin = :cGstin, customer_phone = :cPhone, customer_email = :cEmail, customer_address = :cAddress,
+             seller_gstin = COALESCE(seller_gstin, :sellerGstin),
+             series_code = COALESCE(series_code, :seriesCode),
              subtotal = :subtotal, discount_total = :discountTotal, taxable = :taxable,
              cgst = :cgst, sgst = :sgst, igst = :igst, total_gst = :totalGst,
              buyback_less = :buybackLess, round_off = :roundOff, grand_total = :grandTotal,
@@ -1039,7 +1049,7 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
              prepared_by = :preparedBy, prepared_by_phone = :preparedByPhone, prepared_by_email = :preparedByEmail,
              finance_sent = :financeSent, approved_by = :approvedBy, rejected_by = :rejectedBy
            WHERE tenant_id = :tenantId AND id = :id`,
-          params,
+          sellerParams,
         );
       }
 
@@ -1341,7 +1351,7 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
         }
         const totals = computeTotals(imsLines, intraState);
         const soId = randomUUID();
-        const soNo = await nextDocNo(conn, actor.tenantId, "sales_order", settings.soPrefix || "SO", today, settings.businessName);
+        const soNo = await nextDocNo(conn, actor.tenantId, "sales_order", settings.soPrefix || "SO", today, docSeriesCode(settings));
         await exec(
           conn,
           `INSERT INTO ims_sales_orders (
@@ -1443,7 +1453,7 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
         if (existingBom) return { target, id: existingBom.id, docNo: existingBom.doc_no, alreadyExisted: true };
       }
       const bomId = randomUUID();
-      const bomNo = await nextDocNo(conn, actor.tenantId, "bom", settings.bomPrefix || "BOM", today, settings.businessName);
+      const bomNo = await nextDocNo(conn, actor.tenantId, "bom", settings.bomPrefix || "BOM", today, docSeriesCode(settings));
       const materialsTotal = round2(imsLines.reduce((s, l) => s + l.qty * l.rate, 0));
       const taxPct = Number(settings.defaultGstRate || 18);
       const taxAmount = round2((materialsTotal * taxPct) / 100);

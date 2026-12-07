@@ -109,12 +109,19 @@ export function fiscalYearLabel(iso: string, startMonth = 4): string {
   return startMonth === 1 ? String(start) : `${two(start)}-${two(start + 1)}`;
 }
 
-/** Company code from business name — same rule as Quotation V1. */
+/** Company code from business name — same rule as Quotation V1 / server logic. */
 export function companyCodeFromName(name: string): string {
-  return String(name || "")
-    .replace(/[^A-Za-z0-9]/g, "")
-    .toUpperCase()
-    .slice(0, 3) || "JBT";
+  const raw = String(name || "").trim();
+  // Explicit branch series codes (2–8 alnum) are used as-is for Multi-GSTIN.
+  if (/^[A-Za-z0-9]{2,8}$/.test(raw)) return raw.toUpperCase();
+  return raw.replace(/[^A-Za-z0-9]/g, "").toUpperCase().slice(0, 3) || "JBT";
+}
+
+/** Prefer explicit seriesCode over business name when minting document numbers. */
+export function docSeriesCode(settings: { seriesCode?: string | null; businessName?: string | null }): string {
+  const series = String(settings.seriesCode ?? "").trim();
+  if (series) return series;
+  return String(settings.businessName ?? "").trim();
 }
 
 /** What the next document number will look like, e.g. `ZIG-PO-2026/11-0001`. */
@@ -434,6 +441,7 @@ export function withOpsSettingsDefaults<T extends Partial<ImsSettings>>(
     : settings.reminders;
   return {
     ...settings,
+    seriesCode: settings.seriesCode ?? null,
     ...(reminders ? { reminders } : {}),
     payrunPrefix: settings.payrunPrefix || "RUN",
     bomPrefix: settings.bomPrefix || "BOM",

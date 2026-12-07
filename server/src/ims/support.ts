@@ -4,7 +4,7 @@ import { z } from "zod";
 import { accessOf, actorName, actorOf, can, isOwner, parse, qstr, recordEvent, type ImsDeps } from "./context.js";
 import { exec, json, likeOf, one, rows, tsOf, tx } from "./db.js";
 import { ImsError, forbidden, notFound, type ImsActor } from "./host.js";
-import { IMS_ROLE_LABELS, TICKET_CATEGORIES, TICKET_PRIORITIES, TICKET_STATUSES, appendThread, todayISO, type ThreadEntry } from "./logic.js";
+import { IMS_ROLE_LABELS, TICKET_CATEGORIES, TICKET_PRIORITIES, TICKET_STATUSES, appendThread, todayISO, type ThreadEntry, docSeriesCode } from "./logic.js";
 import { getSettings, listMembers } from "./settings.js";
 import { nextDocNo } from "./stock.js";
 
@@ -160,7 +160,7 @@ export function registerSupport(router: Router, deps: ImsDeps): void {
     }
     const id = randomUUID();
     const ticketNo = await tx(deps.db, async (conn) => {
-      const no = await nextDocNo(conn, actor.tenantId, "ticket", settings.ticketPrefix, todayISO(), settings.businessName);
+      const no = await nextDocNo(conn, actor.tenantId, "ticket", settings.ticketPrefix, todayISO(), docSeriesCode(settings));
       await exec(
         conn,
         `INSERT INTO ims_tickets (id, tenant_id, ticket_no, subject, category, priority, status, description, thread, raised_by, raised_by_name, assigned_to, assigned_to_name)

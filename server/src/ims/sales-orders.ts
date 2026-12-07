@@ -6,7 +6,7 @@ import { actorName, actorOf, can, isoDate, optText, parse, qstr, recordEvent, re
 import { exec, isoOf, json, likeOf, money, one, rows, tsOf, tx, type Queryable } from "./db.js";
 import { assertDocRequiredFields } from "./doc-required-fields.js";
 import { badRequest, conflict, forbidden, notFound, type ImsActor } from "./host.js";
-import { computeTotals, formatINR, gstStateName, intraStateFor, round2, todayISO, type ImsLine } from "./logic.js";
+import { computeTotals, formatINR, gstStateName, intraStateFor, round2, todayISO, type ImsLine, docSeriesCode } from "./logic.js";
 import { exceedingDiscountPct } from "./module-configs.js";
 import { loadParty } from "./parties.js";
 import { assertDayOpen, createLinkedInvoice, LineInput } from "./sales.js";
@@ -460,7 +460,7 @@ export function registerSalesOrders(router: Router, deps: ImsDeps): void {
     }
     const built = await buildSo(deps, actor, input, settings);
     const id = randomUUID();
-    const soNo = await nextDocNo(deps.db, actor.tenantId, "sales_order", settings.soPrefix, built.orderDate, settings.businessName);
+    const soNo = await nextDocNo(deps.db, actor.tenantId, "sales_order", settings.soPrefix, built.orderDate, docSeriesCode(settings));
     await exec(
       deps.db,
       `INSERT INTO ims_sales_orders
@@ -593,7 +593,7 @@ export function registerSalesOrders(router: Router, deps: ImsDeps): void {
         return { lineIndex: p.lineIndex, itemId: l.itemId ?? null, name: l.name, sku: l.sku ?? null, hsn: l.hsn ?? null, unit: l.unit ?? null, qty: p.qty };
       });
       const id = randomUUID();
-      const docNo = await nextDocNo(conn, actor.tenantId, "so_dc", settings.soDcPrefix, docDate, settings.businessName);
+      const docNo = await nextDocNo(conn, actor.tenantId, "so_dc", settings.soDcPrefix, docDate, docSeriesCode(settings));
       await exec(
         conn,
         `INSERT INTO ims_so_dcs (id, tenant_id, sales_order_id, doc_no, status, doc_date, ship_to, transporter, vehicle_no, notes, \`lines\`, created_by, created_by_name)

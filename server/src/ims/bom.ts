@@ -4,7 +4,7 @@ import { z } from "zod";
 import { actorOf, can, isOwner, isoDate, optText, parse, parsePatch, qint, qstr, recordEvent, requireAnyPerm, requirePerm, type ImsDeps } from "./context.js";
 import { exec, isoOf, likeOf, money, one, rows, tsOf, tx, type Queryable } from "./db.js";
 import { badRequest, conflict, forbidden, notFound } from "./host.js";
-import { addDaysISO, periodRange, round2, round3, todayISO, type ImsLineInput } from "./logic.js";
+import { addDaysISO, periodRange, round2, round3, todayISO, type ImsLineInput, docSeriesCode } from "./logic.js";
 import { confirmBomDoc, reopenBomDoc, registerBomEnhance } from "./bom-enhance-api.js";
 import {
   explodeNestedPackageLines,
@@ -1399,7 +1399,7 @@ export function registerBom(router: Router, deps: ImsDeps): void {
     );
 
     await tx(deps.db, async (conn) => {
-      const docNo = await nextDocNo(conn, actor.tenantId, "bom", settings.bomPrefix, docDate, settings.businessName);
+      const docNo = await nextDocNo(conn, actor.tenantId, "bom", settings.bomPrefix, docDate, docSeriesCode(settings));
       await exec(
         conn,
         `INSERT INTO ims_bom_docs
@@ -2012,7 +2012,7 @@ export function registerBom(router: Router, deps: ImsDeps): void {
       src.taxPct,
     );
     await tx(deps.db, async (conn) => {
-      const docNo = await nextDocNo(conn, actor.tenantId, "bom", settings.bomPrefix, docDate, settings.businessName);
+      const docNo = await nextDocNo(conn, actor.tenantId, "bom", settings.bomPrefix, docDate, docSeriesCode(settings));
       await exec(
         conn,
         `INSERT INTO ims_bom_docs

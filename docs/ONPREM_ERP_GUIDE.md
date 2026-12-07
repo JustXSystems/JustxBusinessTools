@@ -199,6 +199,12 @@ Move a single company/branch's IMS, BOS, or Suite **business rows** between JBT 
 
 Export returns a binary `.jbt-tenant.enc` file. Prefer `import-binary` (octet-stream + passphrase headers) for the same bytes. **formatVersion 2** packs referenced `/api/files/...` blobs with key/URL remap. Users, seats, billing, and licenses are never packed (one-shot cutover/clone — not live Hybrid sync). Post-import **health** verifies row counts. Browser/API sync is capped (~250k rows); larger tenants use async jobs or the CLI below.
 
+**In-product DR playbook** (same Migration screens): checklist for Backup → Migrate → Verify → Rollback with a named rollback owner and freeze-window notes.
+
+**Selective Hybrid sync (opt-in, foundation):** when Cloud + On-Prem are both licensed, enable a `hybrid_sync_link` for an installation. License-bound APIs under `/api/license/v1/hybrid/{push,pull,ack}` exchange **party book + item master** only (LWW on `updated_at`; stock and invoices stay local). Outbox tables ship on both surfaces via shared-erp migration `076_hybrid_sync`.
+
+**Multi-GSTIN / branch series:** set **Document series code** in IMS Settings → Business (2–8 alnum). Document numbers use that code instead of the first three letters of the business name; issued invoices and quotations snapshot `seller_gstin` + `series_code`.
+
 ```bash
 # 0. Preflight row counts + schema fingerprint
 npm run tenant:preflight -w server -- --tenant 14 --scope suite

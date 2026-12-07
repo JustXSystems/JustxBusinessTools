@@ -22,7 +22,11 @@ export type MigrationEntry = {
  */
 const SAAS_ONLY_IMS_MIGRATIONS = new Set(["038_ims_profile_modules"]);
 
-const SHARED_ERP_MIGRATIONS = new Set(["001_schema_migrations", "039_jbt_party_registry"]);
+const SHARED_ERP_MIGRATIONS = new Set([
+  "001_schema_migrations",
+  "039_jbt_party_registry",
+  "076_hybrid_sync",
+]);
 
 /** Resolve mysql/migrations relative to monorepo root (server/src/lib → ../../../mysql/migrations). */
 export function migrationsDir(): string {

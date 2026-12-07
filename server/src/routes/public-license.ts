@@ -10,6 +10,8 @@ import {
 import { getLatestOnPremRelease, publishOnPremRelease } from "../lib/onprem-release.js";
 import type { LicenseKeyPair, OnPremProductMode } from "../lib/onprem-license-crypto.js";
 import type { Pool } from "mysql2/promise";
+import { pool } from "../db.js";
+import { createHybridSyncRouter } from "./hybrid-sync.js";
 
 const VerifyBodySchema = z.object({
   licenseKey: z.string().trim().min(8).max(128),
@@ -117,6 +119,9 @@ export function createPublicLicenseRouter(deps?: PublicLicenseRouterDeps): Route
   router.post("/activate", handleVerify("activate"));
   router.post("/verify", handleVerify("login"));
   router.post("/heartbeat", handleVerify("heartbeat"));
+
+  /** Selective Hybrid sync (parties + item master) — license-bound, opt-in via hybrid_sync_link. */
+  router.use("/hybrid", createHybridSyncRouter({ db: deps?.db ?? pool }));
 
   /** Public metadata for the latest published On-Premise Docker release (no credentials). */
   router.get("/release", async (_req, res) => {

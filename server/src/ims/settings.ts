@@ -221,6 +221,8 @@ export function normalizeBomQuotationStatusesSetting(v: unknown): BomQuotationSt
 
 export type ImsSettings = {
   businessName: string;
+  /** Explicit Multi-GSTIN branch series code (2–8 alnum). */
+  seriesCode: string | null;
   businessType: string;
   gstin: string | null;
   /** ISO-4217 base currency for documents and reports (default INR). Foreign documents lock an FX rate against it. */
@@ -338,6 +340,7 @@ export type ImsSettings = {
 
 type SettingsRow = {
   business_name: string | null;
+  series_code: string | null;
   business_type: string;
   gstin: string | null;
   base_currency?: string | null;
@@ -423,6 +426,7 @@ type SettingsRow = {
 
 const mapSettings = (r: SettingsRow): ImsSettings => ({
   businessName: r.business_name ?? "",
+  seriesCode: r.series_code ?? null,
   businessType: r.business_type || "distributor",
   gstin: r.gstin,
   baseCurrency: normalizeCurrencyCode(r.base_currency, DEFAULT_BASE_CURRENCY),
@@ -540,6 +544,17 @@ const prefix = z.string().trim().min(1).max(12).regex(/^[A-Za-z0-9-]+$/, "Letter
 
 export const SettingsInput = z.object({
   businessName: z.string().trim().max(200).optional(),
+  seriesCode: z
+    .union([
+      z.literal(""),
+      z
+        .string()
+        .trim()
+        .regex(/^[A-Za-z0-9]{2,8}$/, "Use 2–8 letters/digits"),
+    ])
+    .nullable()
+    .optional()
+    .transform((v) => (v == null || v === "" ? null : v.toUpperCase())),
   businessType: z.enum(BUSINESS_TYPES.map((b) => b.key) as [string, ...string[]]).optional(),
   gstin: optText(20),
   baseCurrency: z
@@ -735,6 +750,7 @@ export const SettingsInput = z.object({
 
 const COLUMN: Record<string, string> = {
   businessName: "business_name",
+  seriesCode: "series_code",
   businessType: "business_type",
   gstin: "gstin",
   baseCurrency: "base_currency",
@@ -894,6 +910,32 @@ export async function updateSettings(deps: ImsDeps, actor: ImsActor, body: unkno
   if (sets.length) {
     await exec(deps.db, `UPDATE ims_settings SET ${sets.join(", ")}, updated_by = :updatedBy WHERE tenant_id = :tenantId`, params);
     await recordEvent(deps, actor, { type: "settings.updated", entityType: "settings", entityId: String(actor.tenantId), summary: "Updated IMS settings", payload: { fields: Object.keys(input) } });
+    // Keep SaaS branch profile Multi-GSTIN fields aligned with IMS settings.
+    try {
+      const mirror: string[] = [];
+      const mparams: Record<string, unknown> = { tenantId: actor.tenantId };
+      if (Object.prototype.hasOwnProperty.call(input, "gstin")) {
+        mirror.push("gstin = :gstin");
+        mparams.gstin = input.gstin ?? null;
+      }
+      if (Object.prototype.hasOwnProperty.call(input, "seriesCode")) {
+        mirror.push("series_code = :seriesCode");
+        mparams.seriesCode = input.seriesCode ?? null;
+      }
+      if (Object.prototype.hasOwnProperty.call(input, "businessName") && input.businessName) {
+        mirror.push("business_name = :businessName");
+        mparams.businessName = input.businessName;
+      }
+      if (mirror.length) {
+        await exec(
+          deps.db,
+          `UPDATE business_profiles SET ${mirror.join(", ")} WHERE id = :tenantId`,
+          mparams,
+        ).catch(() => undefined);
+      }
+    } catch {
+      /* On-Prem hosts may not have business_profiles — mirror is best-effort. */
+    }
   }
   return getSettings(deps, actor.tenantId);
 }

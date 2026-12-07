@@ -13,7 +13,7 @@ import {
 import { DEFAULT_IMS_ENQUIRY_SETTINGS } from "@/lib/ims/enquiries";
 import { commonCurrenciesFor } from "@/lib/ims/finance";
 import { DEFAULT_IMS_QUOTE_SETTINGS } from "@/lib/ims/quotations";
-import { GST_STATES, MONTHS, PREFIX_FIELDS, PREFIX_GROUPS, docNoSample, fiscalYearLabel, gstinPlace, quoteNoSample } from "@/lib/ims/settings";
+import { GST_STATES, MONTHS, PREFIX_FIELDS, PREFIX_GROUPS, docNoSample, docSeriesCode, fiscalYearLabel, gstinPlace, quoteNoSample } from "@/lib/ims/settings";
 import { useIms } from "../core";
 import { CodeListInput, SectionCard, ToggleRow, type TabProps } from "./parts";
 
@@ -73,6 +73,27 @@ export function BusinessTab({ draft, set, errors, readOnly, meta }: TabProps & {
                     set("state", p.state);
                     set("stateCode", p.stateCode);
                   }
+                }}
+              />
+            )}
+          </Field>
+          <Field
+            label="Document series code"
+            error={errors.seriesCode}
+            hint="Optional 2–8 letter/digit code for Multi-GSTIN branches with similar names (e.g. MUM01). Printed as the company segment on invoices and quotes."
+          >
+            {({ id, describedBy, invalid }) => (
+              <Input
+                id={id}
+                aria-describedby={describedBy}
+                aria-invalid={invalid}
+                className="ims-mono"
+                value={draft.seriesCode ?? ""}
+                maxLength={8}
+                placeholder="Auto from business name"
+                onChange={(e) => {
+                  const v = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
+                  set("seriesCode", v || null);
                 }}
               />
             )}
@@ -221,6 +242,7 @@ export function BusinessTab({ draft, set, errors, readOnly, meta }: TabProps & {
 export function DocumentsTab({ draft, set, errors, readOnly }: TabProps) {
   const { session } = useIms();
   const today = session.today;
+  const seriesForSamples = docSeriesCode(draft);
   const quoteCfg = { ...DEFAULT_IMS_QUOTE_SETTINGS, ...(draft.quoteSettings ?? {}) };
   const enquiryCfg = { ...DEFAULT_IMS_ENQUIRY_SETTINGS, ...(draft.enquirySettings ?? {}) };
   const patchQuote = (next: Partial<typeof quoteCfg>) => set("quoteSettings", { ...quoteCfg, ...next });
@@ -259,7 +281,7 @@ export function DocumentsTab({ draft, set, errors, readOnly }: TabProps) {
                   )}
                 </Field>
                 <div className="ims-prefix-sample" aria-live="polite">
-                  Next: <b>{docNoSample(enquiryCfg.enquiryPrefix || "ENQ", today, draft.businessName)}</b>
+                  Next: <b>{docNoSample(enquiryCfg.enquiryPrefix || "ENQ", today, seriesForSamples)}</b>
                 </div>
               </div>
               <div className="ims-prefix">
@@ -283,7 +305,7 @@ export function DocumentsTab({ draft, set, errors, readOnly }: TabProps) {
                   )}
                 </Field>
                 <div className="ims-prefix-sample" aria-live="polite">
-                  Next: <b>{quoteNoSample(quoteCfg.quotePrefix, quoteCfg.numberingMode, today, draft.businessName)}</b>
+                  Next: <b>{quoteNoSample(quoteCfg.quotePrefix, quoteCfg.numberingMode, today, seriesForSamples)}</b>
                 </div>
               </div>
               <div className="ims-prefix">
@@ -329,7 +351,7 @@ export function DocumentsTab({ draft, set, errors, readOnly }: TabProps) {
                       )}
                     </Field>
                     <div className="ims-prefix-sample" aria-live="polite">
-                      Next: <b>{docNoSample(draft[f.key], today, draft.businessName)}</b>
+                      Next: <b>{docNoSample(draft[f.key], today, seriesForSamples)}</b>
                     </div>
                   </div>
                 ))}

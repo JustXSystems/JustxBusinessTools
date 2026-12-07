@@ -27,10 +27,12 @@ import {
   type ImsPermission,
   type MovementType,
   type StockStatus,
+  docSeriesCode,
 } from "./logic.js";
 import { inventItemFromBomLine } from "./item-invent.js";
 import { groupSerializedImportRows, type SerialStatus } from "./serials.js";
 import { assertDocRequiredFields } from "./doc-required-fields.js";
+import { enqueueHybridChange, localHybridOrigin } from "../lib/hybrid-sync/index.js";
 import { getSettings } from "./settings.js";
 import { stockCheckAutoApproves } from "./module-configs.js";
 import { nextDocNo, postMovement, type PostedMovement } from "./stock.js";
@@ -148,6 +150,47 @@ export function mapItem(
     createdAt: tsOf(r.created_at),
     updatedAt: tsOf(r.updated_at),
   };
+}
+
+type MappedItem = ReturnType<typeof mapItem>;
+
+/** Best-effort Hybrid outbox for item master (never includes stock). */
+async function enqueueHybridItem(
+  deps: ImsDeps,
+  tenantId: number,
+  item: MappedItem,
+  op: "upsert" | "soft_delete",
+): Promise<void> {
+  await enqueueHybridChange(deps.db, {
+    tenantId,
+    entityType: "item",
+    entityId: item.id,
+    op,
+    origin: localHybridOrigin(),
+    rowUpdatedAt: item.updatedAt || new Date().toISOString(),
+    payload: {
+      id: item.id,
+      name: item.name,
+      sku: item.sku,
+      barcode: item.barcode,
+      category: item.category,
+      brand: item.brand,
+      unit: item.unit,
+      hsn: item.hsn,
+      gstRate: item.gstRate,
+      purchasePrice: item.purchasePrice,
+      sellingPrice: item.sellingPrice,
+      mrp: item.mrp,
+      minStock: item.minStock,
+      maxStock: item.maxStock,
+      reorderQty: item.reorderQty,
+      location: item.location,
+      notes: item.notes,
+      active: op === "soft_delete" ? false : item.active,
+      trackSerials: item.trackSerials,
+      updatedAt: item.updatedAt || new Date().toISOString(),
+    },
+  });
 }
 
 const ITEM_SELECT = `SELECT i.*, p.name AS supplier_name,
@@ -855,7 +898,9 @@ export function registerInventory(router: Router, deps: ImsDeps): void {
       rawSerials.length ? rawSerials.map((serialNo) => ({ serialNo, purchasePrice: itemInput.purchasePrice })) : undefined,
     );
     await recordEvent(deps, actor, { type: "item.created", entityType: "item", entityId: id, summary: `Added item ${itemInput.name}${openingQty ? ` with ${openingQty} ${itemInput.unit} opening stock` : ""}` });
-    res.status(201).json({ item: await getItem(deps, actor.tenantId, id) });
+    const created = await getItem(deps, actor.tenantId, id);
+    if (created) await enqueueHybridItem(deps, actor.tenantId, created, "upsert");
+    res.status(201).json({ item: created });
   });
 
   /**
@@ -1351,7 +1396,9 @@ export function registerInventory(router: Router, deps: ImsDeps): void {
       await exec(deps.db, `UPDATE ims_items SET ${sets.join(", ")} WHERE tenant_id = :tenantId AND id = :id`, params);
       await recordEvent(deps, actor, { type: "item.updated", entityType: "item", entityId: existing.id, summary: `Updated item ${existing.name}`, payload: { fields: Object.keys(patch) } });
     }
-    res.json({ item: await getItem(deps, actor.tenantId, existing.id) });
+    const updated = await getItem(deps, actor.tenantId, existing.id);
+    if (updated) await enqueueHybridItem(deps, actor.tenantId, updated, "upsert");
+    res.json({ item: updated });
   });
 
   /** Items with history are archived (kept for reports); untouched items are deleted. */
@@ -1367,6 +1414,7 @@ export function registerInventory(router: Router, deps: ImsDeps): void {
     if (Number(used?.n) > 0 || item.currentStock !== 0) {
       await exec(deps.db, `UPDATE ims_items SET active = 0 WHERE tenant_id = :tenantId AND id = :id`, { tenantId: actor.tenantId, id: item.id });
       await recordEvent(deps, actor, { type: "item.archived", entityType: "item", entityId: item.id, summary: `Archived item ${item.name}` });
+      await enqueueHybridItem(deps, actor.tenantId, { ...item, active: false }, "soft_delete");
       res.json({ archived: true });
       return;
     }
@@ -1695,7 +1743,7 @@ export function registerInventory(router: Router, deps: ImsDeps): void {
       note: null,
     }));
     const id = randomUUID();
-    const checkNo = await nextDocNo(deps.db, actor.tenantId, "check", settings.checkPrefix, todayISO(), settings.businessName);
+    const checkNo = await nextDocNo(deps.db, actor.tenantId, "check", settings.checkPrefix, todayISO(), docSeriesCode(settings));
     await exec(
       deps.db,
       `INSERT INTO ims_stock_checks (id, tenant_id, check_no, title, status, scope, \`lines\`, notes, counted_by, counted_by_name)
@@ -1959,7 +2007,7 @@ export function registerInventory(router: Router, deps: ImsDeps): void {
     const date = input.date ?? todayISO();
     const id = randomUUID();
     const result = await tx(deps.db, async (conn) => {
-      const returnNo = await nextDocNo(conn, actor.tenantId, "return", settings.returnPrefix, date, settings.businessName);
+      const returnNo = await nextDocNo(conn, actor.tenantId, "return", settings.returnPrefix, date, docSeriesCode(settings));
       const lines: ReturnLine[] = [];
       for (const l of input.lines) {
         const item = await one<{ name: string; unit: string; purchase_price: string; selling_price: string }>(conn, `SELECT name, unit, purchase_price, selling_price FROM ims_items WHERE tenant_id = :tenantId AND id = :id`, {

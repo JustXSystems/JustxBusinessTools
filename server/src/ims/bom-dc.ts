@@ -5,13 +5,14 @@
  */
 import type { Router } from "express";
 import { randomUUID } from "node:crypto";
+import type { PoolConnection } from "mysql2/promise";
 import { z } from "zod";
 import type { BomDoc, BomDocLine } from "./bom.js";
 import { availableDcQty, isLegacyFullIssue, planBomIssuedSync, returnableDcQty } from "./bom-enhance.js";
 import { actorName, actorOf, can, isoDate, optText, parse, qstr, recordEvent, requirePerm, type ImsDeps } from "./context.js";
 import { exec, isoOf, money, one, rows, tsOf, tx, type Queryable } from "./db.js";
 import { badRequest, conflict, forbidden, notFound } from "./host.js";
-import { round3, todayISO } from "./logic.js";
+import { round3, todayISO, docSeriesCode } from "./logic.js";
 import { assertDayOpen } from "./sales.js";
 import { assertDocRequiredFields } from "./doc-required-fields.js";
 import { getSettings } from "./settings.js";
@@ -1118,7 +1119,7 @@ export function registerBomDc(router: Router, deps: ImsDeps, loaders: BomDcLoade
       const committed = await committedDcQtyByBomLine(conn, actor.tenantId, bomId);
       const planned = planDcLinesAgainstBom(fresh, body.lines, committed);
 
-      const docNo = await nextDocNo(conn, actor.tenantId, "bom_dc", settings.bomDcPrefix, docDate, settings.businessName);
+      const docNo = await nextDocNo(conn, actor.tenantId, "bom_dc", settings.bomDcPrefix, docDate, docSeriesCode(settings));
       await exec(
         conn,
         `INSERT INTO ims_bom_dcs
@@ -1557,7 +1558,7 @@ export function registerBomDc(router: Router, deps: ImsDeps, loaders: BomDcLoade
         planned.push({ line, qty, remarks: reqLine.remarks ?? null });
       }
 
-      const returnNo = await nextDocNo(conn, actor.tenantId, "bom_dc_rtn", settings.bomDcReturnPrefix, returnDate, settings.businessName);
+      const returnNo = await nextDocNo(conn, actor.tenantId, "bom_dc_rtn", settings.bomDcReturnPrefix, returnDate, docSeriesCode(settings));
       await exec(
         conn,
         `INSERT INTO ims_bom_dc_returns

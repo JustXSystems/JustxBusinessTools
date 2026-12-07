@@ -82,6 +82,7 @@ const settingsSheet = (s: ImsSettings): SheetSpec => ({
   rows: [
     ["Setting", "Value"],
     ["Business name", s.businessName],
+    ["Document series code", s.seriesCode],
     ["Business type", s.businessType],
     ["GSTIN", s.gstin],
     ["State", s.state ? `${s.state} (${s.stateCode ?? "—"})` : null],

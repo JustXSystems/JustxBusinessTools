@@ -67,10 +67,20 @@ export function monthStartISO(iso: string): string {
 
 /** Company code from business name — same rule as Quotation V1 quotePrefix. */
 export function companyCodeFromName(name: string): string {
-  return String(name || "")
-    .replace(/[^A-Za-z0-9]/g, "")
-    .toUpperCase()
-    .slice(0, 3) || "JBT";
+  const raw = String(name || "").trim();
+  // Explicit branch series codes (2–8 alnum) are used as-is so Multi-GSTIN
+  // branches with similar names do not collide on the first 3 letters.
+  if (/^[A-Za-z0-9]{2,8}$/.test(raw)) {
+    return raw.toUpperCase();
+  }
+  return raw.replace(/[^A-Za-z0-9]/g, "").toUpperCase().slice(0, 3) || "JBT";
+}
+
+/** Prefer explicit seriesCode over business name when minting document numbers. */
+export function docSeriesCode(settings: { seriesCode?: string | null; businessName?: string | null }): string {
+  const series = String(settings.seriesCode ?? "").trim();
+  if (series) return series;
+  return String(settings.businessName ?? "").trim();
 }
 
 /** Calendar year/month period for monthly sequences (`2026-11`). */

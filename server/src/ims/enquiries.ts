@@ -6,7 +6,7 @@ import { upsertParty } from "./connect.js";
 import { actorName, actorOf, isOwner, optText, parse, qstr, recordEvent, requireAnyPerm, type ImsDeps } from "./context.js";
 import { exec, isoOf, json, likeOf, money, one, rows, tsOf, tx, type Queryable } from "./db.js";
 import { badRequest, conflict, normalizeImsWhatsAppPhone, notFound, type ImsActor, type ImsHost } from "./host.js";
-import { addDaysISO, round2, todayISO } from "./logic.js";
+import { addDaysISO, round2, todayISO, docSeriesCode } from "./logic.js";
 import {
   ACK_CHANNELS,
   ACTIVITY_DIRECTIONS,

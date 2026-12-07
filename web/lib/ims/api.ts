@@ -290,6 +290,8 @@ export type ImsEnquirySettings = {
 
 export type ImsSettings = {
   businessName: string;
+  /** Explicit Multi-GSTIN / branch series code (2–8 alnum) for document numbers. */
+  seriesCode: string | null;
   businessType: string;
   gstin: string | null;
   /** ISO-4217 base currency (default INR). Foreign-currency documents lock an FX rate against it. */

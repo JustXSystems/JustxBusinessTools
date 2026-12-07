@@ -60,6 +60,7 @@ const TABS: ReadonlyArray<{ value: Tab; label: string }> = [
 
 const SAVE_KEYS: ReadonlyArray<keyof SettingsPatch> = [
   "businessName",
+  "seriesCode",
   "businessType",
   "gstin",
   "baseCurrency",
@@ -143,6 +144,7 @@ const SAVE_KEYS: ReadonlyArray<keyof SettingsPatch> = [
 /** Which tab shows each error key, so the save bar can point at it. */
 const ERROR_TAB: Record<string, Tab> = {
   businessName: "business",
+  seriesCode: "business",
   gstin: "business",
   baseCurrency: "business",
   dunningSequences: "reminders",
@@ -202,6 +204,8 @@ const intIn = (n: number, min: number, max: number) => Number.isInteger(n) && n 
 function validate(d: ImsSettings): SettingsErrors {
   const e: SettingsErrors = {};
   if (!d.businessName.trim()) e.businessName = "Enter your business name";
+  const series = String(d.seriesCode ?? "").trim();
+  if (series && !/^[A-Za-z0-9]{2,8}$/.test(series)) e.seriesCode = "Use 2–8 letters or digits (e.g. MUM01)";
   if (d.gstin && !isValidGstin(d.gstin)) e.gstin = "Not a valid GSTIN";
   if (d.baseCurrency !== undefined && !/^[A-Z]{3}$/.test(d.baseCurrency.trim().toUpperCase())) e.baseCurrency = "Use a 3-letter ISO code, e.g. INR";
   if (d.email && !EMAIL_RE.test(d.email.trim())) e.email = "Not a valid email";

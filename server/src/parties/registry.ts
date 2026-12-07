@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { enqueueHybridChange, localHybridOrigin } from "../lib/hybrid-sync/index.js";
 import { mergeKinds, toBosKind, toRegistryKind, type RegistryPartyKind } from "./kinds.js";
 import { findMatchingParty, normalizeGstin, phoneKey, type PartyMatchProbe } from "./match.js";
 import { exec, one, rows, type PartyDb } from "./db.js";
@@ -309,7 +310,9 @@ export async function upsertRegistryParty(
     );
     await recordOrigin(db, tenantId, existing.id, input.sourceTool, input.sourceRef);
     await syncBosPartyProjection(db, tenantId, existing.id);
-    return { party: (await loadRegistryParty(db, tenantId, existing.id))!, created: false };
+    const updated = (await loadRegistryParty(db, tenantId, existing.id))!;
+    await enqueueHybridParty(db, tenantId, updated, input.active === false ? "soft_delete" : "upsert");
+    return { party: updated, created: false };
   }
 
   const id = input.id && String(input.id).length <= 36 ? String(input.id) : randomUUID();
@@ -352,7 +355,47 @@ export async function upsertRegistryParty(
   );
   await recordOrigin(db, tenantId, id, input.sourceTool, input.sourceRef);
   await syncBosPartyProjection(db, tenantId, id);
-  return { party: (await loadRegistryParty(db, tenantId, id))!, created: true };
+  const created = (await loadRegistryParty(db, tenantId, id))!;
+  await enqueueHybridParty(db, tenantId, created, input.active === false ? "soft_delete" : "upsert");
+  return { party: created, created: true };
+}
+
+async function enqueueHybridParty(
+  db: PartyDb,
+  tenantId: number,
+  party: RegistryParty,
+  op: "upsert" | "soft_delete",
+): Promise<void> {
+  await enqueueHybridChange(db as never, {
+    tenantId,
+    entityType: "party",
+    entityId: party.id,
+    op,
+    origin: localHybridOrigin(),
+    rowUpdatedAt: party.updatedAt || new Date().toISOString(),
+    payload: {
+      id: party.id,
+      kind: party.kind,
+      name: party.name,
+      company: party.company,
+      contactPerson: party.contactPerson,
+      mobile: party.mobile,
+      email: party.email,
+      gstin: party.gstin,
+      pan: party.pan,
+      address: party.address,
+      city: party.city,
+      state: party.state,
+      stateCode: party.stateCode,
+      paymentTermsDays: party.paymentTermsDays,
+      creditLimit: party.creditLimit,
+      openingBalance: party.openingBalance,
+      tags: party.tags,
+      notes: party.notes,
+      active: op === "soft_delete" ? false : party.active,
+      updatedAt: party.updatedAt || new Date().toISOString(),
+    },
+  });
 }
 
 export async function suggestRegistryParties(

@@ -13,6 +13,7 @@ import {
   exciseApplies,
   expectedCash,
   fiscalYearLabel,
+  docSeriesCode,
   formatDocNo,
   haversineKm,
   hsnSummary,
@@ -59,6 +60,10 @@ describe("dates", () => {
     expect(formatDocNo("Zigma Technologies", "BOM", "2026-11-12", 7)).toBe("ZIG-BOM-2026/11-0007");
     expect(formatDocNo("po", "INV", "2026-03-01", 12)).toBe("PO-INV-2026/03-0012");
     expect(formatDocNo("", "po", "2026-11-12", 1)).toBe("JBT-PO-2026/11-0001");
+    expect(formatDocNo("MUM01", "INV", "2026-03-01", 3)).toBe("MUM01-INV-2026/03-0003");
+    expect(formatDocNo("DEL", "SI", "2026-12-07", 1)).toBe("DEL-SI-2026/12-0001");
+    expect(docSeriesCode({ seriesCode: "BOM", businessName: "Acme" })).toBe("BOM");
+    expect(docSeriesCode({ seriesCode: null, businessName: "Acme" })).toBe("Acme");
   });
 
   it("resolves period presets", () => {
