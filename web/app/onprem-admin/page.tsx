@@ -26,13 +26,14 @@ import { useAuth } from "@/components/auth/AuthProvider";
 import { invalidateBrandingCache, usePlatformBranding } from "@/components/branding/BrandingProvider";
 import { usePlatformConfig } from "@/components/config/ConfigProvider";
 import { OnPremUpdatesAdminTab } from "@/components/onprem/OnPremUpdatesAdminTab";
+import { OnPremMigrationTab } from "@/components/onprem/OnPremMigrationTab";
 import { UninstallPanel } from "@/components/onprem/UninstallPanel";
 import { api } from "@/lib/api";
 import { publicAssetUrl, withBasePath } from "@/lib/base-path";
 import { apiUrl } from "@/lib/api-base";
 import "@/components/auth/password-reset.css";
 
-type Tab = "license" | "updates" | "sso" | "users" | "smtp" | "uninstall";
+type Tab = "license" | "updates" | "sso" | "users" | "smtp" | "migration" | "uninstall";
 
 type LicenseInfo = {
   installationId: string;
@@ -132,7 +133,17 @@ export default function OnPremAdminPage() {
   const searchParams = useSearchParams();
   const initialTab = (() => {
     const q = searchParams?.get("tab");
-    if (q === "updates" || q === "sso" || q === "users" || q === "smtp" || q === "license") return q;
+    if (
+      q === "updates" ||
+      q === "sso" ||
+      q === "users" ||
+      q === "smtp" ||
+      q === "migration" ||
+      q === "license" ||
+      q === "uninstall"
+    ) {
+      return q;
+    }
     return "license";
   })();
   const [tab, setTab] = useState<Tab>(initialTab);
@@ -829,11 +840,18 @@ export default function OnPremAdminPage() {
             { value: "sso", label: "Organization SSO (OIDC / SAML)" },
             { value: "users", label: "Users & Branches" },
             { value: "smtp", label: "Email & Audit Log" },
+            { value: "migration", label: "Data Migration" },
             { value: "uninstall", label: "Uninstall" },
           ]}
         />
 
         {tab === "updates" ? <OnPremUpdatesAdminTab onNotice={setNotice} /> : null}
+
+        {tab === "migration" ? (
+          <OnPremMigrationTab
+            tenantId={user.branches.find((b) => b.isDefault)?.id ?? user.branches[0]?.id}
+          />
+        ) : null}
 
         {tab === "uninstall" ? <UninstallPanel endpoint="/api/onprem/admin/uninstall" allowKeepData /> : null}
 

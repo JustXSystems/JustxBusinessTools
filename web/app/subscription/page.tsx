@@ -11,6 +11,7 @@ import { BillingHistoryPanel } from "@/components/subscription/BillingHistoryPan
 import { OnPremLicensesPanel } from "@/components/subscription/OnPremLicensesPanel";
 import { OnPremPricingCards } from "@/components/subscription/OnPremPricingCards";
 import { ErpInstallKitCard } from "@/components/subscription/ErpInstallKitCard";
+import { TenantMigrationWizard } from "@/components/migration/TenantMigrationWizard";
 import { CategoryTierComparison } from "@/components/subscription/CategoryTierComparison";
 import { CatalogPlansPanel } from "@/components/subscription/CatalogPlansPanel";
 import { StoreCartDock } from "@/components/subscription/StoreCartDock";
@@ -1160,6 +1161,7 @@ export default function SubscriptionPage() {
                     subheading="IMS, BOS or Suite — priced separately. Support and services are optional extras."
                   />
                   <ErpInstallKitCard />
+                  {billingAllowed ? <TenantMigrationWizard surface="saas" compact /> : null}
                   <OnPremLicensesPanel annualDurationDays={policy.annualDurationDays} />
                 </section>
 

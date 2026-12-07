@@ -187,8 +187,22 @@ Configure in `/onprem-admin` -> **Email & Audit Log**:
 - **WhatsApp Business Cloud API:** Enter your Meta **Phone Number ID** and **Permanent Access Token** (or an internal gateway webhook) to send IMS quotations, invoices, and PDFs directly from your server with zero JBT cloud dependency.
 
 ### SaaS ↔ On-Premise Portable Tenant Data Migration
-Move a single company/branch's IMS, BOS, or Suite data between JBT Cloud SaaS and On-Premise with AES-256-GCM encryption + SHA-256 integrity verification:
+Move a single company/branch's IMS, BOS, or Suite **business rows** between JBT Cloud SaaS and On-Premise with AES-256-GCM encryption, gzip compression, SHA-256 integrity, and schema fingerprint compatibility gates.
+
+**Guided UI (recommended)**
+- Cloud: `/subscription` → **Billing** → **ERP Data Migration** (Owner/Admin)
+- On-Premise: `/onprem-admin?tab=migration` → **Data Migration**
+
+**HTTP APIs**
+- SaaS: `GET/POST /api/subscription/tenant-migration/{preflight,export,inspect,import,import-binary}`
+- On-Prem: `/api/onprem/admin/migration/{preflight,export,inspect,import,import-binary}`
+
+Export returns a binary `.jbt-tenant.enc` file. Prefer `import-binary` (octet-stream + passphrase headers) for the same bytes. Users, seats, billing, licenses, and disk/S3 file blobs are **not** packed (one-shot cutover/clone — not live Hybrid sync). Browser/API sync is capped (~250k rows); larger tenants use the CLI below.
+
 ```bash
+# 0. Preflight row counts + schema fingerprint
+npm run tenant:preflight -w server -- --tenant 14 --scope suite
+
 # 1. Export tenant 14 (Suite) from source DB
 npm run tenant:export -w server -- --tenant 14 --scope suite --out ./acme.jbt-tenant.enc --passphrase "STRONG_PASSPHRASE"
 
@@ -198,6 +212,7 @@ npm run tenant:inspect -w server -- --in ./acme.jbt-tenant.enc --passphrase "STR
 # 3. Dry-run and live import into target On-Premise tenant 1
 npm run tenant:import -w server -- --in ./acme.jbt-tenant.enc --target-tenant 1 --passphrase "STRONG_PASSPHRASE" --dry-run
 npm run tenant:import -w server -- --in ./acme.jbt-tenant.enc --target-tenant 1 --passphrase "STRONG_PASSPHRASE"
+# Ops-only schema override: add --force-schema (On-Prem also needs ONPREM_ALLOW_FORCE_SCHEMA=1)
 ```
 
 ### Active Sessions, Break-Glass MFA & Diagnostics

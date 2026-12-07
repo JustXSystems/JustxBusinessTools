@@ -1,0 +1,606 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Alert, Button, Field, Input } from "@/components/bos";
+import {
+  MIGRATION_MIN_PASSPHRASE,
+  downloadBlob,
+  exportMigrationArchive,
+  fetchMigrationPreflight,
+  importMigrationArchiveBinary,
+  inspectMigrationArchive,
+  shortFingerprint,
+  type MigrationImportResult,
+  type MigrationInspectSummary,
+  type MigrationPreflight,
+  type MigrationScope,
+  type MigrationSurface,
+} from "@/lib/tenant-migration";
+import "./tenant-migration.css";
+
+type StepId = "direction" | "scope" | "secure" | "review" | "apply";
+type Direction = "export" | "import";
+
+type Props = {
+  surface: MigrationSurface;
+  tenantId?: number;
+  compact?: boolean;
+};
+
+const SCOPE_COPY: Record<MigrationScope, { title: string; desc: string }> = {
+  suite: {
+    title: "IMS + BOS (Suite)",
+    desc: "Full portable ERP cutover — both products plus shared parties.",
+  },
+  ims: {
+    title: "IMS only",
+    desc: "Inventory / sales / dealers. Shared parties upsert; BOS data untouched.",
+  },
+  bos: {
+    title: "BOS only",
+    desc: "Operations / HR. Shared parties upsert; IMS data untouched.",
+  },
+};
+
+function stepsFor(direction: Direction): Array<{ id: StepId; label: string }> {
+  if (direction === "export") {
+    return [
+      { id: "direction", label: "Direction" },
+      { id: "scope", label: "Product" },
+      { id: "secure", label: "Secure" },
+      { id: "apply", label: "Done" },
+    ];
+  }
+  return [
+    { id: "direction", label: "Direction" },
+    { id: "secure", label: "Archive" },
+    { id: "review", label: "Verify" },
+    { id: "apply", label: "Apply" },
+  ];
+}
+
+export function TenantMigrationWizard({ surface, tenantId, compact }: Props) {
+  const [step, setStep] = useState<StepId>("direction");
+  const [direction, setDirection] = useState<Direction>("export");
+  const [scope, setScope] = useState<MigrationScope>("suite");
+  const [passphrase, setPassphrase] = useState("");
+  const [passphrase2, setPassphrase2] = useState("");
+  const [replaceExisting, setReplaceExisting] = useState(false);
+  const [confirmReplace, setConfirmReplace] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [preflight, setPreflight] = useState<MigrationPreflight | null>(null);
+  const [targetFingerprint, setTargetFingerprint] = useState<string | null>(null);
+  const [summary, setSummary] = useState<MigrationInspectSummary | null>(null);
+  const [dryResult, setDryResult] = useState<MigrationImportResult | null>(null);
+  const [liveResult, setLiveResult] = useState<MigrationImportResult | null>(null);
+  const [exportedMeta, setExportedMeta] = useState<{
+    filename: string;
+    sha256: string;
+    schema: string;
+    scope: MigrationScope;
+    rows: number;
+  } | null>(null);
+
+  const peerLabel = surface === "saas" ? "On-Premise" : "Cloud SaaS";
+  const hereLabel = surface === "saas" ? "Cloud SaaS" : "On-Premise";
+  const steps = stepsFor(direction);
+  const activeIdx = Math.max(
+    0,
+    steps.findIndex((s) => s.id === step),
+  );
+
+  const passphraseOk =
+    passphrase.length >= MIGRATION_MIN_PASSPHRASE &&
+    (direction === "import" || passphrase === passphrase2);
+
+  const canApplyReplace = !replaceExisting || confirmReplace === "REPLACE";
+
+  const loadPreflight = useCallback(
+    async (s: MigrationScope) => {
+      setBusy(true);
+      setError("");
+      try {
+        const res = await fetchMigrationPreflight(surface, s, tenantId);
+        setPreflight(res.preflight);
+        setTargetFingerprint(res.preflight.schemaFingerprint);
+        return res.preflight;
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Preflight failed");
+        setPreflight(null);
+        return null;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [surface, tenantId],
+  );
+
+  useEffect(() => {
+    if (direction === "export" && (step === "scope" || step === "secure")) {
+      void loadPreflight(scope);
+    }
+  }, [direction, step, scope, loadPreflight]);
+
+  const topTables = useMemo(() => {
+    const counts = (direction === "import" ? summary?.tableCounts : preflight?.tableCounts) ?? {};
+    return Object.entries(counts)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 10);
+  }, [direction, preflight, summary]);
+
+  function resetResults() {
+    setExportedMeta(null);
+    setSummary(null);
+    setDryResult(null);
+    setLiveResult(null);
+    setFile(null);
+    setPassphrase("");
+    setPassphrase2("");
+    setConfirmReplace("");
+    setReplaceExisting(false);
+    setError("");
+    setPreflight(null);
+    setTargetFingerprint(null);
+  }
+
+  async function runExport() {
+    setBusy(true);
+    setError("");
+    try {
+      if (preflight?.empty) {
+        setError("Nothing to export for this product scope (0 rows). Pick another scope or add ERP data first.");
+        return;
+      }
+      const res = await exportMigrationArchive(surface, { scope, passphrase, tenantId });
+      downloadBlob(res.blob, res.filename);
+      setExportedMeta({
+        filename: res.filename,
+        sha256: res.sha256,
+        schema: res.schema,
+        scope,
+        rows: preflight?.totalRows ?? 0,
+      });
+      setStep("apply");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Export failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function runInspect() {
+    if (!file) {
+      setError("Choose a .jbt-tenant.enc archive first");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      const res = await inspectMigrationArchive(surface, { passphrase, file });
+      setSummary(res.summary);
+      setDryResult(null);
+      setLiveResult(null);
+      // Fingerprint the *archive* scope on this target — not a user-selected product.
+      const target = await fetchMigrationPreflight(surface, res.summary.scope, tenantId);
+      setTargetFingerprint(target.preflight.schemaFingerprint);
+      setPreflight(target.preflight);
+      if (res.summary.empty) {
+        setError("Archive verified but contains 0 business rows.");
+      }
+      setStep("review");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Inspect failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function runDryImport() {
+    if (!file) return;
+    setBusy(true);
+    setError("");
+    try {
+      const res = await importMigrationArchiveBinary(surface, {
+        passphrase,
+        file,
+        dryRun: true,
+        replaceExisting,
+        tenantId,
+      });
+      setDryResult(res.result);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Dry-run failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function runLiveImport() {
+    if (!file || !canApplyReplace || !dryResult) return;
+    setBusy(true);
+    setError("");
+    try {
+      const res = await importMigrationArchiveBinary(surface, {
+        passphrase,
+        file,
+        dryRun: false,
+        replaceExisting,
+        tenantId,
+      });
+      setLiveResult(res.result);
+      setStep("apply");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Import failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const schemaMatch =
+    summary?.schemaFingerprint && targetFingerprint
+      ? summary.schemaFingerprint === targetFingerprint
+      : null;
+
+  return (
+    <section className="tmig" data-compact={compact ? "1" : undefined} aria-label="ERP data migration wizard">
+      <header className="tmig-head">
+        <p className="tmig-kicker">Portable cutover · AES-256-GCM</p>
+        <h2 className="tmig-title">ERP Data Migration</h2>
+        <p className="tmig-sub">
+          Move <strong>IMS</strong>, <strong>BOS</strong>, or <strong>Suite</strong> business rows between{" "}
+          <strong>{hereLabel}</strong> and <strong>{peerLabel}</strong>. Users, seats, billing, and licenses never
+          leave their home. One-shot clone/cutover — not live Hybrid sync.
+        </p>
+      </header>
+
+      <nav className="tmig-steps" aria-label="Migration steps">
+        {steps.map((s, i) => (
+          <div
+            key={s.id}
+            className={`tmig-step${i === activeIdx ? " is-active" : ""}${i < activeIdx ? " is-done" : ""}`}
+          >
+            <span className="tmig-step-idx">0{i + 1}</span>
+            <span className="tmig-step-label">{s.label}</span>
+          </div>
+        ))}
+      </nav>
+
+      {error ? (
+        <Alert tone="coral" title="Migration blocked">
+          {error}
+        </Alert>
+      ) : null}
+
+      {step === "direction" ? (
+        <div className="tmig-panel" key="direction">
+          <div className="tmig-choices" role="radiogroup" aria-label="Migration direction">
+            <button
+              type="button"
+              className={`tmig-choice${direction === "export" ? " is-selected" : ""}`}
+              onClick={() => {
+                setDirection("export");
+                resetResults();
+              }}
+            >
+              <span className="tmig-choice-title">{hereLabel} → {peerLabel}</span>
+              <span className="tmig-choice-desc">
+                Export a sealed `.jbt-tenant.enc` archive from this workspace.
+              </span>
+            </button>
+            <button
+              type="button"
+              className={`tmig-choice${direction === "import" ? " is-selected" : ""}`}
+              onClick={() => {
+                setDirection("import");
+                resetResults();
+              }}
+            >
+              <span className="tmig-choice-title">{peerLabel} → {hereLabel}</span>
+              <span className="tmig-choice-desc">
+                Inspect, dry-run, then apply an archive into this workspace (tenant id remapped safely).
+              </span>
+            </button>
+          </div>
+          <div className="tmig-actions">
+            <Button
+              variant="primary"
+              onClick={() => setStep(direction === "export" ? "scope" : "secure")}
+            >
+              Continue
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
+      {step === "scope" && direction === "export" ? (
+        <div className="tmig-panel" key="scope">
+          <div className="tmig-choices" role="radiogroup" aria-label="Product scope">
+            {(Object.keys(SCOPE_COPY) as MigrationScope[]).map((key) => (
+              <button
+                key={key}
+                type="button"
+                className={`tmig-choice${scope === key ? " is-selected" : ""}`}
+                onClick={() => setScope(key)}
+              >
+                <span className="tmig-choice-title">{SCOPE_COPY[key].title}</span>
+                <span className="tmig-choice-desc">{SCOPE_COPY[key].desc}</span>
+              </button>
+            ))}
+          </div>
+
+          {preflight ? (
+            <>
+              <div className="tmig-kpis">
+                <div className="tmig-kpi">
+                  <span className="tmig-kpi-label">Tables</span>
+                  <span className="tmig-kpi-value">{preflight.tableCount}</span>
+                </div>
+                <div className="tmig-kpi">
+                  <span className="tmig-kpi-label">Rows</span>
+                  <span className="tmig-kpi-value">{preflight.totalRows.toLocaleString()}</span>
+                </div>
+                <div className="tmig-kpi">
+                  <span className="tmig-kpi-label">Schema</span>
+                  <span className="tmig-kpi-value tmig-mono" style={{ fontSize: 12 }}>
+                    {shortFingerprint(preflight.schemaFingerprint)}
+                  </span>
+                </div>
+              </div>
+              {preflight.empty ? (
+                <Alert tone="amber" title="Empty scope">
+                  No portable rows for <strong>{scope.toUpperCase()}</strong> on this tenant. Export would create an
+                  empty sealed archive.
+                </Alert>
+              ) : null}
+            </>
+          ) : (
+            <p className="tmig-sub">{busy ? "Scanning portable tables…" : "No preflight yet."}</p>
+          )}
+
+          <div className="tmig-actions">
+            <Button variant="ghost" onClick={() => setStep("direction")} disabled={busy}>
+              Back
+            </Button>
+            <Button variant="secondary" onClick={() => void loadPreflight(scope)} disabled={busy}>
+              Refresh counts
+            </Button>
+            <Button variant="primary" onClick={() => setStep("secure")} disabled={busy || !preflight}>
+              Continue
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
+      {step === "secure" ? (
+        <div className="tmig-panel" key="secure">
+          <div className="tmig-field-row">
+            <Field label={`Archive passphrase (min ${MIGRATION_MIN_PASSPHRASE} characters)`}>
+              {({ id }) => (
+                <Input
+                  id={id}
+                  type="password"
+                  autoComplete="new-password"
+                  value={passphrase}
+                  onChange={(e) => setPassphrase(e.target.value)}
+                  placeholder="Strong shared secret for this cutover only"
+                />
+              )}
+            </Field>
+            {direction === "export" ? (
+              <Field label="Confirm passphrase">
+                {({ id }) => (
+                  <Input
+                    id={id}
+                    type="password"
+                    autoComplete="new-password"
+                    value={passphrase2}
+                    onChange={(e) => setPassphrase2(e.target.value)}
+                  />
+                )}
+              </Field>
+            ) : (
+              <div className="tmig-file">
+                <strong style={{ fontSize: 13 }}>Encrypted archive (.jbt-tenant.enc)</strong>
+                <input
+                  type="file"
+                  accept=".enc,.jbt-tenant.enc,application/octet-stream"
+                  onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                />
+                {file ? (
+                  <span className="tmig-sub">
+                    {file.name} · {(file.size / 1024).toFixed(1)} KB
+                  </span>
+                ) : null}
+              </div>
+            )}
+          </div>
+
+          {direction === "import" ? (
+            <>
+              <label className="tmig-check">
+                <input
+                  type="checkbox"
+                  checked={replaceExisting}
+                  onChange={(e) => setReplaceExisting(e.target.checked)}
+                />
+                <span>
+                  Replace existing rows for matching tables before import. IMS-only / BOS-only never wipe the other
+                  product; shared parties are upserted (not deleted) unless the archive is Suite.
+                </span>
+              </label>
+            </>
+          ) : null}
+
+          {!passphraseOk && passphrase.length > 0 ? (
+            <p className="tmig-sub">
+              {passphrase.length < MIGRATION_MIN_PASSPHRASE
+                ? `Passphrase needs ${MIGRATION_MIN_PASSPHRASE - passphrase.length} more character(s).`
+                : "Passphrases do not match."}
+            </p>
+          ) : null}
+
+          <div className="tmig-actions">
+            <Button
+              variant="ghost"
+              onClick={() => setStep(direction === "export" ? "scope" : "direction")}
+              disabled={busy}
+            >
+              Back
+            </Button>
+            {direction === "export" ? (
+              <Button variant="primary" disabled={busy || !passphraseOk} onClick={() => void runExport()}>
+                {busy ? "Sealing archive…" : `Export ${scope.toUpperCase()} archive`}
+              </Button>
+            ) : (
+              <Button variant="primary" disabled={busy || !passphraseOk || !file} onClick={() => void runInspect()}>
+                {busy ? "Verifying…" : "Decrypt & inspect"}
+              </Button>
+            )}
+          </div>
+        </div>
+      ) : null}
+
+      {step === "review" && direction === "import" && summary ? (
+        <div className="tmig-panel" key="review">
+          <div className="tmig-kpis">
+            <div className="tmig-kpi">
+              <span className="tmig-kpi-label">Archive scope</span>
+              <span className="tmig-kpi-value" style={{ fontSize: 14 }}>
+                {summary.scope.toUpperCase()}
+              </span>
+            </div>
+            <div className="tmig-kpi">
+              <span className="tmig-kpi-label">Source tenant</span>
+              <span className="tmig-kpi-value">{summary.sourceTenantId}</span>
+            </div>
+            <div className="tmig-kpi">
+              <span className="tmig-kpi-label">Rows</span>
+              <span className="tmig-kpi-value">{summary.totalRows.toLocaleString()}</span>
+            </div>
+            <div className="tmig-kpi">
+              <span className="tmig-kpi-label">Exported</span>
+              <span className="tmig-kpi-value" style={{ fontSize: 13 }}>
+                {summary.exportedAt.slice(0, 19).replace("T", " ")} UTC
+              </span>
+            </div>
+          </div>
+
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+            <span className="tmig-badge ok">Checksum verified</span>
+            {schemaMatch === true ? <span className="tmig-badge ok">Schema fingerprint match</span> : null}
+            {schemaMatch === false ? (
+              <span className="tmig-badge warn">Schema fingerprint differs — upgrade both sides first</span>
+            ) : null}
+            <span className="tmig-badge ok">
+              Direction {peerLabel} → {hereLabel}
+            </span>
+          </div>
+
+          <p className="tmig-mono tmig-sub">SHA-256 {summary.sha256}</p>
+
+          {topTables.length ? (
+            <div className="tmig-table-scroll">
+              <table className="tmig-table">
+                <thead>
+                  <tr>
+                    <th>Table</th>
+                    <th>Rows</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {topTables.map(([name, count]) => (
+                    <tr key={name}>
+                      <td>{name}</td>
+                      <td>{count.toLocaleString()}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+
+          {dryResult ? (
+            <Alert tone="blue" title="Dry-run complete — no rows written">
+              Would import {dryResult.tablesImported} tables / {dryResult.totalRows.toLocaleString()} rows
+              {dryResult.skippedTables.length
+                ? ` · skipped ${dryResult.skippedTables.length}`
+                : ""}
+              {Object.keys(dryResult.droppedColumns ?? {}).length
+                ? ` · some columns missing on target (safe skip)`
+                : ""}
+              {(dryResult.sharedUpsertOnly ?? []).length
+                ? ` · shared parties upsert-only (protects the other product)`
+                : ""}
+              {dryResult.schemaMismatch ? " · schema mismatch flagged" : ""}.
+            </Alert>
+          ) : null}
+
+          {replaceExisting ? (
+            <Field label='Type "REPLACE" to confirm destructive replace on matching tables'>
+              {({ id }) => (
+                <Input id={id} value={confirmReplace} onChange={(e) => setConfirmReplace(e.target.value)} />
+              )}
+            </Field>
+          ) : null}
+
+          <div className="tmig-actions">
+            <Button variant="ghost" onClick={() => setStep("secure")} disabled={busy}>
+              Back
+            </Button>
+            <Button variant="secondary" disabled={busy || summary.empty} onClick={() => void runDryImport()}>
+              {busy && !dryResult ? "Running dry-run…" : "Dry-run import"}
+            </Button>
+            <Button
+              variant="primary"
+              disabled={busy || !dryResult || !canApplyReplace || Boolean(summary.empty)}
+              onClick={() => void runLiveImport()}
+            >
+              {busy && dryResult ? "Applying…" : "Apply import"}
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
+      {step === "apply" ? (
+        <div className="tmig-panel" key="apply">
+          {direction === "export" && exportedMeta ? (
+            <Alert tone="emerald" title={`${exportedMeta.scope.toUpperCase()} archive ready`}>
+              Downloaded <strong>{exportedMeta.filename}</strong> ({exportedMeta.rows.toLocaleString()} rows). Keep the
+              passphrase offline. Import on {peerLabel}
+              {surface === "saas"
+                ? " → On-Prem Admin → Data Migration"
+                : " → Subscription → Billing → ERP Data Migration"}
+              .
+              <div style={{ marginTop: 8 }} className="tmig-mono">
+                sha256 {exportedMeta.sha256 || "—"}
+              </div>
+            </Alert>
+          ) : null}
+          {direction === "import" && liveResult ? (
+            <Alert tone="emerald" title={`${liveResult.scope.toUpperCase()} import applied`}>
+              Loaded {liveResult.tablesImported} tables / {liveResult.totalRows.toLocaleString()} rows into tenant{" "}
+              {liveResult.targetTenantId}. Verify {liveResult.scope === "bos" ? "BOS" : liveResult.scope === "ims" ? "IMS" : "IMS & BOS"}{" "}
+              data, then retire the source when ready.
+              {(liveResult.sharedUpsertOnly ?? []).length ? (
+                <> Shared party tables were upserted without a wipe to protect the sibling product.</>
+              ) : null}
+            </Alert>
+          ) : null}
+          <div className="tmig-actions">
+            <Button
+              variant="secondary"
+              onClick={() => {
+                resetResults();
+                setStep("direction");
+              }}
+            >
+              Start another migration
+            </Button>
+          </div>
+        </div>
+      ) : null}
+    </section>
+  );
+}

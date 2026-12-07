@@ -48,6 +48,15 @@ import {
 } from "./auth.js";
 import { OnPremLicenseClient } from "./license-client.js";
 import { OnPremUpdateManager } from "./update-manager.js";
+import {
+  MIGRATION_MIN_PASSPHRASE,
+  decryptMigrationBundle,
+  encryptMigrationBundle,
+  exportTenantBundle,
+  importTenantBundle,
+  preflightTenantMigration,
+  summarizeMigrationBundle,
+} from "../lib/tenant-migration.js";
 import { decryptOnPremSecret, encryptOnPremSecret } from "./secrets.js";
 import {
   getOnPremSmtpConfig,
@@ -1777,6 +1786,256 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
       res.status(e.status ?? 500).json({ error: e.message || "Failed to start uninstall" });
     }
   });
+
+  // ── Tenant data migration (SaaS ↔ On-Prem portable archive) ─────────────────
+  const assertBranchAccess = (sess: { branches: Array<{ id: number }>; activeTenantId: number }, tenantId: number) => {
+    if (!Number.isInteger(tenantId) || tenantId <= 0) {
+      throw Object.assign(new Error("tenantId must be a positive integer"), { status: 400 });
+    }
+    if (!sess.branches.some((b) => b.id === tenantId)) {
+      throw Object.assign(new Error("Branch tenant is outside your session access"), {
+        status: 403,
+        code: "BRANCH_FORBIDDEN",
+      });
+    }
+  };
+
+  const gateOnPremForceSchema = (forceSchema: boolean) => {
+    if (forceSchema && process.env.ONPREM_ALLOW_FORCE_SCHEMA !== "1") {
+      throw Object.assign(
+        new Error("forceSchema requires ONPREM_ALLOW_FORCE_SCHEMA=1 on this appliance"),
+        { status: 403, code: "FORCE_SCHEMA_FORBIDDEN" },
+      );
+    }
+  };
+
+  const migrationMutationLimit = rateLimit({
+    name: "onprem-tenant-migration",
+    windowMs: 60 * 60_000,
+    max: 30,
+  });
+
+  onPremAdminRouter.get("/migration/preflight", async (req, res) => {
+    try {
+      const sess = req.onpremSession!;
+      const tenantId = Number(req.query.tenantId ?? sess.activeTenantId);
+      assertBranchAccess(sess, tenantId);
+      const scopeRaw = String(req.query.scope ?? "suite").toLowerCase();
+      const scope: OnPremProduct =
+        scopeRaw === "ims" || scopeRaw === "bos" || scopeRaw === "suite" ? scopeRaw : "suite";
+      const preflight = await preflightTenantMigration(db, { tenantId, scope });
+      res.json({
+        direction: "onprem",
+        note: "One-shot portable cutover/clone — not live Hybrid sync. Disk file blobs are not packed yet.",
+        preflight,
+        limits: { maxSyncRows: 250_000, minPassphrase: MIGRATION_MIN_PASSPHRASE },
+      });
+    } catch (err) {
+      const status = Number((err as { status?: number }).status) || 400;
+      res.status(status).json({
+        error: err instanceof Error ? err.message : "Preflight failed",
+        code: (err as { code?: string }).code,
+      });
+    }
+  });
+
+  onPremAdminRouter.post("/migration/export", migrationMutationLimit, async (req, res) => {
+    try {
+      const sess = req.onpremSession!;
+      const tenantId = Number(req.body?.tenantId ?? sess.activeTenantId);
+      assertBranchAccess(sess, tenantId);
+      const scopeRaw = String(req.body?.scope ?? "suite").toLowerCase();
+      const scope: OnPremProduct =
+        scopeRaw === "ims" || scopeRaw === "bos" || scopeRaw === "suite" ? scopeRaw : "suite";
+      const passphrase = String(req.body?.passphrase ?? "");
+      if (passphrase.length < MIGRATION_MIN_PASSPHRASE) {
+        res.status(400).json({
+          error: `Passphrase must be at least ${MIGRATION_MIN_PASSPHRASE} characters`,
+        });
+        return;
+      }
+      const bundle = await exportTenantBundle(db, { tenantId, scope });
+      const encrypted = encryptMigrationBundle(bundle, passphrase);
+      await writeOnPremAudit(db, {
+        tenantId,
+        userId: sess.userId,
+        actorEmail: sess.email,
+        action: "tenant_migration.export",
+        entityType: "onprem_tenant",
+        entityId: String(tenantId),
+        diff: {
+          scope,
+          tables: bundle.tables.length,
+          bytes: encrypted.length,
+          schemaFingerprint: bundle.schemaFingerprint ?? null,
+        },
+        ip: req.ip ?? null,
+      }).catch(() => undefined);
+      const filename = `jbt-tenant-${tenantId}-${scope}-${new Date().toISOString().slice(0, 10)}.jbt-tenant.enc`;
+      res.setHeader("Content-Type", "application/octet-stream");
+      res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+      res.setHeader("X-JBT-Migration-Sha256", bundle.sha256);
+      res.setHeader("X-JBT-Migration-Schema", bundle.schemaFingerprint ?? "");
+      res.send(encrypted);
+    } catch (err) {
+      const status = Number((err as { status?: number }).status) || 400;
+      res.status(status).json({
+        error: err instanceof Error ? err.message : "Export failed",
+        code: (err as { code?: string }).code,
+      });
+    }
+  });
+
+  onPremAdminRouter.post("/migration/inspect", async (req, res) => {
+    try {
+      const passphrase = String(req.body?.passphrase ?? "");
+      const archiveBase64 = String(req.body?.archiveBase64 ?? "");
+      if (passphrase.length < MIGRATION_MIN_PASSPHRASE || archiveBase64.length < 16) {
+        res.status(400).json({
+          error: `passphrase (≥${MIGRATION_MIN_PASSPHRASE}) and archiveBase64 are required`,
+        });
+        return;
+      }
+      const cleaned = archiveBase64.replace(/^data:.*?;base64,/, "").replace(/\s+/g, "");
+      const bundle = decryptMigrationBundle(Buffer.from(cleaned, "base64"), passphrase);
+      res.json({ summary: summarizeMigrationBundle(bundle) });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : "Inspect failed" });
+    }
+  });
+
+  onPremAdminRouter.post("/migration/import", migrationMutationLimit, async (req, res) => {
+    try {
+      const sess = req.onpremSession!;
+      const passphrase = String(req.body?.passphrase ?? "");
+      const archiveBase64 = String(req.body?.archiveBase64 ?? "");
+      const dryRun = req.body?.dryRun !== false;
+      const replaceExisting = Boolean(req.body?.replaceExisting);
+      const forceSchema = Boolean(req.body?.forceSchema);
+      gateOnPremForceSchema(forceSchema);
+      const targetTenantId = Number(req.body?.targetTenantId ?? sess.activeTenantId);
+      assertBranchAccess(sess, targetTenantId);
+      if (passphrase.length < MIGRATION_MIN_PASSPHRASE || archiveBase64.length < 16) {
+        res.status(400).json({
+          error: `passphrase (≥${MIGRATION_MIN_PASSPHRASE}) and archiveBase64 are required`,
+        });
+        return;
+      }
+      const cleaned = archiveBase64.replace(/^data:.*?;base64,/, "").replace(/\s+/g, "");
+      const bundle = decryptMigrationBundle(Buffer.from(cleaned, "base64"), passphrase);
+      const result = await importTenantBundle(db, bundle, {
+        targetTenantId,
+        dryRun,
+        replaceExisting,
+        forceSchema,
+      });
+      if (!dryRun) {
+        await writeOnPremAudit(db, {
+          tenantId: targetTenantId,
+          userId: sess.userId,
+          actorEmail: sess.email,
+          action: "tenant_migration.import",
+          entityType: "onprem_tenant",
+          entityId: String(targetTenantId),
+          diff: {
+            scope: result.scope,
+            sourceTenantId: result.sourceTenantId,
+            tablesImported: result.tablesImported,
+            totalRows: result.totalRows,
+            replaceExisting,
+            schemaMismatch: result.schemaMismatch ?? false,
+          },
+          ip: req.ip ?? null,
+        }).catch(() => undefined);
+      }
+      res.json({
+        result,
+        note: dryRun
+          ? "Dry-run only — no rows written. Re-submit with dryRun:false to apply."
+          : "Import applied into this On-Premise branch tenant.",
+      });
+    } catch (err) {
+      const status = Number((err as { status?: number }).status) || 400;
+      res.status(status).json({
+        error: err instanceof Error ? err.message : "Import failed",
+        code: (err as { code?: string }).code,
+      });
+    }
+  });
+
+  onPremAdminRouter.post(
+    "/migration/import-binary",
+    migrationMutationLimit,
+    express.raw({ type: ["application/octet-stream", "application/x-jbt-tenant"], limit: "80mb" }),
+    async (req, res) => {
+      try {
+        const sess = req.onpremSession!;
+        const passphrase = String(req.headers["x-jbt-migration-passphrase"] ?? "");
+        const dryRun = String(req.headers["x-jbt-migration-dry-run"] ?? "true").toLowerCase() !== "false";
+        const replaceExisting = ["1", "true", "yes"].includes(
+          String(req.headers["x-jbt-migration-replace"] ?? "").toLowerCase(),
+        );
+        const forceSchema = ["1", "true", "yes"].includes(
+          String(req.headers["x-jbt-migration-force-schema"] ?? "").toLowerCase(),
+        );
+        gateOnPremForceSchema(forceSchema);
+        const targetTenantId = Number(
+          req.headers["x-jbt-migration-target-tenant"] ?? sess.activeTenantId,
+        );
+        assertBranchAccess(sess, targetTenantId);
+        if (passphrase.length < MIGRATION_MIN_PASSPHRASE) {
+          res.status(400).json({
+            error: `Passphrase header must be at least ${MIGRATION_MIN_PASSPHRASE} characters`,
+          });
+          return;
+        }
+        const body = Buffer.isBuffer(req.body) ? req.body : Buffer.from([]);
+        if (body.length < 48) {
+          res.status(400).json({ error: "Archive body is empty or invalid" });
+          return;
+        }
+        const bundle = decryptMigrationBundle(body, passphrase);
+        const result = await importTenantBundle(db, bundle, {
+          targetTenantId,
+          dryRun,
+          replaceExisting,
+          forceSchema,
+        });
+        if (!dryRun) {
+          await writeOnPremAudit(db, {
+            tenantId: targetTenantId,
+            userId: sess.userId,
+            actorEmail: sess.email,
+            action: "tenant_migration.import",
+            entityType: "onprem_tenant",
+            entityId: String(targetTenantId),
+            diff: {
+              scope: result.scope,
+              sourceTenantId: result.sourceTenantId,
+              tablesImported: result.tablesImported,
+              totalRows: result.totalRows,
+              replaceExisting,
+              schemaMismatch: result.schemaMismatch ?? false,
+              transport: "binary",
+            },
+            ip: req.ip ?? null,
+          }).catch(() => undefined);
+        }
+        res.json({
+          result,
+          note: dryRun
+            ? "Dry-run only — no rows written. Re-submit with X-JBT-Migration-Dry-Run: false to apply."
+            : "Import applied into this On-Premise branch tenant.",
+        });
+      } catch (err) {
+        const status = Number((err as { status?: number }).status) || 400;
+        res.status(status).json({
+          error: err instanceof Error ? err.message : "Import failed",
+          code: (err as { code?: string }).code,
+        });
+      }
+    },
+  );
 
   onPremAdminRouter.use("/sso", adminSsoRouter);
   app.use("/api/onprem/admin", onPremAdminRouter);

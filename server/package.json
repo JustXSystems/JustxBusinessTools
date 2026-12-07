@@ -23,6 +23,7 @@
     "onprem:reset-password": "tsx scripts/onprem-reset-password.ts",
     "db:migrate": "tsx scripts/migrate.ts",
     "db:migrate:pending": "tsx scripts/migrate.ts --pending",
+    "tenant:preflight": "tsx scripts/tenant-migrate.ts preflight",
     "tenant:export": "tsx scripts/tenant-migrate.ts export",
     "tenant:inspect": "tsx scripts/tenant-migrate.ts inspect",
     "tenant:import": "tsx scripts/tenant-migrate.ts import",

@@ -8,6 +8,8 @@ import {
   encryptMigrationBundle,
   exportTenantBundle,
   importTenantBundle,
+  preflightTenantMigration,
+  summarizeMigrationBundle,
 } from "../src/lib/tenant-migration.js";
 
 function getArg(name: string): string | undefined {
@@ -30,6 +32,15 @@ async function main(): Promise<void> {
   const cmd = process.argv[2];
   const passphrase = getArg("passphrase") || process.env.MIGRATION_PASSPHRASE || "";
 
+  if (cmd === "preflight") {
+    const tenantId = Number(getArg("tenant") ?? 0);
+    const scope = parseScope(getArg("scope"));
+    if (!tenantId) throw new Error("Missing --tenant <id>");
+    const preflight = await preflightTenantMigration(pool, { tenantId, scope });
+    console.log(JSON.stringify(preflight, null, 2));
+    return;
+  }
+
   if (cmd === "export") {
     const tenantId = Number(getArg("tenant") ?? 0);
     const scope = parseScope(getArg("scope"));
@@ -38,13 +49,18 @@ async function main(): Promise<void> {
     if (!passphrase) throw new Error("Missing --passphrase <secret> (or MIGRATION_PASSPHRASE env)");
 
     console.log(`[tenant-migrate] exporting tenant_id=${tenantId} scope=${scope}...`);
-    const bundle = await exportTenantBundle(pool, { tenantId, scope });
+    const bundle = await exportTenantBundle(pool, {
+      tenantId,
+      scope,
+      // CLI intentionally bypasses the browser/API sync row budget.
+      skipRowBudget: true,
+    });
     const encrypted = encryptMigrationBundle(bundle, passphrase);
     const fullPath = path.resolve(outFile);
     await writeFile(fullPath, encrypted);
     const totalRows = Object.values(bundle.tableCounts).reduce((a, b) => a + b, 0);
     console.log(
-      `[tenant-migrate] exported ${bundle.tables.length} tables (${totalRows} rows) -> ${fullPath} (${encrypted.length} bytes, sha256=${bundle.sha256.slice(0, 16)}...)`,
+      `[tenant-migrate] exported ${bundle.tables.length} tables (${totalRows} rows) -> ${fullPath} (${encrypted.length} bytes, sha256=${bundle.sha256.slice(0, 16)}..., schema=${(bundle.schemaFingerprint ?? "").slice(0, 16)}...)`,
     );
     return;
   }
@@ -55,23 +71,7 @@ async function main(): Promise<void> {
     if (!passphrase) throw new Error("Missing --passphrase <secret>");
     const raw = await readFile(path.resolve(inFile));
     const bundle = decryptMigrationBundle(raw, passphrase);
-    const totalRows = Object.values(bundle.tableCounts).reduce((a, b) => a + b, 0);
-    console.log(
-      JSON.stringify(
-        {
-          formatVersion: bundle.formatVersion,
-          exportedAt: bundle.exportedAt,
-          sourceTenantId: bundle.sourceTenantId,
-          scope: bundle.scope,
-          tables: bundle.tables.length,
-          totalRows,
-          sha256: bundle.sha256,
-          tableCounts: bundle.tableCounts,
-        },
-        null,
-        2,
-      ),
-    );
+    console.log(JSON.stringify(summarizeMigrationBundle(bundle), null, 2));
     return;
   }
 
@@ -80,6 +80,7 @@ async function main(): Promise<void> {
     const targetTenantId = Number(getArg("target-tenant") ?? 0);
     const dryRun = hasFlag("dry-run");
     const replaceExisting = hasFlag("replace");
+    const forceSchema = hasFlag("force-schema");
     if (!inFile) throw new Error("Missing --in <file>");
     if (!targetTenantId) throw new Error("Missing --target-tenant <id>");
     if (!passphrase) throw new Error("Missing --passphrase <secret>");
@@ -90,6 +91,7 @@ async function main(): Promise<void> {
       targetTenantId,
       dryRun,
       replaceExisting,
+      forceSchema,
     });
     console.log(JSON.stringify(res, null, 2));
     return;
@@ -97,9 +99,10 @@ async function main(): Promise<void> {
 
   console.error(
     `Usage:
-  npm run tenant:export  -w server -- --tenant <id> --scope <ims|bos|suite> --out <file> --passphrase <secret>
-  npm run tenant:inspect -w server -- --in <file> --passphrase <secret>
-  npm run tenant:import  -w server -- --in <file> --target-tenant <id> --passphrase <secret> [--dry-run] [--replace]`,
+  npm run tenant:preflight -w server -- --tenant <id> --scope <ims|bos|suite>
+  npm run tenant:export    -w server -- --tenant <id> --scope <ims|bos|suite> --out <file> --passphrase <secret>
+  npm run tenant:inspect   -w server -- --in <file> --passphrase <secret>
+  npm run tenant:import    -w server -- --in <file> --target-tenant <id> --passphrase <secret> [--dry-run] [--replace] [--force-schema]`,
   );
   process.exit(1);
 }
