@@ -59,11 +59,11 @@ describe("ErpEditionsPanel (profile → My Tools)", () => {
     await waitFor(() => expect(refresh).toHaveBeenCalled());
   });
 
-  it("On-Premise only: offers Cloud SaaS (mode both) and the install kit", () => {
+  it("On-Premise only: offers hybrid Cloud SaaS (mode saas) and the install kit", () => {
     subscription = catalogWith(false, true);
     render(<ErpEditionsPanel canManage />);
     const hrefs = screen.getAllByRole("link").map((a) => a.getAttribute("href"));
-    expect(hrefs).toContain("/subscription?add=imsdealer&erp=both");
+    expect(hrefs).toContain("/subscription?add=imsdealer&erp=saas");
     expect(hrefs).toContain("/install-kit");
   });
 
@@ -82,6 +82,6 @@ describe("ErpEditionsPanel (profile → My Tools)", () => {
 
   it("builds Tool Market deep links per option", () => {
     expect(erpOptionHref("bos", "buy_onprem")).toBe("/subscription?add=bos&erp=onprem");
-    expect(erpOptionHref("bos", "add_saas")).toBe("/subscription?add=bos&erp=both");
+    expect(erpOptionHref("bos", "add_saas")).toBe("/subscription?add=bos&erp=saas");
   });
 });

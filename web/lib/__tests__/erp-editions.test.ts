@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { erpEditionLabel, erpModeForOption, erpOptions, erpScenario } from "@/lib/erp-deployment";
+import {
+  erpBuyChoiceFromMode,
+  erpEditionLabel,
+  erpHybridAddSaasCopy,
+  erpModeForOption,
+  erpOptions,
+  erpScenario,
+} from "@/lib/erp-deployment";
 import { hasMissingErpEdition, isAvailableToAdd, isMyTool } from "@/lib/market-helpers";
 
 const hold = (held: boolean, until: string | null = null) => ({ held, until });
@@ -14,10 +21,13 @@ describe("ERP edition scenarios", () => {
     expect(erpScenario(undefined)).toBe("none");
   });
 
-  it("always offers whatever edition is missing", () => {
-    expect(erpOptions("none").map((o) => o.id)).toEqual(["buy_saas", "buy_onprem", "buy_both"]);
+  it("always offers whatever edition is missing; hybrid is advanced on first buy", () => {
+    const none = erpOptions("none");
+    expect(none.map((o) => o.id)).toEqual(["buy_saas", "buy_onprem", "buy_both"]);
+    expect(none.find((o) => o.id === "buy_both")?.advanced).toBe(true);
     expect(erpOptions("saas_only").map((o) => o.id)).toEqual(["unlock_onprem"]);
     expect(erpOptions("onprem_only").map((o) => o.id)).toEqual(["add_saas"]);
+    expect(erpOptions("onprem_only")[0]?.advanced).toBe(true);
     expect(erpOptions("both")).toEqual([]);
   });
 
@@ -25,8 +35,21 @@ describe("ERP edition scenarios", () => {
     expect(erpModeForOption("buy_saas")).toBe("saas");
     expect(erpModeForOption("buy_onprem")).toBe("onprem");
     expect(erpModeForOption("buy_both")).toBe("both");
-    expect(erpModeForOption("add_saas")).toBe("both"); // keeps (and extends) the On-Premise licence
+    // Additive Cloud on existing On-Prem: charge SaaS seat only
+    expect(erpModeForOption("add_saas")).toBe("saas");
     expect(erpModeForOption("unlock_onprem")).toBeNull(); // no purchase: included with Cloud SaaS
+  });
+
+  it("defaults buy choice to single edition, not hybrid", () => {
+    expect(erpBuyChoiceFromMode("saas")).toBe("buy_saas");
+    expect(erpBuyChoiceFromMode("onprem")).toBe("buy_onprem");
+    expect(erpBuyChoiceFromMode("both")).toBe("buy_both");
+  });
+
+  it("frames hybrid add-SaaS as optional value", () => {
+    const copy = erpHybridAddSaasCopy();
+    expect(copy.cta).toMatch(/hybrid/i);
+    expect(copy.blurb.toLowerCase()).toMatch(/not incomplete|optional|keep your on-premise/);
   });
 
   it("labels an edition", () => {

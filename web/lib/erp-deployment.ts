@@ -24,13 +24,27 @@ export function erpDeploymentCopy(mode: ErpDeploymentMode): { title: string; blu
   }
   if (mode === "both") {
     return {
-      title: "Cloud SaaS + On-Premise",
-      blurb: "Use the cloud workspace now and unlock the Slim Online Installation Kit for your own server.",
+      title: "Hybrid (Cloud + On-Premise)",
+      blurb:
+        "Advanced: cloud workspace for HQ/remote teams plus an appliance for plant or private network. Most orgs pick one edition first.",
     };
   }
   return {
     title: "Cloud SaaS",
     blurb: "Run IMS/BOS in your Justxsystems cloud workspace immediately after activation.",
+  };
+}
+
+/**
+ * Value proposition when On-Premise is already active and Cloud SaaS is optional.
+ * Hybrid is capable but niche — never framed as required.
+ */
+export function erpHybridAddSaasCopy(): { title: string; blurb: string; cta: string } {
+  return {
+    title: "Optional hybrid — Cloud SaaS",
+    blurb:
+      "Keep your On-Premise appliance. Add Cloud SaaS only if HQ or remote teams need a managed workspace (updates, browser access). You are not incomplete without it.",
+    cta: "Add Cloud SaaS (hybrid)",
   };
 }
 
@@ -47,20 +61,24 @@ export function erpStoreHint(
     return "Self-hosted On-Premise appliance — Slim Kit unlocks after payment (no cloud workspace seat).";
   }
   if (mode === "saas") {
-    return "Cloud SaaS workspace only — On-Premise kit can be unlocked later if you switch to Both.";
+    return "Cloud SaaS workspace only — On-Premise kit can be unlocked later (included with paid Cloud).";
   }
-  return "Cloud SaaS + On-Premise Slim Kit unlock after purchase or trial.";
+  return "Hybrid: Cloud workspace now plus On-Premise kit — for HQ + plant / migration. Most buyers pick one edition.";
 }
 
+/**
+ * Default for new sessions: single-edition Cloud SaaS.
+ * Hybrid ("both") stays available as an explicit advanced choice — never the silent default.
+ */
 export function readErpDeploymentMode(): ErpDeploymentMode {
-  if (typeof window === "undefined") return "both";
+  if (typeof window === "undefined") return "saas";
   try {
     const raw = localStorage.getItem(ERP_DEPLOYMENT_STORAGE_KEY);
     if (raw === "saas" || raw === "onprem" || raw === "both") return raw;
   } catch {
     /* ignore */
   }
-  return "both";
+  return "saas";
 }
 
 export function writeErpDeploymentMode(mode: ErpDeploymentMode): ErpDeploymentMode {
@@ -88,11 +106,11 @@ export function erpScenario(erp: Pick<ErpEditions, "saas" | "onprem"> | null | u
 
 export type ErpOptionId = "buy_saas" | "buy_onprem" | "buy_both" | "unlock_onprem" | "add_saas";
 
-export type ErpOption = { id: ErpOptionId; label: string; hint: string };
+export type ErpOption = { id: ErpOptionId; label: string; hint: string; advanced?: boolean };
 
 /**
- * What can still be licensed, whatever the current state — the market and My Tools always offer the missing
- * edition(s). Nothing left to add when both are held (renewal is handled by the normal renew flow).
+ * What can still be licensed. First purchase offers single editions first; hybrid is advanced.
+ * On-Prem-only → optional additive Cloud SaaS (priced as cloud seat only).
  */
 export function erpOptions(scenario: ErpScenario): ErpOption[] {
   switch (scenario) {
@@ -100,23 +118,52 @@ export function erpOptions(scenario: ErpScenario): ErpOption[] {
       return [
         { id: "buy_saas", label: "Cloud SaaS", hint: "Runs in your Justxsystems cloud workspace right away" },
         { id: "buy_onprem", label: "On-Premise", hint: "Install on your own server; no cloud workspace seat" },
-        { id: "buy_both", label: "Cloud + On-Premise", hint: "Cloud workspace now, plus the kit for your own server" },
+        {
+          id: "buy_both",
+          label: "Hybrid",
+          hint: "Advanced: cloud for HQ/remote + appliance for plant/private network. Most orgs pick one first.",
+          advanced: true,
+        },
       ];
     case "saas_only":
-      return [{ id: "unlock_onprem", label: "Unlock On-Premise", hint: "Included with your Cloud SaaS licence — no extra payment" }];
+      return [
+        {
+          id: "unlock_onprem",
+          label: "Unlock On-Premise",
+          hint: "Included with your Cloud SaaS licence — no extra payment",
+        },
+      ];
     case "onprem_only":
-      return [{ id: "add_saas", label: "Add Cloud SaaS", hint: "Adds the cloud workspace; your On-Premise licence is kept" }];
+      return [
+        {
+          id: "add_saas",
+          label: "Add Cloud SaaS (hybrid)",
+          hint: erpHybridAddSaasCopy().blurb,
+          advanced: true,
+        },
+      ];
     default:
       return [];
   }
 }
 
-/** Deployment mode the purchase flow should use for an option (the server grants the matching editions). */
+/**
+ * Purchase deployment mode for an option.
+ * add_saas → "saas" so checkout charges only the cloud seat (On-Prem already held stays as-is).
+ * buy_both → "both" for first-time hybrid purchase (cloud + On-Prem list).
+ */
 export function erpModeForOption(id: ErpOptionId): ErpDeploymentMode | null {
-  if (id === "buy_saas") return "saas";
+  if (id === "buy_saas" || id === "add_saas") return "saas";
   if (id === "buy_onprem") return "onprem";
-  if (id === "buy_both" || id === "add_saas") return "both";
+  if (id === "buy_both") return "both";
   return null;
+}
+
+/** Map remembered erpMode to a first-purchase radio option (hybrid only when explicitly stored). */
+export function erpBuyChoiceFromMode(mode: ErpDeploymentMode): ErpOptionId {
+  if (mode === "onprem") return "buy_onprem";
+  if (mode === "both") return "buy_both";
+  return "buy_saas";
 }
 
 export function erpEditionLabel(hold: ErpEditions["saas"]): string {

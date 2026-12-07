@@ -901,8 +901,8 @@ export default function SubscriptionPage() {
                 unlockBusyId={unlockBusy}
                 onUnlockOnPrem={(sku) => void handleUnlockOnPrem(sku)}
                 onAddCloud={(sku) => {
-                  // On-Premise already held: buying Cloud SaaS keeps it (mode "both" also extends its validity).
-                  ensureErpInCart(sku, "both");
+                  // On-Premise already held: charge Cloud SaaS seat only; appliance licence stays as-is.
+                  ensureErpInCart(sku, "saas");
                   changeTab("discover");
                 }}
                 onManageOnPrem={() => changeTab("billing")}
@@ -921,8 +921,8 @@ export default function SubscriptionPage() {
                     <h2>IMS &amp; BOS deployment</h2>
                     <div className="tm-deploy">
                       <p>
-                        {erpDeploymentCopy(erpMode).blurb} Applies as the default for new cart adds; tools already in
-                        the cart keep their per-line edition unless you update them below.
+                        {erpDeploymentCopy(erpMode).blurb} Default for new cart adds (prefer one edition; Hybrid is
+                        advanced). Tools already in the cart keep their per-line edition unless you update them below.
                       </p>
                       <div className="tm-cycle" role="group" aria-label="IMS BOS deployment mode">
                         {(["saas", "onprem", "both"] as ErpDeploymentMode[]).map((mode) => (

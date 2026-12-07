@@ -4,7 +4,7 @@ import Link from "next/link";
 import { ToolIconMark } from "@/components/common/ToolIconMark";
 import { OpenToolButton } from "@/components/market/OpenToolButton";
 import { getToolDefinition } from "@/config/tools.config";
-import { erpEditionLabel, erpScenario } from "@/lib/erp-deployment";
+import { erpEditionLabel, erpHybridAddSaasCopy, erpScenario } from "@/lib/erp-deployment";
 import type { MyToolGroups } from "@/lib/market-helpers";
 import { describeToolUsage, formatInr } from "@/lib/subscription-store-helpers";
 import type { BillingItem, ToolCatalogSku } from "@/lib/types/subscription";
@@ -123,12 +123,22 @@ function Row({
             Unlock On-Premise after converting trial
           </span>
         ) : null}
-        {isErp && scenario === "onprem_only" && props.billingAllowed ? (
-          <button type="button" className="btn btn-primary btn-sm" onClick={() => props.onAddCloud(sku)}>
-            Add Cloud SaaS
+        {isErp && scenario === "onprem_only" ? (
+          <button type="button" className="btn btn-primary btn-sm" onClick={props.onManageOnPrem}>
+            Install kit &amp; licences
           </button>
         ) : null}
-        {isErp && sku.erp?.onprem.held ? (
+        {isErp && scenario === "onprem_only" && props.billingAllowed ? (
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            title={erpHybridAddSaasCopy().blurb}
+            onClick={() => props.onAddCloud(sku)}
+          >
+            {erpHybridAddSaasCopy().cta}
+          </button>
+        ) : null}
+        {isErp && sku.erp?.onprem.held && scenario !== "onprem_only" ? (
           <button type="button" className="btn btn-ghost btn-sm" onClick={props.onManageOnPrem}>
             Install kit &amp; licences
           </button>

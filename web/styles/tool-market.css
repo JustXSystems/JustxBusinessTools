@@ -1133,6 +1133,31 @@
   background: var(--accent);
   color: #04141a;
 }
+.tm-modes button.is-advanced em {
+  font-style: normal;
+  font-weight: 600;
+  opacity: 0.75;
+  margin-left: 4px;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.tm-hybrid-note {
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-hair);
+  background: var(--glass-2);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-mid);
+}
+.tm-hybrid-note strong {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--text-hi);
+  font-size: 12px;
+}
 
 /* Profile → My Tools: always-available ERP licensing options */
 .erp-panel {

@@ -6,8 +6,10 @@ import { ToolIconMark } from "@/components/common/ToolIconMark";
 import { OpenToolButton } from "@/components/market/OpenToolButton";
 import { getToolDefinition } from "@/config/tools.config";
 import {
+  erpBuyChoiceFromMode,
   erpDeploymentCopy,
   erpEditionLabel,
+  erpHybridAddSaasCopy,
   erpModeForOption,
   erpOptions,
   erpProductFromToolId,
@@ -47,8 +49,8 @@ function EditionRow({ title, held, label }: { title: string; held: boolean; labe
 }
 
 /**
- * IMS / BOS can be licensed as Cloud SaaS, On-Premise or both, and an organization may hold either one already.
- * This card shows each edition on its own and always offers whichever is still missing — in every state.
+ * IMS / BOS: Cloud SaaS, On-Premise, or hybrid. Single edition is the normal path;
+ * hybrid stays available as an advanced / additive option.
  */
 export function ErpMarketCard({
   sku,
@@ -79,32 +81,32 @@ export function ErpMarketCard({
   const ownerOnly = !billingAllowed;
   const saasHeld = Boolean(sku.erp?.saas.held);
   const onpremHeld = Boolean(sku.erp?.onprem.held);
+  const hybridCopy = erpHybridAddSaasCopy();
 
-  // For a first purchase the owner picks the edition; remember the last choice as the default.
   const buyOptions = options.filter((o) => erpModeForOption(o.id) !== null);
-  const [choice, setChoice] = useState<ErpOptionId>(
-    erpMode === "saas" ? "buy_saas" : erpMode === "onprem" ? "buy_onprem" : "buy_both",
-  );
+  const [choice, setChoice] = useState<ErpOptionId>(erpBuyChoiceFromMode(erpMode));
   useEffect(() => {
-    const next: ErpOptionId =
-      erpMode === "saas" ? "buy_saas" : erpMode === "onprem" ? "buy_onprem" : "buy_both";
+    const next = erpBuyChoiceFromMode(erpMode);
     if (buyOptions.some((o) => o.id === next)) setChoice(next);
+    else if (buyOptions[0]) setChoice(buyOptions[0].id);
   }, [erpMode, scenario]); // eslint-disable-line react-hooks/exhaustive-deps -- buyOptions derived from scenario
   const chosen = buyOptions.find((o) => o.id === choice) ?? buyOptions[0];
   const chosenMode = chosen ? erpModeForOption(chosen.id) : null;
 
   const needsOnPremPrice = chosenMode === "onprem" || chosenMode === "both";
+  // On-Prem already held → Cloud add-on is priced as SaaS seat only (do not re-bill appliance).
   const displayPriceInr =
-    chosenMode === "onprem" && onpremUnit != null
-      ? onpremUnit
-      : chosenMode === "both" && onpremUnit != null
-        ? cloudPrice.priceInr + onpremUnit
-        : cloudPrice.priceInr;
+    scenario === "onprem_only"
+      ? cloudPrice.priceInr
+      : chosenMode === "onprem" && onpremUnit != null
+        ? onpremUnit
+        : chosenMode === "both" && onpremUnit != null
+          ? cloudPrice.priceInr + onpremUnit
+          : cloudPrice.priceInr;
   const periodSuffix = cloudPrice.periodSuffix;
-  // Zero list price, unpublished SKU, or prices hidden from the public store → sales quote.
-  const priceIsQuote = needsOnPremPrice && (onpremUnit == null || onpremUnit === 0);
+  const priceIsQuote =
+    scenario !== "onprem_only" && needsOnPremPrice && (onpremUnit == null || onpremUnit === 0);
 
-  // Suite deal note when IMS+BOS On-Prem list prices beat separate SKUs for this cycle.
   const suiteUnit =
     onpremPricing?.suite?.available
       ? cycle === "year"
@@ -143,13 +145,13 @@ export function ErpMarketCard({
   const canTrial = scenario === "none" && sku.trialEligible && chosenMode !== "onprem";
 
   function addToCart() {
-    const mode = scenario === "onprem_only" ? "both" : chosenMode;
+    const mode = scenario === "onprem_only" ? "saas" : chosenMode;
     if (mode) onToggleCart(mode);
   }
 
   const badge =
     scenario === "both"
-      ? { text: "Cloud + On-Premise", tone: "ok" }
+      ? { text: "Hybrid active", tone: "ok" }
       : scenario === "saas_only"
         ? { text: "Cloud SaaS", tone: "ok" }
         : scenario === "onprem_only"
@@ -166,7 +168,7 @@ export function ErpMarketCard({
         </span>
         <div className="tm-card-title">
           <strong>{sku.name}</strong>
-          <span>{sku.category || "General"} · Cloud SaaS or On-Premise</span>
+          <span>{sku.category || "General"} · pick Cloud or On-Premise (hybrid optional)</span>
         </div>
         {businessLocked ? (
           <span className="tm-badge is-muted">Business</span>
@@ -198,14 +200,21 @@ export function ErpMarketCard({
                   type="button"
                   role="radio"
                   aria-checked={choice === o.id}
-                  className={choice === o.id ? "is-active" : ""}
+                  className={`${choice === o.id ? "is-active" : ""}${o.advanced ? " is-advanced" : ""}`}
                   title={o.hint}
                   onClick={() => setChoice(o.id)}
                 >
                   {o.label}
+                  {o.advanced ? <em> advanced</em> : null}
                 </button>
               ))}
             </div>
+          ) : null}
+
+          {scenario === "onprem_only" ? (
+            <p className="tm-hybrid-note" role="note">
+              <strong>{hybridCopy.title}</strong> {hybridCopy.blurb}
+            </p>
           ) : null}
 
           <div className={`tm-card-price${priceIsQuote ? " is-quote" : ""}`}>
@@ -214,6 +223,11 @@ export function ErpMarketCard({
                 <strong>
                   {priceIsQuote ? (
                     "Custom quote"
+                  ) : scenario === "onprem_only" ? (
+                    <>
+                      {formatInr(displayPriceInr)}
+                      <small>{periodSuffix}</small>
+                    </>
                   ) : (
                     <>
                       {formatInr(displayPriceInr)}
@@ -223,11 +237,11 @@ export function ErpMarketCard({
                 </strong>
                 <span>
                   {scenario === "onprem_only"
-                    ? options[0]?.hint
+                    ? "Cloud seat only — your On-Premise licence is unchanged"
                     : chosenMode === "onprem"
                       ? "On-Premise list price from your Justxsystems plan"
                       : chosenMode === "both"
-                        ? "Cloud seat + On-Premise list price"
+                        ? "First-time hybrid: Cloud seat + On-Premise list"
                         : chosenMode
                           ? erpDeploymentCopy(chosenMode).blurb
                           : null}
@@ -276,7 +290,31 @@ export function ErpMarketCard({
           </div>
 
           <footer className="tm-card-actions">
-            {purchasable ? (
+            {scenario === "onprem_only" ? (
+              <>
+                <Link href="/install-kit" className="btn btn-primary btn-sm">
+                  Install kit
+                </Link>
+                <Link href="/subscription?tab=billing" className="btn btn-secondary btn-sm">
+                  Manage On-Premise
+                </Link>
+                <button
+                  type="button"
+                  className={inCart ? "btn btn-destructive btn-sm" : "btn btn-ghost btn-sm"}
+                  disabled={ownerOnly && !inCart}
+                  title={hybridCopy.blurb}
+                  onClick={addToCart}
+                >
+                  {ownerOnly && !inCart
+                    ? "Owner/Admin only"
+                    : inCart
+                      ? "Remove from cart"
+                      : hybridCopy.cta}
+                </button>
+              </>
+            ) : null}
+
+            {scenario === "none" && purchasable ? (
               <>
                 {canTrial ? (
                   <button type="button" className="btn btn-primary btn-sm" disabled={trialBusy || ownerOnly} onClick={onTrial}>
@@ -293,9 +331,7 @@ export function ErpMarketCard({
                     ? "Owner/Admin only"
                     : inCart
                       ? "Remove from cart"
-                      : scenario === "onprem_only"
-                        ? "Add Cloud SaaS"
-                        : `Add ${chosen?.label ?? ""} to cart`}
+                      : `Add ${chosen?.label ?? ""} to cart`}
                 </button>
               </>
             ) : null}
@@ -319,7 +355,7 @@ export function ErpMarketCard({
 
             {saasHeld ? <OpenToolButton toolId={sku.toolId} className="btn btn-secondary btn-sm" /> : null}
 
-            {onpremHeld ? (
+            {onpremHeld && scenario !== "onprem_only" ? (
               <Link href="/install-kit" className="btn btn-secondary btn-sm">
                 Install kit
               </Link>

@@ -157,12 +157,14 @@ describe("IMS / BOS editions in the Tool Market", () => {
     expect(props.onUnlockOnPrem).toHaveBeenCalledWith(item);
   });
 
-  it("On-Premise only: still offers Cloud SaaS, which buys with mode both", () => {
+  it("On-Premise only: Install kit is primary; hybrid Cloud SaaS is additive (mode saas)", () => {
     const item = erpSku({ product: "ims", saas: hold(false), onprem: hold(true, "2027-02-01T00:00:00Z") });
     const props = renderDiscover({ catalog: [item] });
-    fireEvent.click(screen.getByRole("button", { name: "Add Cloud SaaS" }));
-    expect(props.onToggleErpCart).toHaveBeenCalledWith(item, "both");
-    expect(screen.getByText("Install kit")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Install kit" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Manage On-Premise" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Add Cloud SaaS \(hybrid\)/i }));
+    expect(props.onToggleErpCart).toHaveBeenCalledWith(item, "saas");
+    expect(screen.getByText(/Optional hybrid/i)).toBeTruthy();
   });
 
   it("both held: nothing more to buy, but Open and the Install kit are there", () => {
@@ -172,12 +174,20 @@ describe("IMS / BOS editions in the Tool Market", () => {
     expect(screen.getByText("Install kit")).toBeTruthy();
   });
 
-  it("My Tools lists an On-Premise-only product and offers Cloud SaaS", () => {
+  it("My Tools On-Premise-only: manage kit primary, hybrid Cloud secondary", () => {
     const item = erpSku({ product: "ims", saas: hold(false), onprem: hold(true, "2027-02-01T00:00:00Z") });
     const onAddCloud = vi.fn();
-    render(<MyToolsTab {...{ ...baseToolsProps(), onAddCloud }} groups={groupMyTools([item])} onBrowse={vi.fn()} />);
+    const onManageOnPrem = vi.fn();
+    render(
+      <MyToolsTab
+        {...{ ...baseToolsProps(), onAddCloud, onManageOnPrem }}
+        groups={groupMyTools([item])}
+        onBrowse={vi.fn()}
+      />,
+    );
     expect(screen.getByText("Justxsystems IMS")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Add Cloud SaaS" }));
+    expect(screen.getByRole("button", { name: /Install kit/i })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Add Cloud SaaS \(hybrid\)/i }));
     expect(onAddCloud).toHaveBeenCalledWith(item);
     expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull(); // nothing cloud to cancel
   });

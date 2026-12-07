@@ -51,8 +51,8 @@ export function ErpEditionsPanel({ canManage }: { canManage: boolean }) {
       <div className="erp-panel-head">
         <h3>IMS &amp; BOS — Cloud SaaS or On-Premise</h3>
         <p>
-          License either edition, or both, at any time. Anything you do not hold yet is offered here and in the{" "}
-          <Link href="/subscription?tab=mytools">Tool Market</Link>.
+          Most organizations run one edition. Hybrid (Cloud + On-Premise) is optional for HQ/remote plus plant.
+          Missing editions are offered here and in the <Link href="/subscription?tab=mytools">Tool Market</Link>.
         </p>
       </div>
       <ul className="erp-panel-list">
@@ -94,7 +94,13 @@ export function ErpEditionsPanel({ canManage }: { canManage: boolean }) {
                     <Link
                       key={o.id}
                       href={erpOptionHref(sku.toolId, o.id)}
-                      className={`btn btn-sm ${scenario === "none" && o.id === "buy_both" ? "btn-primary" : "btn-secondary"}`}
+                      className={`btn btn-sm ${
+                        scenario === "none" && o.id === "buy_saas"
+                          ? "btn-primary"
+                          : scenario === "onprem_only" && o.id === "add_saas"
+                            ? "btn-ghost"
+                            : "btn-secondary"
+                      }`}
                       title={o.hint}
                     >
                       {scenario === "none" ? `Get ${o.label}` : o.label}
@@ -102,7 +108,10 @@ export function ErpEditionsPanel({ canManage }: { canManage: boolean }) {
                   ),
                 )}
                 {erp.onprem.held ? (
-                  <Link href="/install-kit" className="btn btn-ghost btn-sm">
+                  <Link
+                    href="/install-kit"
+                    className={`btn btn-sm ${scenario === "onprem_only" ? "btn-primary" : "btn-ghost"}`}
+                  >
                     Install kit
                   </Link>
                 ) : null}
