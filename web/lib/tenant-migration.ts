@@ -37,8 +37,24 @@ export type MigrationImportResult = {
   skippedTables: string[];
   droppedColumns?: Record<string, string[]>;
   sharedUpsertOnly?: string[];
+  filesImported?: number;
+  filesSkipped?: string[];
+  urlsRewritten?: number;
   schemaFingerprint?: string;
   schemaMismatch?: boolean;
+};
+
+export type MigrationHealthReport = {
+  ok: boolean;
+  tenantId: number;
+  scope: MigrationScope;
+  schemaFingerprint: string;
+  schemaMatch: boolean | null;
+  expectedRows: number;
+  actualRows: number;
+  tableDiffs: Array<{ table: string; expected: number; actual: number; delta: number }>;
+  issues: Array<{ code: string; severity: "info" | "warn" | "error"; message: string; table?: string }>;
+  checkedAt: string;
 };
 
 export const MIGRATION_MIN_PASSPHRASE = 12;
@@ -121,7 +137,7 @@ export async function importMigrationArchiveBinary(
     replaceExisting: boolean;
     tenantId?: number;
   },
-): Promise<{ result: MigrationImportResult; note?: string }> {
+): Promise<{ result: MigrationImportResult; health?: MigrationHealthReport | null; note?: string }> {
   const body = await opts.file.arrayBuffer();
   const headers: Record<string, string> = {
     "Content-Type": "application/octet-stream",
@@ -168,4 +184,60 @@ export function downloadBlob(blob: Blob, filename: string): void {
 export function shortFingerprint(fp: string | null | undefined): string {
   if (!fp) return "—";
   return `${fp.slice(0, 10)}…${fp.slice(-6)}`;
+}
+
+export async function enqueueMigrationExportJob(
+  surface: MigrationSurface,
+  opts: { scope: MigrationScope; passphrase: string; tenantId?: number },
+): Promise<{ jobId: string; pollUrl: string }> {
+  const res = await fetch(apiUrl(`${migrationApiBase(surface)}/jobs/export`), {
+    method: "POST",
+    credentials: "include",
+    cache: "no-store",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      scope: opts.scope,
+      passphrase: opts.passphrase,
+      ...(surface === "onprem" && opts.tenantId ? { tenantId: opts.tenantId } : {}),
+    }),
+  });
+  if (!res.ok) throw new Error(await readError(res));
+  const data = (await res.json()) as { jobId: string; pollUrl: string };
+  return data;
+}
+
+export async function pollMigrationJob(
+  surface: MigrationSurface,
+  jobId: string,
+): Promise<{
+  status: string;
+  progressPct: number;
+  stageLabel: string | null;
+  artifactReady: boolean;
+  error: string | null;
+  downloadUrl: string | null;
+}> {
+  const res = await fetch(apiUrl(`${migrationApiBase(surface)}/jobs/${jobId}`), {
+    credentials: "include",
+    cache: "no-store",
+  });
+  if (!res.ok) throw new Error(await readError(res));
+  const data = (await res.json()) as {
+    job: {
+      status: string;
+      progressPct: number;
+      stageLabel: string | null;
+      artifactReady: boolean;
+      error: string | null;
+      downloadUrl?: string | null;
+    };
+  };
+  return {
+    status: data.job.status,
+    progressPct: data.job.progressPct,
+    stageLabel: data.job.stageLabel,
+    artifactReady: data.job.artifactReady,
+    error: data.job.error,
+    downloadUrl: data.job.downloadUrl ?? null,
+  };
 }

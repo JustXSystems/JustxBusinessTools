@@ -5,12 +5,14 @@ import { startFollowUpReminderScheduler } from "./jobs/quotation-followup-remind
 import { startTallySyncScheduler } from "./jobs/tally-sync.js";
 import { ensureArtifactDeliverySchema } from "./lib/artifact-delivery.js";
 import { startArtifactDispatchScheduler } from "./lib/artifact-dispatch.js";
+import { startTenantMigrationJobScheduler } from "./lib/tenant-migration-jobs.js";
 import { ensureNotificationSchema } from "./lib/notification-schema.js";
 import { ensureProfileDriveSchema } from "./lib/profile-drive-oauth.js";
 import { getProcessRole, shouldRunBackgroundJobsInWorker } from "./lib/process-role.js";
 import { validateServerEnv } from "./lib/env.js";
 import { installProcessErrorHandlers } from "./lib/error-reporting.js";
 import { log } from "./lib/logging.js";
+import { pool } from "./db.js";
 
 try {
   validateServerEnv();
@@ -50,6 +52,7 @@ startAnalyticsRollupScheduler();
 startRenewalNoticeScheduler();
 startFollowUpReminderScheduler();
 startTallySyncScheduler();
+startTenantMigrationJobScheduler(pool);
 
 // Keep process alive; schedulers use setInterval.
 setInterval(() => {}, 60_000).unref?.();

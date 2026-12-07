@@ -48,6 +48,7 @@ import { initSmsProvider } from "./lib/auth/init-sms.js";
 import { ensureArtifactDeliverySchema } from "./lib/artifact-delivery.js";
 import { ensureEmailOutboxSchema } from "./lib/email-outbox.js";
 import { startArtifactDispatchScheduler } from "./lib/artifact-dispatch.js";
+import { startTenantMigrationJobScheduler } from "./lib/tenant-migration-jobs.js";
 import { ensureProfileDriveSchema } from "./lib/profile-drive-oauth.js";
 import { ensureGstinUniqueness } from "./lib/gstin.js";
 import { ensureHomeToolIdsColumn } from "./lib/home-tools.js";
@@ -248,6 +249,7 @@ app.listen(port, () => {
     startOnPremLicenseReminderScheduler();
     startFollowUpReminderScheduler();
     startTallySyncScheduler();
+    startTenantMigrationJobScheduler(pool);
   } else {
     log.info("jobs_deferred_to_worker");
   }

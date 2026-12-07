@@ -5,17 +5,22 @@ import { Alert, Button, Field, Input } from "@/components/bos";
 import {
   MIGRATION_MIN_PASSPHRASE,
   downloadBlob,
+  enqueueMigrationExportJob,
   exportMigrationArchive,
   fetchMigrationPreflight,
   importMigrationArchiveBinary,
   inspectMigrationArchive,
+  migrationApiBase,
+  pollMigrationJob,
   shortFingerprint,
+  type MigrationHealthReport,
   type MigrationImportResult,
   type MigrationInspectSummary,
   type MigrationPreflight,
   type MigrationScope,
   type MigrationSurface,
 } from "@/lib/tenant-migration";
+import { apiUrl } from "@/lib/api-base";
 import "./tenant-migration.css";
 
 type StepId = "direction" | "scope" | "secure" | "review" | "apply";
@@ -75,6 +80,7 @@ export function TenantMigrationWizard({ surface, tenantId, compact }: Props) {
   const [summary, setSummary] = useState<MigrationInspectSummary | null>(null);
   const [dryResult, setDryResult] = useState<MigrationImportResult | null>(null);
   const [liveResult, setLiveResult] = useState<MigrationImportResult | null>(null);
+  const [health, setHealth] = useState<MigrationHealthReport | null>(null);
   const [exportedMeta, setExportedMeta] = useState<{
     filename: string;
     sha256: string;
@@ -135,6 +141,7 @@ export function TenantMigrationWizard({ surface, tenantId, compact }: Props) {
     setSummary(null);
     setDryResult(null);
     setLiveResult(null);
+    setHealth(null);
     setFile(null);
     setPassphrase("");
     setPassphrase2("");
@@ -152,6 +159,35 @@ export function TenantMigrationWizard({ surface, tenantId, compact }: Props) {
       if (preflight?.empty) {
         setError("Nothing to export for this product scope (0 rows). Pick another scope or add ERP data first.");
         return;
+      }
+      // Large tenants use async jobs so the browser request cannot time out.
+      if ((preflight?.totalRows ?? 0) > 10_000) {
+        const { jobId } = await enqueueMigrationExportJob(surface, { scope, passphrase, tenantId });
+        for (let i = 0; i < 180; i++) {
+          await new Promise((r) => setTimeout(r, 2000));
+          const snap = await pollMigrationJob(surface, jobId);
+          if (snap.status === "failed") throw new Error(snap.error || "Export job failed");
+          if (snap.status === "succeeded" && snap.artifactReady) {
+            const dl = await fetch(apiUrl(`${snap.downloadUrl || `${migrationApiBase(surface)}/jobs/${jobId}/download`}`), {
+              credentials: "include",
+              cache: "no-store",
+            });
+            if (!dl.ok) throw new Error("Could not download export artifact");
+            const blob = await dl.blob();
+            const filename = `jbt-tenant-job-${jobId}.jbt-tenant.enc`;
+            downloadBlob(blob, filename);
+            setExportedMeta({
+              filename,
+              sha256: "",
+              schema: "",
+              scope,
+              rows: preflight?.totalRows ?? 0,
+            });
+            setStep("apply");
+            return;
+          }
+        }
+        throw new Error("Export job timed out — check job status and retry download later");
       }
       const res = await exportMigrationArchive(surface, { scope, passphrase, tenantId });
       downloadBlob(res.blob, res.filename);
@@ -230,6 +266,7 @@ export function TenantMigrationWizard({ surface, tenantId, compact }: Props) {
         tenantId,
       });
       setLiveResult(res.result);
+      setHealth(res.health ?? null);
       setStep("apply");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Import failed");
@@ -581,11 +618,37 @@ export function TenantMigrationWizard({ surface, tenantId, compact }: Props) {
           {direction === "import" && liveResult ? (
             <Alert tone="emerald" title={`${liveResult.scope.toUpperCase()} import applied`}>
               Loaded {liveResult.tablesImported} tables / {liveResult.totalRows.toLocaleString()} rows into tenant{" "}
-              {liveResult.targetTenantId}. Verify {liveResult.scope === "bos" ? "BOS" : liveResult.scope === "ims" ? "IMS" : "IMS & BOS"}{" "}
-              data, then retire the source when ready.
+              {liveResult.targetTenantId}
+              {liveResult.filesImported ? ` · ${liveResult.filesImported} file blob(s)` : ""}. Verify{" "}
+              {liveResult.scope === "bos" ? "BOS" : liveResult.scope === "ims" ? "IMS" : "IMS & BOS"} data, then
+              retire the source when ready.
               {(liveResult.sharedUpsertOnly ?? []).length ? (
                 <> Shared party tables were upserted without a wipe to protect the sibling product.</>
               ) : null}
+            </Alert>
+          ) : null}
+          {health ? (
+            <Alert tone={health.ok ? "emerald" : "amber"} title={health.ok ? "Health check passed" : "Health check has warnings"}>
+              Expected {health.expectedRows.toLocaleString()} rows · found {health.actualRows.toLocaleString()}
+              {health.issues.length
+                ? ` · ${health.issues
+                    .slice(0, 4)
+                    .map((i) => i.message)
+                    .join("; ")}`
+                : ""}
+              .
+              <div style={{ marginTop: 8 }}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    const blob = new Blob([JSON.stringify(health, null, 2)], { type: "application/json" });
+                    downloadBlob(blob, `migration-health-${health.tenantId}.json`);
+                  }}
+                >
+                  Download health JSON
+                </Button>
+              </div>
             </Alert>
           ) : null}
           <div className="tmig-actions">

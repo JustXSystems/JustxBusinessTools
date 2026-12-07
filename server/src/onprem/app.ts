@@ -57,6 +57,14 @@ import {
   preflightTenantMigration,
   summarizeMigrationBundle,
 } from "../lib/tenant-migration.js";
+import { healthCheckFromBundle, runMigrationHealthCheck } from "../lib/tenant-migration-health.js";
+import {
+  enqueueMigrationJob,
+  getMigrationJobSnapshot,
+  readMigrationJobArtifact,
+  runMigrationJobById,
+  startTenantMigrationJobScheduler,
+} from "../lib/tenant-migration-jobs.js";
 import { decryptOnPremSecret, encryptOnPremSecret } from "./secrets.js";
 import {
   getOnPremSmtpConfig,
@@ -1826,9 +1834,9 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
       const preflight = await preflightTenantMigration(db, { tenantId, scope });
       res.json({
         direction: "onprem",
-        note: "One-shot portable cutover/clone — not live Hybrid sync. Disk file blobs are not packed yet.",
+        note: "One-shot portable cutover/clone — not live Hybrid sync. formatVersion 2 packs referenced /api/files blobs.",
         preflight,
-        limits: { maxSyncRows: 250_000, minPassphrase: MIGRATION_MIN_PASSPHRASE },
+        limits: { maxSyncRows: 250_000, minPassphrase: MIGRATION_MIN_PASSPHRASE, asyncRecommendedRows: 10_000 },
       });
     } catch (err) {
       const status = Number((err as { status?: number }).status) || 400;
@@ -1854,7 +1862,7 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
         });
         return;
       }
-      const bundle = await exportTenantBundle(db, { tenantId, scope });
+      const bundle = await exportTenantBundle(db, { tenantId, scope, deployment: "onprem" });
       const encrypted = encryptMigrationBundle(bundle, passphrase);
       await writeOnPremAudit(db, {
         tenantId,
@@ -1866,6 +1874,8 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
         diff: {
           scope,
           tables: bundle.tables.length,
+          files: bundle.files?.length ?? 0,
+          formatVersion: bundle.formatVersion,
           bytes: encrypted.length,
           schemaFingerprint: bundle.schemaFingerprint ?? null,
         },
@@ -1928,8 +1938,11 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
         dryRun,
         replaceExisting,
         forceSchema,
+        deployment: "onprem",
       });
+      let health = null;
       if (!dryRun) {
+        health = await healthCheckFromBundle(db, bundle, targetTenantId, result);
         await writeOnPremAudit(db, {
           tenantId: targetTenantId,
           userId: sess.userId,
@@ -1941,18 +1954,21 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
             scope: result.scope,
             sourceTenantId: result.sourceTenantId,
             tablesImported: result.tablesImported,
+            filesImported: result.filesImported ?? 0,
             totalRows: result.totalRows,
             replaceExisting,
             schemaMismatch: result.schemaMismatch ?? false,
+            healthOk: health.ok,
           },
           ip: req.ip ?? null,
         }).catch(() => undefined);
       }
       res.json({
         result,
+        health,
         note: dryRun
           ? "Dry-run only — no rows written. Re-submit with dryRun:false to apply."
-          : "Import applied into this On-Premise branch tenant.",
+          : "Import applied. Review health report for this On-Premise branch tenant.",
       });
     } catch (err) {
       const status = Number((err as { status?: number }).status) || 400;
@@ -1960,6 +1976,112 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
         error: err instanceof Error ? err.message : "Import failed",
         code: (err as { code?: string }).code,
       });
+    }
+  });
+
+  onPremAdminRouter.post("/migration/health", async (req, res) => {
+    try {
+      const sess = req.onpremSession!;
+      const tenantId = Number(req.body?.tenantId ?? sess.activeTenantId);
+      assertBranchAccess(sess, tenantId);
+      const scopeRaw = String(req.body?.scope ?? "suite").toLowerCase();
+      const scope: OnPremProduct =
+        scopeRaw === "ims" || scopeRaw === "bos" || scopeRaw === "suite" ? scopeRaw : "suite";
+      const health = await runMigrationHealthCheck(db, {
+        tenantId,
+        scope,
+        expectedCounts:
+          req.body?.expectedCounts && typeof req.body.expectedCounts === "object"
+            ? req.body.expectedCounts
+            : undefined,
+        expectedSchemaFingerprint:
+          typeof req.body?.schemaFingerprint === "string" ? req.body.schemaFingerprint : null,
+      });
+      res.json({ health });
+    } catch (err) {
+      const status = Number((err as { status?: number }).status) || 400;
+      res.status(status).json({
+        error: err instanceof Error ? err.message : "Health check failed",
+        code: (err as { code?: string }).code,
+      });
+    }
+  });
+
+  onPremAdminRouter.post("/migration/jobs/export", migrationMutationLimit, async (req, res) => {
+    try {
+      const sess = req.onpremSession!;
+      const tenantId = Number(req.body?.tenantId ?? sess.activeTenantId);
+      assertBranchAccess(sess, tenantId);
+      const scopeRaw = String(req.body?.scope ?? "suite").toLowerCase();
+      const scope: OnPremProduct =
+        scopeRaw === "ims" || scopeRaw === "bos" || scopeRaw === "suite" ? scopeRaw : "suite";
+      const passphrase = String(req.body?.passphrase ?? "");
+      if (passphrase.length < MIGRATION_MIN_PASSPHRASE) {
+        res.status(400).json({ error: `Passphrase must be at least ${MIGRATION_MIN_PASSPHRASE} characters` });
+        return;
+      }
+      const { publicId } = await enqueueMigrationJob(db, {
+        organizationId: 0,
+        tenantId,
+        actorUserId: sess.userId,
+        direction: "export",
+        scope,
+        passphrase,
+        deployment: "onprem",
+      });
+      void (async () => {
+        const [rows] = await db.query<RowDataPacket[]>(
+          `SELECT id FROM tenant_migration_jobs WHERE public_id = :id AND status = 'queued' LIMIT 1`,
+          { id: publicId },
+        );
+        const id = Array.isArray(rows) ? rows[0]?.id : null;
+        if (id) await runMigrationJobById(db, Number(id), `onprem-${process.pid}`);
+      })();
+      res.status(202).json({
+        jobId: publicId,
+        status: "queued",
+        pollUrl: `/api/onprem/admin/migration/jobs/${publicId}`,
+      });
+    } catch (err) {
+      const status = Number((err as { status?: number }).status) || 400;
+      res.status(status).json({
+        error: err instanceof Error ? err.message : "Failed to enqueue export",
+        code: (err as { code?: string }).code,
+        jobId: (err as { jobId?: string }).jobId,
+      });
+    }
+  });
+
+  onPremAdminRouter.get("/migration/jobs/:jobId", async (req, res) => {
+    try {
+      const snap = await getMigrationJobSnapshot(db, String(req.params.jobId), {
+        downloadPathPrefix: "/api/onprem/admin/migration/jobs",
+      });
+      if (!snap) {
+        res.status(404).json({ error: "Job not found" });
+        return;
+      }
+      res.json({ ok: true, job: snap });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : "Job lookup failed" });
+    }
+  });
+
+  onPremAdminRouter.get("/migration/jobs/:jobId/download", async (req, res) => {
+    try {
+      const buf = await readMigrationJobArtifact(db, String(req.params.jobId));
+      if (!buf) {
+        res.status(404).json({ error: "Artifact not ready" });
+        return;
+      }
+      res.setHeader("Content-Type", "application/octet-stream");
+      res.setHeader(
+        "Content-Disposition",
+        `attachment; filename="jbt-tenant-job-${req.params.jobId}.jbt-tenant.enc"`,
+      );
+      res.send(buf);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : "Download failed" });
     }
   });
 
@@ -2000,8 +2122,11 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
           dryRun,
           replaceExisting,
           forceSchema,
+          deployment: "onprem",
         });
+        let health = null;
         if (!dryRun) {
+          health = await healthCheckFromBundle(db, bundle, targetTenantId, result);
           await writeOnPremAudit(db, {
             tenantId: targetTenantId,
             userId: sess.userId,
@@ -2013,19 +2138,22 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
               scope: result.scope,
               sourceTenantId: result.sourceTenantId,
               tablesImported: result.tablesImported,
+              filesImported: result.filesImported ?? 0,
               totalRows: result.totalRows,
               replaceExisting,
               schemaMismatch: result.schemaMismatch ?? false,
               transport: "binary",
+              healthOk: health.ok,
             },
             ip: req.ip ?? null,
           }).catch(() => undefined);
         }
         res.json({
           result,
+          health,
           note: dryRun
             ? "Dry-run only — no rows written. Re-submit with X-JBT-Migration-Dry-Run: false to apply."
-            : "Import applied into this On-Premise branch tenant.",
+            : "Import applied. Review health report for this On-Premise branch tenant.",
         });
       } catch (err) {
         const status = Number((err as { status?: number }).status) || 400;
@@ -2699,6 +2827,8 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
       res.status(500).json({ error: isProd ? "Server error" : err.message || "Server error" });
     },
   );
+
+  startTenantMigrationJobScheduler(db);
 
   return { app, licenseClient, updateManager, product };
 }

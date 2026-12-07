@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { getJwtSecret } from "./env.js";
 
@@ -185,6 +185,52 @@ export function isStoredImageUrl(value: string): boolean {
     v.startsWith("http://") ||
     v.startsWith("https://")
   );
+}
+
+/** Read bytes for a stored upload key (local disk, or best-effort S3 public GET). */
+export async function readStoredFileBytes(key: string): Promise<Buffer | null> {
+  const cleaned = String(key ?? "")
+    .replace(/^\/+/, "")
+    .replace(/\?.*$/, "");
+  if (!cleaned || cleaned.includes("..")) return null;
+  if (uploadDriver() === "s3") {
+    try {
+      const url = publicFileUrl(cleaned);
+      const res = await fetch(url);
+      if (!res.ok) return null;
+      return Buffer.from(await res.arrayBuffer());
+    } catch {
+      return null;
+    }
+  }
+  const dest = path.join(localUploadDir(), cleaned);
+  if (!isPathInsideRoot(dest, localUploadDir())) return null;
+  try {
+    return await readFile(dest);
+  } catch {
+    return null;
+  }
+}
+
+/** Persist raw bytes under a storage key (local or S3). Returns public URL. */
+export async function writeStoredFileBytes(
+  key: string,
+  buffer: Buffer,
+  contentType = "application/octet-stream",
+): Promise<string> {
+  const cleaned = String(key ?? "")
+    .replace(/^\/+/, "")
+    .replace(/\?.*$/, "");
+  if (!cleaned || cleaned.includes("..")) throw new Error("Invalid storage key");
+  if (uploadDriver() === "s3") {
+    await putS3Object(cleaned, buffer, contentType);
+  } else {
+    const dest = path.join(localUploadDir(), cleaned);
+    if (!isPathInsideRoot(dest, localUploadDir())) throw new Error("Invalid storage path");
+    await mkdir(path.dirname(dest), { recursive: true });
+    await writeFile(dest, buffer);
+  }
+  return publicFileUrl(cleaned);
 }
 
 export async function saveImageUpload(

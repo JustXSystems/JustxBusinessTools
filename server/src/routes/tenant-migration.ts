@@ -16,7 +16,28 @@ import {
   preflightTenantMigration,
   summarizeMigrationBundle,
 } from "../lib/tenant-migration.js";
+import { healthCheckFromBundle, runMigrationHealthCheck } from "../lib/tenant-migration-health.js";
+import {
+  enqueueMigrationJob,
+  getMigrationJobSnapshot,
+  readMigrationJobArtifact,
+  runMigrationJobById,
+} from "../lib/tenant-migration-jobs.js";
 import { getActiveOrgId, getActiveProfileId, getActiveUserId } from "../lib/request-context.js";
+import type { RowDataPacket } from "mysql2/promise";
+
+async function kickJob(db: Pool, publicId: string): Promise<void> {
+  try {
+    const [rows] = await db.query<RowDataPacket[]>(
+      `SELECT id FROM tenant_migration_jobs WHERE public_id = :publicId AND status = 'queued' LIMIT 1`,
+      { publicId },
+    );
+    const id = Array.isArray(rows) ? rows[0]?.id : null;
+    if (id) await runMigrationJobById(db, Number(id), `api-${process.pid}`);
+  } catch {
+    /* worker scheduler will pick it up */
+  }
+}
 
 const ScopeSchema = z.enum(["ims", "bos", "suite"]);
 const ExportBody = z.object({
@@ -96,9 +117,9 @@ export function createTenantMigrationRouter(deps?: TenantMigrationRouterDeps): R
       const preflight = await preflightTenantMigration(db, { tenantId: profileId, scope });
       res.json({
         direction: "saas",
-        note: "One-shot portable cutover/clone — not live Hybrid sync. Disk/S3 file blobs are not packed yet.",
+        note: "One-shot portable cutover/clone — not live Hybrid sync. formatVersion 2 packs referenced /api/files blobs.",
         preflight,
-        limits: { maxSyncRows: 250_000, minPassphrase: MIGRATION_MIN_PASSPHRASE },
+        limits: { maxSyncRows: 250_000, minPassphrase: MIGRATION_MIN_PASSPHRASE, asyncRecommendedRows: 10_000 },
       });
     } catch (err) {
       const status = Number((err as { status?: number }).status) || 400;
@@ -119,7 +140,11 @@ export function createTenantMigrationRouter(deps?: TenantMigrationRouterDeps): R
         return;
       }
       const body = ExportBody.parse(req.body ?? {});
-      const bundle = await exportTenantBundle(db, { tenantId: profileId, scope: body.scope });
+      const bundle = await exportTenantBundle(db, {
+        tenantId: profileId,
+        scope: body.scope,
+        deployment: "saas",
+      });
       const encrypted = encryptMigrationBundle(bundle, body.passphrase);
       await logAudit(
         "tenant_migration.export",
@@ -128,6 +153,8 @@ export function createTenantMigrationRouter(deps?: TenantMigrationRouterDeps): R
         {
           scope: body.scope,
           tables: bundle.tables.length,
+          files: bundle.files?.length ?? 0,
+          formatVersion: bundle.formatVersion,
           totalRows: Object.values(bundle.tableCounts).reduce((a, b) => a + b, 0),
           schemaFingerprint: bundle.schemaFingerprint ?? null,
           bytes: encrypted.length,
@@ -198,8 +225,11 @@ export function createTenantMigrationRouter(deps?: TenantMigrationRouterDeps): R
         dryRun: body.dryRun,
         replaceExisting: body.replaceExisting,
         forceSchema: body.forceSchema,
+        deployment: "saas",
       });
+      let health = null;
       if (!body.dryRun) {
+        health = await healthCheckFromBundle(db, bundle, targetTenantId, result);
         await logAudit(
           "tenant_migration.import",
           "business_profile",
@@ -208,18 +238,21 @@ export function createTenantMigrationRouter(deps?: TenantMigrationRouterDeps): R
             scope: result.scope,
             sourceTenantId: result.sourceTenantId,
             tablesImported: result.tablesImported,
+            filesImported: result.filesImported ?? 0,
             totalRows: result.totalRows,
             replaceExisting: body.replaceExisting,
             schemaMismatch: result.schemaMismatch ?? false,
+            healthOk: health.ok,
           },
           req.ip,
         );
       }
       res.json({
         result,
+        health,
         note: body.dryRun
           ? "Dry-run only — no rows written. Re-submit with dryRun:false to apply."
-          : "Import applied. Verify IMS/BOS in this Cloud workspace.",
+          : "Import applied. Review health report, then verify IMS/BOS in this Cloud workspace.",
       });
     } catch (err) {
       const status = Number((err as { status?: number }).status) || 400;
@@ -227,6 +260,167 @@ export function createTenantMigrationRouter(deps?: TenantMigrationRouterDeps): R
         error: err instanceof Error ? err.message : "Import failed",
         code: (err as { code?: string }).code,
       });
+    }
+  });
+
+  router.post("/health", async (req, res) => {
+    try {
+      const profileId = getActiveProfileId();
+      if (!profileId) {
+        res.status(401).json({ error: "Sign in required" });
+        return;
+      }
+      const scope = parseScope(req.body?.scope ?? req.query.scope);
+      const expectedCounts =
+        req.body?.expectedCounts && typeof req.body.expectedCounts === "object"
+          ? (req.body.expectedCounts as Record<string, number>)
+          : undefined;
+      const health = await runMigrationHealthCheck(db, {
+        tenantId: profileId,
+        scope,
+        expectedCounts,
+        expectedSchemaFingerprint:
+          typeof req.body?.schemaFingerprint === "string" ? req.body.schemaFingerprint : null,
+      });
+      res.json({ health });
+    } catch (err) {
+      const status = Number((err as { status?: number }).status) || 400;
+      res.status(status).json({
+        error: err instanceof Error ? err.message : "Health check failed",
+        code: (err as { code?: string }).code,
+      });
+    }
+  });
+
+  const JobExportBody = z.object({
+    scope: ScopeSchema.default("suite"),
+    passphrase: z.string().min(MIGRATION_MIN_PASSPHRASE).max(200),
+  });
+  const JobImportBody = z.object({
+    scope: ScopeSchema.default("suite"),
+    passphrase: z.string().min(MIGRATION_MIN_PASSPHRASE).max(200),
+    archiveBase64: z.string().min(16).max(80_000_000),
+    dryRun: z.boolean().optional().default(false),
+    replaceExisting: z.boolean().optional().default(false),
+    forceSchema: z.boolean().optional().default(false),
+  });
+
+  router.post("/jobs/export", mutationLimit, async (req, res) => {
+    try {
+      const profileId = getActiveProfileId();
+      const orgId = getActiveOrgId();
+      const userId = getActiveUserId();
+      if (!profileId || !orgId) {
+        res.status(401).json({ error: "Sign in required" });
+        return;
+      }
+      const body = JobExportBody.parse(req.body ?? {});
+      const { publicId } = await enqueueMigrationJob(db, {
+        organizationId: orgId,
+        tenantId: profileId,
+        actorUserId: userId,
+        direction: "export",
+        scope: body.scope,
+        passphrase: body.passphrase,
+        deployment: "saas",
+      });
+      // Kick immediately when API process runs jobs (role=all).
+      void kickJob(db, publicId);
+      res.status(202).json({
+        jobId: publicId,
+        status: "queued",
+        pollUrl: `/api/subscription/tenant-migration/jobs/${publicId}`,
+      });
+    } catch (err) {
+      const status = Number((err as { status?: number }).status) || 400;
+      res.status(status).json({
+        error: err instanceof Error ? err.message : "Failed to enqueue export job",
+        code: (err as { code?: string }).code,
+        jobId: (err as { jobId?: string }).jobId,
+      });
+    }
+  });
+
+  router.post("/jobs/import", mutationLimit, async (req, res) => {
+    try {
+      const profileId = getActiveProfileId();
+      const orgId = getActiveOrgId();
+      const userId = getActiveUserId();
+      if (!profileId || !orgId) {
+        res.status(401).json({ error: "Sign in required" });
+        return;
+      }
+      const body = JobImportBody.parse(req.body ?? {});
+      gateForceSchema(body.forceSchema);
+      const { publicId } = await enqueueMigrationJob(db, {
+        organizationId: orgId,
+        tenantId: profileId,
+        actorUserId: userId,
+        direction: "import",
+        scope: body.scope,
+        passphrase: body.passphrase,
+        dryRun: body.dryRun,
+        replaceExisting: body.replaceExisting,
+        forceSchema: body.forceSchema,
+        archiveBase64: body.archiveBase64,
+        deployment: "saas",
+      });
+      void kickJob(db, publicId);
+      res.status(202).json({
+        jobId: publicId,
+        status: "queued",
+        pollUrl: `/api/subscription/tenant-migration/jobs/${publicId}`,
+      });
+    } catch (err) {
+      const status = Number((err as { status?: number }).status) || 400;
+      res.status(status).json({
+        error: err instanceof Error ? err.message : "Failed to enqueue import job",
+        code: (err as { code?: string }).code,
+        jobId: (err as { jobId?: string }).jobId,
+      });
+    }
+  });
+
+  router.get("/jobs/:jobId", async (req, res) => {
+    try {
+      const profileId = getActiveProfileId();
+      if (!profileId) {
+        res.status(401).json({ error: "Sign in required" });
+        return;
+      }
+      const snap = await getMigrationJobSnapshot(db, String(req.params.jobId), {
+        downloadPathPrefix: "/api/subscription/tenant-migration/jobs",
+      });
+      if (!snap) {
+        res.status(404).json({ error: "Job not found" });
+        return;
+      }
+      res.json({ ok: true, job: snap });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : "Job lookup failed" });
+    }
+  });
+
+  router.get("/jobs/:jobId/download", async (req, res) => {
+    try {
+      const profileId = getActiveProfileId();
+      if (!profileId) {
+        res.status(401).json({ error: "Sign in required" });
+        return;
+      }
+      const buf = await readMigrationJobArtifact(db, String(req.params.jobId));
+      if (!buf) {
+        res.status(404).json({ error: "Artifact not ready" });
+        return;
+      }
+      res.setHeader("Content-Type", "application/octet-stream");
+      res.setHeader(
+        "Content-Disposition",
+        `attachment; filename="jbt-tenant-job-${req.params.jobId}.jbt-tenant.enc"`,
+      );
+      res.send(buf);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : "Download failed" });
     }
   });
 
@@ -270,8 +464,11 @@ export function createTenantMigrationRouter(deps?: TenantMigrationRouterDeps): R
           dryRun,
           replaceExisting,
           forceSchema,
+          deployment: "saas",
         });
+        let health = null;
         if (!dryRun) {
+          health = await healthCheckFromBundle(db, bundle, profileId, result);
           await logAudit(
             "tenant_migration.import",
             "business_profile",
@@ -280,19 +477,22 @@ export function createTenantMigrationRouter(deps?: TenantMigrationRouterDeps): R
               scope: result.scope,
               sourceTenantId: result.sourceTenantId,
               tablesImported: result.tablesImported,
+              filesImported: result.filesImported ?? 0,
               totalRows: result.totalRows,
               replaceExisting,
               schemaMismatch: result.schemaMismatch ?? false,
               transport: "binary",
+              healthOk: health.ok,
             },
             req.ip,
           );
         }
         res.json({
           result,
+          health,
           note: dryRun
             ? "Dry-run only — no rows written. Re-submit with X-JBT-Migration-Dry-Run: false to apply."
-            : "Import applied. Verify IMS/BOS in this Cloud workspace.",
+            : "Import applied. Review health report, then verify IMS/BOS in this Cloud workspace.",
         });
       } catch (err) {
         const status = Number((err as { status?: number }).status) || 400;

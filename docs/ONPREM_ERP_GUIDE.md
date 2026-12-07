@@ -194,10 +194,10 @@ Move a single company/branch's IMS, BOS, or Suite **business rows** between JBT 
 - On-Premise: `/onprem-admin?tab=migration` → **Data Migration**
 
 **HTTP APIs**
-- SaaS: `GET/POST /api/subscription/tenant-migration/{preflight,export,inspect,import,import-binary}`
-- On-Prem: `/api/onprem/admin/migration/{preflight,export,inspect,import,import-binary}`
+- SaaS: `GET/POST /api/subscription/tenant-migration/{preflight,export,inspect,import,import-binary,health}` plus async `jobs/export|import` (202) and `jobs/:id`
+- On-Prem: `/api/onprem/admin/migration/{preflight,export,inspect,import,import-binary,health,jobs/*}`
 
-Export returns a binary `.jbt-tenant.enc` file. Prefer `import-binary` (octet-stream + passphrase headers) for the same bytes. Users, seats, billing, licenses, and disk/S3 file blobs are **not** packed (one-shot cutover/clone — not live Hybrid sync). Browser/API sync is capped (~250k rows); larger tenants use the CLI below.
+Export returns a binary `.jbt-tenant.enc` file. Prefer `import-binary` (octet-stream + passphrase headers) for the same bytes. **formatVersion 2** packs referenced `/api/files/...` blobs with key/URL remap. Users, seats, billing, and licenses are never packed (one-shot cutover/clone — not live Hybrid sync). Post-import **health** verifies row counts. Browser/API sync is capped (~250k rows); larger tenants use async jobs or the CLI below.
 
 ```bash
 # 0. Preflight row counts + schema fingerprint

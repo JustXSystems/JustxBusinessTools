@@ -1,0 +1,53 @@
+-- Async SaaS ↔ On-Prem tenant migration jobs + event log (Wave 1 / #173).
+
+CREATE TABLE IF NOT EXISTS tenant_migration_jobs (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  public_id CHAR(26) NOT NULL,
+  organization_id INT UNSIGNED NOT NULL DEFAULT 0,
+  tenant_id INT UNSIGNED NOT NULL,
+  actor_user_id INT UNSIGNED NULL,
+  direction ENUM('export','import') NOT NULL,
+  scope ENUM('ims','bos','suite') NOT NULL DEFAULT 'suite',
+  status ENUM('queued','running','succeeded','failed','cancelled') NOT NULL DEFAULT 'queued',
+  current_stage VARCHAR(64) NULL,
+  stage_label VARCHAR(120) NULL,
+  progress_pct TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  dry_run TINYINT(1) NOT NULL DEFAULT 0,
+  replace_existing TINYINT(1) NOT NULL DEFAULT 0,
+  force_schema TINYINT(1) NOT NULL DEFAULT 0,
+  source_tenant_id INT UNSIGNED NULL,
+  artifact_storage_key VARCHAR(512) NULL,
+  artifact_bytes BIGINT UNSIGNED NULL,
+  artifact_sha256 CHAR(64) NULL,
+  schema_fingerprint VARCHAR(64) NULL,
+  table_counts_json JSON NULL,
+  result_json JSON NULL,
+  health_json JSON NULL,
+  last_error VARCHAR(500) NULL,
+  attempt_count INT UNSIGNED NOT NULL DEFAULT 0,
+  locked_by VARCHAR(64) NULL,
+  locked_at TIMESTAMP NULL,
+  passphrase_sealed TEXT NULL,
+  expires_at TIMESTAMP NULL,
+  started_at TIMESTAMP NULL,
+  finished_at TIMESTAMP NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_tmj_public (public_id),
+  KEY idx_tmj_tenant_status (tenant_id, status, created_at),
+  KEY idx_tmj_claim (status, locked_at, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS tenant_migration_job_events (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  job_id BIGINT UNSIGNED NOT NULL,
+  stage VARCHAR(64) NOT NULL,
+  status VARCHAR(24) NOT NULL DEFAULT 'info',
+  progress_pct TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  message VARCHAR(500) NULL,
+  detail_json JSON NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_tmj_ev (job_id, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

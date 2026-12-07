@@ -2,6 +2,15 @@ import crypto from "node:crypto";
 import zlib from "node:zlib";
 import type { Pool, PoolConnection, RowDataPacket } from "mysql2/promise";
 import type { OnPremProduct } from "./onprem-license-crypto.js";
+import {
+  collectFileKeysFromTables,
+  materializeMigrationFiles,
+  packMigrationFiles,
+  rewriteFileUrlsInTables,
+  type TenantMigrationFileBlob,
+} from "./tenant-migration-files.js";
+
+export type { TenantMigrationFileBlob };
 
 export type TenantMigrationTableData = {
   name: string;
@@ -10,7 +19,7 @@ export type TenantMigrationTableData = {
 };
 
 export type TenantMigrationBundle = {
-  formatVersion: 1;
+  formatVersion: 1 | 2;
   exportedAt: string;
   sourceTenantId: number;
   scope: OnPremProduct;
@@ -18,6 +27,8 @@ export type TenantMigrationBundle = {
   schemaFingerprint?: string;
   tableCounts: Record<string, number>;
   tables: TenantMigrationTableData[];
+  /** formatVersion 2: packed disk/S3 file blobs referenced by row URLs. */
+  files?: TenantMigrationFileBlob[];
   sha256: string;
 };
 
@@ -34,6 +45,9 @@ export type TenantImportResult = {
   droppedColumns: Record<string, string[]>;
   /** Shared party tables upserted without DELETE on IMS-/BOS-only replace. */
   sharedUpsertOnly: string[];
+  filesImported?: number;
+  filesSkipped?: string[];
+  urlsRewritten?: number;
   schemaFingerprint?: string;
   schemaMismatch?: boolean;
 };
@@ -145,14 +159,24 @@ export function shouldDeleteOnReplace(tableName: string, scope: OnPremProduct): 
  * CLI archives (pre-fingerprint) still verify.
  */
 export function computeBundleChecksum(
-  bundle: Pick<TenantMigrationBundle, "formatVersion" | "sourceTenantId" | "scope" | "tables">,
+  bundle: Pick<TenantMigrationBundle, "formatVersion" | "sourceTenantId" | "scope" | "tables" | "files">,
 ): string {
-  const payload = JSON.stringify({
-    formatVersion: bundle.formatVersion,
-    sourceTenantId: bundle.sourceTenantId,
-    scope: bundle.scope,
-    tables: bundle.tables,
-  });
+  // v1 checksum must stay byte-compatible with archives shipped before the files sidecar.
+  const payload =
+    bundle.formatVersion >= 2
+      ? JSON.stringify({
+          formatVersion: bundle.formatVersion,
+          sourceTenantId: bundle.sourceTenantId,
+          scope: bundle.scope,
+          tables: bundle.tables,
+          files: bundle.files ?? [],
+        })
+      : JSON.stringify({
+          formatVersion: bundle.formatVersion,
+          sourceTenantId: bundle.sourceTenantId,
+          scope: bundle.scope,
+          tables: bundle.tables,
+        });
   return crypto.createHash("sha256").update(payload, "utf8").digest("hex");
 }
 
@@ -230,7 +254,7 @@ export function validateMigrationBundle(bundle: unknown): TenantMigrationBundle 
     });
   }
   const b = bundle as Partial<TenantMigrationBundle>;
-  if (b.formatVersion !== 1) {
+  if (b.formatVersion !== 1 && b.formatVersion !== 2) {
     throw Object.assign(new Error("Unsupported migration bundle formatVersion"), {
       status: 400,
       code: "UNSUPPORTED_FORMAT",
@@ -284,6 +308,28 @@ export function validateMigrationBundle(bundle: unknown): TenantMigrationBundle 
     }
     for (const col of tbl.columns) {
       assertSafeIdentifier(col);
+    }
+  }
+  if (b.files != null) {
+    if (!Array.isArray(b.files)) {
+      throw Object.assign(new Error("Invalid migration bundle: files[]"), {
+        status: 400,
+        code: "INVALID_BUNDLE",
+      });
+    }
+    for (const f of b.files) {
+      if (!f || typeof f.key !== "string" || typeof f.base64 !== "string" || typeof f.sha256 !== "string") {
+        throw Object.assign(new Error("Invalid migration bundle: file entry"), {
+          status: 400,
+          code: "INVALID_BUNDLE",
+        });
+      }
+      if (f.key.includes("..")) {
+        throw Object.assign(new Error("Invalid migration bundle: unsafe file key"), {
+          status: 400,
+          code: "INVALID_BUNDLE",
+        });
+      }
     }
   }
   const expected = computeBundleChecksum(b as TenantMigrationBundle);
@@ -418,7 +464,14 @@ export async function discoverTenantTables(
 /** Export all rows for a single `tenantId` across the requested ERP scope (`ims` | `bos` | `suite`). */
 export async function exportTenantBundle(
   db: Pool,
-  opts: { tenantId: number; scope: OnPremProduct; skipRowBudget?: boolean },
+  opts: {
+    tenantId: number;
+    scope: OnPremProduct;
+    skipRowBudget?: boolean;
+    /** Pack referenced `/api/files/...` blobs (formatVersion 2). Default true. */
+    includeFiles?: boolean;
+    deployment?: "saas" | "onprem";
+  },
 ): Promise<TenantMigrationBundle> {
   if (!Number.isInteger(opts.tenantId) || opts.tenantId <= 0) {
     throw Object.assign(new Error("tenantId must be a positive integer"), {
@@ -453,15 +506,25 @@ export async function exportTenantBundle(
     tableCounts[tableName] = list.length;
   }
 
+  const includeFiles = opts.includeFiles !== false;
+  const deployment = opts.deployment ?? "saas";
+  const files = includeFiles
+    ? await packMigrationFiles({
+        keys: collectFileKeysFromTables(tables),
+        deployment,
+      })
+    : [];
+
   const schemaFingerprint = await computeSchemaFingerprint(db, scope);
   const base = {
-    formatVersion: 1 as const,
+    formatVersion: (files.length > 0 ? 2 : 1) as 1 | 2,
     exportedAt: new Date().toISOString(),
     sourceTenantId: opts.tenantId,
     scope,
     schemaFingerprint,
     tableCounts,
     tables,
+    files,
   };
   return {
     ...base,
@@ -548,6 +611,7 @@ export async function importTenantBundle(
     replaceExisting?: boolean;
     /** Ops-only: allow import when schemaFingerprint differs. */
     forceSchema?: boolean;
+    deployment?: "saas" | "onprem";
   },
 ): Promise<TenantImportResult> {
   if (!Number.isInteger(opts.targetTenantId) || opts.targetTenantId <= 0) {
@@ -558,6 +622,7 @@ export async function importTenantBundle(
   }
   const validated = validateMigrationBundle(bundle);
   const schemaGate = await assertSchemaCompatible(db, validated, { force: opts.forceSchema });
+  const deployment = opts.deployment ?? "saas";
 
   const targetTables = await discoverTenantTables(db, validated.scope);
   const skippedTables: string[] = [];
@@ -600,6 +665,15 @@ export async function importTenantBundle(
     totalRows += tbl.rows.length;
   }
 
+  const fileResult = await materializeMigrationFiles({
+    files: validated.files ?? [],
+    sourceTenantId: validated.sourceTenantId,
+    targetTenantId: opts.targetTenantId,
+    deployment,
+    dryRun: Boolean(opts.dryRun),
+  });
+  const urlsRewritten = rewriteFileUrlsInTables(plan, fileResult.urlMap);
+
   if (opts.dryRun) {
     return {
       dryRun: true,
@@ -612,6 +686,9 @@ export async function importTenantBundle(
       skippedTables,
       droppedColumns,
       sharedUpsertOnly,
+      filesImported: fileResult.filesImported,
+      filesSkipped: fileResult.skipped,
+      urlsRewritten,
       schemaFingerprint: schemaGate.target,
       schemaMismatch: schemaGate.mismatch,
     };
@@ -685,6 +762,9 @@ export async function importTenantBundle(
     skippedTables,
     droppedColumns,
     sharedUpsertOnly,
+    filesImported: fileResult.filesImported,
+    filesSkipped: fileResult.skipped,
+    urlsRewritten,
     schemaFingerprint: schemaGate.target,
     schemaMismatch: schemaGate.mismatch,
   };
