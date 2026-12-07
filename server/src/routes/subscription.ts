@@ -1281,7 +1281,7 @@ router.post("/erp-onprem", requireBilling, async (req, res) => {
     const saas = licenses.find((l) => erpProductOfTool(l.toolId) === product);
     if (!saas) {
       res.status(400).json({
-        error: `Unlocking On-Premise needs an active Cloud SaaS licence for ${product.toUpperCase()}. Add it from the Tool Market (choose Both to get both editions).`,
+        error: `Unlocking On-Premise needs an active paid Cloud SaaS licence for ${product.toUpperCase()}. Add Cloud SaaS from the Tool Market, then use Unlock On-Premise (included — no extra payment). Hybrid is optional and not required.`,
       });
       return;
     }

@@ -12,6 +12,7 @@ import { useAuth } from "@/components/auth/AuthProvider";
 import { fetchCartQuote } from "@/lib/api";
 import { catalogPriceFingerprint } from "@/lib/commerce-revision";
 import { openProformaQuotePrint } from "@/lib/proforma-quote";
+import { isErpSaasToolId } from "@/lib/erp-deployment";
 import {
   clearActivePack,
   clearToolCart,
@@ -19,6 +20,7 @@ import {
   readBillingCycle,
   readCartErpModes,
   readToolCart,
+  setCartErpMode,
   setPackCart,
   writeBillingCycle,
   writeToolCart,
@@ -161,6 +163,8 @@ export default function SubscriptionCheckoutPage() {
     if (!hydratedParams || catalog.length === 0) return;
     const packId = deepLinkPackRef.current;
     if (!packId) return;
+    // Wait until packs have loaded before treating the id as missing.
+    if (packs.length === 0) return;
     const pack = packs.find((p) => p.id === packId);
     if (!pack) {
       deepLinkPackRef.current = null;
@@ -174,6 +178,10 @@ export default function SubscriptionCheckoutPage() {
       return sku && !sku.includedFree && sku.priceInr > 0 && (!sku.licensed || sku.canConvertOrRenew);
     });
     // Always replace cart with this pack's remaining tools (never reuse leftover cart lines).
+    // Pack ERP lines default to Cloud SaaS seats (not silent Hybrid).
+    for (const id of remaining) {
+      if (isErpSaasToolId(id)) setCartErpMode(id, "saas");
+    }
     setPackCart(pack.id, remaining);
     deepLinkPackRef.current = null;
     setBundleId(pack.id);

@@ -181,13 +181,7 @@ export function ToolMarketCard({
               disabled={ownerOnly && !inCart}
               onClick={onToggleCart}
             >
-              {ownerOnly && !inCart
-                ? "Owner/Admin only"
-                : inCart
-                  ? "Remove from cart"
-                  : isErpSaasToolId(sku.toolId)
-                    ? "Add Cloud + On-Prem"
-                    : "Add to cart"}
+              {ownerOnly && !inCart ? "Owner/Admin only" : inCart ? "Remove from cart" : "Add to cart"}
             </button>
           </>
         ) : null}

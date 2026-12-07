@@ -47,7 +47,7 @@ function renderDiscover(over: Partial<React.ComponentProps<typeof DiscoverTab>> 
     cart: [],
     cycle: "month",
     billingAllowed: true,
-    erpMode: "both",
+    erpMode: "saas",
     trialBusy: null,
     freeBusy: null,
     allowBatchTrials: true,

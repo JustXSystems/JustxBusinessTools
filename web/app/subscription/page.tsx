@@ -92,7 +92,7 @@ export default function SubscriptionPage() {
   const [trialBusy, setTrialBusy] = useState<string | null>(null);
   const [freeBusy, setFreeBusy] = useState<string | null>(null);
   const [unlockBusy, setUnlockBusy] = useState<string | null>(null);
-  const [erpMode, setErpMode] = useState<ErpDeploymentMode>("both");
+  const [erpMode, setErpMode] = useState<ErpDeploymentMode>("saas");
   const [cartErpModesKey, setCartErpModesKey] = useState("");
 
   const [tab, setTab] = useState<MarketTab>("discover");
@@ -454,8 +454,14 @@ export default function SubscriptionPage() {
       showToast("Every tool in this pack is already licensed");
       return;
     }
+    // Pack ERP lines default to Cloud SaaS seats (not silent Hybrid) unless On-Prem-only purchase preferred globally.
+    const packErpMode: ErpDeploymentMode = erpMode === "onprem" ? "onprem" : "saas";
+    for (const id of remaining) {
+      if (isErpSaasToolId(id)) setCartErpMode(id, packErpMode);
+    }
     const next = setPackCart(pack.id, remaining);
     setCart(next);
+    setCartErpModesKey(serializeCartErpModes(readCartErpModes()));
     setActivePack(pack.id);
     showToast(`${pack.name} added — pack pricing applied at checkout`);
   }
@@ -603,13 +609,22 @@ export default function SubscriptionPage() {
         ? formatInr(0)
         : "—";
 
+  const cartErpModes = readCartErpModes();
   const cartLines = payableIds
     .map((id) => {
       const sku = catalog.find((s) => s.toolId === id);
       const line = quote?.lines.find((l) => l.toolId === id);
       if (!sku) return null;
+      const lineMode = cartErpModes[id] ?? (isErpSaasToolId(id) ? erpMode : null);
+      const baseName = line?.name ?? sku.name;
+      const displayName =
+        isErpSaasToolId(id) && lineMode === "saas" && !/cloud|on-prem|hybrid/i.test(baseName)
+          ? Boolean(sku.erp?.onprem?.held)
+            ? `${baseName} (Cloud SaaS seat)`
+            : `${baseName} (Cloud SaaS)`
+          : baseName;
       if (!line && quoting) {
-        return { id, name: sku.name, priceLabel: "…" };
+        return { id, name: displayName, priceLabel: "…" };
       }
       const displayPrice =
         activePack && line
@@ -621,7 +636,7 @@ export default function SubscriptionPage() {
           : line
             ? formatInr(displayPrice)
             : "—";
-      return { id, name: line?.name ?? sku.name, priceLabel };
+      return { id, name: displayName, priceLabel };
     })
     .filter(Boolean) as { id: string; name: string; priceLabel: string }[];
 
@@ -930,17 +945,35 @@ export default function SubscriptionPage() {
                             key={mode}
                             type="button"
                             className={erpMode === mode ? "is-active" : ""}
+                            title={
+                              mode === "both"
+                                ? "Advanced: only for first-time hybrid purchase. Do not use to re-bill On-Prem already held."
+                                : erpDeploymentCopy(mode).blurb
+                            }
                             onClick={() => {
                               setErpMode(writeErpDeploymentMode(mode));
-                              // Rebind ERP tools currently in the cart to the selected edition.
+                              // Rebind cart ERP lines for the new default — but never force Hybrid onto a
+                              // tool whose On-Premise edition is already held (additive Cloud must stay saas).
                               for (const id of cart) {
                                 if (!isErpSaasToolId(id)) continue;
+                                const sku = catalog.find((s) => s.toolId === id);
+                                const onpremHeld = Boolean(sku?.erp?.onprem?.held);
+                                if (mode === "both" && onpremHeld) {
+                                  setCartErpMode(id, "saas");
+                                  continue;
+                                }
+                                if (mode === "onprem" && onpremHeld) {
+                                  // Already licensed On-Prem — keep additive Cloud as saas if present.
+                                  const current = readCartErpModes()[id];
+                                  if (current === "saas") continue;
+                                }
                                 setCartErpMode(id, mode);
                               }
                               setCartErpModesKey(serializeCartErpModes(readCartErpModes()));
                             }}
                           >
                             {erpDeploymentCopy(mode).title}
+                            {mode === "both" ? " · advanced" : ""}
                           </button>
                         ))}
                       </div>
