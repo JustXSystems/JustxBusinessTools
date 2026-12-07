@@ -117,6 +117,37 @@ describe("ErpMarketCard", () => {
     expect(onToggleCart).toHaveBeenCalledWith("onprem");
   });
 
+  it("Renew with On-Prem held uses saas (does not re-bill appliance)", () => {
+    const onToggleCart = vi.fn();
+    render(
+      <ErpMarketCard
+        sku={{
+          ...sku,
+          licensed: true,
+          canConvertOrRenew: true,
+          erp: {
+            product: "ims",
+            saas: { held: true, until: "2027-01-01T00:00:00Z" },
+            onprem: { held: true, until: "2027-12-07T00:00:00Z" },
+          },
+        }}
+        cycle="month"
+        inCart={false}
+        billingAllowed
+        businessLocked={false}
+        erpMode="both"
+        onpremPricing={DEFAULT_ONPREM_PRICING}
+        trialBusy={false}
+        unlockBusy={false}
+        onTrial={vi.fn()}
+        onToggleCart={onToggleCart}
+        onUnlockOnPrem={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Renew" }));
+    expect(onToggleCart).toHaveBeenCalledWith("saas");
+  });
+
   it("disables On-Premise unlock while Cloud SaaS is still on trial", () => {
     const onUnlockOnPrem = vi.fn();
     render(

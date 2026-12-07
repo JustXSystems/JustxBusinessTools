@@ -23,7 +23,9 @@ import { cancelProSubscription, fetchCartQuote, licenseFreeTools, startToolTrial
 import { canManageBilling } from "@/lib/auth-access";
 import { catalogPriceFingerprint } from "@/lib/commerce-revision";
 import {
+  erpCloudLineLabel,
   erpDeploymentCopy,
+  erpSafeCloudCartMode,
   isErpSaasToolId,
   readErpDeploymentMode,
   writeErpDeploymentMode,
@@ -454,10 +456,11 @@ export default function SubscriptionPage() {
       showToast("Every tool in this pack is already licensed");
       return;
     }
-    // Pack ERP lines default to Cloud SaaS seats (not silent Hybrid) unless On-Prem-only purchase preferred globally.
-    const packErpMode: ErpDeploymentMode = erpMode === "onprem" ? "onprem" : "saas";
+    // Pack ERP lines: never re-bill held On-Prem; otherwise prefer saas (or global onprem for first buy).
     for (const id of remaining) {
-      if (isErpSaasToolId(id)) setCartErpMode(id, packErpMode);
+      if (!isErpSaasToolId(id)) continue;
+      const sku = catalog.find((s) => s.toolId === id);
+      setCartErpMode(id, erpSafeCloudCartMode(sku?.erp, erpMode === "onprem" ? "onprem" : "saas"));
     }
     const next = setPackCart(pack.id, remaining);
     setCart(next);
@@ -618,10 +621,8 @@ export default function SubscriptionPage() {
       const lineMode = cartErpModes[id] ?? (isErpSaasToolId(id) ? erpMode : null);
       const baseName = line?.name ?? sku.name;
       const displayName =
-        isErpSaasToolId(id) && lineMode === "saas" && !/cloud|on-prem|hybrid/i.test(baseName)
-          ? Boolean(sku.erp?.onprem?.held)
-            ? `${baseName} (Cloud SaaS seat)`
-            : `${baseName} (Cloud SaaS)`
+        isErpSaasToolId(id) && lineMode === "saas"
+          ? erpCloudLineLabel(baseName, Boolean(sku.erp?.onprem?.held))
           : baseName;
       if (!line && quoting) {
         return { id, name: displayName, priceLabel: "…" };
@@ -901,8 +902,7 @@ export default function SubscriptionPage() {
                 onRenew={(sku) => {
                   if (cartLockedByPending()) return;
                   if (isErpSaasToolId(sku.toolId)) {
-                    const onpremHeld = Boolean(sku.erp?.onprem?.held);
-                    ensureErpInCart(sku, onpremHeld ? "both" : "saas");
+                    ensureErpInCart(sku, erpSafeCloudCartMode(sku.erp));
                   } else if (!cart.includes(sku.toolId)) {
                     setCart(addToToolCart(sku.toolId));
                     setActivePack(null);

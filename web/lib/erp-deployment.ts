@@ -170,3 +170,23 @@ export function erpEditionLabel(hold: ErpEditions["saas"]): string {
   if (!hold.held) return "Not added";
   return hold.until ? `Active until ${hold.until.slice(0, 10)}` : "Active";
 }
+
+/**
+ * Cart/quote mode for adding or renewing a Cloud seat.
+ * If On-Premise is already held, always use "saas" so we never re-bill the appliance
+ * (Hybrid "both" is only for first-time dual purchase).
+ */
+export function erpSafeCloudCartMode(
+  erp: Pick<ErpEditions, "onprem"> | null | undefined,
+  preferred: ErpDeploymentMode = "saas",
+): ErpDeploymentMode {
+  if (erp?.onprem?.held) return "saas";
+  if (preferred === "onprem" || preferred === "both" || preferred === "saas") return preferred;
+  return "saas";
+}
+
+/** Display name suffix for checkout/cart when mode is cloud-only. */
+export function erpCloudLineLabel(baseName: string, onpremHeld: boolean): string {
+  if (/cloud|on-prem|hybrid/i.test(baseName)) return baseName;
+  return onpremHeld ? `${baseName} (Cloud SaaS seat)` : `${baseName} (Cloud SaaS)`;
+}

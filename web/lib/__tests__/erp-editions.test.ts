@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   erpBuyChoiceFromMode,
+  erpCloudLineLabel,
   erpEditionLabel,
   erpHybridAddSaasCopy,
   erpModeForOption,
   erpOptions,
+  erpSafeCloudCartMode,
   erpScenario,
 } from "@/lib/erp-deployment";
 import { hasMissingErpEdition, isAvailableToAdd, isMyTool } from "@/lib/market-helpers";
@@ -56,6 +58,15 @@ describe("ERP edition scenarios", () => {
     expect(erpEditionLabel(hold(false))).toBe("Not added");
     expect(erpEditionLabel(hold(true))).toBe("Active");
     expect(erpEditionLabel(hold(true, "2027-02-01T00:00:00.000Z"))).toBe("Active until 2027-02-01");
+  });
+
+  it("renew/add cloud never re-bills held On-Prem (stays saas even if preferred both)", () => {
+    expect(erpSafeCloudCartMode(erp(false, true), "both")).toBe("saas");
+    expect(erpSafeCloudCartMode(erp(true, true), "both")).toBe("saas");
+    expect(erpSafeCloudCartMode(erp(false, false), "both")).toBe("both");
+    expect(erpSafeCloudCartMode(erp(false, false), "onprem")).toBe("onprem");
+    expect(erpCloudLineLabel("BOS", true)).toBe("BOS (Cloud SaaS seat)");
+    expect(erpCloudLineLabel("BOS", false)).toBe("BOS (Cloud SaaS)");
   });
 });
 

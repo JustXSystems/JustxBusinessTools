@@ -12,8 +12,12 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import { fetchSubscription, startToolTrial } from "@/lib/api";
-import { readErpDeploymentMode } from "@/lib/erp-deployment";
-import { addToToolCart } from "@/lib/tool-cart";
+import {
+  erpSafeCloudCartMode,
+  isErpSaasToolId,
+  readErpDeploymentMode,
+} from "@/lib/erp-deployment";
+import { addToToolCart, setCartErpMode } from "@/lib/tool-cart";
 import { trackUpgradeClick } from "@/lib/analytics";
 import { COMMERCE_CHANNEL, COMMERCE_REV_KEY } from "@/lib/commerce-revision";
 import {
@@ -160,7 +164,6 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
   const openUpgrade = useCallback(
     (toolId?: string) => {
       trackUpgradeClick();
-      if (toolId) addToToolCart(toolId);
       const policy = subscription?.commercePolicy;
       const nudge =
         policy?.annualEnabled === false
@@ -171,12 +174,21 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
               ? "year"
               : "month";
       const params = new URLSearchParams();
-      if (toolId) params.set("add", toolId);
+      if (toolId) {
+        addToToolCart(toolId);
+        params.set("add", toolId);
+        if (isErpSaasToolId(toolId)) {
+          const sku = subscription?.catalog?.find((s) => s.toolId === toolId);
+          const mode = erpSafeCloudCartMode(sku?.erp);
+          setCartErpMode(toolId, mode);
+          params.set("erp", mode);
+        }
+      }
       if (nudge === "year") params.set("cycle", "year");
       const qs = params.toString();
       router.push(qs ? `/subscription?${qs}` : "/subscription");
     },
-    [router, subscription?.commercePolicy],
+    [router, subscription?.commercePolicy, subscription?.catalog],
   );
 
   const startTrial = useCallback(

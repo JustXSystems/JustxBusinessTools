@@ -14,11 +14,16 @@ type Props = {
   onAddPack: (pack: ProductPack) => void;
 };
 
-/** A pack still has something to sell when it contains a paid tool that isn't licensed yet (or is up for renewal). */
+/**
+ * A pack still has something to sell when it contains a paid tool that isn't licensed yet (or is up for renewal).
+ * On-Premise-only ERP holdings still count as remaining — they can buy an additive Cloud SaaS seat.
+ */
 export function packRemainingToolIds(pack: ProductPack, catalog: ReadonlyArray<ToolCatalogSku>): string[] {
   return pack.toolIds.filter((id) => {
     const sku = catalog.find((s) => s.toolId === id);
-    return Boolean(sku && !sku.includedFree && sku.priceInr > 0 && (!sku.licensed || sku.canConvertOrRenew));
+    if (!sku || sku.includedFree || sku.priceInr <= 0) return false;
+    if (sku.erp?.onprem?.held && !sku.erp?.saas?.held) return true;
+    return !sku.licensed || Boolean(sku.canConvertOrRenew);
   });
 }
 

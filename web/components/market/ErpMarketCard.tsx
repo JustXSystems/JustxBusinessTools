@@ -13,6 +13,7 @@ import {
   erpModeForOption,
   erpOptions,
   erpProductFromToolId,
+  erpSafeCloudCartMode,
   erpScenario,
   type ErpDeploymentMode,
   type ErpOptionId,
@@ -366,7 +367,7 @@ export function ErpMarketCard({
                 type="button"
                 className={inCart ? "btn btn-destructive btn-sm" : "btn btn-ghost btn-sm"}
                 disabled={ownerOnly && !inCart}
-                onClick={() => onToggleCart(onpremHeld ? "both" : "saas")}
+                onClick={() => onToggleCart(erpSafeCloudCartMode(sku.erp))}
               >
                 {inCart ? "Remove from cart" : sku.usage?.isTrial ? "Convert to paid" : "Renew"}
               </button>

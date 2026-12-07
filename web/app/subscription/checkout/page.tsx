@@ -12,7 +12,7 @@ import { useAuth } from "@/components/auth/AuthProvider";
 import { fetchCartQuote } from "@/lib/api";
 import { catalogPriceFingerprint } from "@/lib/commerce-revision";
 import { openProformaQuotePrint } from "@/lib/proforma-quote";
-import { isErpSaasToolId } from "@/lib/erp-deployment";
+import { erpCloudLineLabel, erpSafeCloudCartMode, isErpSaasToolId } from "@/lib/erp-deployment";
 import {
   clearActivePack,
   clearToolCart,
@@ -109,6 +109,10 @@ export default function SubscriptionCheckoutPage() {
         // Tool deep-links must not keep a stale pack discount from a prior session.
         clearActivePack();
         writeToolCart(ids);
+        // Stamp ERP tools to Cloud SaaS so empty modes never fall back to legacy Hybrid.
+        for (const id of ids) {
+          if (isErpSaasToolId(id)) setCartErpMode(id, "saas");
+        }
         setBundleId(null);
       }
     }
@@ -178,9 +182,11 @@ export default function SubscriptionCheckoutPage() {
       return sku && !sku.includedFree && sku.priceInr > 0 && (!sku.licensed || sku.canConvertOrRenew);
     });
     // Always replace cart with this pack's remaining tools (never reuse leftover cart lines).
-    // Pack ERP lines default to Cloud SaaS seats (not silent Hybrid).
+    // Pack ERP lines: Cloud seat (never re-bill held On-Prem via silent Hybrid).
     for (const id of remaining) {
-      if (isErpSaasToolId(id)) setCartErpMode(id, "saas");
+      if (!isErpSaasToolId(id)) continue;
+      const sku = catalog.find((s) => s.toolId === id);
+      setCartErpMode(id, erpSafeCloudCartMode(sku?.erp, "saas"));
     }
     setPackCart(pack.id, remaining);
     deepLinkPackRef.current = null;
@@ -229,6 +235,11 @@ export default function SubscriptionCheckoutPage() {
       return sku && !sku.includedFree && sku.priceInr > 0 && (!sku.licensed || sku.canConvertOrRenew);
     });
     if (remaining.length === 0) return;
+    for (const id of remaining) {
+      if (!isErpSaasToolId(id)) continue;
+      const sku = catalog.find((s) => s.toolId === id);
+      setCartErpMode(id, erpSafeCloudCartMode(sku?.erp, "saas"));
+    }
     setPackCart(pack.id, remaining);
     setBundleId(pack.id);
     showToast(`Switched order to ${pack.name}`);
@@ -249,7 +260,8 @@ export default function SubscriptionCheckoutPage() {
   const effectiveCycle: BillingCycle =
     quote?.billingCycle ?? pending?.billingCycle ?? billingCycle;
   const amount = quote?.totalInr ?? pending?.amountInr ?? 0;
-  const lines =
+  const cartErpModes = readCartErpModes();
+  const rawLines =
     quote?.lines ??
     (pending?.toolIds ?? []).map((id) => {
       const sku = catalog.find((s) => s.toolId === id);
@@ -262,6 +274,16 @@ export default function SubscriptionCheckoutPage() {
         billingInterval: effectiveCycle,
       };
     });
+  const lines = rawLines.map((line) => {
+    if (!isErpSaasToolId(line.toolId)) return line;
+    const mode = cartErpModes[line.toolId] ?? "saas";
+    if (mode !== "saas") return line;
+    const sku = catalog.find((s) => s.toolId === line.toolId);
+    return {
+      ...line,
+      name: erpCloudLineLabel(line.name, Boolean(sku?.erp?.onprem?.held)),
+    };
+  });
   const toolIds = lines.map((l) => l.toolId);
   const step: 2 | 3 = pending?.status === "pending" ? 3 : 2;
   const durationDays =
