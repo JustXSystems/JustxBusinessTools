@@ -21,7 +21,16 @@ import { EntityAttachments } from "../shared/EntityAttachments";
 import { CustomerPortalCard, PaymentPlanCard } from "./InvoiceExtras";
 import { activityTone, BackLink, ConfirmDialog, InvoicePaper, KeyValues, PaymentDialog, ReasonDialog, Stats, Timeline, type TimelineItem } from "./shared";
 
-type Dlg = null | "pay" | "cancel" | "reject" | "delete" | "share" | "einvoice" | { voidId: string; amount: number };
+type Dlg =
+  | null
+  | "pay"
+  | "cancel"
+  | "reject"
+  | "delete"
+  | "share"
+  | "einvoice"
+  | "eway"
+  | { voidId: string; amount: number };
 
 export function InvoiceView({ id, onBack, onEdit }: { id: string; onBack: () => void; onEdit: (id: string) => void }) {
   const state = useImsData(() => finance.invoice(id), [id]);
@@ -391,7 +400,17 @@ function InvoiceBody({
                   rows={[
                     ["IRN", <span key="irn" className="ims-mono" style={{ fontSize: 11 }}>{inv.irn}</span>],
                     ...(inv.ackNo ? ([["Ack no.", inv.ackNo]] as Array<[string, ReactNode]>) : []),
-                    ...(inv.ewayBillNo ? ([["E-Way bill", inv.ewayBillNo]] as Array<[string, ReactNode]>) : []),
+                    ...(inv.ewayBillNo
+                      ? ([
+                          [
+                            "E-Way bill",
+                            <span key="ewb" className="ims-mono">
+                              {inv.ewayBillNo}
+                              {inv.ewayValidUpto ? ` · until ${dateLabel(inv.ewayValidUpto)}` : ""}
+                            </span>,
+                          ],
+                        ] as Array<[string, ReactNode]>)
+                      : []),
                   ]}
                 />
               ) : null}
@@ -404,6 +423,25 @@ function InvoiceBody({
                 {canWrite || can("integrations") || can("audit") ? (
                   <Button size="sm" variant="ghost" onClick={() => setDlg("einvoice")}>
                     {inv.irn ? "Update IRN" : "Associate IRN"}
+                  </Button>
+                ) : null}
+                {inv.irn && !inv.ewayBillNo && inv.einvStatus !== "marked_cancelled" && (canWrite || can("integrations") || can("audit")) ? (
+                  <Button size="sm" variant="secondary" onClick={() => setDlg("eway")}>
+                    Generate e-Way bill
+                  </Button>
+                ) : null}
+                {inv.ewayBillNo && (canWrite || can("integrations")) ? (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={busy === "eway-cancel"}
+                    onClick={() =>
+                      void run("eway-cancel", () => finance.cancelEwayBill(inv.id, "Cancelled in IMS"), {
+                        success: "e-Way bill cleared — cancel on the portal if still active",
+                      })
+                    }
+                  >
+                    Clear e-Way bill
                   </Button>
                 ) : null}
                 {inv.irn && inv.einvStatus !== "marked_cancelled" && (canWrite || can("integrations")) ? (
@@ -525,6 +563,18 @@ function InvoiceBody({
           if (out) setDlg(null);
         }}
       />
+      <EwayGenerateDialog
+        open={dlg === "eway"}
+        onClose={() => setDlg(null)}
+        invoiceNo={inv.invoiceNo}
+        busy={busy === "eway"}
+        onSubmit={async (input) => {
+          const out = await run("eway", () => finance.generateEwayBill(inv.id, input), {
+            success: "e-Way bill generated",
+          });
+          if (out) setDlg(null);
+        }}
+      />
       <ReasonDialog
         open={dlg === "cancel"}
         onClose={() => setDlg(null)}
@@ -611,6 +661,105 @@ function InvoiceBody({
         </div>
       </Dialog>
     </>
+  );
+}
+
+function EwayGenerateDialog({
+  open,
+  onClose,
+  invoiceNo,
+  busy,
+  onSubmit,
+}: {
+  open: boolean;
+  onClose: () => void;
+  invoiceNo: string;
+  busy: boolean;
+  onSubmit: (input: {
+    vehicleNo?: string | null;
+    transporter?: string | null;
+    distanceKm?: number | null;
+  }) => void | Promise<void>;
+}) {
+  const [vehicleNo, setVehicleNo] = useState("");
+  const [transporter, setTransporter] = useState("");
+  const [distanceKm, setDistanceKm] = useState("");
+  useEffect(() => {
+    if (!open) return;
+    setVehicleNo("");
+    setTransporter("");
+    setDistanceKm("");
+  }, [open]);
+  const dist = distanceKm.trim() ? Number(distanceKm) : null;
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title={`e-Way bill · ${invoiceNo}`}
+      description="Uses the IRN already on this invoice. Leave vehicle/transporter blank to pull from a linked delivery challan when available."
+      actions={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            disabled={busy}
+            onClick={() =>
+              void onSubmit({
+                vehicleNo: vehicleNo.trim() || null,
+                transporter: transporter.trim() || null,
+                distanceKm: dist != null && Number.isFinite(dist) ? Math.round(dist) : null,
+              })
+            }
+          >
+            {busy ? "Generating…" : "Generate e-Way bill"}
+          </Button>
+        </>
+      }
+    >
+      <FormGrid columns="1fr">
+        <FormGrid columns="1fr 1fr">
+          <Field label="Vehicle no.">
+            {({ id, describedBy }) => (
+              <Input
+                id={id}
+                aria-describedby={describedBy}
+                className="ims-mono"
+                value={vehicleNo}
+                maxLength={40}
+                onChange={(e) => setVehicleNo(e.target.value.toUpperCase())}
+                placeholder="KA01AB1234"
+              />
+            )}
+          </Field>
+          <Field label="Distance (km)">
+            {({ id, describedBy }) => (
+              <Input
+                id={id}
+                aria-describedby={describedBy}
+                inputMode="numeric"
+                value={distanceKm}
+                onChange={(e) => setDistanceKm(e.target.value.replace(/[^\d]/g, ""))}
+                placeholder="Optional"
+              />
+            )}
+          </Field>
+        </FormGrid>
+        <Field label="Transporter name or GSTIN">
+          {({ id, describedBy }) => (
+            <Input
+              id={id}
+              aria-describedby={describedBy}
+              value={transporter}
+              maxLength={200}
+              onChange={(e) => setTransporter(e.target.value)}
+              placeholder="Optional if vehicle is set / DC has it"
+            />
+          )}
+        </Field>
+      </FormGrid>
+    </Dialog>
   );
 }
 

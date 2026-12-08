@@ -46,7 +46,15 @@ import {
 } from "./logic.js";
 import { capBatchIds } from "./batch-ids.js";
 import { customFieldsFromJson, mergeCustomFieldValues, normalizeCustomFieldDefs, type CustomFieldDef } from "./custom-fields.js";
-import { GspError, buildIrnPayload, cancelIrn, pushIrn, type IrnResult } from "./einvoice/gsp.js";
+import {
+  GspError,
+  buildIrnPayload,
+  cancelEwayBill,
+  cancelIrn,
+  generateEwayBill,
+  pushIrn,
+  type IrnResult,
+} from "./einvoice/gsp.js";
 import { loadGsp, logSync, noteGspOutcome } from "./integrations.js";
 import { assertDocRequiredFields } from "./doc-required-fields.js";
 import { getSettings, listMembers, type ImsSettings } from "./settings.js";
@@ -2007,6 +2015,177 @@ export function registerSales(router: Router, deps: ImsDeps): void {
         partyName: row.customer_name,
         kind: "e_invoice",
         message: `e-Invoice marked cancelled in IMS${input.reason ? ` — ${input.reason}` : ""}. ${gspNote ?? "Cancel on the GST portal if still active."}`,
+        status: "marked_cancelled",
+      });
+    });
+    res.json(await invoiceDetail(deps, actor.tenantId, req.params.id));
+  });
+
+  /**
+   * Native e-Way Bill via GSP against the invoice IRN.
+   * Transport defaults can come from linked delivery challans (vehicle / transporter).
+   */
+  router.post("/invoices/:id/e-way/generate", async (req, res) => {
+    const actor = actorOf(res);
+    requireAnyPerm(res, ["sales", "integrations", "audit"]);
+    const input = parse(
+      z.object({
+        vehicleNo: optText(40),
+        transporter: optText(200),
+        distanceKm: z.number().int().min(0).max(20000).nullable().optional(),
+        transMode: z.enum(["1", "2", "3", "4"]).nullable().optional(),
+      }),
+      req.body ?? {},
+    );
+    const row = await loadInvoiceRow(deps.db, actor.tenantId, req.params.id);
+    if (row.status !== "issued") throw conflict("Only issued documents can get an e-Way bill");
+    if (!row.irn) throw conflict("Generate or associate an IRN first — e-Way bills are linked to the IRN");
+    if (row.eway_bill_no) throw conflict("This document already has an e-Way bill number");
+    if (!einvEligible(row)) throw conflict("Only B2B tax invoices, credit notes and debit notes with a customer GSTIN support e-Way via IRN");
+
+    let vehicleNo = input.vehicleNo?.trim() || null;
+    let transporter = input.transporter?.trim() || null;
+    if (!vehicleNo || !transporter) {
+      const dc = await one<{ transporter: string | null; vehicle_no: string | null }>(
+        deps.db,
+        `SELECT d.transporter, d.vehicle_no
+         FROM ims_invoice_dc_links l
+         INNER JOIN ims_bom_dcs d ON d.id = l.dc_id AND d.tenant_id = l.tenant_id
+         WHERE l.tenant_id = :tenantId AND l.invoice_id = :invoiceId
+         ORDER BY d.doc_date DESC, d.doc_no DESC
+         LIMIT 1`,
+        { tenantId: actor.tenantId, invoiceId: row.id },
+      );
+      if (dc) {
+        vehicleNo = vehicleNo || dc.vehicle_no?.trim() || null;
+        transporter = transporter || dc.transporter?.trim() || null;
+      }
+      if (!vehicleNo || !transporter) {
+        const soDc = await one<{ transporter: string | null; vehicle_no: string | null }>(
+          deps.db,
+          `SELECT d.transporter, d.vehicle_no
+           FROM ims_invoice_so_dc_links l
+           INNER JOIN ims_so_dcs d ON d.id = l.so_dc_id AND d.tenant_id = l.tenant_id
+           WHERE l.tenant_id = :tenantId AND l.invoice_id = :invoiceId
+           ORDER BY d.doc_date DESC, d.doc_no DESC
+           LIMIT 1`,
+          { tenantId: actor.tenantId, invoiceId: row.id },
+        );
+        if (soDc) {
+          vehicleNo = vehicleNo || soDc.vehicle_no?.trim() || null;
+          transporter = transporter || soDc.transporter?.trim() || null;
+        }
+      }
+    }
+
+    const gsp = await loadGsp(deps.db, actor.tenantId);
+    if (!gsp.enabled || !gsp.config) throw conflict("GSP e-Invoice is switched off — enable it under Integrations → GSP / e-Invoice first");
+    let result;
+    try {
+      result = await generateEwayBill(gsp.config, {
+        irn: row.irn,
+        vehicleNo,
+        transporter,
+        distanceKm: input.distanceKm ?? null,
+        transMode: input.transMode ?? "1",
+      });
+    } catch (err) {
+      if (!(err instanceof GspError)) throw err;
+      await logSync(deps.db, actor, {
+        provider: "gsp",
+        direction: "export",
+        entity: "eway-generate",
+        status: "failed",
+        records: 0,
+        message: `${row.invoice_no}: ${err.message}`,
+      });
+      throw new ImsError(err.status, err.message, err.details.length ? err.details : undefined);
+    }
+
+    await tx(deps.db, async (conn) => {
+      const cur = await loadInvoiceRow(conn, actor.tenantId, req.params.id, true);
+      if (cur.eway_bill_no) return;
+      await exec(
+        conn,
+        `UPDATE ims_invoices SET eway_bill_no = :ewayBillNo, eway_valid_upto = FROM_UNIXTIME(:validEpoch)
+         WHERE tenant_id = :tenantId AND id = :id`,
+        {
+          tenantId: actor.tenantId,
+          id: row.id,
+          ewayBillNo: result.ewayBillNo,
+          validEpoch: Math.floor(Date.parse(result.validUpto) / 1000),
+        },
+      );
+      await addActivity(conn, actor, {
+        invoiceId: row.id,
+        partyId: row.customer_id,
+        partyName: row.customer_name,
+        kind: "e_invoice",
+        message: `e-Way bill ${result.ewayBillNo} generated via GSP (${result.mode})${
+          vehicleNo ? ` · ${vehicleNo}` : ""
+        }${result.mode === "sandbox" ? " — simulated" : ""}`,
+        status: "pushed",
+      });
+    });
+    await logSync(deps.db, actor, {
+      provider: "gsp",
+      direction: "export",
+      entity: "eway-generate",
+      status: "success",
+      records: 1,
+      message: `${row.invoice_no} → EWB ${result.ewayBillNo} (${result.mode})`,
+    });
+    res.json(await invoiceDetail(deps, actor.tenantId, req.params.id));
+  });
+
+  router.post("/invoices/:id/e-way/cancel", async (req, res) => {
+    const actor = actorOf(res);
+    requireAnyPerm(res, ["sales", "integrations", "audit"]);
+    const input = parse(z.object({ reason: optText(255) }), req.body ?? {});
+    const row = await loadInvoiceRow(deps.db, actor.tenantId, req.params.id);
+    if (!row.eway_bill_no) throw conflict("No e-Way bill is associated with this document");
+    const gsp = await loadGsp(deps.db, actor.tenantId);
+    let gspNote: string | null = null;
+    if (gsp?.enabled && gsp.config) {
+      try {
+        const out = await cancelEwayBill(gsp.config, row.eway_bill_no, input.reason || "Cancelled in IMS");
+        gspNote = out.mode === "live" ? "Cancelled with the portal via GSP." : "Sandbox cancel recorded (simulated).";
+        await logSync(deps.db, actor, {
+          provider: "gsp",
+          direction: "export",
+          entity: "eway-cancel",
+          status: "success",
+          records: 1,
+          message: `${row.invoice_no} EWB ${row.eway_bill_no} (${out.mode})`,
+        });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "GSP cancel failed";
+        gspNote = `GSP cancel failed: ${msg}. Cancel on the GST portal if still active.`;
+        await logSync(deps.db, actor, {
+          provider: "gsp",
+          direction: "export",
+          entity: "eway-cancel",
+          status: "failed",
+          records: 0,
+          message: `${row.invoice_no}: ${msg}`,
+        });
+      }
+    }
+    await tx(deps.db, async (conn) => {
+      const cur = await loadInvoiceRow(conn, actor.tenantId, req.params.id, true);
+      if (!cur.eway_bill_no) throw conflict("No e-Way bill is associated with this document");
+      const cleared = cur.eway_bill_no;
+      await exec(
+        conn,
+        `UPDATE ims_invoices SET eway_bill_no = NULL, eway_valid_upto = NULL WHERE tenant_id = :tenantId AND id = :id`,
+        { tenantId: actor.tenantId, id: cur.id },
+      );
+      await addActivity(conn, actor, {
+        invoiceId: cur.id,
+        partyId: cur.customer_id,
+        partyName: cur.customer_name,
+        kind: "e_invoice",
+        message: `e-Way bill ${cleared} cleared in IMS${input.reason ? ` — ${input.reason}` : ""}. ${gspNote ?? ""}`.trim(),
         status: "marked_cancelled",
       });
     });

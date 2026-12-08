@@ -885,6 +885,12 @@ export const finance = {
   pushEInvoiceBatch: (ids: string[]) =>
     post<{ ok: string[]; failed: Array<{ id: string; error: string }>; max: number; capped: boolean }>("/invoices/e-invoice/push-batch", { ids }),
   markEInvoiceCancelled: (id: string, reason?: string | null) => post<InvoiceDetail>(`/invoices/${id}/e-invoice/mark-cancelled`, { reason }),
+  generateEwayBill: (
+    id: string,
+    input?: { vehicleNo?: string | null; transporter?: string | null; distanceKm?: number | null },
+  ) => post<InvoiceDetail>(`/invoices/${id}/e-way/generate`, input ?? {}),
+  cancelEwayBill: (id: string, reason?: string | null) =>
+    post<InvoiceDetail>(`/invoices/${id}/e-way/cancel`, { reason: reason || null }),
   deleteInvoice: (id: string) => del(`/invoices/${id}`),
 
   recurringProfiles: () => get<{ profiles: RecurringProfile[] }>("/recurring-invoices"),

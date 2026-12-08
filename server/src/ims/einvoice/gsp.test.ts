@@ -1,5 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { GspError, buildIrnPayload, cancelIrn, fiscalYearOf, parseIrpResponse, pingGsp, pushIrn, sandboxAckNo, sandboxIrn, validateGspConfig, type IrnInvoiceInput, type IrnSeller } from "./gsp.js";
+import {
+  GspError,
+  buildIrnPayload,
+  cancelEwayBill,
+  cancelIrn,
+  fiscalYearOf,
+  generateEwayBill,
+  parseIrpResponse,
+  pingGsp,
+  pushIrn,
+  sandboxAckNo,
+  sandboxIrn,
+  validateGspConfig,
+  type IrnInvoiceInput,
+  type IrnSeller,
+} from "./gsp.js";
 
 const seller: IrnSeller = { businessName: "Acme Traders", gstin: "29ABCDE1234F1Z5", state: "Karnataka", stateCode: "29", address: "12 MG Road, Bengaluru 560001", phone: "9800000000", email: "a@acme.test" };
 
@@ -182,5 +197,55 @@ describe("cancelIrn / pingGsp / config", () => {
   it("parses wrapped / camelCase responses", () => {
     const r = parseIrpResponse({ data: { irn: "b".repeat(64), ackNo: "99", ackDt: "2026-01-01 00:00:00" } });
     expect(r).toMatchObject({ irn: "b".repeat(64), ackNo: "99", ackAt: "2025-12-31T18:30:00.000Z" });
+  });
+});
+
+describe("generateEwayBill / cancelEwayBill", () => {
+  const irn = "d".repeat(64);
+
+  it("sandbox fabricates an e-Way bill without HTTP", async () => {
+    const out = await generateEwayBill(
+      sandbox,
+      { irn, vehicleNo: "KA01AB1234" },
+      { now: new Date("2026-12-08T00:00:00Z"), fetchImpl: (() => Promise.reject(new Error("no http"))) as typeof fetch },
+    );
+    expect(out.mode).toBe("sandbox");
+    expect(out.ewayBillNo.length).toBeGreaterThanOrEqual(10);
+    expect(out.validUpto).toBe("2026-12-09T00:00:00.000Z");
+  });
+
+  it("refuses when IRN and transport are missing", async () => {
+    await expect(generateEwayBill(sandbox, { irn: "" })).rejects.toThrow(/IRN is required/);
+    await expect(generateEwayBill(sandbox, { irn })).rejects.toThrow(/vehicle number or transporter/);
+  });
+
+  it("live POSTs Irn + vehicle to the e-Way endpoint", async () => {
+    let seen: { url: string; body: Record<string, unknown> } | null = null;
+    const fetchImpl = (async (url: string, init: RequestInit) => {
+      seen = { url, body: JSON.parse(String(init.body)) };
+      return new Response(
+        JSON.stringify({ Status: 1, Data: { EwbNo: "171000000001", EwbValidTill: "2026-12-09 23:59:00" } }),
+        { status: 200 },
+      );
+    }) as unknown as typeof fetch;
+    const out = await generateEwayBill(
+      { mode: "live", baseUrl: "https://gsp.example.com/", apiKey: "k" },
+      { irn, vehicleNo: "ka01ab1234", transporter: "Fast Freight" },
+      { fetchImpl },
+    );
+    expect(seen!.url).toBe("https://gsp.example.com/einv/v2/EwayBill");
+    expect(seen!.body).toMatchObject({ Irn: irn, VehNo: "KA01AB1234", TransporterName: "Fast Freight" });
+    expect(out).toMatchObject({ ewayBillNo: "171000000001", mode: "live" });
+  });
+
+  it("sandbox cancel succeeds locally", async () => {
+    const out = await cancelEwayBill(sandbox, "171000000001", "Wrong vehicle", {
+      now: new Date("2026-12-08T00:00:00Z"),
+    });
+    expect(out).toEqual({
+      ewayBillNo: "171000000001",
+      cancelledAt: "2026-12-08T00:00:00.000Z",
+      mode: "sandbox",
+    });
   });
 });

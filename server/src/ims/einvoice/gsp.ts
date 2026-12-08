@@ -20,6 +20,9 @@ export type GspConfig = {
 export const GSP_PATHS = {
   generate: "/einv/v2/Invoice",
   cancel: "/einv/v2/Invoice/Cancel",
+  /** ClearTax-shaped e-Way Bill endpoints (paired with IRN). */
+  ewayGenerate: "/einv/v2/EwayBill",
+  ewayCancel: "/einv/v2/EwayBill/Cancel",
 } as const;
 
 const GSTIN_RE = /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
@@ -504,4 +507,136 @@ export async function pingGsp(config: GspConfig, opts: { fetchImpl?: Fetch } = {
 function isoOfIrpDate(dt: string): string {
   const [d, m, y] = dt.split("/");
   return `${y}-${m}-${d}`;
+}
+
+/* ---------- E-Way Bill (IRN-linked) ---------- */
+
+export type EwayTransportInput = {
+  /** Existing IRN on the tax invoice / CN / DN. */
+  irn: string;
+  /** Vehicle registration (e.g. KA01AB1234). Required for road transport. */
+  vehicleNo?: string | null;
+  /** Transporter name or GSTIN. */
+  transporter?: string | null;
+  /** Distance in km (optional; GSP may compute). */
+  distanceKm?: number | null;
+  /** Transport mode: 1=Road, 2=Rail, 3=Air, 4=Ship. Default Road. */
+  transMode?: "1" | "2" | "3" | "4" | null;
+};
+
+export type EwayResult = {
+  ewayBillNo: string;
+  /** ISO-8601 UTC validity end (approx 1 day for sandbox). */
+  validUpto: string;
+  mode: GspMode;
+};
+
+export type EwayCancelResult = { ewayBillNo: string; cancelledAt: string; mode: GspMode };
+
+function sandboxEwayNo(irn: string): string {
+  const n = parseInt(createHash("sha256").update(`eway:${irn}`).digest("hex").slice(0, 10), 16);
+  return String(100_000_000_000 + (n % 900_000_000_000));
+}
+
+export function validateEwayInput(input: EwayTransportInput): string[] {
+  const out: string[] = [];
+  const irn = String(input.irn ?? "").trim();
+  if (irn.length < 8) out.push("IRN is required before generating an e-Way bill");
+  const vehicle = String(input.vehicleNo ?? "").trim();
+  const transporter = String(input.transporter ?? "").trim();
+  if (!vehicle && !transporter) out.push("Enter a vehicle number or transporter");
+  if (vehicle && vehicle.length < 4) out.push("Vehicle number looks too short");
+  return out;
+}
+
+export function parseEwayResponse(body: unknown, now = new Date()): Omit<EwayResult, "mode"> {
+  const d = unwrap(body);
+  const ewayBillNo = String(
+    pick(d, "EwbNo", "EwayBillNo", "ewayBillNo", "eway_bill_no", "EwbNo", "ewbNo") ?? "",
+  ).trim();
+  if (!ewayBillNo) {
+    const errs = extractGspErrors(body);
+    throw new GspError(errs[0] ? `GSP rejected the e-Way bill: ${errs[0]}` : "GSP response did not include an e-Way bill number", errs);
+  }
+  const validRaw = pick(d, "EwbValidTill", "ValidUpto", "validUpto", "eway_valid_upto", "ValidTill");
+  return {
+    ewayBillNo,
+    validUpto: dateIn(validRaw, new Date(now.getTime() + 24 * 60 * 60 * 1000)),
+  };
+}
+
+/** Generate an e-Way bill against an existing IRN (sandbox fabricates; live POSTs to GSP). */
+export async function generateEwayBill(
+  config: GspConfig,
+  input: EwayTransportInput,
+  opts: CallOpts = {},
+): Promise<EwayResult> {
+  const problems = validateEwayInput(input);
+  if (problems.length) throw new GspError(`e-Way bill isn't ready: ${problems[0]}`, problems, 422);
+  const now = opts.now ?? new Date();
+  const irn = String(input.irn).trim();
+  const vehicleNo = String(input.vehicleNo ?? "").trim() || null;
+  const transporter = String(input.transporter ?? "").trim() || null;
+  const distanceKm =
+    input.distanceKm != null && Number.isFinite(Number(input.distanceKm))
+      ? Math.max(0, Math.round(Number(input.distanceKm)))
+      : null;
+  const transMode = input.transMode || "1";
+
+  if (config.mode !== "live") {
+    return {
+      ewayBillNo: sandboxEwayNo(irn),
+      validUpto: new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString(),
+      mode: "sandbox",
+    };
+  }
+
+  const body = await callGsp(
+    config,
+    GSP_PATHS.ewayGenerate,
+    {
+      Irn: irn,
+      TransMode: transMode,
+      ...(vehicleNo ? { VehNo: vehicleNo.toUpperCase(), VehicleNo: vehicleNo.toUpperCase() } : {}),
+      ...(transporter
+        ? isGstin(transporter)
+          ? { TransporterId: transporter.toUpperCase() }
+          : { TransporterName: clip(transporter, 100) }
+        : {}),
+      ...(distanceKm != null ? { Distance: distanceKm } : {}),
+    },
+    opts.fetchImpl ?? fetch,
+  );
+  return { ...parseEwayResponse(body, now), mode: "live" };
+}
+
+/** Cancel an e-Way bill (IRP allows within the validity window). */
+export async function cancelEwayBill(
+  config: GspConfig,
+  ewayBillNo: string,
+  reason: string,
+  opts: CallOpts = {},
+): Promise<EwayCancelResult> {
+  const now = opts.now ?? new Date();
+  const no = String(ewayBillNo ?? "").trim();
+  if (no.length < 8) throw new GspError("e-Way bill number looks too short", [], 422);
+  if (config.mode !== "live") return { ewayBillNo: no, cancelledAt: now.toISOString(), mode: "sandbox" };
+  const body = await callGsp(
+    config,
+    GSP_PATHS.ewayCancel,
+    { EwbNo: no, EwbCnlRsn: "2", EwbCnlRem: clip(reason, 100) || "Cancelled in IMS" },
+    opts.fetchImpl ?? fetch,
+  );
+  const d = unwrap(body);
+  const errs = extractGspErrors(body);
+  const status = pick(d, "Status", "status");
+  const failed = status === 0 || status === "0" || String(status).toUpperCase() === "FAILURE" || status === false;
+  if (failed && errs.length) {
+    throw new GspError(errs[0] ? `GSP could not cancel the e-Way bill: ${errs[0]}` : "GSP could not cancel the e-Way bill", errs);
+  }
+  return {
+    ewayBillNo: no,
+    cancelledAt: dateIn(pick(d, "CancelDate", "cancelDate", "CancelDt"), now),
+    mode: "live",
+  };
 }
