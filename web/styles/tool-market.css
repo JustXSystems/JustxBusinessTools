@@ -539,8 +539,12 @@
 }
 .tm-card-icon {
   flex: none;
-  width: 42px;
-  height: 42px;
+  min-width: 42px;
+  min-height: 42px;
+  width: max-content;
+  height: max-content;
+  max-width: 68px;
+  max-height: 68px;
   display: grid;
   place-items: center;
   border-radius: 12px;
@@ -550,7 +554,7 @@
   overflow: hidden;
   line-height: 0;
 }
-/* App icons already carry their own plate — drop double chrome; keep ~34px so they don't dwarf emoji tools. */
+/* App icons already carry their own plate — drop double chrome; size comes from Admin scaleMd. */
 .tm-card-icon:has(img) {
   background: transparent;
   border-color: transparent;
@@ -560,15 +564,14 @@
   border-radius: 50%;
 }
 .tm-card-icon img {
-  width: 34px !important;
-  height: 34px !important;
-  max-width: 100%;
-  max-height: 100%;
+  width: var(--tool-icon-size, 34px) !important;
+  height: var(--tool-icon-size, 34px) !important;
+  max-width: 68px !important;
+  max-height: 68px !important;
   object-fit: contain;
   object-position: center;
   display: block;
   margin: 0;
-  padding: 0 !important;
   border-radius: inherit;
   box-sizing: border-box;
 }

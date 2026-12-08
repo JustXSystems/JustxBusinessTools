@@ -80,6 +80,10 @@ export function ToolIconMark({
   const tileStyle = toolIconTileStyle(cfg);
   const effectiveSize = resolveToolIconSize(size, cfg, sizeHint);
 
+  // Expose size as a CSS var so surface styles (`.tool-icon-img`, market tiles) can
+  // honor Admin scaleSm/Md/Lg instead of hard-coded px !important that ignore config.
+  const sizeVar = { ["--tool-icon-size" as string]: `${effectiveSize}px` };
+
   if (isImageIcon(raw)) {
     const src = resolveIconAssetUrl(raw);
     // Tile padding/shape must stay inside the declared box or parent chips clip awkwardly.
@@ -95,10 +99,13 @@ export function ToolIconMark({
         height={effectiveSize}
         data-icon-shape={shape || undefined}
         style={{
+          ...sizeVar,
           width: effectiveSize,
           height: effectiveSize,
-          maxWidth: "100%",
-          maxHeight: "100%",
+          // Cap to the resolved px size — never "100%" of a fit-content parent (SVG
+          // intrinsic 512–1024 would then explode the Home card).
+          maxWidth: effectiveSize,
+          maxHeight: effectiveSize,
           objectFit: "contain",
           objectPosition: "center",
           display: "block",
@@ -115,6 +122,7 @@ export function ToolIconMark({
       <span
         className={className}
         style={{
+          ...sizeVar,
           display: "inline-grid",
           placeItems: "center",
           width: effectiveSize,

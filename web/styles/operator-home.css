@@ -153,14 +153,13 @@
 }
 
 .home-dashboard .tool-icon {
-  /* Fixed tile — never fit-content. BOS/IMS SVGs declare width/height 512–1024 and
-     will blow the card open if the box sizes to intrinsic content. */
+  /* Grow with Admin scaleMd (via --tool-icon-size), but never with SVG intrinsic size. */
   min-width: 48px;
   min-height: 48px;
-  width: 48px;
-  height: 48px;
-  max-width: 48px;
-  max-height: 48px;
+  width: max-content;
+  height: max-content;
+  max-width: 80px;
+  max-height: 80px;
   border-radius: 14px;
   font-size: 22px;
   flex-shrink: 0;
@@ -170,10 +169,10 @@
 
 .home-dashboard .tool-icon .tool-icon-img,
 .home-dashboard .tool-icon img {
-  width: 40px !important;
-  height: 40px !important;
-  max-width: 100% !important;
-  max-height: 100% !important;
+  width: var(--tool-icon-size, 40px) !important;
+  height: var(--tool-icon-size, 40px) !important;
+  max-width: 80px !important;
+  max-height: 80px !important;
 }
 
 .home-dashboard .tool-name {

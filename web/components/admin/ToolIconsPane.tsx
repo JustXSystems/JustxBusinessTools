@@ -27,22 +27,24 @@ type IconFormState = {
   scaleLg: string;
 };
 
-function formFromConfig(cfg: ToolIconConfig | undefined): IconFormState {
-  const fallbackScale = cfg?.scale != null ? String(cfg.scale) : "100";
+function formFromConfig(cfg: ToolIconConfig | undefined, builtin?: ToolIconConfig): IconFormState {
+  const merged: ToolIconConfig = { ...(builtin ?? {}), ...(cfg ?? {}) };
+  const fallbackScale = merged.scale != null ? String(merged.scale) : "100";
   return {
-    light: cfg?.light ?? "",
-    dark: cfg?.dark ?? "",
-    favicon: cfg?.favicon ?? "",
-    appleTouch: cfg?.appleTouch ?? "",
-    size192: cfg?.size192 ?? "",
-    size512: cfg?.size512 ?? "",
-    size1024: cfg?.size1024 ?? "",
-    bg: cfg?.bg ?? "",
-    shape: cfg?.shape ?? "",
-    paddingPx: cfg?.paddingPx != null ? String(cfg.paddingPx) : "",
-    scaleSm: cfg?.scaleSm != null ? String(cfg.scaleSm) : fallbackScale,
-    scaleMd: cfg?.scaleMd != null ? String(cfg.scaleMd) : fallbackScale,
-    scaleLg: cfg?.scaleLg != null ? String(cfg.scaleLg) : fallbackScale,
+    // Show the effective paths (admin override || built-in) so BOS/IMS don't look "blank".
+    light: merged.light ?? "",
+    dark: merged.dark ?? "",
+    favicon: merged.favicon ?? "",
+    appleTouch: merged.appleTouch ?? "",
+    size192: merged.size192 ?? "",
+    size512: merged.size512 ?? "",
+    size1024: merged.size1024 ?? "",
+    bg: merged.bg ?? "",
+    shape: merged.shape ?? "",
+    paddingPx: merged.paddingPx != null ? String(merged.paddingPx) : "",
+    scaleSm: merged.scaleSm != null ? String(merged.scaleSm) : fallbackScale,
+    scaleMd: merged.scaleMd != null ? String(merged.scaleMd) : fallbackScale,
+    scaleLg: merged.scaleLg != null ? String(merged.scaleLg) : fallbackScale,
   };
 }
 
@@ -149,18 +151,19 @@ export const ToolIconsPane = forwardRef<
 >(function ToolIconsPane({ toolId, toolName, onSaved }, ref) {
   const { config, refresh: refreshConfig } = usePlatformConfig();
   const serverCfg = config?.toolIcons?.[toolId];
+  const builtin = BUILTIN_TOOL_ICON_DEFAULTS[toolId];
   const builtinIcon = getToolDefinition(toolId)?.icon ?? "📋";
 
-  const [form, setForm] = useState<IconFormState>(() => formFromConfig(serverCfg));
+  const [form, setForm] = useState<IconFormState>(() => formFromConfig(serverCfg, builtin));
   const [busy, setBusy] = useState(false);
 
   const syncedToolIdRef = useRef(toolId);
-  const savedSnapRef = useRef(JSON.stringify(formFromConfig(serverCfg)));
+  const savedSnapRef = useRef(JSON.stringify(formFromConfig(serverCfg, builtin)));
   const liveFormRef = useRef(form);
   liveFormRef.current = form;
 
   useEffect(() => {
-    const next = formFromConfig(serverCfg);
+    const next = formFromConfig(serverCfg, BUILTIN_TOOL_ICON_DEFAULTS[toolId]);
     const nextSnap = JSON.stringify(next);
     if (syncedToolIdRef.current !== toolId) {
       syncedToolIdRef.current = toolId;
@@ -202,7 +205,7 @@ export const ToolIconsPane = forwardRef<
         `/admin/config/tool-icons/${encodeURIComponent(toolId)}`,
         { method: "PUT", body: JSON.stringify(payload) },
       );
-      const next = formFromConfig(res.icon ?? undefined);
+      const next = formFromConfig(res.icon ?? undefined, BUILTIN_TOOL_ICON_DEFAULTS[toolId]);
       savedSnapRef.current = JSON.stringify(next);
       setForm(next);
       await refreshConfig().catch(() => undefined);
@@ -219,7 +222,7 @@ export const ToolIconsPane = forwardRef<
     setBusy(true);
     try {
       await api(`/admin/config/tool-icons/${encodeURIComponent(toolId)}`, { method: "DELETE" });
-      const empty = formFromConfig(undefined);
+      const empty = formFromConfig(undefined, BUILTIN_TOOL_ICON_DEFAULTS[toolId]);
       savedSnapRef.current = JSON.stringify(empty);
       setForm(empty);
       await refreshConfig().catch(() => undefined);

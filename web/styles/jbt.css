@@ -1001,10 +1001,13 @@ body:has(.mobile-menu) .float-dock {
 }
 
 .tool-icon {
-  min-width: 52px;
-  min-height: 52px;
-  width: 52px;
-  height: 52px;
+  /* Size to the icon (Admin scaleMd) but never to SVG intrinsic 512–1024. */
+  min-width: 48px;
+  min-height: 48px;
+  width: max-content;
+  height: max-content;
+  max-width: 80px;
+  max-height: 80px;
   border-radius: 16px;
   display: flex;
   align-items: center;
@@ -1024,15 +1027,15 @@ body:has(.mobile-menu) .float-dock {
 }
 
 .tool-icon-img {
-  width: 40px !important;
-  height: 40px !important;
-  max-width: 100%;
-  max-height: 100%;
+  /* --tool-icon-size is set by ToolIconMark from Admin scaleMd (etc.). */
+  width: var(--tool-icon-size, 40px) !important;
+  height: var(--tool-icon-size, 40px) !important;
+  max-width: 80px !important;
+  max-height: 80px !important;
   object-fit: contain;
   object-position: center;
   display: block;
   margin: 0;
-  padding: 0 !important;
   border-radius: inherit;
   box-sizing: border-box;
 }
