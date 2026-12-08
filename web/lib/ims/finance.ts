@@ -891,6 +891,26 @@ export const finance = {
   ) => post<InvoiceDetail>(`/invoices/${id}/e-way/generate`, input ?? {}),
   cancelEwayBill: (id: string, reason?: string | null) =>
     post<InvoiceDetail>(`/invoices/${id}/e-way/cancel`, { reason: reason || null }),
+  sendInvoiceEmail: (
+    id: string,
+    payload: {
+      to: string;
+      cc?: string;
+      subject: string;
+      message: string;
+      html?: string;
+      replyTo?: string;
+      fromName?: string;
+      fromEmail?: string;
+      filename?: string | null;
+      pdfBase64?: string | null;
+      queueOnly?: boolean;
+    },
+  ) =>
+    post<{ ok: boolean; delivered: boolean; via: string; outboxId?: string | null; hint?: string }>(
+      `/invoices/${id}/send/email`,
+      payload,
+    ),
   deleteInvoice: (id: string) => del(`/invoices/${id}`),
 
   recurringProfiles: () => get<{ profiles: RecurringProfile[] }>("/recurring-invoices"),

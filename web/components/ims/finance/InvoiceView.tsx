@@ -1,19 +1,19 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { Alert, Badge, Button, Card, Dialog, Field, FormGrid, Input, WidgetCard } from "@/components/bos";
+import { Alert, Badge, Button, Card, Dialog, Field, FormGrid, Input, Textarea, WidgetCard } from "@/components/bos";
 import { bom, type BomDc } from "@/lib/ims/bom";
 import {
   DOC_KIND_LABEL,
   finance,
   INVOICE_BADGE,
-  invoiceEmailShareLink,
   invoiceShareText,
   methodLabel,
   whatsappShareLink,
   type InvoiceDetail,
 } from "@/lib/ims/finance";
 import { dateLabel, inrExact, moneyFmt, stampLabel } from "@/lib/ims/format";
+import { buildMailtoHref } from "@/lib/mailto";
 import { imsSystem, saveBlob } from "@/lib/ims/system";
 import { Loaded, Stack, StatusBadge, useIms, useImsAction, useImsData, usePrint } from "../core";
 import { DocRefLink } from "../bom/DocRefLink";
@@ -28,6 +28,7 @@ type Dlg =
   | "reject"
   | "delete"
   | "share"
+  | "email"
   | "einvoice"
   | "eway"
   | { voidId: string; amount: number };
@@ -69,7 +70,19 @@ function InvoiceBody({
   const canApprove = can("approvals");
   const shareSeller = { name: session.settings.businessName, gstin: session.settings.gstin, phone: session.settings.phone };
   const shareText = invoiceShareText(inv, shareSeller);
-  const emailHref = invoiceEmailShareLink(inv, shareSeller);
+  const defaultEmailSubject = `${DOC_KIND_LABEL[inv.docKind] || "Invoice"} ${inv.isDraftNo ? "draft" : inv.invoiceNo} — ${shareSeller.name || "Invoice"}`;
+  const [emailTo, setEmailTo] = useState(String(inv.customerEmail ?? "").trim());
+  const [emailCc, setEmailCc] = useState("");
+  const [emailSubject, setEmailSubject] = useState(defaultEmailSubject);
+  const [emailBody, setEmailBody] = useState(shareText.replace(/\*/g, ""));
+
+  useEffect(() => {
+    if (dlg !== "email") return;
+    setEmailTo(String(inv.customerEmail ?? "").trim());
+    setEmailCc("");
+    setEmailSubject(defaultEmailSubject);
+    setEmailBody(shareText.replace(/\*/g, ""));
+  }, [dlg, inv.customerEmail, inv.docKind, inv.isDraftNo, inv.invoiceNo, defaultEmailSubject, shareText]);
 
   const timeline: TimelineItem[] = [
     ...detail.payments.map((p) => ({
@@ -263,12 +276,8 @@ function InvoiceBody({
               <Button icon="sparkle" onClick={() => setDlg("share")}>
                 WhatsApp
               </Button>
-              {emailHref ? (
-                <Button
-                  onClick={() => {
-                    window.location.href = emailHref;
-                  }}
-                >
+              {(canWrite || canCollect) ? (
+                <Button onClick={() => setDlg("email")}>
                   Email
                 </Button>
               ) : null}
@@ -659,6 +668,102 @@ function InvoiceBody({
             Tip: print or save the invoice as PDF and attach it in the chat for a formal copy.
           </p>
         </div>
+      </Dialog>
+      <Dialog
+        open={dlg === "email"}
+        onClose={() => setDlg(null)}
+        title={`Email ${inv.isDraftNo ? "draft" : inv.invoiceNo}`}
+        description="Sends through Email Outbox when delivery is configured. Otherwise queues a copy and opens your mail client."
+        wide
+        actions={
+          <>
+            <Button variant="ghost" onClick={() => setDlg(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              disabled={busy === "email" || !emailTo.trim() || !emailSubject.trim() || !emailBody.trim()}
+              onClick={() =>
+                void run(
+                  "email",
+                  async () => {
+                    const res = await finance.sendInvoiceEmail(inv.id, {
+                      to: emailTo.trim(),
+                      cc: emailCc.trim() || undefined,
+                      subject: emailSubject.trim(),
+                      message: emailBody.trim(),
+                      fromName: shareSeller.name || undefined,
+                      fromEmail: session.settings.email || undefined,
+                      replyTo: session.settings.email || undefined,
+                    });
+                    if (!res.delivered) {
+                      window.open(
+                        buildMailtoHref({
+                          to: emailTo.trim(),
+                          cc: emailCc.trim(),
+                          subject: emailSubject.trim(),
+                          body: emailBody.trim(),
+                        }),
+                        "_blank",
+                      );
+                    }
+                    setDlg(null);
+                    onReload();
+                    return res;
+                  },
+                  {
+                    success: emailTo.trim() ? `Email sent toward ${emailTo.trim()}` : "Email prepared",
+                    description: "If delivery isn't configured, check Email Outbox or your mail client.",
+                    refresh: false,
+                  },
+                )
+              }
+            >
+              {busy === "email" ? "Sending…" : "Send email"}
+            </Button>
+          </>
+        }
+      >
+        <FormGrid>
+          <Field label="To *">
+            {({ id, describedBy }) => (
+              <Input
+                id={id}
+                aria-describedby={describedBy}
+                type="email"
+                value={emailTo}
+                onChange={(e) => setEmailTo(e.target.value)}
+                placeholder="customer@example.com"
+                autoFocus
+              />
+            )}
+          </Field>
+          <Field label="Cc">
+            {({ id, describedBy }) => (
+              <Input
+                id={id}
+                aria-describedby={describedBy}
+                type="email"
+                value={emailCc}
+                onChange={(e) => setEmailCc(e.target.value)}
+                placeholder="optional"
+              />
+            )}
+          </Field>
+          <Field label="Subject *" full>
+            {({ id, describedBy }) => (
+              <Input id={id} aria-describedby={describedBy} value={emailSubject} onChange={(e) => setEmailSubject(e.target.value)} />
+            )}
+          </Field>
+          <Field label="Message *" full>
+            {({ id, describedBy }) => (
+              <Textarea id={id} aria-describedby={describedBy} rows={10} value={emailBody} onChange={(e) => setEmailBody(e.target.value)} />
+            )}
+          </Field>
+        </FormGrid>
+        <p className="fin-note" style={{ marginTop: 8 }}>
+          Tip: print or save the invoice as PDF and attach it from Email Outbox when you need a formal copy.
+        </p>
       </Dialog>
     </>
   );

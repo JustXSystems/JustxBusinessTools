@@ -2882,6 +2882,108 @@ export function registerSales(router: Router, deps: ImsDeps): void {
     res.status(201).json(await invoiceDetail(deps, actor.tenantId, row.id));
   });
 
+  /* Email invoice via host Email Outbox (quotations parity). Falls back to mailto when host has no sendEmail. */
+  router.post("/invoices/:id/send/email", async (req, res) => {
+    const actor = actorOf(res);
+    requireAnyPerm(res, ["sales", "receivables"]);
+    const row = await loadInvoiceRow(deps.db, actor.tenantId, req.params.id);
+    const to = String(req.body?.to ?? "").trim();
+    const cc = String(req.body?.cc ?? "").trim();
+    const subject = String(req.body?.subject ?? "").trim();
+    const body = String(req.body?.message ?? req.body?.body ?? "").trim();
+    const html = typeof req.body?.html === "string" && req.body.html.trim() ? req.body.html.trim() : undefined;
+    const replyTo = String(req.body?.replyTo ?? "").trim() || undefined;
+    const fromName = String(req.body?.fromName ?? "").trim() || undefined;
+    const fromEmail = String(req.body?.fromEmail ?? "").trim() || undefined;
+    const queueOnly = Boolean(req.body?.queueOnly);
+    const filename = typeof req.body?.filename === "string" && req.body.filename.trim() ? String(req.body.filename).trim() : null;
+    const pdfBase64 = typeof req.body?.pdfBase64 === "string" && req.body.pdfBase64.trim() ? String(req.body.pdfBase64) : null;
+
+    if (!to) throw badRequest("Email To is required");
+    if (!subject || !body) throw badRequest("Subject and message are required");
+
+    if (!deps.host.sendEmail) {
+      res.json({
+        ok: true,
+        delivered: false,
+        via: "mailto",
+        outboxId: null,
+        webhookConfigured: false,
+        hint: "Email delivery is not configured on this host — open mailto or download PDF to attach.",
+      });
+      return;
+    }
+
+    const result = await deps.host.sendEmail(actor, actor.tenantId, {
+      toolId: "imsdealer",
+      entityType: "invoice",
+      entityId: row.id,
+      refNo: row.invoice_no,
+      to,
+      cc: cc || undefined,
+      subject,
+      body,
+      html,
+      replyTo,
+      fromName,
+      fromEmail,
+      filename,
+      pdfBase64,
+      kind: "ims.invoice.send",
+      queueOnly,
+      meta: { invoiceId: row.id, invoiceNo: row.invoice_no, docKind: row.doc_kind },
+    });
+
+    if (result.error) {
+      res.status(502).json({
+        error: result.error,
+        outboxId: result.outboxId ?? null,
+        outbox: result.outbox,
+        hint: result.hint,
+      });
+      return;
+    }
+
+    await addActivity(deps.db, actor, {
+      invoiceId: row.id,
+      partyId: row.customer_id,
+      partyName: row.customer_name,
+      kind: "note",
+      channel: "email",
+      message: result.delivered
+        ? `Emailed to ${to}${cc ? ` (cc ${cc})` : ""}`
+        : `Email ${queueOnly ? "queued" : "prepared"} for ${to}`,
+    });
+    await recordEvent(deps, actor, {
+      type: "invoice.send.email",
+      entityType: "invoice",
+      entityId: row.id,
+      summary: result.delivered
+        ? `Emailed ${row.invoice_no} to ${to}`
+        : `Prepared email for ${row.invoice_no} → ${to}`,
+    });
+
+    if (result.delivered) {
+      deps.host.notifyOutbound?.(actor.tenantId, {
+        channel: "email",
+        title: "Invoice emailed",
+        body: `${row.invoice_no} sent to ${to}${cc ? ` (cc ${cc})` : ""}.`,
+        entityType: "invoice",
+        entityId: row.id,
+        href: `/ims?m=sales&open=${row.id}`,
+      });
+    }
+
+    res.json({
+      ok: true,
+      delivered: Boolean(result.delivered),
+      via: result.via,
+      outboxId: result.outboxId ?? null,
+      outbox: result.outbox,
+      hint: result.hint,
+    });
+  });
+
   router.post("/receivables/assign", async (req, res) => {
     const actor = actorOf(res);
     requirePerm(res, "receivables");

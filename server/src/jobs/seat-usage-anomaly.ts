@@ -5,6 +5,9 @@ import { ensureOnPremLicenseSchema } from "../lib/onprem-licenses.js";
 
 export type SeatAnomalySummary = { scanned: number; sent: number; skipped: number };
 
+/** Org Owners cannot open /admin — deep-link into Subscription On-Prem seats (#198). */
+export const SEAT_ANOMALY_OWNER_HREF = "/subscription?tab=billing#onprem-licenses";
+
 /**
  * Alert owners/admins when On-Prem seat usage approaches or exceeds max_users (#181).
  * Dedupes per license + reason for 24h via onprem_license_audit.
@@ -68,7 +71,7 @@ export async function runSeatUsageAnomalyScan(opts?: {
         eventType: over ? "admin.limit_reached" : "admin.usage_alert",
         title,
         body,
-        href: "/admin/onprem-licenses",
+        href: SEAT_ANOMALY_OWNER_HREF,
         targetUserId: null,
         actorRole: "owner",
         dedupeKey: `seat-anomaly:${licenseId}:${reasonCode}`,
