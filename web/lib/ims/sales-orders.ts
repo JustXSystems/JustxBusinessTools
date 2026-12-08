@@ -175,10 +175,14 @@ export const salesOrders = {
     get<{
       deliveries: Array<{
         id: string;
+        source: "so" | "bom";
         docNo: string;
         docDate: string;
-        salesOrderId: string;
-        soNo: string;
+        salesOrderId: string | null;
+        soNo: string | null;
+        bomId: string | null;
+        bomNo: string | null;
+        orderRef: string;
         customerId: string | null;
         customerName: string;
         customerGstin: string | null;
@@ -187,15 +191,24 @@ export const salesOrders = {
       }>;
     }>("/sales/doc-gen/deliveries", { limit }),
   docGenInvoices: (input: {
-    soDcIds: string[];
+    soDcIds?: string[];
+    bomDcIds?: string[];
     issue?: boolean;
     groupBy?: "order" | "delivery";
     invoiceDate?: string;
   }) =>
     post<{
-      created: Array<{ invoiceId: string; invoiceNo: string; status: string; soId: string; dcIds: string[] }>;
+      created: Array<{
+        invoiceId: string;
+        invoiceNo: string;
+        status: string;
+        source: "so" | "bom";
+        soId: string | null;
+        bomId: string | null;
+        dcIds: string[];
+      }>;
       skipped: Array<{ id: string; reason: string }>;
-      failed: Array<{ soId: string; dcIds: string[]; error: string }>;
+      failed: Array<{ source: "so" | "bom"; soId: string | null; bomId: string | null; dcIds: string[]; error: string }>;
       capped: boolean;
       max: number;
       issue: boolean;

@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { actorOf, can, isOwner, isoDate, optText, parse, parsePatch, qint, qstr, recordEvent, requireAnyPerm, requirePerm, type ImsDeps } from "./context.js";
 import { exec, isoOf, likeOf, money, one, rows, tsOf, tx, type Queryable } from "./db.js";
-import { badRequest, conflict, forbidden, notFound } from "./host.js";
+import { badRequest, conflict, forbidden, notFound, type ImsActor } from "./host.js";
 import { addDaysISO, periodRange, round2, round3, todayISO, type ImsLineInput, docSeriesCode } from "./logic.js";
 import { confirmBomDoc, reopenBomDoc, registerBomEnhance } from "./bom-enhance-api.js";
 import {
@@ -861,6 +861,243 @@ function samplePackages(): SamplePkg[] {
     ],
   };
   return [generalS, generalL, solar, epc, mfg, services, buy];
+}
+
+export type ConvertBomInvoiceInput = {
+  mode: BomInvoiceConvertMode;
+  issue?: boolean;
+  gstRate?: number;
+  invoiceDate?: string;
+  /** Approved DCs to attach — invoice issue will not post stock when these are set. */
+  dcIds?: string[];
+  /**
+   * When issue + explode_lines runs with no DCs, caller must already have checked stockOut.
+   * Doc Gen always passes approved DCs, so this stays false there.
+   */
+  allowStockIssueWithoutDc?: boolean;
+};
+
+/** Shared BOM → GST invoice convert (single-doc route + Doc Gen batch). */
+export async function convertBomDocToInvoice(
+  deps: ImsDeps,
+  actor: ImsActor,
+  id: string,
+  body: ConvertBomInvoiceInput,
+) {
+  let dcIds = [...(body.dcIds ?? [])];
+  if (body.issue && body.mode === "explode_lines" && !dcIds.length && !body.allowStockIssueWithoutDc) {
+    throw forbidden("Stock-out permission is required to issue an explode invoice without delivery challans");
+  }
+
+  const doc = await loadDoc(deps.db, actor.tenantId, id);
+  if (!doc) throw notFound("BOM document not found");
+  if (doc.status !== "confirmed") throw conflict("Confirm the BOM before creating an invoice");
+  if (doc.invoiceId) throw conflict("This BOM already has an invoice. Open it from Sales.");
+  if (!doc.customerName.trim()) throw conflict("Customer name is required");
+  if (!doc.lines?.length) throw conflict("BOM has no lines");
+
+  const approvedDcIds = await listApprovedPostedDcIds(deps.db, actor.tenantId, id);
+  // When approved DCs own stock, invoice must reference them so return/reverse stay blocked while billed.
+  if (approvedDcIds.length) {
+    if (!dcIds.length) {
+      dcIds = approvedDcIds;
+    } else {
+      const missing = approvedDcIds.filter((x) => !dcIds.includes(x));
+      if (missing.length) {
+        throw conflict(
+          "Link every approved delivery challan on this BOM before creating the invoice (stock is already out on those DCs).",
+        );
+      }
+    }
+  }
+  const stockViaDc = dcIds.length > 0;
+  if (stockViaDc) await assertDcsLinkable(deps.db, actor.tenantId, id, dcIds);
+  // Explode invoices must either link approved DCs (stock already on DCs) or run only when no live DCs exist.
+  if (body.mode === "explode_lines" && !stockViaDc && (await bomHasLiveDcs(deps.db, actor.tenantId, id))) {
+    throw conflict("This BOM has delivery challans. Link approved DCs on create, or cancel open DCs before creating an explode invoice.");
+  }
+  if (body.issue && body.mode === "explode_lines" && !stockViaDc && doc.stockIssuedAt) {
+    throw conflict("Materials were already issued from this BOM. Link approved delivery challans, or use lump-sum billing.");
+  }
+
+  const settings = await getSettings(deps, actor.tenantId);
+  if (body.issue && body.mode === "explode_lines" && !stockViaDc && !settings.allowNegativeStock) {
+    const availability = await computeBomAvailability(deps.db, actor.tenantId, doc.lines ?? []);
+    if (bomHasShortfall(availability)) {
+      const tip = availability
+        .filter((a) => a.shortfall > 0)
+        .slice(0, 3)
+        .map((a) => `${a.name} (need ${a.need}, have ${a.have})`)
+        .join("; ");
+      throw conflict(`Insufficient stock to issue this explode invoice. ${tip}`);
+    }
+  }
+  const gstRate = body.gstRate ?? (doc.taxPct > 0 ? doc.taxPct : settings.defaultGstRate);
+  const invoiceDate = body.invoiceDate ?? doc.docDate ?? todayISO();
+
+  const itemIds = [...new Set(doc.lines.map((l) => l.itemId).filter((x): x is string => Boolean(x)))];
+  const itemMeta = new Map<string, { hsn: string | null; sku: string | null; unit: string; gst: number; name: string }>();
+  if (itemIds.length) {
+    const params: Record<string, unknown> = { tenantId: actor.tenantId };
+    const inList = itemIds.map((iid, i) => {
+      params[`i${i}`] = iid;
+      return `:i${i}`;
+    });
+    const items = await rows<{ id: string; name: string; sku: string | null; hsn: string | null; unit: string; gst_rate: string }>(
+      deps.db,
+      `SELECT id, name, sku, hsn, unit, gst_rate FROM ims_items WHERE tenant_id = :tenantId AND id IN (${inList.join(",")})`,
+      params,
+    );
+    for (const it of items) {
+      itemMeta.set(it.id, { name: it.name, sku: it.sku, hsn: it.hsn, unit: it.unit, gst: money(it.gst_rate) });
+    }
+  }
+
+  let lines: ImsLineInput[];
+  if (body.mode === "lump_sum") {
+    const taxable = round2(doc.materialsTotal + doc.marginAmount);
+    if (taxable <= 0 && doc.grandTotal <= 0) throw badRequest("BOM total must be more than zero");
+    lines = [
+      {
+        itemId: null,
+        name: (doc.title || doc.packageName || doc.capacityLabel || "Package supply").slice(0, 200),
+        sku: null,
+        hsn: null,
+        unit: "job",
+        qty: 1,
+        rate: taxable > 0 ? taxable : doc.grandTotal,
+        discountPct: 0,
+        gstRate,
+      },
+    ];
+  } else {
+    const billable = doc.lines.filter((l) => l.qty > 0);
+    const inflatedRates = applyMarginToExplodeRates(
+      billable.map((l) => ({ qty: l.qty, rate: l.rate })),
+      doc.marginAmount,
+    );
+    lines = billable.map((l, i) => {
+      const meta = l.itemId ? itemMeta.get(l.itemId) : null;
+      const desc = l.makeText ? `${l.description} (${l.makeText})` : l.description;
+      return {
+        itemId: l.lineKind === "stock" ? l.itemId : null,
+        name: desc.slice(0, 200),
+        sku: meta?.sku ?? null,
+        hsn: meta?.hsn ?? null,
+        unit: l.unit || meta?.unit || "nos",
+        qty: l.qty,
+        rate: inflatedRates[i] ?? l.rate,
+        discountPct: 0,
+        gstRate: meta && meta.gst > 0 ? meta.gst : gstRate,
+      };
+    });
+    if (!lines.length) throw badRequest("No billable lines on this BOM");
+  }
+
+  const notes = [
+    `From BOM ${doc.docNo}`,
+    doc.capacityLabel ? `Package: ${doc.capacityLabel}` : null,
+    doc.location ? `Site: ${doc.location}` : null,
+    body.mode === "explode_lines" && doc.marginAmount > 0 ? `Margin ${doc.marginPct}% (₹${doc.marginAmount}) spread across line rates` : null,
+    doc.notes,
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  const stockLineCount = doc.lines.filter((l) => l.lineKind === "stock" && l.itemId && l.qty > 0).length;
+  const invoice = await createLinkedInvoice(
+    deps,
+    actor,
+    {
+      customerId: doc.partyId,
+      customerName: doc.customerName.trim(),
+      // Billing address comes from the party; site stays in notes only.
+      customerAddress: null,
+      invoiceDate,
+      lines,
+      roundToRupee: true,
+      notes,
+      issue: Boolean(body.issue),
+      sourceTool: "ims_bom",
+      sourceRef: doc.id,
+    },
+    {
+      before: async (conn) => {
+        const locked = await one<{ id: string; status: string; invoice_id: string | null; stock_issued_at: string | null }>(
+          conn,
+          `SELECT id, status, invoice_id, stock_issued_at FROM ims_bom_docs WHERE tenant_id = :tenantId AND id = :id LIMIT 1 FOR UPDATE`,
+          { tenantId: actor.tenantId, id },
+        );
+        if (!locked) throw notFound("BOM document not found");
+        if (locked.status !== "confirmed") throw conflict("Confirm the BOM before creating an invoice");
+        if (locked.invoice_id) throw conflict("This BOM already has an invoice. Open it from Sales.");
+        if (body.mode === "explode_lines" && !stockViaDc && (await bomHasLiveDcs(conn, actor.tenantId, id))) {
+          throw conflict("This BOM has delivery challans. Link approved DCs on create, or cancel open DCs before creating an explode invoice.");
+        }
+        if (body.issue && body.mode === "explode_lines" && !stockViaDc && locked.stock_issued_at) {
+          throw conflict("Materials were already issued from this BOM. Link approved delivery challans, create a draft explode invoice, or use lump-sum billing.");
+        }
+      },
+      afterInsert: async (conn, invoiceId) => {
+        if (!dcIds.length) return;
+        // Re-assert under the create transaction — a DC may have been reversed since the pre-check.
+        await assertDcsLinkable(conn, actor.tenantId, id, dcIds, { invoiceId });
+        await linkInvoiceDcs(conn, actor.tenantId, invoiceId, dcIds);
+      },
+      after: async (conn, invoiceId) => {
+        const linked = await exec(
+          conn,
+          `UPDATE ims_bom_docs SET invoice_id = :invoiceId, invoice_convert_mode = :mode
+           WHERE tenant_id = :tenantId AND id = :id AND invoice_id IS NULL`,
+          { tenantId: actor.tenantId, id, invoiceId, mode: body.mode },
+        );
+        if (!linked.affectedRows) {
+          throw conflict("Another invoice was linked to this BOM at the same time. Open Sales and check recent drafts.");
+        }
+        if (body.issue && body.mode === "explode_lines" && !stockViaDc && stockLineCount > 0) {
+          const inv = await one<{ stock_posted: number }>(
+            conn,
+            `SELECT stock_posted FROM ims_invoices WHERE tenant_id = :tenantId AND id = :invoiceId LIMIT 1`,
+            { tenantId: actor.tenantId, invoiceId },
+          );
+          if (inv?.stock_posted) {
+            const stockLines = (doc.lines ?? []).filter((l) => l.lineKind === "stock" && l.itemId && l.qty > 0);
+            const uniqueItems = new Set(stockLines.map((l) => l.itemId!)).size;
+            await exec(
+              conn,
+              `UPDATE ims_bom_docs SET stock_issued_at = CURRENT_TIMESTAMP, stock_issue_count = :n
+               WHERE tenant_id = :tenantId AND id = :id AND stock_issued_at IS NULL`,
+              { tenantId: actor.tenantId, id, n: uniqueItems },
+            );
+            // Record per-line issued qty so DCs / remaining APIs don't treat this as an open BOM.
+            for (const line of stockLines) {
+              await exec(
+                conn,
+                `UPDATE ims_bom_doc_lines SET issued_qty = :qty
+                 WHERE tenant_id = :tenantId AND doc_id = :docId AND id = :lineId AND issued_qty = 0`,
+                { tenantId: actor.tenantId, docId: id, lineId: line.id, qty: line.qty },
+              );
+            }
+          }
+        }
+      },
+    },
+  );
+
+  await recordEvent(deps, actor, {
+    type: "bom.doc.invoiced",
+    entityType: "bom_doc",
+    entityId: id,
+    summary: `BOM ${doc.docNo} → invoice ${invoice.invoice.invoiceNo} (${body.mode})`,
+    payload: { mode: body.mode, invoiceId: invoice.invoice.id, issue: Boolean(body.issue), dcIds },
+  });
+
+  return {
+    doc: await loadDoc(deps.db, actor.tenantId, id),
+    invoice,
+    mode: body.mode,
+    dcIds,
+  };
 }
 
 export function registerBom(router: Router, deps: ImsDeps): void {
@@ -2123,216 +2360,15 @@ export function registerBom(router: Router, deps: ImsDeps): void {
       }),
       req.body,
     );
-    let dcIds = [...(body.dcIds ?? [])];
-    if (body.issue && body.mode === "explode_lines" && !dcIds.length) requirePerm(res, "stockOut");
-
-    const doc = await loadDoc(deps.db, actor.tenantId, id);
-    if (!doc) throw notFound("BOM document not found");
-    if (doc.status !== "confirmed") throw conflict("Confirm the BOM before creating an invoice");
-    if (doc.invoiceId) throw conflict("This BOM already has an invoice. Open it from Sales.");
-    if (!doc.customerName.trim()) throw conflict("Customer name is required");
-    if (!doc.lines?.length) throw conflict("BOM has no lines");
-
-    const approvedDcIds = await listApprovedPostedDcIds(deps.db, actor.tenantId, id);
-    // When approved DCs own stock, invoice must reference them so return/reverse stay blocked while billed.
-    if (approvedDcIds.length) {
-      if (!dcIds.length) {
-        dcIds = approvedDcIds;
-      } else {
-        const missing = approvedDcIds.filter((x) => !dcIds.includes(x));
-        if (missing.length) {
-          throw conflict(
-            "Link every approved delivery challan on this BOM before creating the invoice (stock is already out on those DCs).",
-          );
-        }
-      }
-    }
-    const stockViaDc = dcIds.length > 0;
-    if (stockViaDc) await assertDcsLinkable(deps.db, actor.tenantId, id, dcIds);
-    // Explode invoices must either link approved DCs (stock already on DCs) or run only when no live DCs exist.
-    if (body.mode === "explode_lines" && !stockViaDc && (await bomHasLiveDcs(deps.db, actor.tenantId, id))) {
-      throw conflict("This BOM has delivery challans. Link approved DCs on create, or cancel open DCs before creating an explode invoice.");
-    }
-    if (body.issue && body.mode === "explode_lines" && !stockViaDc && doc.stockIssuedAt) {
-      throw conflict("Materials were already issued from this BOM. Link approved delivery challans, or use lump-sum billing.");
-    }
-
-    const settings = await getSettings(deps, actor.tenantId);
-    if (body.issue && body.mode === "explode_lines" && !stockViaDc && !settings.allowNegativeStock) {
-      const availability = await computeBomAvailability(deps.db, actor.tenantId, doc.lines ?? []);
-      if (bomHasShortfall(availability)) {
-        const tip = availability
-          .filter((a) => a.shortfall > 0)
-          .slice(0, 3)
-          .map((a) => `${a.name} (need ${a.need}, have ${a.have})`)
-          .join("; ");
-        throw conflict(`Insufficient stock to issue this explode invoice. ${tip}`);
-      }
-    }
-    const gstRate = body.gstRate ?? (doc.taxPct > 0 ? doc.taxPct : settings.defaultGstRate);
-    const invoiceDate = body.invoiceDate ?? doc.docDate ?? todayISO();
-
-    const itemIds = [...new Set(doc.lines.map((l) => l.itemId).filter((x): x is string => Boolean(x)))];
-    const itemMeta = new Map<string, { hsn: string | null; sku: string | null; unit: string; gst: number; name: string }>();
-    if (itemIds.length) {
-      const params: Record<string, unknown> = { tenantId: actor.tenantId };
-      const inList = itemIds.map((iid, i) => {
-        params[`i${i}`] = iid;
-        return `:i${i}`;
-      });
-      const items = await rows<{ id: string; name: string; sku: string | null; hsn: string | null; unit: string; gst_rate: string }>(
-        deps.db,
-        `SELECT id, name, sku, hsn, unit, gst_rate FROM ims_items WHERE tenant_id = :tenantId AND id IN (${inList.join(",")})`,
-        params,
-      );
-      for (const it of items) {
-        itemMeta.set(it.id, { name: it.name, sku: it.sku, hsn: it.hsn, unit: it.unit, gst: money(it.gst_rate) });
-      }
-    }
-
-    let lines: ImsLineInput[];
-    if (body.mode === "lump_sum") {
-      const taxable = round2(doc.materialsTotal + doc.marginAmount);
-      if (taxable <= 0 && doc.grandTotal <= 0) throw badRequest("BOM total must be more than zero");
-      lines = [
-        {
-          itemId: null,
-          name: (doc.title || doc.packageName || doc.capacityLabel || "Package supply").slice(0, 200),
-          sku: null,
-          hsn: null,
-          unit: "job",
-          qty: 1,
-          rate: taxable > 0 ? taxable : doc.grandTotal,
-          discountPct: 0,
-          gstRate,
-        },
-      ];
-    } else {
-      const billable = doc.lines.filter((l) => l.qty > 0);
-      const inflatedRates = applyMarginToExplodeRates(
-        billable.map((l) => ({ qty: l.qty, rate: l.rate })),
-        doc.marginAmount,
-      );
-      lines = billable.map((l, i) => {
-        const meta = l.itemId ? itemMeta.get(l.itemId) : null;
-        const desc = l.makeText ? `${l.description} (${l.makeText})` : l.description;
-        return {
-          itemId: l.lineKind === "stock" ? l.itemId : null,
-          name: desc.slice(0, 200),
-          sku: meta?.sku ?? null,
-          hsn: meta?.hsn ?? null,
-          unit: l.unit || meta?.unit || "nos",
-          qty: l.qty,
-          rate: inflatedRates[i] ?? l.rate,
-          discountPct: 0,
-          gstRate: meta && meta.gst > 0 ? meta.gst : gstRate,
-        };
-      });
-      if (!lines.length) throw badRequest("No billable lines on this BOM");
-    }
-
-    const notes = [
-      `From BOM ${doc.docNo}`,
-      doc.capacityLabel ? `Package: ${doc.capacityLabel}` : null,
-      doc.location ? `Site: ${doc.location}` : null,
-      body.mode === "explode_lines" && doc.marginAmount > 0 ? `Margin ${doc.marginPct}% (₹${doc.marginAmount}) spread across line rates` : null,
-      doc.notes,
-    ]
-      .filter(Boolean)
-      .join("\n");
-
-    const stockLineCount = doc.lines.filter((l) => l.lineKind === "stock" && l.itemId && l.qty > 0).length;
-    const invoice = await createLinkedInvoice(
-      deps,
-      actor,
-      {
-        customerId: doc.partyId,
-        customerName: doc.customerName.trim(),
-        // Billing address comes from the party; site stays in notes only.
-        customerAddress: null,
-        invoiceDate,
-        lines,
-        roundToRupee: true,
-        notes,
-        issue: Boolean(body.issue),
-        sourceTool: "ims_bom",
-        sourceRef: doc.id,
-      },
-      {
-        before: async (conn) => {
-          const locked = await one<{ id: string; status: string; invoice_id: string | null; stock_issued_at: string | null }>(
-            conn,
-            `SELECT id, status, invoice_id, stock_issued_at FROM ims_bom_docs WHERE tenant_id = :tenantId AND id = :id LIMIT 1 FOR UPDATE`,
-            { tenantId: actor.tenantId, id },
-          );
-          if (!locked) throw notFound("BOM document not found");
-          if (locked.status !== "confirmed") throw conflict("Confirm the BOM before creating an invoice");
-          if (locked.invoice_id) throw conflict("This BOM already has an invoice. Open it from Sales.");
-          if (body.mode === "explode_lines" && !stockViaDc && (await bomHasLiveDcs(conn, actor.tenantId, id))) {
-            throw conflict("This BOM has delivery challans. Link approved DCs on create, or cancel open DCs before creating an explode invoice.");
-          }
-          if (body.issue && body.mode === "explode_lines" && !stockViaDc && locked.stock_issued_at) {
-            throw conflict("Materials were already issued from this BOM. Link approved delivery challans, create a draft explode invoice, or use lump-sum billing.");
-          }
-        },
-        afterInsert: async (conn, invoiceId) => {
-          if (!dcIds.length) return;
-          // Re-assert under the create transaction — a DC may have been reversed since the pre-check.
-          await assertDcsLinkable(conn, actor.tenantId, id, dcIds, { invoiceId });
-          await linkInvoiceDcs(conn, actor.tenantId, invoiceId, dcIds);
-        },
-        after: async (conn, invoiceId) => {
-          const linked = await exec(
-            conn,
-            `UPDATE ims_bom_docs SET invoice_id = :invoiceId, invoice_convert_mode = :mode
-             WHERE tenant_id = :tenantId AND id = :id AND invoice_id IS NULL`,
-            { tenantId: actor.tenantId, id, invoiceId, mode: body.mode },
-          );
-          if (!linked.affectedRows) {
-            throw conflict("Another invoice was linked to this BOM at the same time. Open Sales and check recent drafts.");
-          }
-          if (body.issue && body.mode === "explode_lines" && !stockViaDc && stockLineCount > 0) {
-            const inv = await one<{ stock_posted: number }>(
-              conn,
-              `SELECT stock_posted FROM ims_invoices WHERE tenant_id = :tenantId AND id = :invoiceId LIMIT 1`,
-              { tenantId: actor.tenantId, invoiceId },
-            );
-            if (inv?.stock_posted) {
-              const stockLines = (doc.lines ?? []).filter((l) => l.lineKind === "stock" && l.itemId && l.qty > 0);
-              const uniqueItems = new Set(stockLines.map((l) => l.itemId!)).size;
-              await exec(
-                conn,
-                `UPDATE ims_bom_docs SET stock_issued_at = CURRENT_TIMESTAMP, stock_issue_count = :n
-                 WHERE tenant_id = :tenantId AND id = :id AND stock_issued_at IS NULL`,
-                { tenantId: actor.tenantId, id, n: uniqueItems },
-              );
-              // Record per-line issued qty so DCs / remaining APIs don't treat this as an open BOM.
-              for (const line of stockLines) {
-                await exec(
-                  conn,
-                  `UPDATE ims_bom_doc_lines SET issued_qty = :qty
-                   WHERE tenant_id = :tenantId AND doc_id = :docId AND id = :lineId AND issued_qty = 0`,
-                  { tenantId: actor.tenantId, docId: id, lineId: line.id, qty: line.qty },
-                );
-              }
-            }
-          }
-        },
-      },
-    );
-
-    await recordEvent(deps, actor, {
-      type: "bom.doc.invoiced",
-      entityType: "bom_doc",
-      entityId: id,
-      summary: `BOM ${doc.docNo} → invoice ${invoice.invoice.invoiceNo} (${body.mode})`,
-      payload: { mode: body.mode, invoiceId: invoice.invoice.id, issue: Boolean(body.issue) },
+    if (body.issue && body.mode === "explode_lines" && !(body.dcIds?.length)) requirePerm(res, "stockOut");
+    const result = await convertBomDocToInvoice(deps, actor, id, {
+      ...body,
+      allowStockIssueWithoutDc: true,
     });
-
     res.status(201).json({
-      doc: await loadDoc(deps.db, actor.tenantId, id),
-      invoice,
-      mode: body.mode,
+      doc: result.doc,
+      invoice: result.invoice,
+      mode: result.mode,
     });
   });
 

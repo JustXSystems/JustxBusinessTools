@@ -36,6 +36,7 @@ export function DocGenWizard({
     () => new Set([...selected].filter((id) => deliveries.some((d) => d.id === id))),
     [selected, deliveries],
   );
+  const hasBom = deliveries.some((d) => d.source === "bom");
 
   if (!open) return null;
 
@@ -44,7 +45,7 @@ export function DocGenWizard({
       open
       onClose={onClose}
       title="Document generation"
-      description="Create tax invoices from approved, unbilled sales-order delivery challans. Stock already moved on DC approve — invoices only bill."
+      description="Create tax invoices from approved, unbilled SO and BOM delivery challans. Stock already moved on DC approve — invoices only bill. Selecting any BOM DC invoices the whole BOM (all approved DCs)."
       wide
       actions={
         <>
@@ -58,8 +59,10 @@ export function DocGenWizard({
               void run(
                 "doc-gen",
                 async () => {
+                  const picked = deliveries.filter((d) => liveSelected.has(d.id));
                   const res = await salesOrders.docGenInvoices({
-                    soDcIds: [...liveSelected].slice(0, printPackMax * 4),
+                    soDcIds: picked.filter((d) => d.source === "so").map((d) => d.id).slice(0, printPackMax * 4),
+                    bomDcIds: picked.filter((d) => d.source === "bom").map((d) => d.id).slice(0, printPackMax * 4),
                     groupBy,
                     issue,
                     invoiceDate,
@@ -92,11 +95,11 @@ export function DocGenWizard({
       }
     >
       <FormGrid columns="1fr 1fr 1fr">
-        <Field label="Group by">
+        <Field label="Group by" hint={hasBom ? "BOM always one invoice per BOM" : undefined}>
           {({ id }) => (
             <Select id={id} value={groupBy} onChange={(e) => setGroupBy(e.target.value as "order" | "delivery")}>
               <option value="order">One invoice per sales order</option>
-              <option value="delivery">One invoice per delivery</option>
+              <option value="delivery">One invoice per SO delivery</option>
             </Select>
           )}
         </Field>
@@ -126,9 +129,10 @@ export function DocGenWizard({
                 <thead>
                   <tr>
                     <th style={{ width: 36 }} />
+                    <th>Source</th>
                     <th>DC</th>
                     <th>Date</th>
-                    <th>Sales order</th>
+                    <th>Order / BOM</th>
                     <th>Customer</th>
                     <th>Lines</th>
                     <th>Qty</th>
@@ -146,6 +150,15 @@ export function DocGenWizard({
                             onChange={() => {
                               setSelected((prev) => {
                                 const next = new Set(prev);
+                                if (d.source === "bom" && d.bomId) {
+                                  const siblingIds = data.deliveries.filter((x) => x.source === "bom" && x.bomId === d.bomId).map((x) => x.id);
+                                  const turnOn = !prev.has(d.id);
+                                  for (const sid of siblingIds) {
+                                    if (turnOn) next.add(sid);
+                                    else next.delete(sid);
+                                  }
+                                  return next;
+                                }
                                 if (next.has(d.id)) next.delete(d.id);
                                 else next.add(d.id);
                                 return next;
@@ -154,9 +167,10 @@ export function DocGenWizard({
                             aria-label={`Select ${d.docNo}`}
                           />
                         </td>
+                        <td>{d.source === "bom" ? "BOM" : "SO"}</td>
                         <td className="ims-mono">{d.docNo}</td>
                         <td>{dateLabel(d.docDate)}</td>
-                        <td className="ims-mono">{d.soNo}</td>
+                        <td className="ims-mono">{d.orderRef}</td>
                         <td>{d.customerName}</td>
                         <td>{d.lineCount}</td>
                         <td>{d.qty}</td>
@@ -169,7 +183,7 @@ export function DocGenWizard({
           ) : (
             <div style={{ marginTop: 16 }}>
               <EmptyState title="No unbilled deliveries">
-                Approve sales-order delivery challans first — already billed DCs stay hidden here.
+                Approve SO or BOM delivery challans first — already billed DCs stay hidden here.
               </EmptyState>
             </div>
           )
