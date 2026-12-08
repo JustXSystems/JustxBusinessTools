@@ -70,7 +70,7 @@ export function ToolMarketCard({
     <article className={`tm-card is-${state}${inCart ? " is-cart" : ""}${sku.featured ? " is-featured" : ""}`}>
       <header className="tm-card-head">
         <span className="tm-card-icon" aria-hidden>
-          <ToolIconMark toolId={sku.toolId} fallback={icon} size={42} />
+          <ToolIconMark toolId={sku.toolId} fallback={icon} size={34} />
         </span>
         <div className="tm-card-title">
           <strong>{sku.name}</strong>

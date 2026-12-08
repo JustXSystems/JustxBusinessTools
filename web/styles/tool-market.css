@@ -550,7 +550,7 @@
   overflow: hidden;
   line-height: 0;
 }
-/* Full-bleed app icons already carry their own plate — drop the double chrome and fill the tile. */
+/* App icons already carry their own plate — drop double chrome; keep ~34px so they don't dwarf emoji tools. */
 .tm-card-icon:has(img) {
   background: transparent;
   border-color: transparent;
@@ -560,8 +560,8 @@
   border-radius: 50%;
 }
 .tm-card-icon img {
-  width: 100% !important;
-  height: 100% !important;
+  width: 34px !important;
+  height: 34px !important;
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
