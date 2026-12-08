@@ -558,7 +558,9 @@ router.get("/quote", async (req, res) => {
       getUpiPayee(),
       listToolSkus(),
       listAvailableProductBundles(),
-      paidNonExpiringToolIdSet(profileId, orgId),
+      paidNonExpiringToolIdSet(profileId, orgId, {
+        renewalWindowDays: commercePolicy.earlyRenewalWindowDays,
+      }),
       fetchProfileCategoryMeta(profileId, orgId),
     ]);
     let personalUsageMap: Record<string, boolean> = {};
@@ -1115,7 +1117,7 @@ router.post("/trial", requireBilling, async (req, res) => {
         rejected.push({ toolId, reason: "Tool is not available" });
         continue;
       }
-      if (sku.includedFree || sku.priceInr <= 0) {
+      if (sku.includedFree) {
         rejected.push({ toolId, reason: "Included tools do not need a trial" });
         continue;
       }
@@ -1273,6 +1275,23 @@ router.post("/erp-onprem", requireBilling, async (req, res) => {
         error: `Unlocking On-Premise needs an active paid Cloud SaaS licence for ${product.toUpperCase()}. Add Cloud SaaS from the Tool Market, then use Unlock On-Premise (included — no extra payment). Hybrid is optional and not required.`,
       });
       return;
+    }
+    // Trial SaaS must convert to paid before Unlock On-Premise (included with paid Cloud only).
+    try {
+      const [trialRows] = await pool.query(
+        `SELECT 1 AS ok FROM org_subscription_items
+         WHERE organization_id = :orgId AND tool_id = :toolId AND status = 'active' AND source = 'trial'
+         LIMIT 1`,
+        { orgId, toolId: saas.toolId },
+      );
+      if (Array.isArray(trialRows) && trialRows.length > 0) {
+        res.status(400).json({
+          error: `Unlocking On-Premise needs a paid Cloud SaaS licence for ${product.toUpperCase()} — convert your trial first from the Tool Market.`,
+        });
+        return;
+      }
+    } catch {
+      /* org_subscription_items may not exist on fresh boot */
     }
     const validUntil = saas.periodEnd ? new Date(saas.periodEnd) : new Date(Date.now() + 365 * 24 * 60 * 60 * 1000);
     const out = await ensureAutoOnPremLicenseForPurchase({

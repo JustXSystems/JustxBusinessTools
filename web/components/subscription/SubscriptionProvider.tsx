@@ -163,6 +163,11 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
   const openUpgrade = useCallback(
     (toolId?: string) => {
       trackUpgradeClick();
+      // Pending UPI: go straight to checkout status — do not mutate the cart.
+      if (subscription?.pendingClaim?.status === "pending") {
+        router.push("/subscription/checkout");
+        return;
+      }
       const policy = subscription?.commercePolicy;
       const nudge =
         policy?.annualEnabled === false
@@ -175,7 +180,7 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
       const params = new URLSearchParams();
       if (toolId) {
         addToToolCart(toolId);
-        params.set("add", toolId);
+        params.set("tool", toolId);
         if (isErpSaasToolId(toolId)) {
           const sku = subscription?.catalog?.find((s) => s.toolId === toolId);
           const mode = erpSafeCloudCartMode(sku?.erp);
@@ -185,9 +190,10 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
       }
       if (nudge === "year") params.set("cycle", "year");
       const qs = params.toString();
-      router.push(qs ? `/subscription?${qs}` : "/subscription");
+      // Deep-link checkout (UpgradeModal is unused); Tool Market remains via Monthly / store links.
+      router.push(qs ? `/subscription/checkout?${qs}` : "/subscription/checkout");
     },
-    [router, subscription?.commercePolicy, subscription?.catalog],
+    [router, subscription?.commercePolicy, subscription?.catalog, subscription?.pendingClaim?.status],
   );
 
   const startTrial = useCallback(

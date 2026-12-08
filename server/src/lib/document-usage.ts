@@ -28,7 +28,14 @@ export async function syncDocumentUsage(toolId: string): Promise<number> {
 export async function getDocumentUsage(toolId: string) {
   const recordCount = await syncDocumentUsage(toolId);
   const limit = await getRecordLimit(getActiveProfileId(), undefined, toolId);
-  return buildUsagePayload(toolId, recordCount, limit);
+  let nearPct: number | undefined;
+  try {
+    const { getCommercePolicy } = await import("./config/commerce-policy.js");
+    nearPct = (await getCommercePolicy()).nearLimitThresholdPct;
+  } catch {
+    /* policy may still be booting — buildUsagePayload uses DEFAULT */
+  }
+  return buildUsagePayload(toolId, recordCount, limit, nearPct);
 }
 
 /** @deprecated Use runCreateWithLimit from usage-limits.ts */

@@ -104,7 +104,7 @@ export function buildWorkspaceUsageTelemetry(input: {
     summary.totalRecords += recordCount;
     if (recordCount > 0) summary.activeToolsUsed += 1;
 
-    const includedFree = sku.includedFree || sku.priceInr <= 0;
+    const includedFree = Boolean(sku.includedFree);
     const lic = activeLicenseByTool.get(sku.toolId);
     const ent = entitlementByTool.get(sku.toolId);
     const billingItem = itemByTool.get(sku.toolId);

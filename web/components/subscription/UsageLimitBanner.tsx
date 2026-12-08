@@ -103,9 +103,9 @@ export function UsageLimitBanner({
         </div>
         <div className="usage-banner-actions">
           {subscription?.pendingClaim?.status === "pending" ? (
-            <button type="button" className="usage-banner-cta" onClick={() => openUpgrade(usage.toolId)}>
+            <Link href="/subscription/checkout" className="usage-banner-cta">
               View payment
-            </button>
+            </Link>
           ) : trialEligible ? (
             <>
               <button

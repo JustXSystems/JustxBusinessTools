@@ -328,7 +328,8 @@ export async function grantToolLicenses(
 
 /** A tool with no price: still needs a (free) licence on the profile, just no payment. */
 export function isFreeSku(sku: Pick<ToolSku, "includedFree" | "priceInr">): boolean {
-  return sku.includedFree || sku.priceInr <= 0;
+  // Free grant / catalog entitlement is explicit — priceInr === 0 alone is not enough.
+  return Boolean(sku.includedFree);
 }
 
 /**
@@ -538,7 +539,7 @@ export async function licensedOrIncluded(
   sku?: ToolSku | null,
 ): Promise<boolean> {
   const row = sku ?? (await listToolSkus()).find((s) => s.toolId === toolId) ?? null;
-  if (row?.includedFree || (row && row.priceInr <= 0)) return true;
+  if (row?.includedFree) return true;
   return isToolLicensed(profileId, toolId);
 }
 
@@ -556,7 +557,7 @@ export function entitledToolIdSet(
   const out = new Set<string>();
   for (const id of candidates) {
     const sku = byId.get(id);
-    if (licensed.has(id) || sku?.includedFree || (sku !== undefined && sku.priceInr <= 0)) out.add(id);
+    if (licensed.has(id) || sku?.includedFree) out.add(id);
   }
   return out;
 }

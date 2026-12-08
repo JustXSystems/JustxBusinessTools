@@ -90,7 +90,7 @@ export function ErpEditionsPanel({ canManage }: { canManage: boolean }) {
                     >
                       {busy === sku.toolId ? "Unlocking…" : o.label}
                     </button>
-                  ) : (
+                  ) : canManage ? (
                     <Link
                       key={o.id}
                       href={erpOptionHref(sku.toolId, o.id)}
@@ -105,15 +105,34 @@ export function ErpEditionsPanel({ canManage }: { canManage: boolean }) {
                     >
                       {scenario === "none" ? `Get ${o.label}` : o.label}
                     </Link>
+                  ) : (
+                    <button
+                      key={o.id}
+                      type="button"
+                      className="btn btn-sm btn-secondary"
+                      title="Only Owners or Admins can license editions"
+                      disabled
+                    >
+                      {scenario === "none" ? `Get ${o.label}` : o.label}
+                    </button>
                   ),
                 )}
                 {erp.onprem.held ? (
-                  <Link
-                    href="/install-kit"
-                    className={`btn btn-sm ${scenario === "onprem_only" ? "btn-primary" : "btn-ghost"}`}
-                  >
-                    Install kit
-                  </Link>
+                  <>
+                    <Link
+                      href="/install-kit"
+                      className={`btn btn-sm ${scenario === "onprem_only" ? "btn-primary" : "btn-ghost"}`}
+                    >
+                      Install kit
+                    </Link>
+                    <Link
+                      href="/subscription?tab=billing#onprem-licenses"
+                      className="btn btn-ghost btn-sm"
+                      title="Seat usage and renewals for On-Premise servers"
+                    >
+                      Manage seats
+                    </Link>
+                  </>
                 ) : null}
                 {scenario === "both" ? (
                   <Link href="/subscription?tab=mytools" className="btn btn-ghost btn-sm">

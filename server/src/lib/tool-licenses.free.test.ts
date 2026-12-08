@@ -51,10 +51,10 @@ const licenseInserts = () =>
   queries.filter((q) => /INSERT INTO profile_tool_licenses/.test(q.sql) && q.params?.toolId != null);
 
 describe("free tool licences", () => {
-  it("treats included-free and zero-priced tools as free", () => {
+  it("treats includedFree only as free (zero price alone is not enough)", () => {
     expect(isFreeSku(SKUS[0])).toBe(false);
     expect(isFreeSku(SKUS[1])).toBe(true);
-    expect(isFreeSku(SKUS[3])).toBe(true);
+    expect(isFreeSku(SKUS[3])).toBe(false); // zeropriced, includedFree=false
   });
 
   it("grants an open-ended active licence for free tools only", async () => {

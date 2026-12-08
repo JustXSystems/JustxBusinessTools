@@ -29,7 +29,7 @@ import {
 } from "@/lib/tool-cart";
 import { annualSavingsFromMonths } from "@/lib/annual-savings";
 import { SALES_QUOTE_MAILTO, salesQuoteMailto } from "@/lib/sales-contact";
-import { formatInr, resolveClientSkuPrice } from "@/lib/subscription-store-helpers";
+import { formatInr } from "@/lib/subscription-store-helpers";
 import {
   DEFAULT_COMMERCE_POLICY,
   type BillingCycle,
@@ -300,14 +300,15 @@ export default function SubscriptionCheckoutPage() {
     ...readCartErpModes(),
     ...(isPendingUpi ? pending?.erpModesByTool ?? {} : {}),
   };
+  // Pending claims lock only the total — do not invent live SaaS line prices that can disagree.
   const pendingLines = (pending?.toolIds ?? []).map((id) => {
     const sku = catalog.find((s) => s.toolId === id);
-    const priced = sku ? resolveClientSkuPrice(sku, effectiveCycle) : null;
     return {
       toolId: id,
       name: sku?.name ?? id,
       category: sku?.category ?? "",
-      priceInr: priced?.priceInr ?? sku?.priceInr ?? 0,
+      // Line prices stay blank ("—"); order total uses pending.amountInr above.
+      priceInr: 0,
       billingInterval: effectiveCycle,
     };
   });

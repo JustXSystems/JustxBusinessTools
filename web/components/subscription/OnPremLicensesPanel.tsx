@@ -121,6 +121,7 @@ export function OnPremLicensesPanel({
 
   return (
     <section
+      id="onprem-licenses"
       className="card"
       style={{
         marginTop: 24,

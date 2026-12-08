@@ -195,7 +195,8 @@ export default function ProfilePage() {
           navLauncher: normalizeNavLauncherSettings(p.navLauncher),
           homeHeroCard: normalizeHomeHeroCardSettings(p.homeHeroCard),
           sendSettings: normalizeSendSettings(p.sendSettings),
-          homeToolIds: p.homeToolIds ?? catalogIds,
+          // Keep NULL so new Live tools still auto-append until the user edits My Tools.
+          homeToolIds: p.homeToolIds ?? null,
         });
       })
       .catch((err: Error) => {
@@ -250,8 +251,8 @@ export default function ProfilePage() {
       const normalized = normalizeSendSettings(profile.sendSettings);
       const payload: BusinessProfile & { artifactWebhookSecret?: string } = {
         ...profile,
-        // Personal accounts keep GSTIN empty — never invent one from drafts.
-        gstin: hasBusinessGstin ? profile.gstin : "",
+        // Personal accounts may self-serve a valid GSTIN to unlock Business Profile tabs.
+        gstin: profile.gstin ?? "",
         documentAccentColor: normalizeDocumentAccentColor(profile.documentAccentColor),
         documentTextTone: normalizeDocumentTextTone(profile.documentTextTone),
         documentFooter: normalizeDocumentFooter(profile.documentFooter),
@@ -266,6 +267,10 @@ export default function ProfilePage() {
           whatsappNumbers: normalized.whatsappNumbers.filter((n) => n.phone.trim()),
         },
       };
+      // Omit until the user edits My Tools — preserves server NULL (auto-append Live tools).
+      if (profile.homeToolIds == null) {
+        delete (payload as { homeToolIds?: string[] | null }).homeToolIds;
+      }
       if (webhookSecretDraft.trim()) {
         payload.artifactWebhookSecret = webhookSecretDraft.trim();
       }
@@ -286,14 +291,17 @@ export default function ProfilePage() {
         navLauncher: normalizeNavLauncherSettings(saved.navLauncher),
         homeHeroCard: normalizeHomeHeroCardSettings(saved.homeHeroCard),
         sendSettings: normalizeSendSettings(saved.sendSettings),
-        homeToolIds: saved.homeToolIds ?? catalogIds,
+        homeToolIds: saved.homeToolIds ?? null,
       });
       setWebhookSecretDraft("");
       invalidateLiveData("config");
       await refreshConfig();
       await refreshAuth();
-      const okMsg = hasBusinessGstin
-        ? "Business profile saved. Theme and tools apply to this Business Profile."
+      const nowBusiness = hasValidGstin(saved.gstin) || hasValidGstin(branchGstin);
+      const okMsg = nowBusiness
+        ? hasBusinessGstin
+          ? "Business profile saved. Theme and tools apply to this Business Profile."
+          : "GSTIN saved — Business Profile settings are now unlocked."
         : "Profile saved. Personal details and home tools are up to date.";
       setMessage(okMsg);
       flashAppOk(okMsg);
@@ -358,7 +366,7 @@ export default function ProfilePage() {
       ) : null}
 
       <ChangePasswordPanel />
-      {hasBusinessGstin ? <MfaSettingsPanel /> : null}
+      <MfaSettingsPanel />
 
       {error ? <div className="error-banner">{error}</div> : null}
       {message ? <div className="panel profile-success">{message}</div> : null}
@@ -441,9 +449,24 @@ export default function ProfilePage() {
                   />
                 </label>
               </div>
+              <div className="field-row2">
+                <label className="field">
+                  <span className="label">GSTIN (optional)</span>
+                  <input
+                    value={profile.gstin ?? ""}
+                    disabled={!canEdit}
+                    onChange={(e) =>
+                      setProfile({ ...profile, gstin: e.target.value.toUpperCase() })
+                    }
+                    placeholder="29ABCDE1234F1Z5"
+                    autoComplete="off"
+                    maxLength={15}
+                  />
+                </label>
+              </div>
               <p className="section-note">
-                Business Profile settings (GSTIN, company, bank, Send Via, team) stay hidden until a
-                GSTIN is added.
+                Add a valid 15-character GSTIN and Save to unlock Business Profile settings (company,
+                bank, Send Via, team). Leave blank to stay on a personal account.
               </p>
             </div>
           ) : null}

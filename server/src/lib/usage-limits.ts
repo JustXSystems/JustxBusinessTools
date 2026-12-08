@@ -1,5 +1,6 @@
 import type { PoolConnection } from "mysql2/promise";
 import { pool } from "../db.js";
+import { getCommercePolicy, DEFAULT_COMMERCE_POLICY } from "./config/commerce-policy.js";
 import { getActiveOrgId, getActiveProfileId } from "./request-context.js";
 import { getRecordLimit } from "./subscription.js";
 import { notifyUsageLimit } from "./notification-billing.js";
@@ -95,6 +96,28 @@ export async function syncUsageInTransaction(
   );
 }
 
+/** Clamp commerce near-limit % the same way usage-summary does. */
+export function clampNearLimitThresholdPct(raw?: number | null): number {
+  const fallback = DEFAULT_COMMERCE_POLICY.nearLimitThresholdPct;
+  return Math.max(1, Math.min(99, Math.round(raw ?? fallback)));
+}
+
+/**
+ * Near-limit uses commercePolicy.nearLimitThresholdPct (utilization %), not a fixed
+ * "limit − 4" cushion. atLimit still means count >= limit.
+ */
+export function isNearRecordLimit(
+  recordCount: number,
+  limit: number | null,
+  nearLimitThresholdPct?: number | null,
+): boolean {
+  if (limit === null || limit <= 0) return false;
+  if (recordCount >= limit) return true;
+  const threshold = clampNearLimitThresholdPct(nearLimitThresholdPct);
+  const utilizationPct = Math.round((recordCount / limit) * 100);
+  return utilizationPct >= threshold;
+}
+
 export async function runCreateWithLimit<T>(
   toolId: string,
   kind: RecordKind,
@@ -110,15 +133,23 @@ export async function runCreateWithLimit<T>(
     await conn.commit();
 
     const limit = await getRecordLimit(getActiveProfileId(), undefined, toolId);
-    if (limit !== null && count >= limit - 4 && count < limit) {
-      notifyUsageLimit({
-        organizationId: getActiveOrgId(),
-        profileId: getActiveProfileId(),
-        toolId,
-        limit,
-        kind: "near",
-        recordCount: count,
-      });
+    if (limit !== null && count < limit) {
+      let nearPct = DEFAULT_COMMERCE_POLICY.nearLimitThresholdPct;
+      try {
+        nearPct = (await getCommercePolicy()).nearLimitThresholdPct;
+      } catch {
+        /* policy table may still be booting */
+      }
+      if (isNearRecordLimit(count, limit, nearPct)) {
+        notifyUsageLimit({
+          organizationId: getActiveOrgId(),
+          profileId: getActiveProfileId(),
+          toolId,
+          limit,
+          kind: "near",
+          recordCount: count,
+        });
+      }
     }
     return result;
   } catch (err) {
@@ -133,9 +164,10 @@ export function buildUsagePayload(
   toolId: string,
   recordCount: number,
   limit: number | null,
+  nearLimitThresholdPct?: number | null,
 ) {
   const atLimit = limit !== null && recordCount >= limit;
-  const nearLimit = limit !== null && recordCount >= limit - 4;
+  const nearLimit = isNearRecordLimit(recordCount, limit, nearLimitThresholdPct);
   return {
     toolId,
     recordCount,

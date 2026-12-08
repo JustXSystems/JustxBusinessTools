@@ -729,7 +729,13 @@ export default function SubscriptionPage() {
   }
 
   // Prefer server quote totals only — never invent a SaaS-only client sum while ERP/on-prem quoting.
-  const dueNow = quote ? quote.totalInr : null;
+  // While UPI is pending, lock the dock to the submitted claim amount (no live re-quote drift).
+  const dueNow =
+    pending?.status === "pending"
+      ? pending.amountInr
+      : quote
+        ? quote.totalInr
+        : null;
   const totalLabel = quoting
     ? "Pricing…"
     : dueNow != null

@@ -17,8 +17,10 @@ describe("entitledToolIdSet", () => {
     expect([...entitledToolIdSet(SKUS, new Set(["bos"]), ["bos", "imsdealer"])]).toEqual(["bos"]);
   });
 
-  it("treats free and included-with-plan tools as entitled without a licence row", () => {
-    expect([...entitledToolIdSet(SKUS, new Set(), ["quotationv1", "sitesurveyv1", "bos"])].sort()).toEqual(["quotationv1", "sitesurveyv1"]);
+  it("entitles includedFree tools without a licence; zero price alone is not enough", () => {
+    expect([...entitledToolIdSet(SKUS, new Set(), ["quotationv1", "sitesurveyv1", "bos"])].sort()).toEqual([
+      "sitesurveyv1",
+    ]);
   });
 
   it("never entitles a tool the catalog doesn't know unless it is licensed", () => {
@@ -26,7 +28,7 @@ describe("entitledToolIdSet", () => {
     expect([...entitledToolIdSet(SKUS, new Set(["mystery"]), ["mystery"])]).toEqual(["mystery"]);
   });
 
-  it("covers licensed and free tools when no candidate list is given", () => {
-    expect([...entitledToolIdSet(SKUS, new Set(["bos"]))].sort()).toEqual(["bos", "quotationv1", "sitesurveyv1"]);
+  it("covers licensed and includedFree tools when no candidate list is given", () => {
+    expect([...entitledToolIdSet(SKUS, new Set(["bos"]))].sort()).toEqual(["bos", "sitesurveyv1"]);
   });
 });
