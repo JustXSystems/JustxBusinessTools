@@ -52,7 +52,7 @@ Legend: ❌ missing · 🟡 partial · ✅ present
 | 14 | Partial invoice from order/DC | ✅ | ✅ | ✅ | 🟡 | ✅ SO/BOM DC links | P1 | 5–6 |
 | 15 | Invoice approval workflow | ✅ | ✅ | ❌ | 🟡 | ✅ | P1 | 4 |
 | 16 | Shipping charges + GST | ✅ | ✅ | ✅ | ✅ | ✅ | P1 | 2 |
-| 17 | Price lists / customer levels | ✅ | ✅ | ✅ | ✅ | 🟡 sales price lists + party assign (BOM cards remain) | P1 | 5 |
+| 17 | Price lists / customer levels | ✅ | ✅ | ✅ | ✅ | ✅ sales lists + party assign + BOM link rates | P1 | 5 |
 | 18 | Multi-currency + forex | ✅ | ✅ | ✅ | ✅ | ✅ doc currency + locked FX rate | P2 | 6 |
 | 19 | Email invoice + payment link | ✅ | ✅ | 🟡 | ✅ | ✅ Email Outbox + portal pay link | P1 | 4 |
 | 20 | Customer portal | ✅ | 🟡 | ❌ | ✅ | ✅ magic link + UPI QR (no card) | P2 | 6 |

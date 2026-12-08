@@ -31,6 +31,7 @@ import { formatCatalogEnsureSummary, exportBomExcel } from "@/lib/ims/bom-excel"
 import { ensureBomPackageCatalog, ensureStockLinesForSave } from "@/lib/ims/ensure-catalog";
 import { canRevokeBomProposal, proposalShareButtonLabel, shareBomProposal } from "@/lib/ims/bom-proposal-share";
 import { purchase } from "@/lib/ims/purchase";
+import { priceLists } from "@/lib/ims/price-lists";
 import { withBasePath } from "@/lib/base-path";
 import { ErrorBlock, LoadingBlock, PageHeader, RequirePerm, Stack, useIms, useImsAction, useImsData, useOpenIntent, usePrint } from "../core";
 import { GST_STATES } from "@/lib/ims/finance";
@@ -896,19 +897,38 @@ function BomEditorForm({
   const [warrantyTerms, setWarrantyTerms] = useState(initial?.warrantyTerms ?? "");
   const [partyId, setPartyId] = useState<string | null>(initial?.partyId ?? null);
   const [customerState, setCustomerState] = useState<string>("");
+  const [priceListId, setPriceListId] = useState<string | null>(null);
+  const [priceListName, setPriceListName] = useState<string | null>(null);
   useEffect(() => {
     let cancelled = false;
-    if (!initial?.partyId) return;
+    if (!partyId) {
+      setPriceListId(null);
+      setPriceListName(null);
+      return;
+    }
     purchase
-      .party(initial.partyId)
-      .then((detail) => {
-        if (!cancelled && detail.party?.state) setCustomerState(detail.party.state);
+      .party(partyId)
+      .then(async (detail) => {
+        if (cancelled) return;
+        if (detail.party?.state) setCustomerState(detail.party.state);
+        const listId = detail.party?.priceListId ?? null;
+        setPriceListId(listId);
+        if (!listId) {
+          setPriceListName(null);
+          return;
+        }
+        try {
+          const card = await priceLists.get(listId);
+          if (!cancelled) setPriceListName(card.priceList.name);
+        } catch {
+          if (!cancelled) setPriceListName(null);
+        }
       })
       .catch(() => undefined);
     return () => {
       cancelled = true;
     };
-  }, [initial?.partyId]);
+  }, [partyId]);
   const [pickFor, setPickFor] = useState<string | null>(null);
   const [lines, setLines] = useState<EditorLine[]>(() => {
     if (initial?.lines?.length) {
@@ -1101,15 +1121,25 @@ function BomEditorForm({
   };
 
   const linkItem = (key: string, item: ImsItem) => {
-    updateLine(key, {
-      itemId: item.id,
-      description: item.name,
-      unit: item.unit || "nos",
-      rate: item.sellingPrice,
-      lineKind: "stock",
-      makeText: item.brand || undefined,
-    });
-    setPickFor(null);
+    const apply = (rate: number) => {
+      updateLine(key, {
+        itemId: item.id,
+        description: item.name,
+        unit: item.unit || "nos",
+        rate,
+        lineKind: "stock",
+        makeText: item.brand || undefined,
+      });
+      setPickFor(null);
+    };
+    if (!priceListId) {
+      apply(item.sellingPrice);
+      return;
+    }
+    void priceLists
+      .rate(priceListId, item.id)
+      .then((out) => apply(out.rate.source === "price_list" ? out.rate.rate : item.sellingPrice))
+      .catch(() => apply(item.sellingPrice));
   };
 
   const payload = () => ({
@@ -1345,7 +1375,10 @@ function BomEditorForm({
               <ForceRelatedToggle checked={forceRelatedFill} onChange={setForceRelatedFill} />
             </div>
             <FormGrid>
-              <Field label="Customer">
+              <Field
+                label="Customer"
+                hint={priceListName ? `Price list: ${priceListName} (applies when you link catalogue items)` : undefined}
+              >
                 {({ id }) => (
                   <PartySelect
                     id={id}
@@ -1354,6 +1387,8 @@ function BomEditorForm({
                     onChange={(v, meta) => {
                       setPartyId(v.id);
                       setCustomerName(v.name);
+                      setPriceListId(v.party?.priceListId ?? null);
+                      if (!v.party?.priceListId) setPriceListName(null);
                       if (!v.party) return;
                       const force = Boolean(meta?.picked && forceRelatedFill);
                       fillRelated(location, v.party.city, setLocation, force);
