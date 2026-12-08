@@ -201,7 +201,7 @@ Export returns a binary `.jbt-tenant.enc` file. Prefer `import-binary` (octet-st
 
 **In-product DR playbook** (same Migration screens): checklist for Backup → Migrate → Verify → Rollback with a named rollback owner and freeze-window notes.
 
-**Selective Hybrid sync (opt-in, foundation):** when Cloud + On-Prem are both licensed, enable a `hybrid_sync_link` for an installation. License-bound APIs under `/api/license/v1/hybrid/{push,pull,ack}` exchange **party book + item master** plus **draft open docs** (quotations, sales orders, invoices, purchase orders) with LWW on `updated_at`. Stock quantities and issued/confirmed/cancelled documents stay local SoR. Outbox tables ship on both surfaces via shared-erp migration `076_hybrid_sync`.
+**Selective Hybrid sync (opt-in, foundation):** when Cloud + On-Prem are both licensed, enable a `hybrid_sync_link` for an installation. License-bound APIs under `/api/license/v1/hybrid/{push,pull,ack}` exchange **party book + item master** plus **draft open docs** (quotations, sales orders, invoices, purchase orders, BOM cards) with LWW on `updated_at`. Stock quantities and issued/confirmed/cancelled documents stay local SoR. Outbox tables ship on both surfaces via shared-erp migration `076_hybrid_sync`.
 
 **Multi-GSTIN / branch series:** set **Document series code** in IMS Settings → Business (2–8 alnum). Document numbers use that code instead of the first three letters of the business name; issued invoices and quotations snapshot `seller_gstin` + `series_code`.
 

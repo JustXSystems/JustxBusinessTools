@@ -9,6 +9,7 @@ export {
 } from "./outbox.js";
 export { applyHybridChange } from "./apply.js";
 export {
+  bomOpenDocPayload,
   enqueueOpenDocChange,
   invoiceOpenDocPayload,
   purchaseOrderOpenDocPayload,

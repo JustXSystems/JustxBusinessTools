@@ -24,7 +24,7 @@ describe("hybrid LWW", () => {
     ).toBe(false);
   });
 
-  it("tie-break: SaaS wins parties/quotations; On-Prem wins items/SO/invoices", () => {
+  it("tie-break: SaaS wins parties/quotations; On-Prem wins items/SO/invoices/PO/BOM", () => {
     const ts = "2026-12-07T12:00:00.000Z";
     expect(
       shouldApplyRemote({
@@ -85,6 +85,22 @@ describe("hybrid LWW", () => {
     expect(
       shouldApplyRemote({
         entityType: "purchase_order",
+        incomingUpdatedAt: ts,
+        localUpdatedAt: ts,
+        incomingOrigin: "saas",
+      }),
+    ).toBe(false);
+    expect(
+      shouldApplyRemote({
+        entityType: "bom",
+        incomingUpdatedAt: ts,
+        localUpdatedAt: ts,
+        incomingOrigin: "onprem",
+      }),
+    ).toBe(true);
+    expect(
+      shouldApplyRemote({
+        entityType: "bom",
         incomingUpdatedAt: ts,
         localUpdatedAt: ts,
         incomingOrigin: "saas",

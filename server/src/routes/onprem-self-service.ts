@@ -12,13 +12,34 @@ import {
 } from "../lib/onprem-licenses.js";
 import { getActiveOrgId, getActiveProfileId, getActiveRole, getActiveUserId } from "../lib/request-context.js";
 
+const HYBRID_ENTITY_GROUPS = [
+  "parties",
+  "items",
+  "quotations",
+  "sales_orders",
+  "invoices",
+  "purchase_orders",
+  "boms",
+] as const;
+
+/** Default enable set: masters + all draft open-doc groups (#196/#221/#222). */
+const DEFAULT_HYBRID_ENTITIES: (typeof HYBRID_ENTITY_GROUPS)[number][] = [
+  "parties",
+  "items",
+  "quotations",
+  "sales_orders",
+  "invoices",
+  "purchase_orders",
+  "boms",
+];
+
 const HybridSyncPutSchema = z.object({
   enabled: z.boolean(),
-  /** Parties/items + optional open SO/quote/invoice drafts (#196). */
+  /** Parties/items + draft open docs (quote/SO/invoice/PO/BOM). */
   entities: z
-    .array(z.enum(["parties", "items", "quotations", "sales_orders", "invoices"]))
+    .array(z.enum(HYBRID_ENTITY_GROUPS))
     .min(1)
-    .max(8)
+    .max(HYBRID_ENTITY_GROUPS.length)
     .optional(),
 });
 
@@ -123,7 +144,7 @@ export function createOnPremSelfServiceRouter(deps?: OnPremSelfServiceDeps): Rou
   });
 
   /**
-   * Owner/Admin: enable or pause selective Hybrid sync (parties + item master) for a bound On-Prem install.
+   * Owner/Admin: enable or pause selective Hybrid sync (masters + draft open docs) for a bound On-Prem install.
    */
   router.put("/:id/hybrid-sync", async (req, res) => {
     const { orgId, userId, role } = ctxOf();
@@ -157,7 +178,7 @@ export function createOnPremSelfServiceRouter(deps?: OnPremSelfServiceDeps): Rou
       });
       return;
     }
-    const entities = parsed.data.entities ?? ["parties", "items", "quotations", "sales_orders", "invoices"];
+    const entities = parsed.data.entities ?? [...DEFAULT_HYBRID_ENTITIES];
     const profileId = license.businessProfileId || getActiveProfileId();
     try {
       await db.query(
@@ -199,7 +220,7 @@ export function createOnPremSelfServiceRouter(deps?: OnPremSelfServiceDeps): Rou
         lastPushAt: null,
       },
       message: parsed.data.enabled
-        ? "Hybrid sync enabled — parties, items, and open SO/quote/invoice drafts will sync with this On-Premise install."
+        ? "Hybrid sync enabled — parties, items, and draft open docs (quote/SO/invoice/PO/BOM) will sync with this On-Premise install."
         : "Hybrid sync paused for this install.",
     });
   });

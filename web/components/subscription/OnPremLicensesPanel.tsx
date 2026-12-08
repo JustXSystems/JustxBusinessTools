@@ -137,7 +137,18 @@ export function OnPremLicensesPanel({
         `/subscription/onprem-licenses/${lic.id}/hybrid-sync`,
         {
           method: "PUT",
-          body: JSON.stringify({ enabled, entities: ["parties", "items"] }),
+          body: JSON.stringify({
+            enabled,
+            entities: [
+              "parties",
+              "items",
+              "quotations",
+              "sales_orders",
+              "invoices",
+              "purchase_orders",
+              "boms",
+            ],
+          }),
         },
       );
       setLicenses((prev) =>
@@ -279,7 +290,9 @@ export function OnPremLicensesPanel({
                   }}
                 >
                   <strong>Hybrid sync</strong>
-                  <span className="muted">Parties + item master with this cloud profile</span>
+                  <span className="muted">
+                    Parties, items, and draft open docs (quote/SO/invoice/PO/BOM) with this cloud profile
+                  </span>
                   <span
                     className="badge"
                     style={{

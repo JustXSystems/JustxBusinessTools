@@ -1,10 +1,24 @@
-export type HybridEntityType = "party" | "item" | "quotation" | "sales_order" | "invoice" | "purchase_order";
+export type HybridEntityType =
+  | "party"
+  | "item"
+  | "quotation"
+  | "sales_order"
+  | "invoice"
+  | "purchase_order"
+  | "bom";
 export type HybridOp = "upsert" | "soft_delete";
 export type HybridOrigin = "saas" | "onprem";
 export type HybridOutboxStatus = "pending" | "sent" | "acked" | "failed" | "dead";
 
 /** Plural keys stored on hybrid_sync_link.entities_json. */
-export type HybridEntityGroup = "parties" | "items" | "quotations" | "sales_orders" | "invoices" | "purchase_orders";
+export type HybridEntityGroup =
+  | "parties"
+  | "items"
+  | "quotations"
+  | "sales_orders"
+  | "invoices"
+  | "purchase_orders"
+  | "boms";
 
 export function hybridEntityGroup(entityType: HybridEntityType): HybridEntityGroup {
   switch (entityType) {
@@ -20,6 +34,8 @@ export function hybridEntityGroup(entityType: HybridEntityType): HybridEntityGro
       return "invoices";
     case "purchase_order":
       return "purchase_orders";
+    case "bom":
+      return "boms";
   }
 }
 
@@ -127,6 +143,27 @@ export type HybridOpenDocPayload = {
   /** Purchase order draft extras (supplier mapped onto customer*). */
   paymentTermsDays?: number | null;
   intraState?: boolean;
+  /** BOM draft extras (lines carry full BOM line shape). */
+  packageId?: string | null;
+  packageName?: string | null;
+  capacityLabel?: string | null;
+  title?: string | null;
+  location?: string | null;
+  projectRef?: string | null;
+  quotationRef?: string | null;
+  marginPct?: number;
+  taxPct?: number;
+  materialsTotal?: number;
+  marginAmount?: number;
+  taxAmount?: number;
+  paymentTerms?: string | null;
+  deliveryTerms?: string | null;
+  warrantyTerms?: string | null;
+  scopeOfSupply?: string | null;
+  exclusions?: string | null;
+  paper?: unknown;
+  options?: unknown;
+  variables?: unknown;
   updatedAt: string;
 };
 

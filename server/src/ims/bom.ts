@@ -27,6 +27,7 @@ import { createLinkedInvoice } from "./sales.js";
 import { assertDocRequiredFields } from "./doc-required-fields.js";
 import { getSettings } from "./settings.js";
 import { nextDocNo, postMovement } from "./stock.js";
+import { bomOpenDocPayload, enqueueOpenDocChange } from "../lib/hybrid-sync/index.js";
 
 export const BOM_LINE_KINDS = ["stock", "service", "overhead", "scaled"] as const;
 export type BomLineKind = (typeof BOM_LINE_KINDS)[number];
@@ -1709,7 +1710,17 @@ export function registerBom(router: Router, deps: ImsDeps): void {
     });
 
     await recordEvent(deps, actor, { type: "bom.doc.created", entityType: "bom_doc", entityId: id, summary: `Created BOM ${body.customerName || "draft"}`, payload: { customer: body.customerName } });
-    res.status(201).json({ doc: await loadDoc(deps.db, actor.tenantId, id) });
+    const created = await loadDoc(deps.db, actor.tenantId, id);
+    if (created?.status === "draft") {
+      await enqueueOpenDocChange(deps.db, {
+        tenantId: actor.tenantId,
+        entityType: "bom",
+        entityId: id,
+        op: "upsert",
+        payload: bomOpenDocPayload(created),
+      }).catch(() => null);
+    }
+    res.status(201).json({ doc: created });
   });
 
   router.put("/bom/docs/:id", async (req, res) => {
@@ -1825,7 +1836,17 @@ export function registerBom(router: Router, deps: ImsDeps): void {
       }
     });
     await recordEvent(deps, actor, { type: "bom.doc.updated", entityType: "bom_doc", entityId: id, summary: "Updated BOM document" });
-    res.json({ doc: await loadDoc(deps.db, actor.tenantId, id) });
+    const updated = await loadDoc(deps.db, actor.tenantId, id);
+    if (updated?.status === "draft") {
+      await enqueueOpenDocChange(deps.db, {
+        tenantId: actor.tenantId,
+        entityType: "bom",
+        entityId: id,
+        op: "upsert",
+        payload: bomOpenDocPayload(updated),
+      }).catch(() => null);
+    }
+    res.json({ doc: updated });
   });
 
   router.post("/bom/docs/:id/confirm", async (req, res) => {
@@ -2230,6 +2251,15 @@ export function registerBom(router: Router, deps: ImsDeps): void {
       summary: `Deleted ${existing.docNo}`,
       payload: { docNo: existing.docNo, status: existing.status, byOwner: isOwner(res) },
     });
+    if (existing.status === "draft") {
+      await enqueueOpenDocChange(deps.db, {
+        tenantId: actor.tenantId,
+        entityType: "bom",
+        entityId: id,
+        op: "soft_delete",
+        payload: { id, active: false },
+      }).catch(() => null);
+    }
     res.status(204).end();
   });
 

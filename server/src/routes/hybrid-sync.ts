@@ -29,7 +29,7 @@ const PushSchema = LicenseAuthSchema.extend({
   changes: z
     .array(
       z.object({
-        entityType: z.enum(["party", "item", "quotation", "sales_order", "invoice", "purchase_order"]),
+        entityType: z.enum(["party", "item", "quotation", "sales_order", "invoice", "purchase_order", "bom"]),
         entityId: z.string().trim().min(1).max(64),
         op: z.enum(["upsert", "soft_delete"]),
         origin: z.enum(["saas", "onprem"]),

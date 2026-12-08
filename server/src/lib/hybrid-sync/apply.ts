@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import type { RowDataPacket } from "mysql2/promise";
 import { shouldApplyRemote } from "./lww.js";
 import type { HybridDb } from "./outbox.js";
@@ -14,18 +14,19 @@ import type {
 type AppliedRow = RowDataPacket & { source_updated_at: string | Date };
 type StampRow = RowDataPacket & { updated_at: string | Date; status?: string };
 
-const OPEN_DOC_TABLE: Record<"quotation" | "sales_order" | "invoice" | "purchase_order", string> = {
+const OPEN_DOC_TABLE: Record<"quotation" | "sales_order" | "invoice" | "purchase_order" | "bom", string> = {
   quotation: "ims_quotations",
   sales_order: "ims_sales_orders",
   invoice: "ims_invoices",
   purchase_order: "ims_purchase_orders",
+  bom: "ims_bom_docs",
 };
 
-/** Quotation may still sync while sent/pending; SO/invoice/PO only while draft. */
+/** Quotation may still sync while sent/pending; SO/invoice/PO/BOM only while draft. */
 const QUOTE_DRAFTISH = new Set(["draft", "sent", "pending_approval"]);
 
 function localAllowsOpenDocApply(
-  entityType: "quotation" | "sales_order" | "invoice" | "purchase_order",
+  entityType: "quotation" | "sales_order" | "invoice" | "purchase_order" | "bom",
   status: string | null,
 ): boolean {
   if (!status) return true;
@@ -84,12 +85,13 @@ async function localStamp(
 
 function isOpenDoc(
   entityType: HybridEntityType,
-): entityType is "quotation" | "sales_order" | "invoice" | "purchase_order" {
+): entityType is "quotation" | "sales_order" | "invoice" | "purchase_order" | "bom" {
   return (
     entityType === "quotation" ||
     entityType === "sales_order" ||
     entityType === "invoice" ||
-    entityType === "purchase_order"
+    entityType === "purchase_order" ||
+    entityType === "bom"
   );
 }
 
@@ -284,12 +286,172 @@ async function applyItem(db: HybridDb, tenantId: number, change: HybridChangeEnv
   );
 }
 
+type BomLineIn = {
+  id?: string;
+  section?: string;
+  sortNo?: number;
+  lineKind?: string;
+  itemId?: string | null;
+  description?: string;
+  makeText?: string | null;
+  qty?: number;
+  unit?: string;
+  scaleByCapacity?: boolean;
+  rate?: number;
+  amount?: number;
+  remarks?: string | null;
+  qtyFormula?: string | null;
+  childPackageId?: string | null;
+  optionalFlag?: boolean;
+  optionKey?: string | null;
+  alternateItemIds?: string[];
+  serviceSpare?: boolean;
+  scrapPct?: number;
+  costRate?: number | null;
+  serialNotes?: string | null;
+  sourcePackageLineId?: string | null;
+};
+
+async function applyBomOpenDoc(db: HybridDb, tenantId: number, p: HybridOpenDocPayload): Promise<void> {
+  const materialsTotal = p.materialsTotal ?? p.subtotal ?? 0;
+  const marginAmount = p.marginAmount ?? 0;
+  const taxAmount = p.taxAmount ?? p.taxTotal ?? 0;
+  const grandTotal = p.grandTotal ?? 0;
+  await db.query(
+    `INSERT INTO ims_bom_docs (
+       id, tenant_id, package_id, package_name, doc_no, status, doc_date, capacity_label, title,
+       customer_name, location, project_ref, quotation_ref, party_id, margin_pct, tax_pct,
+       materials_total, margin_amount, tax_amount, grand_total, notes, prepared_by, valid_until,
+       payment_terms, delivery_terms, warranty_terms, scope_of_supply, exclusions,
+       paper_json, options_json, variables_json, revision
+     ) VALUES (
+       ?, ?, ?, ?, ?, 'draft', ?, ?, ?,
+       ?, ?, ?, ?, ?, ?, ?,
+       ?, ?, ?, ?, ?, ?, ?,
+       ?, ?, ?, ?, ?,
+       CAST(? AS JSON), CAST(? AS JSON), CAST(? AS JSON), ?
+     )
+     ON DUPLICATE KEY UPDATE
+       package_id = IF(status = 'draft', VALUES(package_id), package_id),
+       package_name = IF(status = 'draft', VALUES(package_name), package_name),
+       doc_date = IF(status = 'draft', VALUES(doc_date), doc_date),
+       capacity_label = IF(status = 'draft', VALUES(capacity_label), capacity_label),
+       title = IF(status = 'draft', VALUES(title), title),
+       customer_name = IF(status = 'draft', VALUES(customer_name), customer_name),
+       location = IF(status = 'draft', VALUES(location), location),
+       project_ref = IF(status = 'draft', VALUES(project_ref), project_ref),
+       quotation_ref = IF(status = 'draft', VALUES(quotation_ref), quotation_ref),
+       party_id = IF(status = 'draft', VALUES(party_id), party_id),
+       margin_pct = IF(status = 'draft', VALUES(margin_pct), margin_pct),
+       tax_pct = IF(status = 'draft', VALUES(tax_pct), tax_pct),
+       materials_total = IF(status = 'draft', VALUES(materials_total), materials_total),
+       margin_amount = IF(status = 'draft', VALUES(margin_amount), margin_amount),
+       tax_amount = IF(status = 'draft', VALUES(tax_amount), tax_amount),
+       grand_total = IF(status = 'draft', VALUES(grand_total), grand_total),
+       notes = IF(status = 'draft', VALUES(notes), notes),
+       prepared_by = IF(status = 'draft', VALUES(prepared_by), prepared_by),
+       valid_until = IF(status = 'draft', VALUES(valid_until), valid_until),
+       payment_terms = IF(status = 'draft', VALUES(payment_terms), payment_terms),
+       delivery_terms = IF(status = 'draft', VALUES(delivery_terms), delivery_terms),
+       warranty_terms = IF(status = 'draft', VALUES(warranty_terms), warranty_terms),
+       scope_of_supply = IF(status = 'draft', VALUES(scope_of_supply), scope_of_supply),
+       exclusions = IF(status = 'draft', VALUES(exclusions), exclusions),
+       paper_json = IF(status = 'draft', VALUES(paper_json), paper_json),
+       options_json = IF(status = 'draft', VALUES(options_json), options_json),
+       variables_json = IF(status = 'draft', VALUES(variables_json), variables_json),
+       revision = IF(status = 'draft', VALUES(revision), revision)`,
+    [
+      p.id,
+      tenantId,
+      p.packageId ?? null,
+      p.packageName ?? null,
+      p.docNo || `BOM-${p.id.slice(0, 8)}`,
+      p.docDate,
+      p.capacityLabel ?? null,
+      p.title ?? null,
+      p.customerName || "",
+      p.location ?? null,
+      p.projectRef ?? null,
+      p.quotationRef ?? null,
+      p.partyId ?? p.customerId ?? null,
+      p.marginPct ?? 0,
+      p.taxPct ?? 0,
+      materialsTotal,
+      marginAmount,
+      taxAmount,
+      grandTotal,
+      p.notes ?? null,
+      p.preparedBy ?? null,
+      p.validUntil ?? p.dueOrDeliveryDate ?? null,
+      p.paymentTerms ?? p.terms ?? null,
+      p.deliveryTerms ?? null,
+      p.warrantyTerms ?? null,
+      p.scopeOfSupply ?? null,
+      p.exclusions ?? null,
+      p.paper != null ? JSON.stringify(p.paper) : null,
+      p.options != null ? JSON.stringify(p.options) : null,
+      p.variables != null ? JSON.stringify(p.variables) : null,
+      p.revision ?? 1,
+    ],
+  );
+
+  const rawLines = Array.isArray(p.lines) ? (p.lines as BomLineIn[]) : [];
+  await db.query(`DELETE FROM ims_bom_doc_lines WHERE tenant_id = ? AND doc_id = ?`, [tenantId, p.id]);
+  let sort = 0;
+  for (const l of rawLines) {
+    const qty = Number(l.qty) || 0;
+    const rate = Number(l.rate) || 0;
+    const amount = Number(l.amount) || Math.round(qty * rate * 100) / 100;
+    await db.query(
+      `INSERT INTO ims_bom_doc_lines (
+         id, tenant_id, doc_id, section, sort_no, line_kind, item_id, description, make_text,
+         qty, unit, scale_by_capacity, rate, amount, remarks,
+         qty_formula, child_package_id, optional_flag, option_key, alternate_item_ids_json,
+         service_spare, scrap_pct, cost_rate, issued_qty, serial_notes, source_package_line_id
+       ) VALUES (
+         ?, ?, ?, ?, ?, ?, ?, ?, ?,
+         ?, ?, ?, ?, ?, ?,
+         ?, ?, ?, ?, CAST(? AS JSON),
+         ?, ?, ?, 0, ?, ?
+       )`,
+      [
+        l.id || randomUUID(),
+        tenantId,
+        p.id,
+        l.section || "Main Items",
+        l.sortNo ?? sort,
+        l.lineKind || "stock",
+        l.itemId ?? null,
+        l.description || "Line",
+        l.makeText ?? null,
+        qty,
+        l.unit || "nos",
+        l.scaleByCapacity ? 1 : 0,
+        rate,
+        amount,
+        l.remarks ?? null,
+        l.qtyFormula ?? null,
+        l.childPackageId ?? null,
+        l.optionalFlag ? 1 : 0,
+        l.optionKey ?? null,
+        JSON.stringify(l.alternateItemIds ?? []),
+        l.serviceSpare ? 1 : 0,
+        Number(l.scrapPct) || 0,
+        l.costRate == null ? null : Number(l.costRate),
+        l.serialNotes ?? null,
+        l.sourcePackageLineId ?? null,
+      ],
+    );
+    sort += 1;
+  }
+}
+
 async function applyOpenDoc(
   db: HybridDb,
   tenantId: number,
   change: HybridChangeEnvelope,
 ): Promise<"applied" | "skipped_not_draft"> {
-  const entityType = change.entityType as "quotation" | "sales_order" | "invoice" | "purchase_order";
+  const entityType = change.entityType as "quotation" | "sales_order" | "invoice" | "purchase_order" | "bom";
   if (change.op === "soft_delete") {
     if (entityType === "sales_order") {
       await db.query(
@@ -304,6 +466,17 @@ async function applyOpenDoc(
     } else if (entityType === "purchase_order") {
       await db.query(
         `DELETE FROM ims_purchase_orders WHERE tenant_id = ? AND id = ? AND status = 'draft'`,
+        [tenantId, change.entityId],
+      );
+    } else if (entityType === "bom") {
+      await db.query(
+        `DELETE l FROM ims_bom_doc_lines l
+         INNER JOIN ims_bom_docs d ON d.id = l.doc_id AND d.tenant_id = l.tenant_id
+         WHERE l.tenant_id = ? AND l.doc_id = ? AND d.status = 'draft'`,
+        [tenantId, change.entityId],
+      );
+      await db.query(
+        `DELETE FROM ims_bom_docs WHERE tenant_id = ? AND id = ? AND status = 'draft'`,
         [tenantId, change.entityId],
       );
     } else {
@@ -321,6 +494,11 @@ async function applyOpenDoc(
     if (!QUOTE_DRAFTISH.has(status)) return "skipped_not_draft";
   } else if (status !== "draft") {
     return "skipped_not_draft";
+  }
+
+  if (entityType === "bom") {
+    await applyBomOpenDoc(db, tenantId, p);
+    return "applied";
   }
 
   if (entityType === "purchase_order") {

@@ -10,7 +10,7 @@ export async function enqueueOpenDocChange(
   db: HybridDb,
   opts: {
     tenantId: number;
-    entityType: "quotation" | "sales_order" | "invoice" | "purchase_order";
+    entityType: "quotation" | "sales_order" | "invoice" | "purchase_order" | "bom";
     entityId: string;
     op: HybridOp;
     payload: HybridOpenDocPayload | { id: string; active: false };
@@ -22,6 +22,88 @@ export async function enqueueOpenDocChange(
     rowUpdatedAt: opts.rowUpdatedAt ?? new Date(),
     origin: localOrigin(),
   });
+}
+
+/** Draft BOM payload — commercial header + full line array (stock issue fields stay local). */
+export function bomOpenDocPayload(doc: {
+  id: string;
+  docNo: string;
+  status: string;
+  docDate: string;
+  packageId?: string | null;
+  packageName?: string | null;
+  capacityLabel?: string | null;
+  title?: string | null;
+  customerName: string;
+  location?: string | null;
+  projectRef?: string | null;
+  quotationRef?: string | null;
+  partyId?: string | null;
+  marginPct: number;
+  taxPct: number;
+  materialsTotal: number;
+  marginAmount: number;
+  taxAmount: number;
+  grandTotal: number;
+  notes?: string | null;
+  preparedBy?: string | null;
+  validUntil?: string | null;
+  paymentTerms?: string | null;
+  deliveryTerms?: string | null;
+  warrantyTerms?: string | null;
+  scopeOfSupply?: string | null;
+  exclusions?: string | null;
+  paper?: unknown;
+  options?: unknown;
+  variables?: unknown;
+  revision?: number;
+  lines?: unknown;
+  updatedAt?: string | null;
+}): HybridOpenDocPayload {
+  return {
+    id: doc.id,
+    status: doc.status || "draft",
+    docNo: doc.docNo,
+    docKind: "bom",
+    customerId: doc.partyId ?? null,
+    customerName: doc.customerName || "",
+    customerGstin: null,
+    partyId: doc.partyId ?? null,
+    docDate: doc.docDate,
+    dueOrDeliveryDate: doc.validUntil ?? null,
+    validUntil: doc.validUntil ?? null,
+    lines: doc.lines ?? [],
+    notes: doc.notes ?? null,
+    terms: doc.paymentTerms ?? null,
+    subtotal: Number(doc.materialsTotal) || 0,
+    taxTotal: Number(doc.taxAmount) || 0,
+    grandTotal: Number(doc.grandTotal) || 0,
+    currencyCode: "INR",
+    fxRate: 1,
+    preparedBy: doc.preparedBy ?? undefined,
+    revision: doc.revision ?? 1,
+    packageId: doc.packageId ?? null,
+    packageName: doc.packageName ?? null,
+    capacityLabel: doc.capacityLabel ?? null,
+    title: doc.title ?? null,
+    location: doc.location ?? null,
+    projectRef: doc.projectRef ?? null,
+    quotationRef: doc.quotationRef ?? null,
+    marginPct: Number(doc.marginPct) || 0,
+    taxPct: Number(doc.taxPct) || 0,
+    materialsTotal: Number(doc.materialsTotal) || 0,
+    marginAmount: Number(doc.marginAmount) || 0,
+    taxAmount: Number(doc.taxAmount) || 0,
+    paymentTerms: doc.paymentTerms ?? null,
+    deliveryTerms: doc.deliveryTerms ?? null,
+    warrantyTerms: doc.warrantyTerms ?? null,
+    scopeOfSupply: doc.scopeOfSupply ?? null,
+    exclusions: doc.exclusions ?? null,
+    paper: doc.paper ?? null,
+    options: doc.options ?? null,
+    variables: doc.variables ?? null,
+    updatedAt: doc.updatedAt ? String(doc.updatedAt) : new Date().toISOString(),
+  };
 }
 
 /** Draft PO payload — supplier fields reuse customer* slots on HybridOpenDocPayload. */
