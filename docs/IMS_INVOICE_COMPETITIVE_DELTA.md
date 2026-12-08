@@ -80,7 +80,7 @@ Legend: ❌ missing · 🟡 partial · ✅ present
 | 42 | **Auto-charge cards on recurring** | ✅ | ❌ | ❌ | ✅ | ⏭ skipped by design (no card capture) | P2 | 6 |
 | 43 | **Progress from quote % / amount** | ✅ | 🟡 | ❌ | 🟡 | ✅ amount + % milestones | P1 | 5 |
 | 44 | **Open amount columns in lists** | ✅ | ✅ | ✅ | ✅ | ✅ balance | P2 | — |
-| 45 | **Convert estimate → SO → invoice** | ✅ | ✅ | ✅ | ✅ | 🟡 quote→inv | P1 | 5 |
+| 45 | **Convert estimate → SO → invoice** | ✅ | ✅ | ✅ | ✅ | ✅ quote→confirmed SO→invoice | P1 | 5 |
 
 ## Architecture notes (OOTB)
 

@@ -47,6 +47,8 @@ export type ImsQuoteConvertResult = {
   id: string;
   docNo: string;
   alreadyExisted: boolean;
+  /** Set when invoice convert redirects through an existing sales order. */
+  via?: "invoice_via_so";
 };
 
 export const DEFAULT_IMS_QUOTE_SETTINGS: ImsQuoteSettings = {

@@ -1420,16 +1420,17 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
         const soId = randomUUID();
         const soNo = await nextDocNo(conn, actor.tenantId, "sales_order", settings.soPrefix || "SO", today, docSeriesCode(settings));
         const quoteMilestones = milestonesFromJson(q.billing_milestones_json);
+        // Confirmed on convert so the estimate → SO → invoice chain can bill without a second confirm step.
         await exec(
           conn,
           `INSERT INTO ims_sales_orders (
              id, tenant_id, so_no, status, customer_id, customer_name, customer_gstin, customer_email, customer_mobile,
              bill_to_address, ship_to_address, customer_po_ref, quotation_id, order_date, delivery_date, currency_code,
-             \`lines\`, subtotal, tax_total, grand_total, notes, terms, billing_milestones_json, created_by, created_by_name
+             \`lines\`, subtotal, tax_total, grand_total, notes, terms, billing_milestones_json, confirmed_at, created_by, created_by_name
            ) VALUES (
-             :id, :tenantId, :soNo, 'draft', :customerId, :customerName, :gstin, :email, :mobile,
+             :id, :tenantId, :soNo, 'confirmed', :customerId, :customerName, :gstin, :email, :mobile,
              :addr, :addr, :poRef, :quotationId, :orderDate, :deliveryDate, :currency,
-             :lines, :subtotal, :taxTotal, :grandTotal, :notes, :terms, :milestonesJson, :userId, :userName
+             :lines, :subtotal, :taxTotal, :grandTotal, :notes, :terms, :milestonesJson, CURRENT_TIMESTAMP, :userId, :userName
            )`,
           {
             id: soId,
@@ -1474,6 +1475,31 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
           );
           if (existingInv) return { target, id: existingInv.id, docNo: existingInv.invoice_no, alreadyExisted: true };
         }
+        // Prefer the estimate → SO → invoice chain when a sales order already exists.
+        if (target === "invoice" && q.converted_so_id) {
+          const so = await one<{ id: string; so_no: string; status: string }>(
+            conn,
+            `SELECT id, so_no, status FROM ims_sales_orders WHERE tenant_id = :tenantId AND id = :id LIMIT 1`,
+            { tenantId: actor.tenantId, id: q.converted_so_id },
+          );
+          if (so && so.status === "draft") {
+            await exec(
+              conn,
+              `UPDATE ims_sales_orders SET status = 'confirmed', confirmed_at = CURRENT_TIMESTAMP
+               WHERE tenant_id = :tenantId AND id = :id AND status = 'draft'`,
+              { tenantId: actor.tenantId, id: so.id },
+            );
+          }
+          if (so) {
+            return {
+              target: "sales_order",
+              id: so.id,
+              docNo: so.so_no,
+              alreadyExisted: true,
+              via: "invoice_via_so" as const,
+            };
+          }
+        }
         const totals = computeTotals(imsLines, intraState);
         const invId = randomUUID();
         const invNo = draftInvoiceNo(invId);
@@ -1501,8 +1527,14 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
         });
         await exec(
           conn,
-          `UPDATE ims_invoices SET doc_kind = :kind, quotation_id = :quotationId WHERE tenant_id = :tenantId AND id = :id`,
-          { kind: target === "proforma" ? "proforma" : "tax_invoice", quotationId: q.id, tenantId: actor.tenantId, id: invId },
+          `UPDATE ims_invoices SET doc_kind = :kind, quotation_id = :quotationId, sales_order_id = :soId WHERE tenant_id = :tenantId AND id = :id`,
+          {
+            kind: target === "proforma" ? "proforma" : "tax_invoice",
+            quotationId: q.id,
+            soId: q.converted_so_id ?? null,
+            tenantId: actor.tenantId,
+            id: invId,
+          },
         );
         await exec(
           conn,

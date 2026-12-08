@@ -212,14 +212,34 @@ export default function QuotationsModule() {
   const handleConvert = async (q: ImsQuotation, target: ImsQuoteConvertTarget) => {
     setBusyId(q.id);
     try {
+      // Estimate → SO → invoice: if an SO already exists, open it to bill remaining qty.
+      if (target === "invoice" && q.conversions?.salesOrderId) {
+        toast.show({
+          tone: "emerald",
+          title: `Open ${q.conversions.salesOrderNo || "sales order"} to invoice`,
+          description: "This quotation already has a sales order — bill from the order (or its delivery challans).",
+        });
+        navigate("salesOrders", `open:${q.conversions.salesOrderId}`);
+        return;
+      }
       const res = await imsQuotations.convert(q.id, target);
+      const viaSo = res.via === "invoice_via_so";
       toast.show({
         tone: "emerald",
-        title: res.alreadyExisted
-          ? `Already linked to ${res.docNo} — opening it now.`
-          : `Created ${res.docNo} from ${q.quoteNo}`,
+        title: viaSo
+          ? `Bill from ${res.docNo}`
+          : res.alreadyExisted
+            ? `Already linked to ${res.docNo} — opening it now.`
+            : target === "sales_order"
+              ? `Confirmed ${res.docNo} from ${q.quoteNo}`
+              : `Created ${res.docNo} from ${q.quoteNo}`,
+        description: viaSo
+          ? "Invoice through the sales order so stock and progress stay on the order."
+          : target === "sales_order" && !res.alreadyExisted
+            ? "Sales order is confirmed — deliver or invoice from Sales Orders."
+            : undefined,
       });
-      if (target === "sales_order") navigate("salesOrders", `open:${res.id}`);
+      if (target === "sales_order" || viaSo) navigate("salesOrders", `open:${res.id}`);
       else if (target === "bom") navigate("bom", res.id);
       else navigate("sales", `open:${res.id}`);
     } catch (err) {
