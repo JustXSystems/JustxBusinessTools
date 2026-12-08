@@ -21,6 +21,7 @@ import { registerPayables } from "./payables.js";
 import { registerPurchase } from "./purchase.js";
 import { registerQuotations } from "./quotations.js";
 import { registerRecurring } from "./recurring.js";
+import { registerRecurringBills } from "./recurring-bills.js";
 import { registerReports } from "./reports.js";
 import { registerSales } from "./sales.js";
 import { registerSalesOrders } from "./sales-orders.js";
@@ -114,6 +115,7 @@ export function createImsRouter({ db, host, sources = [], catalogs = [] }: Creat
   registerSalesWave6(router, deps);
   registerTimesheets(router, deps);
   registerRecurring(deps, router);
+  registerRecurringBills(deps, router);
   registerBom(router, deps);
   registerPayables(router, deps);
   registerLedger(router, deps);

@@ -356,6 +356,47 @@ export type RecurringInput = {
   status?: "active" | "paused" | "ended";
 };
 
+export type RecurringBillProfile = {
+  id: string;
+  profileName: string;
+  status: "active" | "paused" | "ended";
+  frequency: "days" | "weeks" | "months" | "years";
+  repeatEvery: number;
+  startOn: string;
+  nextRunOn: string;
+  endOn: string | null;
+  autoApprove: boolean;
+  supplierId: string | null;
+  supplierName: string;
+  category: string | null;
+  lines: ImsLineInput[];
+  paymentTermsDays: number | null;
+  notes: string | null;
+  lastRunOn: string | null;
+  lastBillId: string | null;
+  lastBillNo: string | null;
+  runCount: number;
+  createdByName: string | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+};
+
+export type RecurringBillInput = {
+  profileName: string;
+  frequency: "days" | "weeks" | "months" | "years";
+  repeatEvery?: number;
+  startOn?: string;
+  endOn?: string | null;
+  autoApprove?: boolean;
+  supplierId?: string | null;
+  supplierName: string;
+  category?: string | null;
+  lines: ImsLineInput[];
+  paymentTermsDays?: number | null;
+  notes?: string | null;
+  status?: "active" | "paused" | "ended";
+};
+
 export type CustomerSummary = { outstanding: number; overdue: number; openCount: number; lastInvoiceDate: string | null; creditLimit: number | null };
 
 export type PosSaleInput = {
@@ -575,6 +616,7 @@ export type ImsBill = {
   payMethod: string | null;
   category: string | null;
   runId: string | null;
+  recurringId: string | null;
   decidedByName: string | null;
   decidedAt: string | null;
   notes: string | null;
@@ -972,6 +1014,17 @@ export const finance = {
   tickRecurring: () =>
     post<{ today: string; due: number; created: Array<{ profileId: string; invoiceId: string; invoiceNo: string }>; errors: Array<{ profileId: string; error: string }> }>(
       "/recurring-invoices/tick",
+    ),
+  recurringBillProfiles: () => get<{ profiles: RecurringBillProfile[] }>("/recurring-bills"),
+  recurringBillProfile: (id: string) => get<{ profile: RecurringBillProfile }>(`/recurring-bills/${id}`),
+  createRecurringBill: (input: RecurringBillInput) => post<{ profile: RecurringBillProfile }>("/recurring-bills", input),
+  updateRecurringBill: (id: string, input: Partial<RecurringBillInput> & { nextRunOn?: string; status?: "active" | "paused" | "ended" }) =>
+    patch<{ profile: RecurringBillProfile }>(`/recurring-bills/${id}`, input),
+  runRecurringBill: (id: string, input?: { approve?: boolean }) =>
+    post<{ bill: BillDetail; profile: RecurringBillProfile }>(`/recurring-bills/${id}/run`, input ?? {}),
+  tickRecurringBills: () =>
+    post<{ today: string; due: number; created: Array<{ profileId: string; billId: string; billNo: string }>; errors: Array<{ profileId: string; error: string }> }>(
+      "/recurring-bills/tick",
     ),
   recordInvoicePayment: (id: string, input: PaymentInput | { payments: PaymentInput[] }) =>
     post<InvoiceDetail>(`/invoices/${id}/payments`, input),

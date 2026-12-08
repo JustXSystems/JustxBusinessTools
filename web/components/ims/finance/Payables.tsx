@@ -11,10 +11,11 @@ import { EntityAttachments } from "../shared/EntityAttachments";
 import { purchase } from "@/lib/ims/purchase";
 import { usePartyOptions } from "../shared/pickers";
 import { ApplyBillAdvanceDialog, BillEditorDialog, CreateRunDialog, RunDetailDialog, ScheduleDialog, SupplierAdvanceDialog } from "./BillDialogs";
+import { RecurringBillsPanel } from "./RecurringBills";
 import { BackLink, ConfirmDialog, KeyValues, PaymentDialog, ReasonDialog, sellerOf, Stats, Timeline } from "./shared";
 
 type View = { kind: "list" } | { kind: "view"; id: string };
-type Tab = "bills" | "runs";
+type Tab = "bills" | "runs" | "recurring";
 
 /** Bill amount in the bill's own currency (INR keeps the rupee formatter). */
 const billMoney = (b: { currencyCode?: string | null }, n: number) => moneyFmt(n, b.currencyCode);
@@ -48,18 +49,20 @@ export function PayablesModule() {
         <Stack>
           <PageHeader
             title="Accounts Payable"
-            sub="Supplier bills, approvals and payment runs."
+            sub="Supplier bills, approvals, payment runs and recurring schedules."
             actions={
-              <>
-                {can("payables") ? (
-                  <Button icon="wallet" onClick={() => setAdvanceOpen(true)}>
-                    Pay on account
+              tab === "recurring" ? null : (
+                <>
+                  {can("payables") ? (
+                    <Button icon="wallet" onClick={() => setAdvanceOpen(true)}>
+                      Pay on account
+                    </Button>
+                  ) : null}
+                  <Button variant="primary" icon="plus" onClick={() => setAdding(true)}>
+                    Add bill
                   </Button>
-                ) : null}
-                <Button variant="primary" icon="plus" onClick={() => setAdding(true)}>
-                  Add bill
-                </Button>
-              </>
+                </>
+              )
             }
           />
           <SubTabs
@@ -69,9 +72,16 @@ export function PayablesModule() {
             options={[
               { value: "bills", label: "Bills" },
               { value: "runs", label: "Payment runs" },
+              { value: "recurring", label: "Recurring" },
             ]}
           />
-          {tab === "bills" ? <BillList onOpen={(id) => setView({ kind: "view", id })} /> : <RunList onOpenBill={(id) => setView({ kind: "view", id })} />}
+          {tab === "bills" ? (
+            <BillList onOpen={(id) => setView({ kind: "view", id })} />
+          ) : tab === "runs" ? (
+            <RunList onOpenBill={(id) => setView({ kind: "view", id })} />
+          ) : (
+            <RecurringBillsPanel onOpenBill={(id) => setView({ kind: "view", id })} />
+          )}
         </Stack>
       )}
       {adding ? <AddBill onClose={() => setAdding(false)} onSaved={(id) => setView({ kind: "view", id })} /> : null}

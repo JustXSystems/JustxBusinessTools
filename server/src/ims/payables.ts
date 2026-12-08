@@ -58,6 +58,7 @@ export type BillRow = {
   pay_method: string | null;
   category?: string | null;
   run_id?: string | null;
+  recurring_id?: string | null;
   decided_by: number | null;
   decided_by_name: string | null;
   decided_at: string | null;
@@ -114,6 +115,7 @@ export function mapBill(r: BillRow, today: string, opts: boolean | { withLines?:
     payMethod: r.pay_method,
     category: r.category ?? null,
     runId: r.run_id ?? null,
+    recurringId: r.recurring_id ?? null,
     decidedByName: r.decided_by_name,
     decidedAt: tsOf(r.decided_at),
     notes: r.notes,
@@ -272,6 +274,94 @@ async function assertNoDuplicate(db: Queryable, tenantId: number, supplierId: st
     { tenantId, no: supplierBillNo.trim(), supplierId, supplierName, exceptId: exceptId ?? null },
   );
   if (dup) throw conflict(`Supplier bill ${supplierBillNo} is already recorded as ${dup.bill_no}`);
+}
+
+/** Shared create path for manual entry and recurring bill generation. */
+export async function createBillFromInput(
+  deps: ImsDeps,
+  actor: ImsActor,
+  input: BillInputT & { approveNow?: boolean },
+  opts: { canApprove: boolean; recurringId?: string | null; skipRequiredFields?: boolean } = { canApprove: false },
+): Promise<Awaited<ReturnType<typeof billDetail>>> {
+  const v = await billValues(deps, actor, input);
+  if (!opts.skipRequiredFields) {
+    assertDocRequiredFields(
+      "bill",
+      v.settings.docRequiredFields,
+      {
+        supplierBillNo: input.supplierBillNo,
+        dueDate: v.dueDate,
+        category: input.category,
+        notes: input.notes,
+      },
+      "recording this supplier bill",
+    );
+  }
+  await assertNoDuplicate(deps.db, actor.tenantId, v.supplierId, input.supplierName, input.supplierBillNo);
+  const autoApproved = billAutoApproves(v.grandTotal, v.settings.moduleConfigs.purchasing.billApprovalLimit);
+  const approved = Boolean(input.approveNow && opts.canApprove) || autoApproved || Boolean(opts.recurringId && input.approveNow);
+  const id = randomUUID();
+  const billNo = await tx(deps.db, async (conn) => {
+    const no = await nextDocNo(conn, actor.tenantId, "bill", v.settings.billPrefix, input.billDate, docSeriesCode(v.settings));
+    await exec(
+      conn,
+      `INSERT INTO ims_bills (id, tenant_id, bill_no, supplier_bill_no, status, supplier_id, supplier_name, po_id, po_no, bill_date, due_date, \`lines\`, subtotal, tax_total, grand_total,
+         currency_code, fx_rate, fx_base_total, category, notes, recurring_id, decided_by, decided_by_name, decided_at, created_by, created_by_name)
+       VALUES (:id, :tenantId, :billNo, :supplierBillNo, :status, :supplierId, :supplierName, :poId, :poNo, :billDate, :dueDate, :lines, :subtotal, :taxTotal, :grandTotal,
+         :currencyCode, :fxRate, :fxBaseTotal, :category, :notes, :recurringId, :decidedBy, :decidedByName, ${approved ? "CURRENT_TIMESTAMP" : "NULL"}, :userId, :userName)`,
+      {
+        id,
+        tenantId: actor.tenantId,
+        billNo: no,
+        supplierBillNo: input.supplierBillNo?.trim() || null,
+        status: approved ? "approved" : "pending_approval",
+        supplierId: v.supplierId,
+        supplierName: input.supplierName.trim(),
+        poId: v.poId,
+        poNo: v.poNo,
+        billDate: input.billDate,
+        dueDate: v.dueDate,
+        lines: v.lines ? JSON.stringify(v.lines) : null,
+        subtotal: v.subtotal,
+        taxTotal: v.taxTotal,
+        grandTotal: v.grandTotal,
+        currencyCode: v.currencyCode,
+        fxRate: v.fxRate,
+        fxBaseTotal: v.fxBaseTotal,
+        category: input.category ?? null,
+        notes: input.notes ?? null,
+        recurringId: opts.recurringId ?? null,
+        decidedBy: approved ? actor.userId : null,
+        decidedByName: approved ? actorName(actor) : null,
+        userId: actor.userId,
+        userName: actorName(actor),
+      },
+    );
+    if (v.poId) {
+      await exec(conn, `UPDATE ims_purchase_orders SET bill_id = :billId WHERE tenant_id = :tenantId AND id = :poId AND (bill_id IS NULL OR bill_id = '')`, {
+        tenantId: actor.tenantId,
+        poId: v.poId,
+        billId: id,
+      });
+    }
+    return no;
+  });
+  await recordEvent(deps, actor, {
+    type: "bill.created",
+    entityType: "bill",
+    entityId: id,
+    summary: `Recorded bill ${billNo} from ${input.supplierName} (${formatINR(v.grandTotal)})${approved ? " — approved" : " — awaiting approval"}`,
+    notice: approved
+      ? undefined
+      : {
+          kind: "approval_requested",
+          title: `Bill ${billNo} needs approval`,
+          body: `${input.supplierName} · ${formatINR(v.grandTotal)} · due ${dateText(v.dueDate)}`,
+          path: `?m=payables&open=${id}`,
+          dedupeKey: `ims-bill-approval-${id}`,
+        },
+  });
+  return billDetail(deps, actor.tenantId, id);
 }
 
 /** Pays one bill's amount inside the caller's transaction. */
@@ -473,82 +563,8 @@ export function registerPayables(router: Router, deps: ImsDeps): void {
     const actor = actorOf(res);
     requirePerm(res, "payables");
     const input = parse(BillInput.extend({ approveNow: z.boolean().default(true) }), req.body);
-    const v = await billValues(deps, actor, input);
-    assertDocRequiredFields(
-      "bill",
-      v.settings.docRequiredFields,
-      {
-        supplierBillNo: input.supplierBillNo,
-        dueDate: v.dueDate,
-        category: input.category,
-        notes: input.notes,
-      },
-      "recording this supplier bill",
-    );
-    await assertNoDuplicate(deps.db, actor.tenantId, v.supplierId, input.supplierName, input.supplierBillNo);
-    const autoApproved = billAutoApproves(v.grandTotal, v.settings.moduleConfigs.purchasing.billApprovalLimit);
-    const approved = (input.approveNow && can(res, "approvals")) || autoApproved;
-    const id = randomUUID();
-    const billNo = await tx(deps.db, async (conn) => {
-      const no = await nextDocNo(conn, actor.tenantId, "bill", v.settings.billPrefix, input.billDate, docSeriesCode(v.settings));
-      await exec(
-        conn,
-        `INSERT INTO ims_bills (id, tenant_id, bill_no, supplier_bill_no, status, supplier_id, supplier_name, po_id, po_no, bill_date, due_date, \`lines\`, subtotal, tax_total, grand_total,
-           currency_code, fx_rate, fx_base_total, category, notes, decided_by, decided_by_name, decided_at, created_by, created_by_name)
-         VALUES (:id, :tenantId, :billNo, :supplierBillNo, :status, :supplierId, :supplierName, :poId, :poNo, :billDate, :dueDate, :lines, :subtotal, :taxTotal, :grandTotal,
-           :currencyCode, :fxRate, :fxBaseTotal, :category, :notes, :decidedBy, :decidedByName, ${approved ? "CURRENT_TIMESTAMP" : "NULL"}, :userId, :userName)`,
-        {
-          id,
-          tenantId: actor.tenantId,
-          billNo: no,
-          supplierBillNo: input.supplierBillNo?.trim() || null,
-          status: approved ? "approved" : "pending_approval",
-          supplierId: v.supplierId,
-          supplierName: input.supplierName.trim(),
-          poId: v.poId,
-          poNo: v.poNo,
-          billDate: input.billDate,
-          dueDate: v.dueDate,
-          lines: v.lines ? JSON.stringify(v.lines) : null,
-          subtotal: v.subtotal,
-          taxTotal: v.taxTotal,
-          grandTotal: v.grandTotal,
-          currencyCode: v.currencyCode,
-          fxRate: v.fxRate,
-          fxBaseTotal: v.fxBaseTotal,
-          category: input.category ?? null,
-          notes: input.notes ?? null,
-          decidedBy: approved ? actor.userId : null,
-          decidedByName: approved ? actorName(actor) : null,
-          userId: actor.userId,
-          userName: actorName(actor),
-        },
-      );
-      if (v.poId) {
-        await exec(conn, `UPDATE ims_purchase_orders SET bill_id = :billId WHERE tenant_id = :tenantId AND id = :poId AND (bill_id IS NULL OR bill_id = '')`, {
-          tenantId: actor.tenantId,
-          poId: v.poId,
-          billId: id,
-        });
-      }
-      return no;
-    });
-    await recordEvent(deps, actor, {
-      type: "bill.created",
-      entityType: "bill",
-      entityId: id,
-      summary: `Recorded bill ${billNo} from ${input.supplierName} (${formatINR(v.grandTotal)})${approved ? " — approved" : " — awaiting approval"}`,
-      notice: approved
-        ? undefined
-        : {
-            kind: "approval_requested",
-            title: `Bill ${billNo} needs approval`,
-            body: `${input.supplierName} · ${formatINR(v.grandTotal)} · due ${dateText(v.dueDate)}`,
-            path: `?m=payables&open=${id}`,
-            dedupeKey: `ims-bill-approval-${id}`,
-          },
-    });
-    res.status(201).json(await billDetail(deps, actor.tenantId, id));
+    const detail = await createBillFromInput(deps, actor, input, { canApprove: can(res, "approvals") });
+    res.status(201).json(detail);
   });
 
   router.patch("/bills/:id", async (req, res) => {
