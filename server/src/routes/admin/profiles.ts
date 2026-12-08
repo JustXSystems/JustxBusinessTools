@@ -279,7 +279,12 @@ router.post("/", async (req, res) => {
     `INSERT INTO subscriptions (business_profile_id, plan_id, status) VALUES (:id, 'free', 'active')`,
     { id },
   );
-  await createApproval({ entityType: "business_profile", entityId: String(id), action: "create" });
+  await createApproval({
+    entityType: "business_profile",
+    entityId: String(id),
+    action: "create",
+    organizationId: orgId,
+  });
   await logAudit("profile.create", "business_profile", String(id), { businessName }, req.ip);
   const requesterId = getActiveUserId();
   await publishNotification({
@@ -662,7 +667,12 @@ router.post("/:id/duplicate", async (req, res) => {
     `INSERT INTO subscriptions (business_profile_id, plan_id, status) VALUES (:id, 'free', 'active')`,
     { id: newId },
   );
-  await createApproval({ entityType: "business_profile", entityId: String(newId), action: "create" });
+  await createApproval({
+    entityType: "business_profile",
+    entityId: String(newId),
+    action: "create",
+    organizationId: Number(src.organization_id) || orgId,
+  });
   await logAudit("profile.duplicate", "business_profile", String(newId), { from: id }, req.ip);
   res.status(201).json({ id: newId });
 });
@@ -714,7 +724,12 @@ router.delete("/:id", async (req, res) => {
     }
   }
 
-  await createApproval({ entityType: "business_profile", entityId: String(id), action: "archive" });
+  await createApproval({
+    entityType: "business_profile",
+    entityId: String(id),
+    action: "archive",
+    organizationId: orgId,
+  });
   await logAudit("profile.archive", "business_profile", String(id), { wasDefault }, req.ip);
   await publishNotification({
     eventType: "business.branch_archived",

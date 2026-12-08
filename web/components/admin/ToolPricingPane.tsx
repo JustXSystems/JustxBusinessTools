@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { Alert, Badge, BlockLabel, Button, FormGrid, Grid, KpiCard, Switch } from "@/components/bos";
+import { AdminBusinessProfileSelect } from "@/components/admin/AdminBusinessProfileSelect";
 import { AdminSection } from "@/components/admin/ui";
 import { SelectField, TextareaField, TextField } from "@/components/admin/ui/AdminFields";
 import type { ToolsSaveHandle } from "@/components/admin/tools-actions";
@@ -647,25 +648,18 @@ export const ToolPricingPane = forwardRef<
             : ""}
         </p>
         <FormGrid>
-          <SelectField
+          <AdminBusinessProfileSelect
             full
             label="Business Profile"
-            value={businessProfileId ?? ""}
+            value={businessProfileId}
+            options={profiles}
             disabled={profiles.length === 0}
-            onChange={(e) => {
-              const v = Number(e.target.value);
-              if (Number.isInteger(v) && v > 0) onBusinessProfileChange(v);
+            allowEmpty
+            emptyLabel={profiles.length === 0 ? "No profiles" : "Select a Business Profile…"}
+            onChange={(id) => {
+              if (id != null) onBusinessProfileChange(id);
             }}
-          >
-            <option value="">{profiles.length === 0 ? "No profiles" : "Select a Business Profile…"}</option>
-            {profiles.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.organizationName ? `${p.organizationName} — ` : ""}
-                {p.businessName}
-                {p.isDefault ? " (default)" : ""}
-              </option>
-            ))}
-          </SelectField>
+          />
           <TextField
             label="Grant / extend days"
             type="number"

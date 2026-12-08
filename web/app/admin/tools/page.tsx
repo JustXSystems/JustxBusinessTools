@@ -19,6 +19,7 @@ import {
   AdminSection,
   AdminTabs,
 } from "@/components/admin/ui";
+import { AdminBusinessProfileSelect } from "@/components/admin/AdminBusinessProfileSelect";
 import { SelectField, TextField } from "@/components/admin/ui/AdminFields";
 import { FeatureSwitchesPanel } from "@/components/admin/FeatureSwitchesPanel";
 import { ToolPlacementPane } from "@/components/admin/ToolPlacementPane";
@@ -277,12 +278,11 @@ export default function AdminToolsPage() {
         const fromUrl = params.get("tool") || "";
         if (fromUrl) setSelectedId(fromUrl);
         const profileRaw = Number(params.get("profile") || params.get("businessProfileId"));
+        // Admin is global — never inherit operator session or auto-pick a default profile.
+        // Only deep links (?profile=) preselect; otherwise stay on platform view until chosen.
         if (Number.isInteger(profileRaw) && profileRaw > 0) {
-          setBusinessProfileId(profileRaw);
-        } else {
-          const preferred = loadedProfiles.find((p) => p.isDefault) ?? loadedProfiles[0];
-          // Prefer default Business Profile so Live/Hidden KPIs are meaningful on first load.
-          if (preferred) setBusinessProfileId(preferred.id);
+          const exists = loadedProfiles.some((p) => p.id === profileRaw);
+          if (exists) setBusinessProfileId(profileRaw);
         }
         // Modules moved to Access Fabric (profile-first tool capabilities).
         if (params.get("tab") === "modules") {
@@ -596,26 +596,18 @@ export default function AdminToolsPage() {
         ; module ceilings live on Access Fabric.
       </Alert>
 
-      <AdminSection title="Scope" description="Choose the Business Profile for org placement and licenses.">
+      <AdminSection
+        title="Scope"
+        description="Admin is global. Pick a Business Profile only when editing org placement or licenses."
+      >
         <div className="admin-cc-inline">
-          <SelectField
+          <AdminBusinessProfileSelect
             label="Business Profile (for org placement / licenses)"
-            value={businessProfileId ?? ""}
-            aria-label="Business Profile for catalog placement"
-            onChange={(e) => {
-              const v = Number(e.target.value);
-              changeProfile(Number.isInteger(v) && v > 0 ? v : null);
-            }}
-          >
-            <option value="">{profiles.length === 0 ? "No profiles" : "Select a Business Profile…"}</option>
-            {profiles.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.organizationName ? `${p.organizationName} — ` : ""}
-                {p.businessName}
-                {p.isDefault ? " (default)" : ""}
-              </option>
-            ))}
-          </SelectField>
+            value={businessProfileId}
+            options={profiles}
+            onChange={changeProfile}
+            emptyLabel="Platform view — select to scope…"
+          />
           <SelectField
             label="Tools / Products grouping"
             value={groupTools ? "on" : "off"}
@@ -630,7 +622,7 @@ export default function AdminToolsPage() {
         {needsOrganization ? (
           <p className="admin-cc-note-text" style={{ marginTop: 10 }}>
             Select a Business Profile to see Live/Hidden placement and licensed counts for that org. Product SKUs and
-            schemas are still editable platform-wide.
+            schemas are still editable platform-wide. Operator session selection is ignored here.
           </p>
         ) : null}
       </AdminSection>

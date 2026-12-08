@@ -1,6 +1,6 @@
 import { pool } from "../../db.js";
 import { getActiveOrgId } from "../request-context.js";
-import { orgEqualsSql } from "../platform-admin.js";
+import { isPlatformAdmin, orgEqualsSql } from "../platform-admin.js";
 
 let paymentTxnIdempotencyReady: Promise<void> | null = null;
 
@@ -54,7 +54,13 @@ export async function hasProcessedPaymentEvent(
   return Array.isArray(rows) && rows.length > 0;
 }
 
+/**
+ * SaaS payment overview for Admin Console.
+ * Platform supers get platform-wide txn/MRR aggregates and never inherit a single
+ * operator-session org subscription or billing line items.
+ */
 export async function getSaasPaymentSummary(days = 90) {
+  const platform = isPlatformAdmin();
   const orgId = getActiveOrgId();
   const orgSql = orgEqualsSql("organization_id");
 
@@ -63,7 +69,6 @@ export async function getSaasPaymentSummary(days = 90) {
      FROM org_subscriptions WHERE ${orgSql}`,
     { orgId },
   );
-  const sub = Array.isArray(subRows) ? subRows[0] : null;
 
   const [txnRows] = await pool.query(
     `SELECT id, type, status, amount_inr, provider, error_code, error_message, occurred_at
@@ -114,6 +119,39 @@ export async function getSaasPaymentSummary(days = 90) {
     };
   });
 
+  // Platform Admin: never pick a random first org subscription / session billing items.
+  if (platform) {
+    return {
+      subscription:
+        mrr > 0
+          ? {
+              planId: "platform",
+              status: "aggregate",
+              mrrInr: mrr,
+              currentPeriodStart: null as string | null,
+              currentPeriodEnd: null as string | null,
+              provider: null as string | null,
+            }
+          : null,
+      billingItems: [] as Array<{
+        toolId: string;
+        name: string;
+        unitPriceInr: number;
+        periodEnd: string | null;
+        source: string | null;
+      }>,
+      summary: {
+        collectedInr: collected,
+        successCount: success.length,
+        failedCount: failed.length,
+        failureRate: transactions.length ? failed.length / transactions.length : 0,
+      },
+      transactions,
+      invoices,
+    };
+  }
+
+  const sub = Array.isArray(subRows) ? subRows[0] : null;
   let billingItems: Array<{
     toolId: string;
     name: string;

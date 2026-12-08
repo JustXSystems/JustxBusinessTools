@@ -233,7 +233,14 @@ function normalizeToolPersonalUsage(raw: unknown): Record<string, boolean> {
   return out;
 }
 
-export function ConfigProvider({ children }: { children: ReactNode }) {
+export function ConfigProvider({
+  children,
+  /** Admin Console: load config for tool names etc., but never paint operator BP theme/layout. */
+  applyOperatorTheme = true,
+}: {
+  children: ReactNode;
+  applyOperatorTheme?: boolean;
+}) {
   const [config, setConfig] = useState<EffectiveConfig | null>(null);
   const [loading, setLoading] = useState(true);
   const liveConfirmedRef = useRef(false);
@@ -265,13 +272,18 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
   useLiveRefresh(refresh, { intervalMs: 45_000 });
 
   useEffect(() => {
+    if (!applyOperatorTheme) {
+      // Admin uses BosRoot theme; clear any leftover operator BP tokens from a prior shell.
+      applyThemeTokens(null);
+      return;
+    }
     applyThemeTokens(config?.theme as ThemeTokens | null | undefined);
-  }, [config?.theme]);
+  }, [applyOperatorTheme, config?.theme]);
 
   useEffect(() => {
+    if (!applyOperatorTheme) return;
     configureAppFlashDurations(config?.flashDisplay ?? null);
-  }, [config?.flashDisplay]);
-
+  }, [applyOperatorTheme, config?.flashDisplay]);
   const getToolDefinition = useCallback(
     (toolId: string) => config?.tools.find((t) => t.id === toolId),
     [config],

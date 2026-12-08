@@ -4,13 +4,18 @@ import { isPlatformAdmin } from "../platform-admin.js";
 
 type AgingBucket = { label: string; count: number; amount: number };
 
+/**
+ * Collections KPIs for Admin Console.
+ * Platform supers see platform-wide aggregates (never the operator session Business Profile).
+ * Non-platform callers stay scoped to the active profile.
+ */
 export async function getCollectionsSummary() {
+  const platform = isPlatformAdmin();
   const profileId = getActiveProfileId();
+  const profilePred = platform ? "1=1" : "business_profile_id = :profileId";
 
   const [rows] = await pool.query(
-    isPlatformAdmin()
-      ? `SELECT data FROM tool_records WHERE tool_id = 'paymenttracker'`
-      : `SELECT data FROM tool_records WHERE business_profile_id = :profileId AND tool_id = 'paymenttracker'`,
+    `SELECT data FROM tool_records WHERE tool_id = 'paymenttracker' AND ${profilePred}`,
     { profileId },
   );
 
@@ -69,14 +74,14 @@ export async function getCollectionsSummary() {
 
   const [docRows] = await pool.query(
     `SELECT SUM(grand_total) AS invoiced FROM document_records
-     WHERE business_profile_id = :profileId AND tool_id = 'invoice'`,
+     WHERE tool_id = 'invoice' AND ${profilePred}`,
     { profileId },
   );
   const invoiced = Array.isArray(docRows) ? docRows[0] : null;
   const invoicedTotal = Number((invoiced as { invoiced: number } | null)?.invoiced) || 0;
 
   const [amcRows] = await pool.query(
-    `SELECT data FROM tool_records WHERE business_profile_id = :profileId AND tool_id = 'amc'`,
+    `SELECT data FROM tool_records WHERE tool_id = 'amc' AND ${profilePred}`,
     { profileId },
   );
   let renewals30d = 0;

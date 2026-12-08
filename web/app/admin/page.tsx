@@ -348,7 +348,7 @@ export default function AdminDashboardPage() {
 
         <AdminSection
           title="Cash & plan"
-          description="Collections health and SaaS billing."
+          description="Platform-wide collections and SaaS billing (not tied to operator Business Profile)."
           actions={
             <>
               <Link href={adminDeepLink.payments()}>
@@ -383,12 +383,18 @@ export default function AdminDashboardPage() {
             <Card flat>
               <Grid cols={2} min={120} gap={8}>
                 <div>
-                  <div className="bos-text-caption">Plan</div>
-                  <strong>{data.subscription.planId}</strong>
+                  <div className="bos-text-caption">
+                    {data.subscription.planId === "platform" ? "Scope" : "Plan"}
+                  </div>
+                  <strong>
+                    {data.subscription.planId === "platform" ? "All organizations" : data.subscription.planId}
+                  </strong>
                 </div>
                 <div>
                   <div className="bos-text-caption">Status</div>
-                  <strong>{data.subscription.status}</strong>
+                  <strong>
+                    {data.subscription.status === "aggregate" ? "Platform total" : data.subscription.status}
+                  </strong>
                 </div>
                 <div>
                   <div className="bos-text-caption">MRR</div>
@@ -401,9 +407,18 @@ export default function AdminDashboardPage() {
               </Grid>
             </Card>
           ) : (
-            <p className="bos-text-muted" style={{ margin: 0, fontSize: 13 }}>
-              No org subscription row yet.
-            </p>
+            <Card flat>
+              <Grid cols={2} min={120} gap={8}>
+                <div>
+                  <div className="bos-text-caption">MRR</div>
+                  <strong>{inr(0)}</strong>
+                </div>
+                <div>
+                  <div className="bos-text-caption">Collected (90d)</div>
+                  <strong>{inr(data.payments.collectedInr)}</strong>
+                </div>
+              </Grid>
+            </Card>
           )}
         </AdminSection>
       </Grid>

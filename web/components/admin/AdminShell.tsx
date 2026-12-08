@@ -263,7 +263,7 @@ function AdminShellChrome({ children }: { children: ReactNode }) {
 
 export function AdminShell({ children }: { children: ReactNode }) {
   return (
-    <ConfigProvider>
+    <ConfigProvider applyOperatorTheme={false}>
       <BosRoot canvas className="admin-bos admin-bos-fill" defaultTheme="dark" skin="bos">
         <AdminShellChrome>{children}</AdminShellChrome>
       </BosRoot>

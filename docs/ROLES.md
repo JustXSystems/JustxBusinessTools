@@ -47,7 +47,7 @@ Legend: **R/W** = read + write / actions · **Read** = view · **—** = menu hi
 ### Platform super user (JBT Admin)
 
 - Opens **Admin Console** (`/admin`): Access Fabric, catalog, users, billing, integrations, etc.
-- Admin Console is **global** — it does **not** follow the operator app’s selected Business Profile. Themes, gateways, payment desk, subscriptions, catalog placement, and Access Fabric all require an explicit org/profile pick in the console when scoped.
+- Admin Console is **global** — it does **not** follow the operator app’s selected Business Profile (lists/KPIs are platform-wide; theme tokens from the operator session are not applied). Themes, gateways, payment desk, subscriptions, catalog placement, and Access Fabric all require an explicit org/profile pick in the console when scoped so you can switch tenants without leaving Admin.
 - **Access Fabric:** pick a Business Profile, readiness score, provision packs, lattice licenses, home surface, people reach.
 - **Operator entry is gated:** from Admin Console use **Enter as…** (`/enter`, or **Enter as…** on a profile) to pick a Business Profile **and** a required org role (Owner / Org Admin / Staff / Viewer). Without that act-as context, Operator routes (including standalone **`/bos`** and **`/ims`**) redirect to `/enter` and Operator APIs return `403 NEED_ACT_AS`. This enacts menus and capability gates for troubleshooting — it is **not** password/MFA user impersonation.
 - `/enter` lists approved non-archived profiles by default; pending/archived are view-only (server rejects act-as). Deep links with a missing `?profile=` show a warning.

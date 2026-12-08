@@ -1,5 +1,6 @@
 import { pool } from "../../db.js";
 import { getActiveOrgId, getActiveUserId } from "../request-context.js";
+import { isPlatformAdmin } from "../platform-admin.js";
 import { publishNotification } from "../notification-publish.js";
 
 export function jsonVal(value: unknown): Record<string, unknown> | unknown[] | null {
@@ -15,13 +16,29 @@ export function jsonVal(value: unknown): Record<string, unknown> | unknown[] | n
   return null;
 }
 
+/**
+ * Create a pending approval. Platform Admin Console must pass organizationId
+ * explicitly — never inherit the operator session org.
+ */
 export async function createApproval(input: {
   entityType: string;
   entityId: string;
   action: string;
   note?: string;
+  organizationId?: number;
 }): Promise<number> {
-  const orgId = getActiveOrgId();
+  const orgId =
+    input.organizationId != null && Number.isInteger(input.organizationId) && input.organizationId > 0
+      ? input.organizationId
+      : isPlatformAdmin()
+        ? 0
+        : getActiveOrgId();
+  if (!Number.isInteger(orgId) || orgId < 1) {
+    throw Object.assign(
+      new Error("organizationId required — Admin Console does not use the operator Business Profile selection"),
+      { status: 400 },
+    );
+  }
   const userId = getActiveUserId();
   const [result] = await pool.query(
     `INSERT INTO approval_requests
@@ -62,35 +79,48 @@ export async function createApproval(input: {
   return id;
 }
 
+/**
+ * Review an approval by id. Uses the row's organization_id (not the operator session org)
+ * so platform supers can decide cross-org requests.
+ */
 export async function reviewApproval(
   id: number,
   status: "approved" | "rejected",
   note?: string,
 ): Promise<void> {
   const userId = getActiveUserId();
-  const orgId = getActiveOrgId();
   const [rows] = await pool.query(
     `SELECT requested_by, organization_id, entity_type, entity_id, action
      FROM approval_requests WHERE id = :id LIMIT 1`,
     { id },
   );
   const prev = Array.isArray(rows) ? (rows[0] as Record<string, unknown> | undefined) : undefined;
+  if (!prev) {
+    throw Object.assign(new Error("Approval not found"), { status: 404 });
+  }
+
+  const rowOrgId = Number(prev.organization_id);
+  if (!isPlatformAdmin()) {
+    const sessionOrg = getActiveOrgId();
+    if (rowOrgId !== sessionOrg) {
+      throw Object.assign(new Error("Approval not found"), { status: 404 });
+    }
+  }
 
   await pool.query(
     `UPDATE approval_requests
      SET status = :status, reviewed_by = :userId, reviewed_at = CURRENT_TIMESTAMP, note = COALESCE(:note, note)
      WHERE id = :id AND organization_id = :orgId`,
-    { status, userId, note: note ?? null, id, orgId },
+    { status, userId, note: note ?? null, id, orgId: rowOrgId },
   );
 
-  const requesterId = prev?.requested_by == null ? null : Number(prev.requested_by);
-  const notifyOrgId = prev?.organization_id == null ? orgId : Number(prev.organization_id);
+  const requesterId = prev.requested_by == null ? null : Number(prev.requested_by);
   await publishNotification({
     eventType: "approval.decided",
     title: status === "approved" ? "Approval granted" : "Approval rejected",
-    body: `${String(prev?.entity_type ?? "request").replace(/_/g, " ")} · ${String(prev?.action ?? "review")} was ${status}${note ? `: ${note}` : "."}`,
+    body: `${String(prev.entity_type ?? "request").replace(/_/g, " ")} · ${String(prev.action ?? "review")} was ${status}${note ? `: ${note}` : "."}`,
     href: "/admin/approvals",
-    organizationId: notifyOrgId,
+    organizationId: rowOrgId,
     entityType: "approval_request",
     entityId: String(id),
     actorUserId: userId,
@@ -100,9 +130,9 @@ export async function reviewApproval(
     severity: status === "rejected" ? "urgent" : "info",
     expiresInHours: 168,
     meta: {
-      entityType: prev?.entity_type ?? null,
-      entityId: prev?.entity_id ?? null,
-      action: prev?.action ?? null,
+      entityType: prev.entity_type ?? null,
+      entityId: prev.entity_id ?? null,
+      action: prev.action ?? null,
     },
   });
 }

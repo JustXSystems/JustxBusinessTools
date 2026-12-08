@@ -123,7 +123,12 @@ router.post("/ops", async (req, res) => {
     },
   );
   const id = Number((result as { insertId: number }).insertId);
-  await createApproval({ entityType: "payment_op", entityId: String(id), action: "create" });
+  await createApproval({
+    entityType: "payment_op",
+    entityId: String(id),
+    action: "create",
+    organizationId: orgId,
+  });
   await logAudit("payment_op.create", "payment_op", String(id), { party }, req.ip);
   await notifyPaymentOps({
     organizationId: orgId,
