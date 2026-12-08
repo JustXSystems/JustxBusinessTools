@@ -48,6 +48,8 @@ import {
 import { capBatchIds } from "./batch-ids.js";
 import { customFieldsFromJson, mergeCustomFieldValues, normalizeCustomFieldDefs, type CustomFieldDef } from "./custom-fields.js";
 import { enqueueOpenDocChange, invoiceOpenDocPayload } from "../lib/hybrid-sync/index.js";
+import { webAppUrl } from "../lib/web-public-url.js";
+import { newPortalToken } from "./wave6-logic.js";
 import {
   GspError,
   buildIrnPayload,
@@ -2941,7 +2943,7 @@ export function registerSales(router: Router, deps: ImsDeps): void {
     const to = String(req.body?.to ?? "").trim();
     const cc = String(req.body?.cc ?? "").trim();
     const subject = String(req.body?.subject ?? "").trim();
-    const body = String(req.body?.message ?? req.body?.body ?? "").trim();
+    let body = String(req.body?.message ?? req.body?.body ?? "").trim();
     const html = typeof req.body?.html === "string" && req.body.html.trim() ? req.body.html.trim() : undefined;
     const replyTo = String(req.body?.replyTo ?? "").trim() || undefined;
     const fromName = String(req.body?.fromName ?? "").trim() || undefined;
@@ -2952,6 +2954,23 @@ export function registerSales(router: Router, deps: ImsDeps): void {
 
     if (!to) throw badRequest("Email To is required");
     if (!subject || !body) throw badRequest("Subject and message are required");
+
+    // Append customer portal payment/view link for issued tax invoices (#204).
+    if (row.status === "issued" && (row.doc_kind || "tax_invoice") !== "proforma") {
+      let token = row.portal_token?.trim() || null;
+      if (!token) {
+        token = newPortalToken();
+        await exec(deps.db, `UPDATE ims_invoices SET portal_token = :token WHERE tenant_id = :tenantId AND id = :id`, {
+          token,
+          tenantId: actor.tenantId,
+          id: row.id,
+        });
+      }
+      const payUrl = webAppUrl(`/ims/portal/${token}`);
+      if (!body.includes(payUrl) && !body.includes("/ims/portal/")) {
+        body = `${body}\n\nView invoice & pay online:\n${payUrl}`;
+      }
+    }
 
     if (!deps.host.sendEmail) {
       res.json({
@@ -3084,11 +3103,23 @@ export function registerSales(router: Router, deps: ImsDeps): void {
         }
         const invoiceNo = row.invoice_no;
         const subject = `${prefix ? `${prefix} · ` : ""}${invoiceNo} — ${settings.businessName || "Invoice"}`;
+        let token = row.portal_token?.trim() || null;
+        if (!token && (row.doc_kind || "tax_invoice") !== "proforma") {
+          token = newPortalToken();
+          await exec(deps.db, `UPDATE ims_invoices SET portal_token = :token WHERE tenant_id = :tenantId AND id = :id`, {
+            token,
+            tenantId: actor.tenantId,
+            id: row.id,
+          });
+        }
+        const payUrl = token ? webAppUrl(`/ims/portal/${token}`) : null;
         const body = [
           `Dear ${row.customer_name},`,
           "",
           `Please find invoice ${invoiceNo} for ${formatINR(money(row.grand_total))}.`,
           row.due_date ? `Due date: ${isoOf(row.due_date)}.` : null,
+          payUrl ? "" : null,
+          payUrl ? `View invoice & pay online:\n${payUrl}` : null,
           "",
           "Thank you.",
           settings.businessName || "",

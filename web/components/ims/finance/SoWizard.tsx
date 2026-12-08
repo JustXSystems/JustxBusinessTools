@@ -2,10 +2,11 @@
 
 import "../purchase/purchase.css";
 import { useState } from "react";
-import { Alert, Badge, Button, Card, DataTable, Field, FormGrid, Input, ProgressBar, Switch, Textarea, type BosColumn } from "@/components/bos";
+import { Alert, Badge, Button, Card, DataTable, Dialog, Field, FormGrid, Input, ProgressBar, Switch, Textarea, type BosColumn } from "@/components/bos";
 import { dateLabel, inr, num, qtyText } from "@/lib/ims/format";
 import { SO_BILLABLE_STATUSES, SO_OPEN_STATUSES, SO_WIZARD_STEPS, salesOrders, type SoDc, type SoDetail, type SoInvoiceInput, type SoLineProgress, type SoQtyPick, type SoWizardStep } from "@/lib/ims/sales-orders";
-import { useIms, useImsAction } from "../core";
+import { DcPaper } from "../bom/DcPaper";
+import { useIms, useImsAction, usePrint } from "../core";
 import { ConfirmDialog } from "../purchase/ui";
 
 type Pending = { kind: "approve" | "cancel"; dc: SoDc } | null;
@@ -131,6 +132,7 @@ function OrderStep({ detail }: { detail: SoDetail }) {
 function DeliveryStep({ detail, canDeliver, onChanged }: { detail: SoDetail; canDeliver: boolean; onChanged: (d: SoDetail) => void }) {
   const { session } = useIms();
   const { run, busy } = useImsAction();
+  const print = usePrint();
   const o = detail.order;
   const [qty, setQty] = useState<Record<number, string>>(() => defaultQty(detail));
   const [shipTo, setShipTo] = useState(o.shipToAddress ?? o.billToAddress ?? "");
@@ -139,6 +141,7 @@ function DeliveryStep({ detail, canDeliver, onChanged }: { detail: SoDetail; can
   const [notes, setNotes] = useState("");
   const [docDate, setDocDate] = useState(session.today);
   const [pending, setPending] = useState<Pending>(null);
+  const [printDc, setPrintDc] = useState<SoDc | null>(null);
   const picks = picksOf(qty, detail);
   const hasRemaining = detail.progress.some((p) => p.remaining > 0);
 
@@ -180,17 +183,25 @@ function DeliveryStep({ detail, canDeliver, onChanged }: { detail: SoDetail; can
       key: "actions",
       header: <span className="bos-sr-only">Actions</span>,
       align: "right",
-      cell: (d) =>
-        d.status === "draft" ? (
-          <span className="ims-row" style={{ gap: 6, flexWrap: "nowrap", justifyContent: "flex-end" }}>
-            <Button size="sm" variant="primary" disabled={Boolean(busy)} onClick={() => setPending({ kind: "approve", dc: d })}>
-              Approve
+      cell: (d) => (
+        <span className="ims-row" style={{ gap: 6, flexWrap: "nowrap", justifyContent: "flex-end" }}>
+          {d.status !== "cancelled" ? (
+            <Button size="sm" variant="ghost" icon="printer" onClick={() => setPrintDc(d)}>
+              Print
             </Button>
-            <Button size="sm" variant="ghost" disabled={Boolean(busy)} onClick={() => setPending({ kind: "cancel", dc: d })}>
-              Cancel
-            </Button>
-          </span>
-        ) : null,
+          ) : null}
+          {d.status === "draft" ? (
+            <>
+              <Button size="sm" variant="primary" disabled={Boolean(busy)} onClick={() => setPending({ kind: "approve", dc: d })}>
+                Approve
+              </Button>
+              <Button size="sm" variant="ghost" disabled={Boolean(busy)} onClick={() => setPending({ kind: "cancel", dc: d })}>
+                Cancel
+              </Button>
+            </>
+          ) : null}
+        </span>
+      ),
     },
   ];
 
@@ -242,6 +253,49 @@ function DeliveryStep({ detail, canDeliver, onChanged }: { detail: SoDetail; can
           This order is {o.status}. Challans can only be added while it is confirmed or partially delivered.
         </Alert>
       )}
+
+      {printDc ? (
+        <Dialog
+          open
+          onClose={() => setPrintDc(null)}
+          title={`Print ${printDc.docNo}`}
+          description="Packing slip / delivery challan for this sales order."
+          wide
+          actions={
+            <>
+              <Button variant="ghost" onClick={() => setPrintDc(null)}>
+                Close
+              </Button>
+              <Button variant="primary" icon="printer" onClick={print}>
+                Print
+              </Button>
+            </>
+          }
+        >
+          <DcPaper
+            model={{
+              docNo: printDc.docNo,
+              docDate: printDc.docDate,
+              status: printDc.status === "approved" ? "approved" : printDc.status === "cancelled" ? "cancelled" : "draft",
+              bomDocNo: o.soNo,
+              referenceLabel: "Sales order",
+              title: "PACKING SLIP / DELIVERY CHALLAN",
+              customerName: o.customerName,
+              shipTo: printDc.shipTo || o.shipToAddress || o.billToAddress,
+              transporter: printDc.transporter,
+              vehicleNo: printDc.vehicleNo,
+              notes: printDc.notes,
+              approvedByName: printDc.approvedByName,
+              lines: printDc.lines.map((l) => ({
+                description: l.name,
+                qty: l.qty,
+                unit: l.unit || "pcs",
+                remarks: l.sku ? `SKU ${l.sku}` : null,
+              })),
+            }}
+          />
+        </Dialog>
+      ) : null}
 
       <ConfirmDialog
         open={pending?.kind === "approve"}

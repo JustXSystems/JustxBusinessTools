@@ -54,7 +54,7 @@ Legend: ❌ missing · 🟡 partial · ✅ present
 | 16 | Shipping charges + GST | ✅ | ✅ | ✅ | ✅ | ✅ | P1 | 2 |
 | 17 | Price lists / customer levels | ✅ | ✅ | ✅ | ✅ | 🟡 sales price lists + party assign (BOM cards remain) | P1 | 5 |
 | 18 | Multi-currency + forex | ✅ | ✅ | ✅ | ✅ | ✅ doc currency + locked FX rate | P2 | 6 |
-| 19 | Email invoice + payment link | ✅ | ✅ | 🟡 | ✅ | ✅ Email Outbox (+ mailto fallback) | P1 | 4 |
+| 19 | Email invoice + payment link | ✅ | ✅ | 🟡 | ✅ | ✅ Email Outbox + portal pay link | P1 | 4 |
 | 20 | Customer portal | ✅ | 🟡 | ❌ | ✅ | ✅ magic link + UPI QR (no card) | P2 | 6 |
 | 21 | Invoice templates / branding | ✅ | 🟡 | ✅ | ✅ | 🟡 DocumentPaper | P2 | 5 |
 | 22 | Attachments on invoice | ✅ | ✅ | ❌ | ✅ | ✅ | P2 | 5 |
@@ -70,7 +70,7 @@ Legend: ❌ missing · 🟡 partial · ✅ present
 | 32 | **Down-payment / deposit invoice** | ✅ retainer | ✅ A/R DP | 🟡 | ✅ | ✅ retainer | P1 | 4 |
 | 33 | **Installment payment plans** | 🟡 | ✅ | ❌ | 🟡 | ✅ schedule on invoice | P2 | 6 |
 | 34 | **Document generation wizard** (batch invoice from deliveries) | 🟡 | ✅ | 🟡 | ❌ | ✅ SO DC → invoice batch | P1 | 5 |
-| 35 | **Packing slip from SO** | 🟡 | ✅ | 🟡 | ❌ | 🟡 DC | P2 | 5 |
+| 35 | **Packing slip from SO** | 🟡 | ✅ | 🟡 | ❌ | ✅ SO DC print / packing slip | P2 | 5 |
 | 36 | **Reserve invoice** | ❌ | ✅ | ❌ | ❌ | ❌ | P2 | 6 |
 | 37 | **Batch print / PDF pack** | ✅ | ✅ | ✅ | ✅ | 🟡 print pack | P2 | 5 |
 | 38 | **Invoice from timesheet / project** | ✅ | 🟡 | ❌ | ✅ | ❌ | P2 | 6 |

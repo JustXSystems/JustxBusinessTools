@@ -18,8 +18,12 @@ export type DcPaperModel = {
   docNo: string;
   docDate: string;
   status: BomDcStatus;
-  /** BOM document number shown as the reference on the challan. */
+  /** BOM / SO document number shown as the reference on the challan. */
   bomDocNo: string;
+  /** Meta label for the reference (default “BOM reference”). */
+  referenceLabel?: string;
+  /** Paper title (default DELIVERY CHALLAN). Use PACKING SLIP when printing as a packing slip. */
+  title?: string;
   quotationRef?: string | null;
   customerName: string;
   location?: string | null;
@@ -68,7 +72,7 @@ export function DcPaper({ model }: { model: DcPaperModel }) {
   const meta: Array<{ label: string; value: string }> = [
     { label: "Challan no.", value: model.docNo || "DC/…" },
     { label: "Challan date", value: dateLabel(model.docDate) },
-    { label: "BOM reference", value: model.bomDocNo || "—" },
+    { label: model.referenceLabel?.trim() || "BOM reference", value: model.bomDocNo || "—" },
     { label: "Verified by", value: model.verifiedByName?.trim() || "—" },
   ];
   if (model.quotationRef?.trim()) meta.push({ label: "Quotation", value: model.quotationRef.trim() });
@@ -78,11 +82,11 @@ export function DcPaper({ model }: { model: DcPaperModel }) {
   if (model.approvedByName?.trim()) meta.push({ label: "Approved by", value: model.approvedByName.trim() });
 
   return (
-    <article className="bos-inv-paper" aria-label="Delivery challan" style={{ position: "static" }}>
+    <article className="bos-inv-paper" aria-label={model.title?.trim() || "Delivery challan"} style={{ position: "static" }}>
       <div className="bos-inv-paper-top">
         <PaperBrandHead name={seller.name} logoUrl={seller.logoUrl} detail={sellerDetail(seller)} />
         <div style={{ textAlign: "right" }}>
-          <div className="bos-inv-paper-title">DELIVERY CHALLAN</div>
+          <div className="bos-inv-paper-title">{model.title?.trim() || "DELIVERY CHALLAN"}</div>
           {stamp ? (
             <span className="ims-paper-stamp" style={{ color: stamp.color }}>
               {stamp.text}
