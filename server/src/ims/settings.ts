@@ -1079,6 +1079,7 @@ const CLEAR_TABLES: ReadonlyArray<{ key: string; sql: string }> = [
   { key: "movements", sql: "DELETE FROM ims_movements WHERE tenant_id = :tenantId" },
   { key: "returns", sql: "DELETE FROM ims_returns WHERE tenant_id = :tenantId" },
   { key: "stockChecks", sql: "DELETE FROM ims_stock_checks WHERE tenant_id = :tenantId" },
+  { key: "timeEntries", sql: "DELETE FROM ims_time_entries WHERE tenant_id = :tenantId" },
   { key: "invoices", sql: "DELETE FROM ims_invoices WHERE tenant_id = :tenantId" },
   { key: "bills", sql: "DELETE FROM ims_bills WHERE tenant_id = :tenantId" },
   { key: "purchaseOrders", sql: "DELETE FROM ims_purchase_orders WHERE tenant_id = :tenantId" },

@@ -8,6 +8,7 @@ import { dateLabel, downloadCsv, inr, inrCompact, inrExact, pct } from "@/lib/im
 import { Loaded, PageHeader, RequirePerm, Stack, StatusBadge, SubTabs, useIms, useImsData, usePrint } from "../core";
 import { usePartyOptions } from "../shared/pickers";
 import { DocGenWizard } from "./DocGenWizard";
+import { TimesheetWizard } from "./TimesheetWizard";
 import { InvoiceEditor } from "./InvoiceEditor";
 import { InvoiceView } from "./InvoiceView";
 import { PosCounter } from "./Pos";
@@ -42,6 +43,12 @@ export const sourceBadge = (inv: Pick<ImsInvoice, "sourceTool" | "sourceLabel">)
         {inv.sourceLabel ? `BOM · ${inv.sourceLabel}` : "From BOM"}
       </Badge>
     );
+  if (inv.sourceTool === "timesheet")
+    return (
+      <Badge tag="mint" title="Created from billable time entries">
+        Timesheet
+      </Badge>
+    );
   if (inv.sourceTool)
     return (
       <Badge tag="lavender" title={`Created from ${inv.sourceTool}`}>
@@ -61,6 +68,7 @@ export function SalesModule() {
   });
   const [tab, setTab] = useState<Tab>(intent === "pos" ? "pos" : "invoices");
   const [docGenOpen, setDocGenOpen] = useState(false);
+  const [timesheetOpen, setTimesheetOpen] = useState(false);
 
   return (
     <RequirePerm perm="sales" what="invoices & billing">
@@ -76,6 +84,9 @@ export function SalesModule() {
             actions={
               tab === "invoices" ? (
                 <div className="ims-row">
+                  <Button size="sm" variant="secondary" onClick={() => setTimesheetOpen(true)}>
+                    From timesheet
+                  </Button>
                   <Button size="sm" variant="secondary" onClick={() => setDocGenOpen(true)}>
                     From deliveries
                   </Button>
@@ -90,6 +101,14 @@ export function SalesModule() {
             onCreated={(ids) => {
               setDocGenOpen(false);
               if (ids[0]) setView({ kind: "view", id: ids[0] });
+            }}
+          />
+          <TimesheetWizard
+            open={timesheetOpen}
+            onClose={() => setTimesheetOpen(false)}
+            onCreated={(id) => {
+              setTimesheetOpen(false);
+              setView({ kind: "view", id });
             }}
           />
           <SubTabs
