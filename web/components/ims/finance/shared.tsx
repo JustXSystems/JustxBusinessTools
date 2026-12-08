@@ -269,7 +269,7 @@ export function PaymentDialog({
   defaultMethod?: PayMethod;
   confirmLabel?: string;
   busy?: boolean;
-  onSubmit: (input: PaymentInput) => Promise<unknown>;
+  onSubmit: (input: PaymentInput | { payments: PaymentInput[] }) => Promise<unknown>;
 }) {
   return open ? (
     <PaymentForm
@@ -285,6 +285,8 @@ export function PaymentDialog({
     />
   ) : null;
 }
+
+type SplitRow = { key: string; amount: string; method: PayMethod; reference: string };
 
 function PaymentForm({
   title,
@@ -305,25 +307,48 @@ function PaymentForm({
   confirmLabel: string;
   busy?: boolean;
   onClose: () => void;
-  onSubmit: (input: PaymentInput) => Promise<unknown>;
+  onSubmit: (input: PaymentInput | { payments: PaymentInput[] }) => Promise<unknown>;
 }) {
-  const [amount, setAmount] = useState(balance != null ? String(balance) : "");
-  const [date, setDate] = useState(today);
   const { session } = useIms();
-  const [method, setMethod] = useState<PayMethod>(defaultMethod ?? defaultPayMethodFor(session.settings));
-  const [reference, setReference] = useState("");
+  const initialMethod = defaultMethod ?? defaultPayMethodFor(session.settings);
+  const [date, setDate] = useState(today);
   const [notes, setNotes] = useState("");
   const [touched, setTouched] = useState(false);
-  const value = round2(num(amount));
-  const error = !(value > 0) ? "Enter an amount more than zero" : balance != null && value > balance + 0.005 ? `That's more than the balance (${inrExact(balance)})` : date > today ? "Payments can't be dated in the future" : null;
-  const needsRef = method === "cheque" || method === "bank" || method === "upi";
+  const [splits, setSplits] = useState<SplitRow[]>([
+    { key: "s0", amount: balance != null ? String(balance) : "", method: initialMethod, reference: "" },
+  ]);
+
+  const parsed = splits.map((s) => ({ ...s, value: round2(num(s.amount)) }));
+  const total = round2(parsed.reduce((sum, s) => sum + (s.value > 0 ? s.value : 0), 0));
+  const error =
+    !parsed.some((s) => s.value > 0)
+      ? "Enter at least one amount more than zero"
+      : parsed.some((s) => s.amount !== "" && !(s.value > 0))
+        ? "Each split amount must be more than zero"
+        : balance != null && total > balance + 0.005
+          ? `That's more than the balance (${inrExact(balance)})`
+          : date > today
+            ? "Payments can't be dated in the future"
+            : null;
 
   const submit = async () => {
     setTouched(true);
     if (error) return;
-    const out = await onSubmit({ amount: value, date, method, reference: reference.trim() || null, notes: notes.trim() || null });
+    const payments: PaymentInput[] = parsed
+      .filter((s) => s.value > 0)
+      .map((s) => ({
+        amount: s.value,
+        date,
+        method: s.method,
+        reference: s.reference.trim() || null,
+        notes: notes.trim() || null,
+      }));
+    const out = await onSubmit(payments.length === 1 ? payments[0]! : { payments });
     if (out !== undefined) onClose();
   };
+
+  const updateSplit = (key: string, patch: Partial<SplitRow>) =>
+    setSplits((rows) => rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
 
   return (
     <Dialog
@@ -352,34 +377,93 @@ function PaymentForm({
           </div>
         ) : null}
         <FormGrid columns="1fr 1fr">
-          <Field label="Amount (₹) *" error={touched && error && !(value > 0 && (balance == null || value <= balance + 0.005)) ? error : undefined}>
-            {({ id, describedBy, invalid }) => (
-              <Input id={id} aria-describedby={describedBy} aria-invalid={invalid} type="number" min={0} step="0.01" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} autoFocus />
-            )}
-          </Field>
           <Field label="Date *" error={touched && date > today ? "Payments can't be dated in the future" : undefined}>
             {({ id, describedBy, invalid }) => <Input id={id} aria-describedby={describedBy} aria-invalid={invalid} type="date" max={today} value={date} onChange={(e) => setDate(e.target.value)} />}
           </Field>
-          <Field label="Method">{({ id, describedBy }) => <MethodSelect id={id} describedBy={describedBy} value={method} onChange={setMethod} />}</Field>
-          <Field label={method === "cheque" ? "Cheque no." : method === "upi" ? "UPI ref / UTR" : method === "bank" ? "UTR / reference" : "Reference (optional)"} hint={needsRef ? "Helps bank reconciliation" : undefined}>
-            {({ id, describedBy }) => <Input id={id} aria-describedby={describedBy} value={reference} onChange={(e) => setReference(e.target.value)} maxLength={80} />}
-          </Field>
-          <Field label="Notes (optional)" full>
+          <Field label="Notes (optional)">
             {({ id, describedBy }) => <Input id={id} aria-describedby={describedBy} value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} />}
           </Field>
         </FormGrid>
-        {balance != null && balance > 0 ? (
-          <div style={{ marginTop: 10 }}>
+
+        {splits.map((s, idx) => (
+          <FormGrid key={s.key} columns="1fr 1fr 1fr auto" className={idx > 0 ? "fin-split-row" : undefined}>
+            <Field
+              label={idx === 0 ? "Amount (₹) *" : `Split ${idx + 1}`}
+              error={touched && error && idx === 0 ? error : undefined}
+            >
+              {({ id, describedBy, invalid }) => (
+                <Input
+                  id={id}
+                  aria-describedby={describedBy}
+                  aria-invalid={invalid}
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  inputMode="decimal"
+                  value={s.amount}
+                  onChange={(e) => updateSplit(s.key, { amount: e.target.value })}
+                  autoFocus={idx === 0}
+                />
+              )}
+            </Field>
+            <Field label="Method">
+              {({ id, describedBy }) => (
+                <MethodSelect id={id} describedBy={describedBy} value={s.method} onChange={(m) => updateSplit(s.key, { method: m })} />
+              )}
+            </Field>
+            <Field label="Reference">
+              {({ id, describedBy }) => (
+                <Input id={id} aria-describedby={describedBy} value={s.reference} onChange={(e) => updateSplit(s.key, { reference: e.target.value })} maxLength={80} />
+              )}
+            </Field>
+            <div style={{ alignSelf: "end", paddingBottom: 2 }}>
+              {splits.length > 1 ? (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setSplits((rows) => rows.filter((r) => r.key !== s.key))}
+                  aria-label={`Remove split ${idx + 1}`}
+                >
+                  Remove
+                </Button>
+              ) : null}
+            </div>
+          </FormGrid>
+        ))}
+
+        <div className="ims-row" style={{ marginTop: 12, gap: 8, flexWrap: "wrap" }}>
+          {splits.length < 5 ? (
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() =>
+                setSplits((rows) => [
+                  ...rows,
+                  { key: `s${Date.now().toString(36)}`, amount: "", method: initialMethod, reference: "" },
+                ])
+              }
+            >
+              Add split
+            </Button>
+          ) : null}
+          {balance != null && balance > 0 ? (
             <QuickChips
-              label="Quick amounts"
+              label="Quick"
               options={[
                 { key: "full", label: `Full ${inrExact(balance)}` },
                 { key: "half", label: `Half ${inrExact(round2(balance / 2))}` },
               ]}
-              onPick={(k) => setAmount(String(k === "full" ? balance : round2(balance / 2)))}
+              onPick={(k) =>
+                setSplits([{ key: "s0", amount: String(k === "full" ? balance : round2(balance / 2)), method: initialMethod, reference: "" }])
+              }
             />
-          </div>
-        ) : null}
+          ) : null}
+          {splits.length > 1 ? (
+            <span className="ims-muted" style={{ marginLeft: "auto" }}>
+              Total {inrExact(total)}
+            </span>
+          ) : null}
+        </div>
       </div>
     </Dialog>
   );

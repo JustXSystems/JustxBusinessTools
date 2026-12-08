@@ -872,7 +872,8 @@ export const finance = {
   customerSummary: (customerId: string) => get<CustomerSummary>("/invoices/customer-summary", { customerId }),
   createInvoice: (input: InvoiceInput & { issue?: boolean }) => post<InvoiceDetail>("/invoices", input),
   updateInvoice: (id: string, input: InvoiceInput) => patch<InvoiceDetail>(`/invoices/${id}`, input),
-  issueInvoice: (id: string) => post<InvoiceDetail>(`/invoices/${id}/issue`),
+  issueInvoice: (id: string, input?: { payments?: PaymentInput[] }) =>
+    post<InvoiceDetail>(`/invoices/${id}/issue`, input?.payments?.length ? { payments: input.payments } : {}),
   approveInvoice: (id: string, note?: string | null) => post<InvoiceDetail>(`/invoices/${id}/approve`, { note: note || null }),
   rejectInvoice: (id: string, reason: string) => post<InvoiceDetail>(`/invoices/${id}/reject`, { reason }),
   withdrawInvoiceApproval: (id: string) => post<InvoiceDetail>(`/invoices/${id}/withdraw-approval`),
@@ -944,7 +945,8 @@ export const finance = {
     post<{ today: string; due: number; created: Array<{ profileId: string; invoiceId: string; invoiceNo: string }>; errors: Array<{ profileId: string; error: string }> }>(
       "/recurring-invoices/tick",
     ),
-  recordInvoicePayment: (id: string, input: PaymentInput) => post<InvoiceDetail>(`/invoices/${id}/payments`, input),
+  recordInvoicePayment: (id: string, input: PaymentInput | { payments: PaymentInput[] }) =>
+    post<InvoiceDetail>(`/invoices/${id}/payments`, input),
   recordReceipt: (input: PaymentInput & { partyId?: string | null; partyName: string; invoiceIds?: string[] }) =>
     post<{ applied: Array<{ invoiceId: string; invoiceNo: string; amount: number }>; onAccount: number }>("/receipts", input),
   voidPayment: (id: string) => del(`/payments/${id}`),

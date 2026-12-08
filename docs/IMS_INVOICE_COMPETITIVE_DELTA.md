@@ -74,7 +74,7 @@ Legend: ❌ missing · 🟡 partial · ✅ present
 | 36 | **Reserve invoice** | ❌ | ✅ | ❌ | ❌ | ❌ | P2 | 6 |
 | 37 | **Batch print / PDF pack** | ✅ | ✅ | ✅ | ✅ | ✅ print pack (page breaks) | P2 | 5 |
 | 38 | **Invoice from timesheet / project** | ✅ | 🟡 | ❌ | ✅ | ❌ | P2 | 6 |
-| 39 | **Split payment on create** | ✅ | ✅ | ✅ | ✅ | 🟡 POS | P2 | 5 |
+| 39 | **Split payment on create** | ✅ | ✅ | ✅ | ✅ | ✅ POS + invoice issue/record splits | P2 | 5 |
 | 40 | **MSME UDYAM on invoice** | 🟡 | ❌ | ✅ | — | ✅ | P2 | 5 |
 | 41 | **Godown / warehouse on line** | 🟡 | ✅ | ✅ | ❌ | ✅ line godown from taxonomy.locations | P2 | 5 |
 | 42 | **Auto-charge cards on recurring** | ✅ | ❌ | ❌ | ✅ | ⏭ skipped by design (no card capture) | P2 | 6 |

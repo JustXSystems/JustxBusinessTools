@@ -1291,6 +1291,50 @@ async function applyInvoicePayment(conn: PoolConnection, actor: ImsActor, row: I
   await allocateInvoicePlanPayment(conn, actor.tenantId, row.id, p.amount);
 }
 
+/** Apply one or more receipts against an issued tax invoice (running balance). */
+async function applyInvoicePaymentSplits(
+  conn: PoolConnection,
+  actor: ImsActor,
+  row: InvoiceRow,
+  payments: Array<{ amount: number; method: PayMethod; reference?: string | null; notes?: string | null; date?: string }>,
+  fallbackDate: string,
+): Promise<number> {
+  if (!payments.length) return 0;
+  if (row.status !== "issued") throw conflict("Payments can only be recorded against issued invoices");
+  if (!isArTaxInvoice(row.doc_kind)) throw conflict("Payments can only be recorded against tax invoices");
+  let live = row;
+  let applied = 0;
+  for (const p of payments) {
+    const date = p.date ?? fallbackDate;
+    await assertDayOpen(conn, actor.tenantId, date);
+    const balance = invoiceBalance({
+      status: live.status,
+      grandTotal: money(live.grand_total),
+      amountPaid: money(live.amount_paid),
+      creditApplied: money(live.credit_applied ?? 0),
+      docKind: live.doc_kind || "tax_invoice",
+    });
+    if (p.amount > balance + 0.005) throw badRequest(`Split total exceeds the balance due (${formatINR(balance)})`);
+    await applyInvoicePayment(conn, actor, live, {
+      amount: p.amount,
+      method: p.method,
+      reference: p.reference,
+      notes: p.notes,
+      date,
+    });
+    applied = round2(applied + p.amount);
+    live = {
+      ...live,
+      amount_paid: round2(money(live.amount_paid) + p.amount),
+    };
+  }
+  return applied;
+}
+
+const SplitPaymentsBody = z.object({
+  payments: z.array(PaymentInput).min(1).max(10),
+});
+
 const requireSalesRead = (res: Response) => requireAnyPerm(res, ["sales", "receivables"]);
 
 /* ---------- Receivables ---------- */
@@ -1660,8 +1704,17 @@ export function registerSales(router: Router, deps: ImsDeps): void {
   router.post("/invoices/:id/issue", async (req, res) => {
     const actor = actorOf(res);
     requirePerm(res, "sales");
+    const body = parse(z.object({ payments: z.array(PaymentInput).max(10).optional() }), req.body ?? {});
     const settings = await getSettings(deps, actor.tenantId);
-    const { invoiceNo, row, pendingApproval } = await tx(deps.db, (conn) => issueDraft(conn, actor, settings, req.params.id, "invoice"));
+    const today = todayISO();
+    const { invoiceNo, row, pendingApproval } = await tx(deps.db, async (conn) => {
+      const issued = await issueDraft(conn, actor, settings, req.params.id, "invoice");
+      if (!issued.pendingApproval && body.payments?.length) {
+        const fresh = await loadInvoiceRow(conn, actor.tenantId, issued.row.id, true);
+        await applyInvoicePaymentSplits(conn, actor, fresh, body.payments, today);
+      }
+      return issued;
+    });
     if (pendingApproval) {
       await recordEvent(deps, actor, {
         type: "invoice.pending_approval",
@@ -1674,7 +1727,7 @@ export function registerSales(router: Router, deps: ImsDeps): void {
         type: "invoice.issued",
         entityType: "invoice",
         entityId: row.id,
-        summary: `Issued invoice ${invoiceNo} to ${row.customer_name} (${formatINR(money(row.grand_total))})${row.source_tool && row.source_tool !== "pos" ? ` · from ${row.source_tool}` : ""}`,
+        summary: `Issued invoice ${invoiceNo} to ${row.customer_name} (${formatINR(money(row.grand_total))})${row.source_tool && row.source_tool !== "pos" ? ` · from ${row.source_tool}` : ""}${body.payments?.length ? ` · ${body.payments.length} payment(s)` : ""}`,
       });
       await autoPushIrn(deps, actor, row.id, req.ip);
     }
@@ -2482,34 +2535,27 @@ export function registerSales(router: Router, deps: ImsDeps): void {
     res.status(204).end();
   });
 
-  /* Money received against one invoice. */
+  /* Money received against one invoice (single or split methods). */
   router.post("/invoices/:id/payments", async (req, res) => {
     const actor = actorOf(res);
     requireAnyPerm(res, ["sales", "receivables"]);
-    const input = parse(PaymentInput, req.body);
-    const date = input.date ?? todayISO();
+    const raw = req.body ?? {};
+    const split = Array.isArray(raw.payments) ? parse(SplitPaymentsBody, raw) : null;
+    const payments = split?.payments ?? [parse(PaymentInput, raw)];
+    const today = todayISO();
     const row = await tx(deps.db, async (conn) => {
       const r = await loadInvoiceRow(conn, actor.tenantId, req.params.id, true);
-      if (r.status !== "issued") throw conflict("Payments can only be recorded against issued invoices");
-      if (!isArTaxInvoice(r.doc_kind)) throw conflict("Payments can only be recorded against tax invoices");
-      const balance = invoiceBalance({
-        status: r.status,
-        grandTotal: money(r.grand_total),
-        amountPaid: money(r.amount_paid),
-        creditApplied: money(r.credit_applied ?? 0),
-        docKind: r.doc_kind || "tax_invoice",
-      });
-      if (input.amount > balance + 0.005) throw badRequest(`That's more than the balance due (${formatINR(balance)})`);
-      await assertDayOpen(conn, actor.tenantId, date);
-      await applyInvoicePayment(conn, actor, r, { ...input, date });
+      await applyInvoicePaymentSplits(conn, actor, r, payments, today);
       return r;
     });
+    const total = round2(payments.reduce((s, p) => s + p.amount, 0));
+    const methods = [...new Set(payments.map((p) => p.method.toUpperCase()))].join("+");
     await recordEvent(deps, actor, {
       type: "invoice.payment",
       entityType: "invoice",
       entityId: row.id,
-      summary: `Received ${formatINR(input.amount)} (${input.method.toUpperCase()}) from ${row.customer_name} against ${row.invoice_no}`,
-      payload: { amount: input.amount, method: input.method, reference: input.reference },
+      summary: `Received ${formatINR(total)} (${methods}) from ${row.customer_name} against ${row.invoice_no}${payments.length > 1 ? ` · ${payments.length} splits` : ""}`,
+      payload: { amount: total, payments },
     });
     res.status(201).json(await invoiceDetail(deps, actor.tenantId, row.id));
   });

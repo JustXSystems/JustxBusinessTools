@@ -561,7 +561,14 @@ function InvoiceBody({
         balance={inv.balance}
         today={session.today}
         busy={busy === "pay"}
-        onSubmit={(input) => run("pay", () => finance.recordInvoicePayment(inv.id, input), { success: `Payment of ${money(input.amount)} recorded` })}
+        onSubmit={(input) => {
+          const total =
+            "payments" in input ? input.payments.reduce((s, p) => s + p.amount, 0) : input.amount;
+          const n = "payments" in input ? input.payments.length : 1;
+          return run("pay", () => finance.recordInvoicePayment(inv.id, input), {
+            success: n > 1 ? `Recorded ${n} payments · ${money(total)}` : `Payment of ${money(total)} recorded`,
+          });
+        }}
       />
       <EInvoiceAssociateDialog
         open={dlg === "einvoice"}

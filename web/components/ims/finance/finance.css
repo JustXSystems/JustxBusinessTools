@@ -3,6 +3,7 @@
 /* Wider dialogs for editors and detail views (the kit's wide dialog is 460px). */
 .bos .bos-dialog-wide:has(.fin-xl) { width: min(900px, 100%); }
 .bos .bos-dialog-wide:has(.fin-lg) { width: min(640px, 100%); }
+.bos .fin-split-row { margin-top: 12px; }
 
 /* Sections inside forms */
 .bos .fin-section { padding: 14px 0 4px; border-top: 1px solid var(--bos-border-soft); }
