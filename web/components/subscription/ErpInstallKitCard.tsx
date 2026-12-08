@@ -494,11 +494,18 @@ export function ErpInstallKitCard({
                       onClick={() => void generateKit("zip")}
                       className={BTN_PRIMARY}
                     >
-                      {generating === "zip"
-                        ? "Preparing kit…"
-                        : activeKit
-                          ? `Download ${platformLabel} kit again →`
-                          : `Download ${platformLabel} kit (.zip) →`}
+                      {generating === "zip" ? (
+                        "Preparing kit…"
+                      ) : (
+                        <>
+                          <span className="tm-cta-full">
+                            {activeKit
+                              ? `Download ${platformLabel} kit again →`
+                              : `Download ${platformLabel} kit (.zip) →`}
+                          </span>
+                          <span className="tm-cta-short">{activeKit ? "Download again" : "Download kit"}</span>
+                        </>
+                      )}
                     </button>
                   </div>
                 </div>
@@ -519,7 +526,14 @@ export function ErpInstallKitCard({
                   <div className="ik-panel-actions">
                     {activeKit ? (
                       <button type="button" onClick={() => void copyCommand()} className={BTN_PRIMARY}>
-                        {copied ? "Copied ✓" : `Copy ${platformLabel} command →`}
+                        {copied ? (
+                          "Copied ✓"
+                        ) : (
+                          <>
+                            <span className="tm-cta-full">Copy {platformLabel} command →</span>
+                            <span className="tm-cta-short">Copy command</span>
+                          </>
+                        )}
                       </button>
                     ) : (
                       <button
@@ -528,7 +542,14 @@ export function ErpInstallKitCard({
                         onClick={() => void generateKit("cmd")}
                         className={BTN_PRIMARY}
                       >
-                        {generating === "cmd" ? "Generating…" : `Generate ${platformLabel} command →`}
+                        {generating === "cmd" ? (
+                          "Generating…"
+                        ) : (
+                          <>
+                            <span className="tm-cta-full">Generate {platformLabel} command →</span>
+                            <span className="tm-cta-short">Generate</span>
+                          </>
+                        )}
                       </button>
                     )}
                   </div>

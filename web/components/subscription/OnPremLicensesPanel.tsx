@@ -324,7 +324,18 @@ export function OnPremLicensesPanel({
                       type="button"
                       className={`btn btn-sm ${lic.hybridSync?.enabled ? "btn-ghost" : "btn-secondary"}`}
                       disabled={hybridBusyId === lic.id}
-                      onClick={() => void toggleHybridSync(lic, !lic.hybridSync?.enabled)}
+                      onClick={() => {
+                        const enabling = !lic.hybridSync?.enabled;
+                        if (
+                          !enabling &&
+                          !window.confirm(
+                            "Pause Hybrid sync for this server?\n\nCloud and On-Premise will stop exchanging parties, items, and draft documents until you enable sync again. Nothing already synced is deleted.",
+                          )
+                        ) {
+                          return;
+                        }
+                        void toggleHybridSync(lic, enabling);
+                      }}
                     >
                       {hybridBusyId === lic.id
                         ? "Saving…"

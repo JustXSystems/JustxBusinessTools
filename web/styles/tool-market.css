@@ -1036,6 +1036,160 @@
   margin-top: auto;
 }
 
+.tm-billing {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.tm-billing-next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border-hair);
+  background: var(--glass-1);
+  color: var(--text-hi);
+}
+.tm-billing-next.is-warn {
+  border-color: color-mix(in srgb, var(--warning, #f59e0b) 45%, transparent);
+  background: color-mix(in srgb, var(--warning, #f59e0b) 10%, var(--glass-1));
+}
+.tm-billing-next.is-ok {
+  border-color: color-mix(in srgb, var(--success, #10b981) 35%, transparent);
+  background: color-mix(in srgb, var(--success, #10b981) 8%, var(--glass-1));
+}
+.tm-billing-next-kicker {
+  margin: 0 0 2px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-mid);
+}
+.tm-billing-next strong {
+  display: block;
+  font-size: 14px;
+}
+.tm-billing-next p {
+  margin: 4px 0 0;
+  max-width: 62ch;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-mid);
+}
+
+.tm-billing-nav {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px;
+}
+.tm-billing-nav button {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  margin: 0;
+  padding: 10px 12px;
+  text-align: left;
+  cursor: pointer;
+  color: var(--text-mid);
+  background: var(--glass-2);
+  border: 1px solid var(--border-hair);
+  border-radius: var(--radius);
+  transition: border-color 0.15s, background 0.15s, color 0.15s;
+}
+.tm-billing-nav button:hover {
+  color: var(--text-hi);
+  border-color: var(--border-hair-strong);
+}
+.tm-billing-nav button.is-active {
+  color: var(--text-hi);
+  background: rgba(var(--accent-rgb), 0.12);
+  border-color: rgba(var(--accent-rgb), 0.45);
+  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.12);
+}
+.tm-billing-nav-label {
+  font-size: 13px;
+  font-weight: 750;
+}
+.tm-billing-nav-hint {
+  font-size: 11px;
+  color: var(--text-mid);
+}
+.tm-billing-nav button.is-active .tm-billing-nav-hint {
+  color: var(--text-mid);
+}
+
+.tm-billing-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.tm-disclose {
+  border: 1px solid var(--border-hair);
+  border-radius: var(--radius);
+  background: var(--glass-1);
+  overflow: hidden;
+}
+.tm-disclose-toggle {
+  appearance: none;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  padding: 12px 14px;
+  text-align: left;
+  cursor: pointer;
+  color: var(--text-hi);
+  background: transparent;
+  border: 0;
+}
+.tm-disclose-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.tm-disclose-copy strong {
+  font-size: 13.5px;
+}
+.tm-disclose-copy em {
+  font-style: normal;
+  font-size: 12px;
+  color: var(--text-mid);
+}
+.tm-disclose-chevron {
+  flex: none;
+  font-size: 11px;
+  font-weight: 750;
+  color: var(--accent);
+}
+.tm-disclose-body {
+  padding: 0 14px 14px;
+  border-top: 1px solid var(--border-hair);
+  padding-top: 14px;
+}
+
+.tm-cta-short {
+  display: none;
+}
+@media (max-width: 640px) {
+  .tm-cta-full {
+    display: none;
+  }
+  .tm-cta-short {
+    display: inline;
+  }
+}
+
 .tm-billing-block {
   display: flex;
   flex-direction: column;

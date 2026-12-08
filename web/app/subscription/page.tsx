@@ -7,15 +7,9 @@ import { useAuth } from "@/components/auth/AuthProvider";
 import { useToast } from "@/components/common/ToastProvider";
 import { usePlatformConfig } from "@/components/config/ConfigProvider";
 import { BillingStepper } from "@/components/subscription/BillingStepper";
-import { BillingHistoryPanel } from "@/components/subscription/BillingHistoryPanel";
-import { OnPremLicensesPanel } from "@/components/subscription/OnPremLicensesPanel";
-import { OnPremPricingCards } from "@/components/subscription/OnPremPricingCards";
-import { ErpInstallKitCard } from "@/components/subscription/ErpInstallKitCard";
-import { DrPlaybookPanel } from "@/components/migration/DrPlaybookPanel";
-import { TenantMigrationWizard } from "@/components/migration/TenantMigrationWizard";
-import { CategoryTierComparison } from "@/components/subscription/CategoryTierComparison";
-import { CatalogPlansPanel } from "@/components/subscription/CatalogPlansPanel";
+import { BillingTab } from "@/components/subscription/BillingTab";
 import { StoreCartDock } from "@/components/subscription/StoreCartDock";
+import { parseBillingSection, type BillingSection } from "@/lib/billing-section";
 import { annualSavingsFromMonths } from "@/lib/annual-savings";
 import { DiscoverTab } from "@/components/market/DiscoverTab";
 import { MarketStatusStrip } from "@/components/market/MarketStatusStrip";
@@ -106,6 +100,7 @@ export default function SubscriptionPage() {
   const deepLinkPackRef = useRef<string | null>(null);
 
   const [tab, setTab] = useState<MarketTab>("discover");
+  const [billingSection, setBillingSection] = useState<BillingSection>("payments");
   const [searchQuery, setSearchQuery] = useState("");
   const [filter, setFilter] = useState<DiscoverFilter>("all");
   const [category, setCategory] = useState<string | null>(null);
@@ -173,6 +168,7 @@ export default function SubscriptionPage() {
     setCartErpModesKey(serializeCartErpModes(readCartErpModes()));
     const params = new URLSearchParams(window.location.search);
     setTab(parseMarketTab(params.get("tab")));
+    setBillingSection(parseBillingSection(params.get("section")));
     const addParam = params.get("add");
     const packParam = params.get("pack")?.trim();
     const cycleParam = params.get("cycle");
@@ -449,6 +445,21 @@ export default function SubscriptionPage() {
       const url = new URL(window.location.href);
       if (next === "discover") url.searchParams.delete("tab");
       else url.searchParams.set("tab", next);
+      if (next !== "billing") url.searchParams.delete("section");
+      window.history.replaceState(null, "", url.toString());
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function changeBillingSection(next: BillingSection) {
+    setBillingSection(next);
+    setTab("billing");
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set("tab", "billing");
+      if (next === "payments") url.searchParams.delete("section");
+      else url.searchParams.set("section", next);
       window.history.replaceState(null, "", url.toString());
     } catch {
       /* ignore */
@@ -460,6 +471,7 @@ export default function SubscriptionPage() {
       try {
         const params = new URLSearchParams(window.location.search);
         setTab(parseMarketTab(params.get("tab")));
+        setBillingSection(parseBillingSection(params.get("section")));
       } catch {
         /* ignore */
       }
@@ -1111,124 +1123,33 @@ export default function SubscriptionPage() {
                   ensureErpInCart(sku, "saas");
                   changeTab("discover");
                 }}
-                onManageOnPrem={() => changeTab("billing")}
+                onManageOnPrem={() => changeBillingSection("install")}
               />
             ) : null}
 
             {tab === "billing" ? (
-              <div className="tm-billing">
-                <section className="tm-billing-block">
-                  <header className="tm-billing-head">
-                    <p className="card-label">Payments</p>
-                    <h2>Invoices &amp; receipts</h2>
-                    <p className="tm-billing-lead">
-                      Review charges for this workspace and download a printable receipt after each successful payment.
-                    </p>
-                  </header>
-                  <BillingHistoryPanel refreshKey={subscription.serverTime} policy={policy} />
-                </section>
-
-                {catalog.some((s) => isErpSaasToolId(s.toolId)) ? (
-                  <section className="tm-billing-block">
-                    <header className="tm-billing-head">
-                      <p className="card-label">IMS &amp; BOS</p>
-                      <h2>Where should new ERP licenses run?</h2>
-                      <p className="tm-billing-lead">
-                        Choose the default for tools you add next. Items already in your cart keep their own edition
-                        until you change them on the card.
-                      </p>
-                    </header>
-                    <div className="tm-deploy">
-                      <div className="tm-deploy-copy">
-                        <strong>Selected: {erpDeploymentCopy(erpMode).title}</strong>
-                        <p>
-                          {erpDeploymentCopy(erpMode).blurb}
-                          {policy.erpHybridPurchaseEnabled
-                            ? " Most teams pick Cloud or On-Premise first; Hybrid is only for special setups."
-                            : ""}
-                        </p>
-                      </div>
-                      <div className="tm-cycle" role="group" aria-label="Default IMS and BOS deployment">
-                        {(
-                          (policy.erpHybridPurchaseEnabled
-                            ? ["saas", "onprem", "both"]
-                            : ["saas", "onprem"]) as ErpDeploymentMode[]
-                        ).map((mode) => (
-                          <button
-                            key={mode}
-                            type="button"
-                            className={erpMode === mode ? "is-active" : ""}
-                            title={
-                              mode === "both"
-                                ? "Advanced option for a first hybrid purchase (cloud + on-premise together). Do not use this to re-bill an on-premise license you already hold."
-                                : erpDeploymentCopy(mode).blurb
-                            }
-                            onClick={() => {
-                              // Seeds the default for new cart adds only — existing lines keep their edition.
-                              setErpMode(writeErpDeploymentMode(mode));
-                            }}
-                          >
-                            {erpDeploymentCopy(mode).title}
-                            {mode === "both" ? " · advanced" : ""}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  </section>
-                ) : null}
-
-                <section className="tm-billing-block">
-                  <header className="tm-billing-head">
-                    <p className="card-label">Self-hosted</p>
-                    <h2>On-Premise ERP</h2>
-                    <p className="tm-billing-lead">
-                      Run IMS, BOS, or the Suite on your own server. Use the kit to install, move data safely between
-                      Cloud and On-Premise, and manage server licenses here.
-                    </p>
-                  </header>
-                  <OnPremPricingCards
-                    pricing={subscription ? subscription.onpremPricing ?? null : undefined}
-                    heading="On-Premise price list"
-                    subheading="Pick IMS, BOS, or Suite. Optional support and services are listed separately."
-                  />
-                  <ErpInstallKitCard />
-                  {billingAllowed ? (
-                    <>
-                      <TenantMigrationWizard surface="saas" compact />
-                      <DrPlaybookPanel surface="saas" compact />
-                    </>
-                  ) : null}
-                  <OnPremLicensesPanel annualDurationDays={policy.annualDurationDays} />
-                </section>
-
-                <section className="tm-billing-block">
-                  <CatalogPlansPanel
-                    plans={subscription.plans ?? []}
-                    currentAccessMode={subscription.accessMode}
-                    billingCycle={effectiveBillingCycle}
-                    annualMonths={policy.defaultAnnualMonths}
-                  />
-                </section>
-
-                {policy.showTierComparisonMatrix ? (
-                  <section className="tm-billing-block">
-                    <CategoryTierComparison
-                      currentCategory={userCategory}
-                      branchCount={subscription.branchCount ?? user?.branches?.length ?? 1}
-                      billingCycle={effectiveBillingCycle}
-                      onSelectCycle={handleCycleChange}
-                      annualMonths={policy.defaultAnnualMonths}
-                      gstRatePct={policy.gstRatePct}
-                      gstPricingMode={policy.gstPricingMode}
-                      sacCode={policy.sacCode}
-                      categoryDiscountPct={policy.categoryDiscountPct}
-                      enterpriseMinBranches={policy.enterpriseMinBranches}
-                      stackEarlyRenewalDays={policy.stackEarlyRenewalDays}
-                      annualEnabled={policy.annualEnabled}
-                    />
-                  </section>
-                ) : null}
-              </div>
+              <BillingTab
+                section={billingSection}
+                onSection={changeBillingSection}
+                onBrowseDiscover={() => changeTab("discover")}
+                onOpenCheckout={() => router.push("/subscription/checkout")}
+                catalog={catalog}
+                plans={subscription.plans ?? []}
+                policy={policy}
+                erpMode={erpMode}
+                onErpMode={(mode) => setErpMode(writeErpDeploymentMode(mode))}
+                billingCycle={effectiveBillingCycle}
+                onSelectCycle={handleCycleChange}
+                billingAllowed={billingAllowed}
+                hasPendingPayment={pending?.status === "pending"}
+                hasPaymentHistoryHint={(subscription.mrrInr ?? 0) > 0 || licensedPaidCount > 0}
+                serverTime={subscription.serverTime}
+                onpremPricing={subscription ? subscription.onpremPricing ?? null : undefined}
+                currentAccessMode={subscription.accessMode}
+                userCategory={userCategory}
+                branchCount={subscription.branchCount ?? user?.branches?.length ?? 1}
+                annualMonths={policy.defaultAnnualMonths}
+              />
             ) : null}
           </div>
         </>

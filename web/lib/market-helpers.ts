@@ -8,7 +8,7 @@ export const MARKET_TABS: ReadonlyArray<{ id: MarketTab; label: string; hint: st
   { id: "discover", label: "Discover", hint: "Find & add tools" },
   { id: "packs", label: "Packs", hint: "Bundles that save money" },
   { id: "mytools", label: "My Tools", hint: "What your organization owns" },
-  { id: "billing", label: "Billing & deployment", hint: "Invoices, on-premise, comparison" },
+  { id: "billing", label: "Billing", hint: "Payments, install, plans" },
 ];
 
 /** Read `?tab=` (accepts a few friendly aliases); anything unknown falls back to Discover. */

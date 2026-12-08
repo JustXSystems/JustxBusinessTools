@@ -493,3 +493,15 @@
   color: var(--text-mid);
   font-size: 13px;
 }
+
+.ik-shell .tm-cta-short {
+  display: none;
+}
+@media (max-width: 640px) {
+  .ik-shell .tm-cta-full {
+    display: none;
+  }
+  .ik-shell .tm-cta-short {
+    display: inline;
+  }
+}

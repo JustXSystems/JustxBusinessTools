@@ -282,6 +282,28 @@ export function TenantMigrationWizard({ surface, tenantId, compact }: Props) {
       ? summary.schemaFingerprint === targetFingerprint
       : null;
 
+  const stepHelp =
+    step === "direction"
+      ? "Pick whether you are sending data out or bringing an archive in."
+      : step === "scope"
+        ? "Choose which product data to include, then continue when row counts look right."
+        : step === "secure"
+          ? direction === "export"
+            ? "Set a strong password you will share only for this move, then download the archive."
+            : "Enter the archive password and choose the file, then preview before anything is written."
+          : step === "review"
+            ? "Preview first. Apply only when the preview looks correct — replace mode can clear matching tables."
+            : "Transfer finished. Verify the destination, then start another move only if needed.";
+
+  function confirmApplyImport() {
+    const wipeNote = replaceExisting
+      ? " Matching tables on this workspace will be cleared first."
+      : " Existing rows are kept; incoming rows are added or updated.";
+    return window.confirm(
+      `Apply this import to ${hereLabel} now?${wipeNote}\n\nUsers, seats, billing, and licenses will not move. This cannot be undone from this screen — use your backup if you need to reverse.`,
+    );
+  }
+
   return (
     <section className="tmig" data-compact={compact ? "1" : undefined} aria-label="ERP data migration wizard">
       <header className="tmig-head">
@@ -299,14 +321,27 @@ export function TenantMigrationWizard({ surface, tenantId, compact }: Props) {
             disabled={busy}
             onClick={() => {
               void downloadMigrationAuditCsv(surface, { tenantId }).catch((err) =>
-                setError(err instanceof Error ? err.message : "Audit export failed"),
+                setError(
+                  err instanceof Error
+                    ? err.message
+                    : "Could not download the audit log. Try again or ask an admin.",
+                ),
               );
             }}
           >
-            Download audit log (CSV)
+            <span className="tm-cta-full">Download audit log (CSV)</span>
+            <span className="tm-cta-short">Audit CSV</span>
           </Button>
         </div>
       </header>
+
+      <div className="tmig-sticky-help" aria-live="polite">
+        <strong>
+          You are here · Step {activeIdx + 1} of {steps.length}
+          {steps[activeIdx] ? ` — ${steps[activeIdx].label}` : ""}
+        </strong>
+        <span>{stepHelp}</span>
+      </div>
 
       <nav className="tmig-steps" aria-label="Migration steps">
         {steps.map((s, i) => (
@@ -321,8 +356,16 @@ export function TenantMigrationWizard({ surface, tenantId, compact }: Props) {
       </nav>
 
       {error ? (
-        <Alert tone="coral" title="Migration blocked">
-          {error}
+        <Alert tone="coral" title="We could not continue">
+          <p style={{ margin: 0 }}>{error}</p>
+          <details className="tmig-error-details">
+            <summary>What you can try</summary>
+            <ul>
+              <li>Check the password and that you picked the correct archive file.</li>
+              <li>Confirm both sides are on a compatible product version.</li>
+              <li>If this keeps failing, download the audit log and share it with support.</li>
+            </ul>
+          </details>
         </Alert>
       ) : null}
 
@@ -417,7 +460,8 @@ export function TenantMigrationWizard({ surface, tenantId, compact }: Props) {
               Back
             </Button>
             <Button variant="secondary" onClick={() => void loadPreflight(scope)} disabled={busy}>
-              Refresh row counts
+              <span className="tm-cta-full">Refresh row counts</span>
+              <span className="tm-cta-short">Refresh</span>
             </Button>
             <Button variant="primary" onClick={() => setStep("secure")} disabled={busy || !preflight}>
               Continue
@@ -476,13 +520,29 @@ export function TenantMigrationWizard({ surface, tenantId, compact }: Props) {
                 <input
                   type="checkbox"
                   checked={replaceExisting}
-                  onChange={(e) => setReplaceExisting(e.target.checked)}
+                  onChange={(e) => {
+                    const next = e.target.checked;
+                    if (
+                      next &&
+                      !window.confirm(
+                        "Clear matching tables before import?\n\nRows in the same tables on this workspace will be removed first. IMS-only / BOS-only never wipe the other product. Shared customers and suppliers are still updated in place unless the archive is Suite.",
+                      )
+                    ) {
+                      return;
+                    }
+                    setReplaceExisting(next);
+                  }}
                 />
                 <span>
                   Clear matching tables on this workspace before importing. IMS-only or BOS-only never deletes the other
                   product. Shared customers/suppliers are updated in place (not wiped) unless the archive is Suite.
                 </span>
               </label>
+              {replaceExisting ? (
+                <Alert tone="amber" title="Replace mode is on">
+                  Preview the import first. You will be asked again before anything is written.
+                </Alert>
+              ) : null}
             </>
           ) : null}
 
@@ -504,11 +564,25 @@ export function TenantMigrationWizard({ surface, tenantId, compact }: Props) {
             </Button>
             {direction === "export" ? (
               <Button variant="primary" disabled={busy || !passphraseOk} onClick={() => void runExport()}>
-                {busy ? "Creating archive…" : `Download ${scope.toUpperCase()} archive`}
+                {busy ? (
+                  "Creating archive…"
+                ) : (
+                  <>
+                    <span className="tm-cta-full">Download {scope.toUpperCase()} archive</span>
+                    <span className="tm-cta-short">Download</span>
+                  </>
+                )}
               </Button>
             ) : (
               <Button variant="primary" disabled={busy || !passphraseOk || !file} onClick={() => void runInspect()}>
-                {busy ? "Opening archive…" : "Open & preview archive"}
+                {busy ? (
+                  "Opening archive…"
+                ) : (
+                  <>
+                    <span className="tm-cta-full">Open &amp; preview archive</span>
+                    <span className="tm-cta-short">Preview</span>
+                  </>
+                )}
               </Button>
             )}
           </div>
@@ -618,14 +692,31 @@ export function TenantMigrationWizard({ surface, tenantId, compact }: Props) {
               Back
             </Button>
             <Button variant="secondary" disabled={busy || summary.empty} onClick={() => void runDryImport()}>
-              {busy && !dryResult ? "Previewing…" : "Preview import (no changes)"}
+              {busy && !dryResult ? (
+                "Previewing…"
+              ) : (
+                <>
+                  <span className="tm-cta-full">Preview import (no changes)</span>
+                  <span className="tm-cta-short">Preview</span>
+                </>
+              )}
             </Button>
             <Button
               variant="primary"
               disabled={busy || !dryResult || !canApplyReplace || Boolean(summary.empty)}
-              onClick={() => void runLiveImport()}
+              onClick={() => {
+                if (!confirmApplyImport()) return;
+                void runLiveImport();
+              }}
             >
-              {busy && dryResult ? "Importing…" : "Apply import now"}
+              {busy && dryResult ? (
+                "Importing…"
+              ) : (
+                <>
+                  <span className="tm-cta-full">Apply import now</span>
+                  <span className="tm-cta-short">Apply</span>
+                </>
+              )}
             </Button>
           </div>
         </div>
