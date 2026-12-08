@@ -54,14 +54,19 @@ export function FormGrid({
   children,
   columns,
   className,
+  style,
 }: {
   children: ReactNode;
   /** CSS grid-template-columns override (default two columns, max 640px). */
   columns?: string;
   className?: string;
+  style?: CSSProperties;
 }) {
   return (
-    <div className={cx("bos-form-grid", columns && "bos-form-grid-custom", className)} style={columns ? ({ "--bos-form-cols": columns } as CSSProperties) : undefined}>
+    <div
+      className={cx("bos-form-grid", columns && "bos-form-grid-custom", className)}
+      style={{ ...(columns ? ({ "--bos-form-cols": columns } as CSSProperties) : null), ...style }}
+    >
       {children}
     </div>
   );

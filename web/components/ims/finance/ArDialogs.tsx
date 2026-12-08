@@ -626,7 +626,10 @@ export function CollectionsPanel({
             today={session.today}
             defaultMethod="bank"
             busy={busy === "pay"}
-            onSubmit={(input) => run("pay", () => finance.recordInvoicePayment(inv.id, input), { success: `Payment of ${inrExact(input.amount)} recorded` })}
+            onSubmit={(input) => {
+              const amount = "payments" in input ? input.payments.reduce((s, p) => s + p.amount, 0) : input.amount;
+              return run("pay", () => finance.recordInvoicePayment(inv.id, input), { success: `Payment of ${inrExact(amount)} recorded` });
+            }}
           />
           {dlg === "remind" ? <ReminderDialog invoices={[inv]} reminders={reminders} businessName={businessName} onClose={() => setDlg(null)} /> : null}
           {dlg === "promise" ? <PromiseDialog invoice={inv} today={session.today} onClose={() => setDlg(null)} /> : null}
