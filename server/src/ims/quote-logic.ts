@@ -458,6 +458,22 @@ export function remainingProgressCap(billedPct: number, milestones: BillingMiles
   return round2(Math.max(0, ceiling - billed));
 }
 
+/**
+ * Attribute a fixed-amount milestone into progress % of the order grand total.
+ * Caps at remaining progress so amount bills don't silently overshoot 100%.
+ */
+export function amountMilestoneProgressPct(
+  amount: number,
+  orderGrandTotal: number,
+  remainingPct: number,
+): number {
+  const amt = Math.max(0, Number(amount) || 0);
+  const total = Math.max(0, Number(orderGrandTotal) || 0);
+  if (amt <= 0 || total <= 0) return 0;
+  const raw = round2((amt / total) * 100);
+  return round2(Math.max(0, Math.min(remainingPct, raw)));
+}
+
 /** Pick a milestone by seq, or null. */
 export function milestoneBySeq(milestones: BillingMilestone[], seq: number | null | undefined): BillingMilestone | null {
   if (seq == null) return null;

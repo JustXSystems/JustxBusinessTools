@@ -356,7 +356,11 @@ function InvoiceStep({ detail, onChanged, onOpenInvoice }: { detail: SoDetail; o
         <div className="bos-stack" style={{ gap: 8 }}>
           <span className="ims-strong">Progress billing from quote milestones</span>
           <p className="ims-faint">
-            Already billed {o.progressBilledPct ?? 0}% of planned progress. Pick a milestone to invoice that share of remaining qty (or a fixed amount line).
+            Already billed {o.progressBilledPct ?? 0}% of planned progress
+            {(o.billedMilestoneSeqs?.length ?? 0) > 0
+              ? ` · milestones ${(o.billedMilestoneSeqs ?? []).join(", ")} done`
+              : ""}
+            . Pick a milestone to invoice that share of remaining qty (or a fixed ₹ line attributed into progress %).
           </p>
           <div className="ims-row" style={{ gap: 8, flexWrap: "wrap" }}>
             {(o.billingMilestones ?? []).map((m) => {

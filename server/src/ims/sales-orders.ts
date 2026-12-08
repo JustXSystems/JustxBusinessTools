@@ -10,6 +10,7 @@ import { computeTotals, formatINR, gstStateName, intraStateFor, round2, todayISO
 import { exceedingDiscountPct } from "./module-configs.js";
 import { loadParty } from "./parties.js";
 import {
+  amountMilestoneProgressPct,
   assertMilestoneNotBilled,
   billedMilestoneSeqsFromJson,
   milestoneBySeq,
@@ -811,6 +812,21 @@ export function registerSalesOrders(router: Router, deps: ImsDeps): void {
     const qtys = resolve(ctx);
     const so = ctx.row;
     const settings = await getSettings(deps, actor.tenantId);
+    // Prefer the order's own line GST (party/item truth) over a blind settings default.
+    const amountGstRate = (() => {
+      const fromLines = ctx.lines.map((l) => Number(l.gstRate)).filter((n) => Number.isFinite(n) && n >= 0);
+      if (fromLines.length) return fromLines[0]!;
+      return settings.defaultGstRate ?? 18;
+    })();
+    const orderGrand = round2(money(so.grand_total));
+    const attributedAmountPct =
+      amountMilestone != null
+        ? amountMilestoneProgressPct(
+            amountMilestone.amount!,
+            orderGrand,
+            remainingProgressCap(Number(so.progress_billed_pct) || 0, milestones),
+          )
+        : 0;
     const invoiceLines = amountMilestone
       ? [
           {
@@ -822,7 +838,7 @@ export function registerSalesOrders(router: Router, deps: ImsDeps): void {
             qty: 1,
             rate: amountMilestone.amount!,
             discountPct: 0,
-            gstRate: settings.defaultGstRate ?? 18,
+            gstRate: amountGstRate,
           },
         ]
       : qtys.map((q) => {
@@ -859,7 +875,7 @@ export function registerSalesOrders(router: Router, deps: ImsDeps): void {
         roundToRupee: false,
         notes: `Sales order ${so.so_no}${so.customer_po_ref ? ` · Customer PO ${so.customer_po_ref}` : ""}${progressLabel ? ` · ${progressLabel}` : ""}`,
         terms: so.terms,
-        progressPct: progressPct,
+        progressPct: progressPct ?? (attributedAmountPct > 0 ? attributedAmountPct : null),
         progressLabel,
         issue: input.issue === true,
         sourceTool: "ims_so",
@@ -888,11 +904,12 @@ export function registerSalesOrders(router: Router, deps: ImsDeps): void {
         },
         afterInsert: async (conn, invoiceId) => {
           await exec(conn, `UPDATE ims_invoices SET sales_order_id = :soId WHERE tenant_id = :tenantId AND id = :invoiceId`, { tenantId: actor.tenantId, soId, invoiceId });
-          if (progressPct != null) {
+          const pctBump = progressPct != null ? progressPct : attributedAmountPct > 0 ? attributedAmountPct : null;
+          if (pctBump != null) {
             await exec(
               conn,
               `UPDATE ims_sales_orders SET progress_billed_pct = LEAST(100, progress_billed_pct + :pct) WHERE tenant_id = :tenantId AND id = :soId`,
-              { tenantId: actor.tenantId, soId, pct: progressPct },
+              { tenantId: actor.tenantId, soId, pct: pctBump },
             );
           }
           if (input.milestoneSeq != null) {

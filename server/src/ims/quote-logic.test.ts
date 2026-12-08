@@ -10,6 +10,7 @@ import {
   normalizeImsQuoteSettings,
   parseQuoteTrailingSeq,
   quoteEngMeta,
+  amountMilestoneProgressPct,
   remainingProgressCap,
   scaleQtysByProgressPct,
 } from "./quote-logic.js";
@@ -148,6 +149,13 @@ describe("billing milestones", () => {
     expect(remainingProgressCap(0, ms)).toBe(100);
     expect(remainingProgressCap(40, ms)).toBe(60);
     expect(remainingProgressCap(100, ms)).toBe(0);
+  });
+
+  it("attributes amount milestones into progress % of order total", () => {
+    expect(amountMilestoneProgressPct(25000, 100000, 100)).toBe(25);
+    expect(amountMilestoneProgressPct(25000, 100000, 10)).toBe(10); // capped by remaining
+    expect(amountMilestoneProgressPct(0, 100000, 100)).toBe(0);
+    expect(amountMilestoneProgressPct(5000, 0, 100)).toBe(0);
   });
 
   it("scales qtys by progress pct", () => {
