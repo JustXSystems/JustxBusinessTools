@@ -44,6 +44,7 @@ import {
   type ReminderRuleKey,
   docSeriesCode,
 } from "./logic.js";
+import { capBatchIds } from "./batch-ids.js";
 import { GspError, buildIrnPayload, cancelIrn, pushIrn, type IrnResult } from "./einvoice/gsp.js";
 import { loadGsp, logSync, noteGspOutcome } from "./integrations.js";
 import { assertDocRequiredFields } from "./doc-required-fields.js";
@@ -1916,6 +1917,32 @@ export function registerSales(router: Router, deps: ImsDeps): void {
     requireAnyPerm(res, ["sales", "integrations", "audit"]);
     await pushInvoiceIrn(deps, actor, req.params.id, req.ip);
     res.json(await invoiceDetail(deps, actor.tenantId, req.params.id));
+  });
+
+  /** Batch IRP push for Sales multi-select. Caps at printPackMax (1–200); failures are isolated per id. */
+  router.post("/invoices/e-invoice/push-batch", async (req, res) => {
+    const actor = actorOf(res);
+    requireAnyPerm(res, ["sales", "integrations", "audit"]);
+    const input = parse(z.object({ ids: z.array(z.string().uuid()).min(1).max(200) }), req.body ?? {});
+    const settings = await getSettings(deps, actor.tenantId);
+    const max = Math.max(1, Math.min(200, Number(settings.printPackMax) || 25));
+    const ids = capBatchIds(input.ids, max);
+    const ok: string[] = [];
+    const failed: Array<{ id: string; error: string }> = [];
+    for (const id of ids) {
+      try {
+        await pushInvoiceIrn(deps, actor, id, req.ip);
+        ok.push(id);
+      } catch (err) {
+        failed.push({ id, error: err instanceof Error ? err.message : "Push failed" });
+      }
+    }
+    res.json({
+      ok,
+      failed,
+      max,
+      capped: input.ids.length > ids.length || new Set(input.ids).size > ids.length,
+    });
   });
 
   router.post("/invoices/:id/e-invoice/mark-cancelled", async (req, res) => {

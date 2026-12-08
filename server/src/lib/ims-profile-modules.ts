@@ -74,6 +74,8 @@ const PATH_MODULE_RULES: ReadonlyArray<{ prefix: string; anyOf: ReadonlyArray<Im
   { prefix: "/receipts", anyOf: ["sales", "receivables"] },
   { prefix: "/payments", anyOf: ["sales", "receivables", "payables"] },
   { prefix: "/parties", anyOf: ["parties", "purchase", "sales", "receivables", "payables", "ledger"] },
+  { prefix: "/price-lists", anyOf: ["settings", "sales", "parties", "purchase"] },
+  { prefix: "/custom-fields", anyOf: ["settings", "sales", "parties"] },
   { prefix: "/closing", anyOf: ["closing"] },
   { prefix: "/expenses", anyOf: ["ledger", "closing"] },
   { prefix: "/ledger", anyOf: ["ledger"] },

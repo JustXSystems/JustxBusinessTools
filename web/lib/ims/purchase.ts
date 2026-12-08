@@ -25,6 +25,8 @@ export type Party = PartyOption & {
   accountManagerId: number | null;
   accountManagerName: string | null;
   tags: string[];
+  priceListId?: string | null;
+  customFields?: Record<string, string | number | boolean | null>;
   notes: string | null;
   active: boolean;
   createdAt: string | null;
@@ -49,6 +51,8 @@ export type PartyInput = {
   openingBalance?: number | null;
   accountManagerId?: number | null;
   tags?: string[];
+  priceListId?: string | null;
+  customFields?: Record<string, string | number | boolean | null>;
   notes?: string | null;
   active?: boolean;
 };

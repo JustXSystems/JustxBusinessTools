@@ -739,6 +739,7 @@ export type PartyOption = {
   stateCode: string | null;
   paymentTermsDays: number | null;
   creditLimit: number | null;
+  priceListId?: string | null;
 };
 
 /* ---------- Endpoints ---------- */

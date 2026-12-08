@@ -6,6 +6,7 @@ import { Alert, Button, Dialog, Field, FormGrid, Input, Segmented, Select, Texta
 import { ims, type PartyKind } from "@/lib/ims/api";
 import { inr } from "@/lib/ims/format";
 import { purchase, type Party, type PartyInput } from "@/lib/ims/purchase";
+import { priceLists } from "@/lib/ims/price-lists";
 import { GST_STATES, gstinPlace, isValidGstin, stateCodeOf } from "@/lib/ims/settings";
 import { useImsAction, useImsData } from "../core";
 
@@ -26,6 +27,7 @@ type Form = {
   balanceAmount: string;
   accountManagerId: string;
   tags: string;
+  priceListId: string;
   notes: string;
 };
 
@@ -46,6 +48,7 @@ const toForm = (p: Party | null, kind: PartyKind): Form => ({
   balanceAmount: p?.openingBalance ? String(Math.abs(p.openingBalance)) : "",
   accountManagerId: p?.accountManagerId == null ? "" : String(p.accountManagerId),
   tags: p?.tags.join(", ") ?? "",
+  priceListId: p?.priceListId ?? "",
   notes: p?.notes ?? "",
 });
 
@@ -96,6 +99,7 @@ function PartyForm({ onClose, party, defaultKind, lockKind, onSaved }: { onClose
   const [f, setF] = useState<Form>(() => toForm(party, defaultKind));
   const [touched, setTouched] = useState(false);
   const team = useImsData(() => ims.team().then((r) => r.members.filter((m) => m.active)), []);
+  const lists = useImsData(() => priceLists.list().then((r) => r.priceLists.filter((l) => l.active)), []);
   const errors = validate(f);
   const shown = touched ? errors : {};
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((s) => ({ ...s, [k]: v }));
@@ -127,6 +131,7 @@ function PartyForm({ onClose, party, defaultKind, lockKind, onSaved }: { onClose
         .split(",")
         .map((t) => t.trim())
         .filter(Boolean),
+      priceListId: f.kind === "supplier" ? null : f.priceListId || null,
       notes: nullable(f.notes),
     };
     const out = await run("party-save", () => (party ? purchase.updateParty(party.id, input) : purchase.createParty(input)), {
@@ -288,6 +293,21 @@ function PartyForm({ onClose, party, defaultKind, lockKind, onSaved }: { onClose
             {f.balanceType !== "none" ? (
               <Field label="Opening amount (₹) *" error={shown.balanceAmount}>
                 {({ id, describedBy, invalid }) => <Input id={id} aria-describedby={describedBy} aria-invalid={invalid} type="number" min={0} step="any" inputMode="decimal" value={f.balanceAmount} onChange={(e) => set("balanceAmount", e.target.value)} />}
+              </Field>
+            ) : null}
+            {f.kind !== "supplier" ? (
+              <Field label="Price list" hint="Used as the default sell rate when adding items on invoices and quotes" full>
+                {({ id, describedBy }) => (
+                  <Select id={id} aria-describedby={describedBy} value={f.priceListId} onChange={(e) => set("priceListId", e.target.value)}>
+                    <option value="">{lists.data === null ? "Loading…" : "Catalogue selling price"}</option>
+                    {(lists.data ?? []).map((l) => (
+                      <option key={l.id} value={l.id}>
+                        {l.name}
+                        {l.code ? ` (${l.code})` : ""}
+                      </option>
+                    ))}
+                  </Select>
+                )}
               </Field>
             ) : null}
             <Field label="Account manager" hint={team.data && !team.data.some((m) => m.isAccountManager) ? "Flag account managers in Settings → Team" : undefined}>

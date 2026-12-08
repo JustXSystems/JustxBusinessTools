@@ -5,6 +5,8 @@ import { Alert, Badge, Button, Card, Field, FormGrid, Input, Select, Switch, Tex
 import type { PartyOption } from "@/lib/ims/api";
 import { ims } from "@/lib/ims/api";
 import { commonCurrenciesFor, finance, fxPreview, gstStateName, GST_STATES, intraStateFor, normalizeCurrencyCode, parseCurrencyCode, type InvoiceDetail, type InvoiceInput } from "@/lib/ims/finance";
+import { priceLists } from "@/lib/ims/price-lists";
+import { purchase } from "@/lib/ims/purchase";
 import { normalizePaymentTermPresets, termChipLabel } from "@/lib/ims/settings";
 import { addDaysISO, computeTotals, dateLabel, inrExact, moneyFmt, qtyText, round2 } from "@/lib/ims/format";
 import { DocRefLink } from "../bom/DocRefLink";
@@ -123,6 +125,11 @@ function EditorForm({ draft, onClose }: { draft: InvoiceDetail | null; onClose: 
   const salesperson = salespeople.find((m) => String(m.userId) === salespersonId) ?? null;
 
   const summary = useImsData(() => (customer.id ? finance.customerSummary(customer.id) : Promise.resolve(null)), [customer.id]);
+  const partyDetail = useImsData(
+    () => (customer.id ? purchase.party(customer.id).then((d) => d.party) : Promise.resolve(null)),
+    [customer.id],
+  );
+  const priceListId = party?.priceListId ?? partyDetail.data?.priceListId ?? null;
   const creditWarning = useMemo(() => {
     const s = summary.data;
     if (!s || s.creditLimit == null || s.creditLimit <= 0) return null;
@@ -527,6 +534,18 @@ function EditorForm({ draft, onClose }: { draft: InvoiceDetail | null; onClose: 
             readOnly={stockViaDc}
             currencyCode={currencyCode || baseCurrency}
             baseEquivalent={foreign && fxRateNum > 0 ? { code: baseCurrency, amount: fx.fxBaseTotal } : null}
+            resolveRate={
+              priceListId
+                ? async (item) => {
+                    try {
+                      const out = await priceLists.rate(priceListId, item.id);
+                      return out.rate.source === "price_list" ? out.rate.rate : null;
+                    } catch {
+                      return null;
+                    }
+                  }
+                : undefined
+            }
           />
           {touched && errors.lines ? (
             <p className="ims-neg" role="alert" style={{ fontSize: 12.5, margin: 0 }}>

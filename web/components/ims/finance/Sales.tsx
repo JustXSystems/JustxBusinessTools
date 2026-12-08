@@ -119,6 +119,8 @@ function InvoiceList({ onOpen, onNew }: { onOpen: (id: string) => void; onNew: (
   const [docKind, setDocKind] = useState<"" | InvoiceDocKind | "notes">("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [printIds, setPrintIds] = useState<string[] | null>(null);
+  const [irpBusy, setIrpBusy] = useState(false);
+  const [irpResult, setIrpResult] = useState<{ ok: string[]; failed: Array<{ id: string; error: string }>; capped: boolean; max: number } | null>(null);
   const customers = usePartyOptions("customer");
   const state = useImsData(
     () =>
@@ -277,6 +279,31 @@ function InvoiceList({ onOpen, onNew }: { onOpen: (id: string) => void; onNew: (
                 >
                   Print pack{liveSelected.size ? ` · ${Math.min(liveSelected.size, printPackMax)}` : ""}
                 </Button>
+                <Button
+                  size="sm"
+                  disabled={!liveSelected.size || irpBusy}
+                  onClick={() => {
+                    const ids = [...liveSelected].slice(0, printPackMax);
+                    setIrpBusy(true);
+                    void finance
+                      .pushEInvoiceBatch(ids)
+                      .then((r) => {
+                        setIrpResult(r);
+                        state.reload();
+                      })
+                      .catch((e) => {
+                        setIrpResult({
+                          ok: [],
+                          failed: [{ id: ids[0] ?? "", error: e instanceof Error ? e.message : "Batch push failed" }],
+                          capped: false,
+                          max: printPackMax,
+                        });
+                      })
+                      .finally(() => setIrpBusy(false));
+                  }}
+                >
+                  {irpBusy ? "Pushing IRP…" : `Push IRP${liveSelected.size ? ` · ${Math.min(liveSelected.size, printPackMax)}` : ""}`}
+                </Button>
               </div>
               <div className="ims-toolbar">
                 <PeriodSelect value={period} onChange={setPeriod} />
@@ -316,6 +343,30 @@ function InvoiceList({ onOpen, onNew }: { onOpen: (id: string) => void; onNew: (
               />
             </Card>
             {printIds ? <BatchInvoicePrint ids={printIds} onClose={() => setPrintIds(null)} /> : null}
+            {irpResult ? (
+              <Dialog open onClose={() => setIrpResult(null)} title="Batch IRP push">
+                <p className="ims-muted" style={{ marginTop: 0 }}>
+                  {irpResult.ok.length} pushed · {irpResult.failed.length} failed
+                  {irpResult.capped ? ` · capped at ${irpResult.max}` : ""}
+                </p>
+                {irpResult.failed.length ? (
+                  <ul style={{ margin: "8px 0 0", paddingLeft: 18, fontSize: 13 }}>
+                    {irpResult.failed.slice(0, 20).map((f) => (
+                      <li key={f.id}>
+                        <code>{f.id.slice(0, 8)}</code> — {f.error}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p style={{ marginBottom: 0 }}>All selected invoices were pushed successfully.</p>
+                )}
+                <div className="ims-row" style={{ marginTop: 16 }}>
+                  <Button variant="primary" onClick={() => setIrpResult(null)}>
+                    Done
+                  </Button>
+                </div>
+              </Dialog>
+            ) : null}
           </Stack>
         );
       }}

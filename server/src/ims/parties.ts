@@ -3,8 +3,9 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { actorOf, can, optText, parse, parsePatch, qstr, recordEvent, requirePerm, type ImsDeps } from "./context.js";
 import { exec, isoOf, likeOf, money, one, rows, tsOf, tx, type Queryable } from "./db.js";
-import { conflict, forbidden, notFound, type ImsActor } from "./host.js";
+import { badRequest, conflict, forbidden, notFound, type ImsActor } from "./host.js";
 import { syncBosPartyProjection } from "../parties/index.js";
+import { customFieldsFromJson, mergeCustomFieldValues, normalizeCustomFieldDefs, type CustomFieldDef } from "./custom-fields.js";
 import { OPEN_PO_STATUSES, isValidGstin, panFromGstin, resolvePartyState, round2, round3, stockStatus } from "./logic.js";
 
 export const PARTY_KINDS = ["supplier", "customer", "both"] as const;
@@ -29,6 +30,8 @@ type PartyRow = {
   account_manager_id: number | null;
   account_manager_name: string | null;
   tags: string | null;
+  price_list_id?: string | null;
+  custom_fields_json?: unknown;
   notes: string | null;
   active: number;
   created_at: string;
@@ -73,6 +76,8 @@ export function mapParty(r: PartyRow) {
     accountManagerId: r.account_manager_id == null ? null : Number(r.account_manager_id),
     accountManagerName: r.account_manager_name,
     tags: tagsOf(r.tags),
+    priceListId: r.price_list_id ?? null,
+    customFields: customFieldsFromJson(r.custom_fields_json),
     notes: r.notes,
     active: Boolean(r.active),
     createdAt: tsOf(r.created_at),
@@ -181,6 +186,8 @@ const PartyInput = z.object({
     )
     .optional(),
   notes: z.preprocess(blank, optText(4000)),
+  priceListId: z.string().uuid().nullable().optional(),
+  customFields: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])).optional(),
   active: z.boolean().optional(),
 });
 type PartyInputT = z.infer<typeof PartyInput>;
@@ -203,6 +210,8 @@ const COLUMN: Record<string, string> = {
   accountManagerId: "account_manager_id",
   accountManagerName: "account_manager_name",
   tags: "tags",
+  priceListId: "price_list_id",
+  customFields: "custom_fields_json",
   notes: "notes",
   active: "active",
 };
@@ -230,6 +239,38 @@ async function normalizeParty(deps: ImsDeps, actor: ImsActor, input: Partial<Par
     }
   }
   if (input.tags !== undefined) out.tags = [...new Set(input.tags)].join(", ").slice(0, 255) || null;
+  if (input.priceListId !== undefined && input.priceListId) {
+    const list = await one<{ id: string }>(
+      deps.db,
+      `SELECT id FROM ims_price_lists WHERE tenant_id = :tenantId AND id = :id AND active = 1 LIMIT 1`,
+      { tenantId: actor.tenantId, id: input.priceListId },
+    );
+    if (!list) throw badRequest("That price list isn't available");
+  }
+  if (input.customFields !== undefined) {
+    const defRows = await rows<{ field_key: string; label: string; field_type: string; required: number; show_on_doc: number; sort_no: number; active: number }>(
+      deps.db,
+      `SELECT field_key, label, field_type, required, show_on_doc, sort_no, active
+       FROM ims_custom_field_defs WHERE tenant_id = :tenantId AND entity = 'party'`,
+      { tenantId: actor.tenantId },
+    );
+    const defs: CustomFieldDef[] = normalizeCustomFieldDefs(
+      defRows.map((d) => ({
+        key: d.field_key,
+        label: d.label,
+        type: d.field_type,
+        required: Boolean(d.required),
+        showOnDoc: Boolean(d.show_on_doc),
+        sortNo: d.sort_no,
+        active: Boolean(d.active),
+      })),
+    );
+    try {
+      out.customFields = JSON.stringify(mergeCustomFieldValues(defs, input.customFields, { enforceRequired: true }));
+    } catch (err) {
+      throw badRequest(err instanceof Error ? err.message : "Invalid custom fields");
+    }
+  }
   if (input.openingBalance === null) out.openingBalance = 0;
   return out;
 }

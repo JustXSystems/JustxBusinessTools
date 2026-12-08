@@ -53,6 +53,7 @@ export function LineEditor({
   readOnly = false,
   currencyCode,
   baseEquivalent,
+  resolveRate,
 }: {
   lines: EditableLine[];
   onChange: (lines: EditableLine[]) => void;
@@ -66,6 +67,8 @@ export function LineEditor({
   currencyCode?: string;
   /** Base-currency equivalent of the grand total (foreign documents). */
   baseEquivalent?: { code: string; amount: number } | null;
+  /** Optional override for sell/buy rate (e.g. customer price list). */
+  resolveRate?: (item: ImsItem) => Promise<number | null> | number | null;
 }) {
   const money = (n: number) => moneyFmt(n, currencyCode);
   const { session } = useIms();
@@ -80,8 +83,19 @@ export function LineEditor({
   const remove = (key: string) => onChange(lines.filter((l) => l.key !== key));
   const addItem = (item: ImsItem) => {
     const existing = lines.find((l) => l.itemId === item.id);
-    if (existing) update(existing.key, { qty: num(existing.qty) + 1 });
-    else onChange([...lines.filter((l) => l.name.trim() || l.itemId), lineFromItem(item, price)]);
+    if (existing) {
+      update(existing.key, { qty: num(existing.qty) + 1 });
+      return;
+    }
+    const base = lineFromItem(item, price);
+    const next = [...lines.filter((l) => l.name.trim() || l.itemId), base];
+    onChange(next);
+    if (!resolveRate || price !== "selling") return;
+    const lineKeyId = base.key;
+    void Promise.resolve(resolveRate(item)).then((rate) => {
+      if (rate == null || !Number.isFinite(rate)) return;
+      onChange(next.map((l) => (l.key === lineKeyId ? { ...l, rate } : l)));
+    });
   };
 
   const query = q.trim().toLowerCase();

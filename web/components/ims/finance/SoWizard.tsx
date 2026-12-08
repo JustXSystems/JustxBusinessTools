@@ -4,7 +4,7 @@ import "../purchase/purchase.css";
 import { useState } from "react";
 import { Alert, Badge, Button, Card, DataTable, Field, FormGrid, Input, ProgressBar, Switch, Textarea, type BosColumn } from "@/components/bos";
 import { dateLabel, inr, num, qtyText } from "@/lib/ims/format";
-import { SO_BILLABLE_STATUSES, SO_OPEN_STATUSES, SO_WIZARD_STEPS, salesOrders, type SoDc, type SoDetail, type SoLineProgress, type SoQtyPick, type SoWizardStep } from "@/lib/ims/sales-orders";
+import { SO_BILLABLE_STATUSES, SO_OPEN_STATUSES, SO_WIZARD_STEPS, salesOrders, type SoDc, type SoDetail, type SoInvoiceInput, type SoLineProgress, type SoQtyPick, type SoWizardStep } from "@/lib/ims/sales-orders";
 import { useIms, useImsAction } from "../core";
 import { ConfirmDialog } from "../purchase/ui";
 
@@ -298,7 +298,7 @@ function InvoiceStep({ detail, onChanged, onOpenInvoice }: { detail: SoDetail; o
       return next;
     });
 
-  const create = async (body: { dcIds?: string[]; lines?: SoQtyPick[] }) => {
+  const create = async (body: SoInvoiceInput) => {
     const out = await run("so-invoice", () => salesOrders.invoice(o.id, { ...body, issue }), { success: issue ? "Invoice issued" : "Draft invoice created" });
     if (out) {
       onChanged(out);

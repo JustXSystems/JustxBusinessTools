@@ -52,7 +52,7 @@ Legend: ❌ missing · 🟡 partial · ✅ present
 | 14 | Partial invoice from order/DC | ✅ | ✅ | ✅ | 🟡 | ✅ SO/BOM DC links | P1 | 5–6 |
 | 15 | Invoice approval workflow | ✅ | ✅ | ❌ | 🟡 | ✅ | P1 | 4 |
 | 16 | Shipping charges + GST | ✅ | ✅ | ✅ | ✅ | ✅ | P1 | 2 |
-| 17 | Price lists / customer levels | ✅ | ✅ | ✅ | ✅ | 🟡 BOM rate cards | P1 | 5 |
+| 17 | Price lists / customer levels | ✅ | ✅ | ✅ | ✅ | 🟡 sales price lists + party assign (BOM cards remain) | P1 | 5 |
 | 18 | Multi-currency + forex | ✅ | ✅ | ✅ | ✅ | ✅ doc currency + locked FX rate | P2 | 6 |
 | 19 | Email invoice + payment link | ✅ | ✅ | 🟡 | ✅ | 🟡 mailto | P1 | 4 |
 | 20 | Customer portal | ✅ | 🟡 | ❌ | ✅ | ✅ magic link + UPI QR (no card) | P2 | 6 |
@@ -60,12 +60,12 @@ Legend: ❌ missing · 🟡 partial · ✅ present
 | 22 | Attachments on invoice | ✅ | ✅ | ❌ | ✅ | ✅ | P2 | 5 |
 | 23 | Salesperson override | ✅ | ✅ | ✅ | ✅ | ✅ | P2 | 3 |
 | 24 | Actual vs billed qty / free qty | ❌ | 🟡 | ✅ | ❌ | ❌ | P2 | 5 |
-| 25 | Bulk send / bulk IRP push | ✅ | ✅ Doc Gen Wizard | ✅ | 🟡 | ❌ | P1 | 5 |
+| 25 | Bulk send / bulk IRP push | ✅ | ✅ Doc Gen Wizard | ✅ | 🟡 | 🟡 batch IRP push (email bulk still ❌) | P1 | 5 |
 | 26 | Apply CN to open invoices | ✅ | ✅ | ✅ | ✅ | ✅ | P0 | 1 |
 | 27 | Journal / GL preview | ✅ | ✅ | ✅ | ✅ | 🟡 books | P2 | 5 |
 | 28 | Multi-GSTIN / branch series | ✅ | ✅ | ✅ | — | ❌ | P1 | 6 |
 | 29 | Scheduled send | ✅ | ❌ | ❌ | ✅ | ❌ | P2 | 6 |
-| 30 | Custom fields | ✅ | ✅ UDF | 🟡 | ✅ | ❌ | P2 | 6 |
+| 30 | Custom fields | ✅ | ✅ UDF | 🟡 | ✅ | 🟡 defs + JSON on party/invoice/quote | P2 | 6 |
 | 31 | **Dunning wizard / letters** | 🟡 reminders | ✅ | 🟡 | 🟡 | ✅ L1–L3 letter sequence + run history | P1 | 5–6 |
 | 32 | **Down-payment / deposit invoice** | ✅ retainer | ✅ A/R DP | 🟡 | ✅ | ✅ retainer | P1 | 4 |
 | 33 | **Installment payment plans** | 🟡 | ✅ | ❌ | 🟡 | ✅ schedule on invoice | P2 | 6 |
@@ -99,8 +99,8 @@ Shared UI: `DocumentPaper`, `LineEditor`, `InvoicePaper`, Sales SubTabs (`Invoic
 
 ## Next waves
 
-1. **5** — Sales Order module; progress from quote; batch IRP (single-invoice GSP push shipped); dunning letters; document gen wizard; attachments; price lists  
-2. **6** — shipped: customer portal, multi-currency, installments, multi-level dunning. Still open: multi-GSTIN, custom fields. Auto-charge is intentionally skipped (no card capture in IMS).
+1. **5** — Sales Order module; progress from quote; batch IRP + print pack; dunning letters; attachments; sales price lists  
+2. **6** — shipped: customer portal, multi-currency, installments, multi-level dunning, custom-field defs foundation. Still open: multi-GSTIN, full UDF editors on paper. Auto-charge is intentionally skipped (no card capture in IMS).
 
 ## Migrations
 
@@ -137,6 +137,9 @@ Shared UI: `DocumentPaper`, `LineEditor`, `InvoicePaper`, Sales SubTabs (`Invoic
 ## Acceptance (Wave 5d)
 
 - [x] Sales invoice list multi-select → **Print pack** (up to 25 papers)  
+- [x] Sales multi-select → **Push IRP** batch (`POST /invoices/e-invoice/push-batch`, capped by printPackMax)  
+- [x] Sales **price lists** + party assignment + rate resolve on invoice lines  
+- [x] **Custom field defs** (Settings → Price lists & fields) + JSON columns on party / invoice / quotation  
 
 ## Acceptance (Wave 6)
 

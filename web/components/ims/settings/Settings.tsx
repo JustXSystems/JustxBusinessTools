@@ -20,6 +20,7 @@ import { MapTab } from "./MapTab";
 import { OperationsSupportTab } from "./OperationsSupportTab";
 import type { SetDraft, SettingsErrors } from "./parts";
 import { RemindersTab } from "./RemindersTab";
+import { PricingFieldsTab } from "./PricingFieldsTab";
 import { SalesBillingTab } from "./SalesBillingTab";
 import { TeamTab } from "./TeamTab";
 
@@ -27,6 +28,7 @@ type Tab =
   | "business"
   | "documents"
   | "sales"
+  | "pricing"
   | "inventory"
   | "bom"
   | "enquiries"
@@ -44,6 +46,7 @@ const TABS: ReadonlyArray<{ value: Tab; label: string }> = [
   { value: "business", label: "Business" },
   { value: "documents", label: "Documents & numbering" },
   { value: "sales", label: "Sales & Billing" },
+  { value: "pricing", label: "Price lists & fields" },
   { value: "inventory", label: "Inventory & Purchasing" },
   { value: "bom", label: "BOM" },
   { value: "enquiries", label: "Enquiries" },
@@ -389,6 +392,8 @@ function SettingsEditor({ meta, initialTab }: { meta: ImsSettingsMeta; initialTa
           <DocumentsTab {...tabProps} />
         ) : tab === "sales" ? (
           <SalesBillingTab {...tabProps} />
+        ) : tab === "pricing" ? (
+          <PricingFieldsTab readOnly={readOnly} />
         ) : tab === "inventory" ? (
           <InventoryPurchasingTab {...tabProps} />
         ) : tab === "bom" ? (

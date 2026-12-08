@@ -880,6 +880,8 @@ export const finance = {
     input: { irn: string; ackNo?: string | null; ackAt?: string | null; signedQr?: string | null; ewayBillNo?: string | null; ewayValidUpto?: string | null },
   ) => post<InvoiceDetail>(`/invoices/${id}/e-invoice/associate`, input),
   pushEInvoice: (id: string) => post<InvoiceDetail>(`/invoices/${id}/e-invoice/push`),
+  pushEInvoiceBatch: (ids: string[]) =>
+    post<{ ok: string[]; failed: Array<{ id: string; error: string }>; max: number; capped: boolean }>("/invoices/e-invoice/push-batch", { ids }),
   markEInvoiceCancelled: (id: string, reason?: string | null) => post<InvoiceDetail>(`/invoices/${id}/e-invoice/mark-cancelled`, { reason }),
   deleteInvoice: (id: string) => del(`/invoices/${id}`),
 

@@ -4,6 +4,8 @@ import { registerAssistant } from "./assistant.js";
 import { registerFieldMap } from "./fieldmap.js";
 import { registerAudit } from "./audit.js";
 import { registerBom } from "./bom.js";
+import { registerCustomFields } from "./custom-fields-api.js";
+import { registerPriceLists } from "./price-lists.js";
 import { registerConnect } from "./connect.js";
 import type { ImsDeps } from "./context.js";
 import type { ImsDb } from "./db.js";
@@ -99,6 +101,8 @@ export function createImsRouter({ db, host, sources = [], catalogs = [] }: Creat
   registerWorkspace(router, deps);
   registerSettings(router, deps);
   registerFieldMap(router, deps);
+  registerPriceLists(router, deps);
+  registerCustomFields(router, deps);
   registerInventory(router, deps);
   registerParties(router, deps);
   registerPurchase(router, deps);
