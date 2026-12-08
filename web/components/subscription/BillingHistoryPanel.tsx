@@ -19,6 +19,21 @@ function escapeHtml(s: string): string {
     .replace(/"/g, "&quot;");
 }
 
+function formatPaymentStatus(status: string): string {
+  switch (status) {
+    case "approved":
+    case "success":
+      return "Paid";
+    case "pending":
+      return "Pending review";
+    case "rejected":
+    case "failed":
+      return "Failed";
+    default:
+      return status.replace(/_/g, " ");
+  }
+}
+
 function openPrintableReceipt(
   entry: BillingHistoryEntry,
   account: BillingHistoryPayload["account"],
@@ -171,11 +186,10 @@ export function BillingHistoryPanel({
   });
 
   return (
-    <section className="billing-history card">
+    <section className="billing-history card" aria-label="Payment history">
       <div className="sub-lines-head">
         <div>
-          <p className="card-label">Payment history</p>
-          <p className="muted" style={{ margin: "2px 0 0", fontSize: 12.5 }}>
+          <p className="muted" style={{ margin: 0, fontSize: 12.5 }}>
             {data?.account.hasGstin
               ? `Billed to your business GSTIN ${data.account.gstin}`
               : "Personal account receipts (add a GSTIN in Profile for business invoices)"}
@@ -227,7 +241,7 @@ export function BillingHistoryPanel({
                         approved ? "is-emerald" : rejected ? "is-amber" : "is-cyan"
                       }`}
                     >
-                      {entry.status}
+                      {formatPaymentStatus(entry.status)}
                     </span>
                     <span className="sub-status-chip is-cyan">
                       {entry.billingCycle === "year"

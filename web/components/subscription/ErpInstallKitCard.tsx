@@ -118,14 +118,12 @@ const PLATFORMS: PlatformInfo[] = [
 
 function StepHeading({ num, title, hint }: { num: number; title: string; hint?: ReactNode }) {
   return (
-    <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-      <h3 className="flex items-center gap-2.5 text-sm font-bold text-white">
-        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-teal-400/20 text-xs font-bold text-teal-200 ring-1 ring-teal-300/40">
-          {num}
-        </span>
+    <div className="ik-step-head">
+      <h3 className="ik-step-title">
+        <span className="ik-step-num">{num}</span>
         {title}
       </h3>
-      {hint ? <span className="text-[11px] text-slate-400">{hint}</span> : null}
+      {hint ? <span className="ik-step-hint">{hint}</span> : null}
     </div>
   );
 }
@@ -337,36 +335,27 @@ export function ErpInstallKitCard({
   const platformLabel = platformInfo.label;
 
   if (loading) {
-    return fullPage ? (
-      <div className="rounded-2xl border border-slate-700/60 bg-slate-950/60 p-6 text-sm text-slate-300">
-        Loading your installation kit status…
-      </div>
-    ) : null;
+    return fullPage ? <div className="ik-loading">Loading your installation kit status…</div> : null;
   }
   if (!eligibility?.eligible && !fullPage && !loadError) return null;
 
   const latestSession = sessions[0] ?? null;
   const canGenerate = canManageBilling(user);
+  const telemetryTone =
+    latestSession?.status === "completed" ? "is-ok" : latestSession?.status === "failed" ? "is-bad" : "is-run";
 
   return (
-    <section
-      className={`relative overflow-hidden rounded-2xl border p-5 sm:p-6 text-slate-100 shadow-2xl ${
-        fullPage
-          ? "border-teal-400/25 bg-gradient-to-br from-slate-950 via-[#071820] to-teal-950/50"
-          : "border-teal-400/25 bg-gradient-to-br from-slate-950 via-slate-900 to-teal-950/60"
-      }`}
-      aria-label="Justxsystems ERP Automated Installation Kit"
-    >
-      <div className="relative flex flex-col gap-6">
+    <section className={`ik-shell${fullPage ? " is-portal" : ""}`} aria-label="Justxsystems ERP Automated Installation Kit">
+      <div className="ik-body">
         {!fullPage ? (
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="flex items-start gap-3.5">
-              <div className="shrink-0 rounded-lg border border-teal-400/30 bg-slate-900/80 p-1.5 shadow-lg">
+          <header className="ik-head">
+            <div className="ik-head-brand">
+              <div className="ik-head-mark">
                 <img src={justxLogo} alt="Justxsystems" width={32} height={32} style={ICON_32} className="rounded object-contain" />
               </div>
-              <div className="space-y-1">
-                <h2 className="text-lg font-bold tracking-tight text-white">Install On-Premise ERP</h2>
-                <p className="max-w-2xl text-xs sm:text-sm text-slate-300">
+              <div className="ik-head-copy">
+                <h2>Install On-Premise ERP</h2>
+                <p>
                   Put your licensed IMS, BOS, or Suite on your own server. Choose the edition and OS, then download the
                   kit or copy a one-line install command.
                 </p>
@@ -375,9 +364,9 @@ export function ErpInstallKitCard({
             <Link href="/install-kit" className={BTN_SECONDARY_SM}>
               Open installer portal →
             </Link>
-          </div>
+          </header>
         ) : (
-          <p className="text-sm text-slate-300">
+          <p className="ik-lead">
             Three quick steps: choose the ERP edition, choose the server&apos;s operating system, then download the kit or
             copy the one-line command. Setup verifies signatures, starts the stack, activates your license, and opens the
             ERP.
@@ -385,15 +374,15 @@ export function ErpInstallKitCard({
         )}
 
         {loadError ? (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-400/30 bg-rose-500/10 p-4 text-sm text-rose-200">
+          <div className="ik-callout is-danger">
             <span>{loadError}</span>
             <button type="button" className={BTN_SECONDARY_SM} onClick={() => void loadStatus(false)}>
               Retry →
             </button>
           </div>
         ) : !eligibility?.eligible ? (
-          <div className="grid gap-3">
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-400/30 bg-amber-500/10 p-4 text-sm text-amber-200">
+          <div className="ik-grid-2">
+            <div className="ik-callout is-warn">
               <span>
                 Subscribe to <strong>IMS</strong>, <strong>BOS</strong>, or <strong>Suite</strong> On-Premise to unlock
                 the Installation Kit. Prices are set by your Justxsystems administrator.
@@ -406,14 +395,13 @@ export function ErpInstallKitCard({
           </div>
         ) : (
           <>
-            {/* Step 1 — Edition */}
             <div>
               <StepHeading
                 num={1}
                 title="Choose ERP edition"
                 hint={eligibility.availableProducts.length === 1 ? "Only edition in your plan" : "Click a card to select"}
               />
-              <div role="radiogroup" aria-label="ERP edition" className="grid gap-3 md:grid-cols-3">
+              <div role="radiogroup" aria-label="ERP edition" className="ik-grid-3">
                 {eligibility.availableProducts.map((prod) => (
                   <ChoiceCard
                     key={prod}
@@ -428,10 +416,9 @@ export function ErpInstallKitCard({
               </div>
             </div>
 
-            {/* Step 2 — OS */}
             <div>
               <StepHeading num={2} title="Choose your server's operating system" hint="Detected from this browser — change if needed" />
-              <div role="radiogroup" aria-label="Server operating system" className="grid gap-3 md:grid-cols-3">
+              <div role="radiogroup" aria-label="Server operating system" className="ik-grid-3">
                 {PLATFORMS.map((p) => (
                   <ChoiceCard
                     key={p.id}
@@ -452,22 +439,18 @@ export function ErpInstallKitCard({
               </div>
             </div>
 
-            {/* Step 3 — Install */}
             <div>
               <StepHeading num={3} title="Install" />
-              <div
-                className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-teal-300/25 bg-teal-400/[0.07] px-3.5 py-2.5 text-xs text-slate-200"
-                aria-live="polite"
-              >
-                <span className="font-semibold text-slate-400">You&apos;re installing:</span>
+              <div className="ik-summary" aria-live="polite">
+                <strong>You&apos;re installing:</strong>
                 <span className="ik-install-chip">
                   <ProductLogos product={selectedProduct} />
                   {formatProductLabel(selectedProduct)}
                 </span>
-                <span className="text-slate-500">on</span>
+                <span>on</span>
                 <span className="ik-install-chip">{platformLabel}</span>
                 {activeKit ? (
-                  <span className="ml-auto text-[11px] text-teal-200">
+                  <span className="ik-summary-ready">
                     Kit ready · License {activeKit.licenseKeyPrefix ?? "auto-provisioned"} · valid until{" "}
                     {new Date(activeKit.expiresAt).toLocaleString()}
                   </span>
@@ -475,17 +458,17 @@ export function ErpInstallKitCard({
               </div>
 
               {!canGenerate ? (
-                <div className="mb-3 rounded-xl border border-amber-400/30 bg-amber-500/10 p-3 text-xs text-amber-200">
+                <div className="ik-callout is-warn">
                   Only an organization Owner or Admin can generate an installation kit. Ask one of them to open this page.
                 </div>
               ) : null}
               {actionError ? (
-                <div role="alert" className="mb-3 rounded-xl border border-rose-400/30 bg-rose-500/10 p-3 text-xs text-rose-200">
+                <div role="alert" className="ik-callout is-danger">
                   {actionError}
                 </div>
               ) : null}
               {staleKit ? (
-                <div className="mb-3 rounded-xl border border-amber-400/30 bg-amber-500/10 p-3 text-xs text-amber-200">
+                <div className="ik-callout is-warn">
                   {kitExpired
                     ? "Your previous kit has expired (24-hour limit)."
                     : `Your previous kit was for ${formatProductLabel(staleKit.product)}.`}{" "}
@@ -493,19 +476,18 @@ export function ErpInstallKitCard({
                 </div>
               ) : null}
 
-              <div className="grid gap-3 lg:grid-cols-2">
-                {/* Option A — ZIP */}
-                <div className="flex flex-col gap-3 rounded-2xl border border-slate-700/80 bg-slate-950/50 p-4">
+              <div className="ik-grid-2">
+                <div className="ik-panel">
                   <div>
-                    <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-teal-300">Option A</div>
-                    <div className="text-sm font-bold text-white">Download the installer kit (.zip)</div>
+                    <div className="ik-panel-kicker">Option A</div>
+                    <div className="ik-panel-title">Download the installer kit (.zip)</div>
                   </div>
-                  <ol className="list-decimal space-y-1 pl-5 text-xs text-slate-300">
+                  <ol>
                     {platformInfo.zipSteps.map((s) => (
                       <li key={s}>{s}</li>
                     ))}
                   </ol>
-                  <div className="mt-auto flex flex-wrap items-center gap-2 pt-1">
+                  <div className="ik-panel-actions">
                     <button
                       type="button"
                       disabled={Boolean(generating) || !canGenerate}
@@ -521,26 +503,20 @@ export function ErpInstallKitCard({
                   </div>
                 </div>
 
-                {/* Option B — 1-line command */}
-                <div className="flex flex-col gap-3 rounded-2xl border border-slate-700/80 bg-slate-950/50 p-4">
+                <div className="ik-panel">
                   <div>
-                    <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-teal-300">Option B</div>
-                    <div className="text-sm font-bold text-white">One-line install command</div>
+                    <div className="ik-panel-kicker">Option B</div>
+                    <div className="ik-panel-title">One-line install command</div>
                   </div>
-                  <p className="text-xs text-slate-300">{platformInfo.oneLinerWhere}</p>
+                  <p>{platformInfo.oneLinerWhere}</p>
                   {activeKit ? (
-                    <pre
-                      aria-label={`${platformLabel} install command`}
-                      className="overflow-x-auto whitespace-pre-wrap break-all rounded-lg border border-slate-800 bg-black/70 px-3 py-2.5 font-mono text-[11.5px] text-emerald-300"
-                    >
+                    <pre aria-label={`${platformLabel} install command`} className="ik-code">
                       {getPlatformOneLiner(activeKit.downloads, platform)}
                     </pre>
                   ) : (
-                    <div className="rounded-lg border border-dashed border-slate-700 px-3 py-3 text-[11.5px] text-slate-500">
-                      Your personalized {platformLabel} command will appear here.
-                    </div>
+                    <div className="ik-code-empty">Your personalized {platformLabel} command will appear here.</div>
                   )}
-                  <div className="mt-auto flex flex-wrap items-center gap-2 pt-1">
+                  <div className="ik-panel-actions">
                     {activeKit ? (
                       <button type="button" onClick={() => void copyCommand()} className={BTN_PRIMARY}>
                         {copied ? "Copied ✓" : `Copy ${platformLabel} command →`}
@@ -560,7 +536,7 @@ export function ErpInstallKitCard({
               </div>
 
               {activeKit && canGenerate ? (
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+                <div className="ik-foot">
                   <span>The same kit works for every OS above for 24 hours.</span>
                   <button
                     type="button"
@@ -574,31 +550,22 @@ export function ErpInstallKitCard({
               ) : null}
             </div>
 
-            {/* Live Installation Telemetry Tracker */}
             {latestSession ? (
-              <div className="rounded-xl border border-slate-700/80 bg-slate-900/80 p-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="space-y-0.5">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Latest install</span>
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
-                          latestSession.status === "completed"
-                            ? "border border-emerald-400/40 bg-emerald-500/20 text-emerald-300"
-                            : latestSession.status === "failed"
-                              ? "border border-rose-400/40 bg-rose-500/20 text-rose-300"
-                              : "border border-cyan-400/40 bg-cyan-500/20 text-cyan-300"
-                        }`}
-                      >
+              <div className="ik-telemetry">
+                <div className="ik-telemetry-top">
+                  <div>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                      <span className="ik-telemetry-label">Latest install</span>
+                      <span className={`ik-telemetry-status ${telemetryTone}`}>
                         {latestSession.status} · {latestSession.progressPct}%
                       </span>
                     </div>
-                    <p className="text-sm font-medium text-white">
+                    <p className="ik-telemetry-title">
                       {formatProductLabel(latestSession.product)} · {formatStageLabel(latestSession.currentStage)}
                       {latestSession.targetHostname ? ` · ${latestSession.targetHostname}` : ""}
                       {latestSession.targetOs ? ` (${latestSession.targetOs}/${latestSession.targetArch ?? ""})` : ""}
                     </p>
-                    {latestSession.lastError ? <p className="text-xs text-rose-300">{latestSession.lastError}</p> : null}
+                    {latestSession.lastError ? <p className="ik-telemetry-error">{latestSession.lastError}</p> : null}
                   </div>
 
                   {latestSession.installedUrl ? (
@@ -613,17 +580,8 @@ export function ErpInstallKitCard({
                   ) : null}
                 </div>
 
-                <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-slate-800">
-                  <div
-                    className={`h-full rounded-full transition-all duration-500 ${
-                      latestSession.status === "completed"
-                        ? "bg-gradient-to-r from-emerald-500 to-teal-300"
-                        : latestSession.status === "failed"
-                          ? "bg-rose-500"
-                          : "bg-gradient-to-r from-teal-500 via-cyan-400 to-emerald-300"
-                    }`}
-                    style={{ width: `${Math.max(4, latestSession.progressPct)}%` }}
-                  />
+                <div className={`ik-progress ${telemetryTone}`}>
+                  <span style={{ width: `${Math.max(4, latestSession.progressPct)}%` }} />
                 </div>
               </div>
             ) : null}

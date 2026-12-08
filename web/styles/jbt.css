@@ -14679,7 +14679,13 @@ html[data-scheme="light"] .field textarea {
 }
 
 .billing-history {
-  margin-top: 22px;
+  margin-top: 0;
+}
+
+.tm-billing-block .billing-history.card {
+  background: var(--glass-1);
+  border: 1px solid var(--border-hair);
+  box-shadow: none;
 }
 
 .sub-history-list {
@@ -14700,7 +14706,8 @@ html[data-scheme="light"] .field textarea {
   padding: 10px 12px;
   border-radius: 12px;
   border: 1px solid var(--border-hair);
-  background: rgba(255, 255, 255, 0.025);
+  background: var(--glass-2);
+  color: var(--text-hi);
 }
 
 .sub-history-main {

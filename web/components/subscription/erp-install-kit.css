@@ -1,5 +1,130 @@
-/* Deploy-console choices follow the active JBT theme (pill marks, accent, glass)
-   instead of flat gray squares. Action buttons use .btn in the component. */
+/* On-Premise Installation Kit — theme-token corporate console (light + dark). */
+
+.ik-shell {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding: 20px 22px;
+  border-radius: calc(var(--radius) + 6px);
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--border-hair));
+  color: var(--text-hi);
+  background:
+    radial-gradient(120% 90% at 0% 0%, rgba(var(--accent-rgb), 0.16), transparent 55%),
+    radial-gradient(80% 70% at 100% 0%, rgba(var(--accent-rgb), 0.08), transparent 50%),
+    linear-gradient(160deg, var(--glass-2), transparent 72%),
+    var(--glass-1);
+  box-shadow: var(--shadow-soft);
+}
+
+.ik-shell.is-portal {
+  padding: 24px;
+}
+
+.ik-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.ik-head-brand {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+}
+
+.ik-head-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  padding: 6px;
+  border-radius: 10px;
+  border: 1px solid rgba(var(--accent-rgb), 0.32);
+  background: rgba(var(--accent-rgb), 0.1);
+  box-shadow: var(--shadow-soft);
+}
+
+.ik-head-copy {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ik-head-copy h2 {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  color: var(--text-hi);
+}
+
+.ik-head-copy p,
+.ik-lead {
+  margin: 0;
+  max-width: 62ch;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-mid);
+}
+
+.ik-body {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.ik-step-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.ik-step-title {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13.5px;
+  font-weight: 750;
+  color: var(--text-hi);
+}
+
+.ik-step-num {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--accent);
+  background: rgba(var(--accent-rgb), 0.14);
+  border: 1px solid rgba(var(--accent-rgb), 0.35);
+}
+
+.ik-step-hint {
+  font-size: 11px;
+  color: var(--text-mid);
+}
+
+.ik-grid-3 {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+}
+
+.ik-grid-2 {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+}
 
 .ik-choice {
   appearance: none;
@@ -99,7 +224,7 @@
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--accent);
-  background: var(--grad-soft);
+  background: var(--grad-soft, rgba(var(--accent-rgb), 0.12));
   border: 1px solid rgba(var(--accent-rgb), 0.28);
 }
 
@@ -129,6 +254,31 @@
   border: 1px solid rgba(var(--accent-rgb), 0.28);
 }
 
+.ik-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(var(--accent-rgb), 0.28);
+  background: rgba(var(--accent-rgb), 0.08);
+  font-size: 12px;
+  color: var(--text-mid);
+}
+
+.ik-summary strong {
+  color: var(--text-hi);
+}
+
+.ik-summary-ready {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--accent);
+  font-weight: 650;
+}
+
 .ik-install-chip {
   display: inline-flex;
   align-items: center;
@@ -138,4 +288,208 @@
   color: var(--text-hi);
   background: var(--glass-3);
   border: 1px solid var(--border-hair);
+}
+
+.ik-callout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.ik-callout.is-warn {
+  border: 1px solid color-mix(in srgb, var(--warning, #f59e0b) 40%, transparent);
+  background: color-mix(in srgb, var(--warning, #f59e0b) 12%, transparent);
+  color: var(--text-hi);
+}
+
+.ik-callout.is-danger {
+  border: 1px solid color-mix(in srgb, var(--danger, #ef4444) 40%, transparent);
+  background: color-mix(in srgb, var(--danger, #ef4444) 12%, transparent);
+  color: var(--text-hi);
+}
+
+.ik-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid var(--border-hair);
+  background: var(--glass-2);
+}
+
+.ik-panel-kicker {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.ik-panel-title {
+  font-size: 13.5px;
+  font-weight: 750;
+  color: var(--text-hi);
+}
+
+.ik-panel p,
+.ik-panel ol {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-mid);
+}
+
+.ik-panel ol {
+  padding-left: 1.2rem;
+  display: grid;
+  gap: 4px;
+}
+
+.ik-panel-actions {
+  margin-top: auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.ik-code {
+  margin: 0;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border-hair);
+  background: color-mix(in srgb, var(--bg-0) 55%, var(--glass-3));
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  color: var(--success, #10b981);
+}
+
+.ik-code-empty {
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px dashed var(--border-hair-strong, var(--border-hair));
+  font-size: 11.5px;
+  color: var(--text-mid);
+}
+
+.ik-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 12px;
+  font-size: 11px;
+  color: var(--text-mid);
+}
+
+.ik-telemetry {
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid var(--border-hair);
+  background: var(--glass-2);
+}
+
+.ik-telemetry-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ik-telemetry-label {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-mid);
+}
+
+.ik-telemetry-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  border: 1px solid transparent;
+}
+
+.ik-telemetry-status.is-ok {
+  color: var(--success, #0f7a4c);
+  background: color-mix(in srgb, var(--success, #10b981) 16%, transparent);
+  border-color: color-mix(in srgb, var(--success, #10b981) 35%, transparent);
+}
+
+.ik-telemetry-status.is-bad {
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  border-color: color-mix(in srgb, var(--danger) 35%, transparent);
+}
+
+.ik-telemetry-status.is-run {
+  color: var(--accent);
+  background: rgba(var(--accent-rgb), 0.14);
+  border-color: rgba(var(--accent-rgb), 0.35);
+}
+
+.ik-telemetry-title {
+  margin: 4px 0 0;
+  font-size: 13.5px;
+  font-weight: 650;
+  color: var(--text-hi);
+}
+
+.ik-telemetry-error {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--danger);
+}
+
+.ik-progress {
+  margin-top: 12px;
+  height: 8px;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--glass-3);
+}
+
+.ik-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--grad, var(--accent));
+  transition: width 0.45s ease;
+}
+
+.ik-progress.is-ok > span {
+  background: color-mix(in srgb, var(--success, #10b981) 85%, var(--accent));
+}
+
+.ik-progress.is-bad > span {
+  background: var(--danger);
+}
+
+.ik-loading {
+  padding: 20px;
+  border-radius: 14px;
+  border: 1px solid var(--border-hair);
+  background: var(--glass-2);
+  color: var(--text-mid);
+  font-size: 13px;
 }

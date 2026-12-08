@@ -13,10 +13,11 @@
   border: 1px solid var(--opp-line);
   border-radius: 18px;
   padding: 18px 20px;
+  color: var(--text-hi);
   background:
     radial-gradient(520px 180px at 0% 0%, var(--opp-glow), transparent 65%),
-    radial-gradient(420px 160px at 100% 100%, rgba(26, 111, 212, 0.1), transparent 60%),
-    linear-gradient(155deg, color-mix(in srgb, var(--bg-2, #121820) 88%, var(--accent, #5b8def)) 0%, var(--bg-1, #0d1218) 55%, var(--bg-0, #090d12) 100%);
+    radial-gradient(420px 160px at 100% 100%, rgba(var(--accent-rgb), 0.1), transparent 60%),
+    linear-gradient(155deg, color-mix(in srgb, var(--glass-2) 70%, var(--accent)) 0%, var(--glass-1) 55%, var(--bg-1, var(--glass-1)) 100%);
 }
 
 .opp-hero::after {
