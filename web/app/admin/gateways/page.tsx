@@ -173,6 +173,8 @@ function AdminGatewaysInner() {
   const [message, setMessage] = useState("");
   const [showAdd, setShowAdd] = useState(false);
   const [createOrgId, setCreateOrgId] = useState<number | null>(null);
+  /** Optional org scope — Admin never inherits operator session org. */
+  const [filterOrgId, setFilterOrgId] = useState<number | null>(null);
 
   useEffect(() => {
     setFilter(filterFromUrl);
@@ -190,10 +192,11 @@ function AdminGatewaysInner() {
     [pathname, router, search],
   );
 
-  const load = useCallback(async (keepId?: number | null) => {
+  const load = useCallback(async (keepId?: number | null, orgId = filterOrgId) => {
     setError("");
+    const qs = orgId != null ? `?organizationId=${orgId}` : "";
     const [g, p] = await Promise.all([
-      api<{ gateways: Gateway[] }>("/admin/gateways"),
+      api<{ gateways: Gateway[] }>(`/admin/gateways${qs}`),
       api<{ plans: Plan[] }>("/admin/subscriptions/plans").catch(() => ({ plans: [] as Plan[] })),
     ]);
     setGateways(g.gateways);
@@ -202,7 +205,7 @@ function AdminGatewaysInner() {
     const nextId = prefer && g.gateways.some((x) => x.id === prefer) ? prefer : (g.gateways[0]?.id ?? null);
     setSelectedId(nextId);
     return { gateways: g.gateways, nextId };
-  }, [selectedId]);
+  }, [selectedId, filterOrgId]);
 
   const loadEvents = useCallback(async (id: number) => {
     const data = await api<{ events: GwEvent[] }>(`/admin/gateways/${id}/events`);
@@ -562,8 +565,33 @@ function AdminGatewaysInner() {
     >
       <Alert tone="blue" title="Per-organization gateways">
         Connect Razorpay, Stripe, or Cashfree per organization. Operator Business Profile selection is ignored — pick the
-        org when adding a gateway.
+        org when scoping or adding a gateway.
       </Alert>
+
+      <AdminSection
+        title="Scope"
+        description="Optional filter. Leave empty for all organizations; pick one to switch tenant gateways."
+      >
+        <AdminOrgSelect
+          value={filterOrgId}
+          emptyLabel="All organizations…"
+          onChange={(id) => {
+            setFilterOrgId(id);
+            if (id != null) setCreateOrgId(id);
+            void (async () => {
+              try {
+                setLoading(true);
+                const { nextId } = await load(null, id);
+                if (nextId != null) await loadEvents(nextId);
+              } catch (e) {
+                setError(e instanceof Error ? e.message : "Failed to load gateways");
+              } finally {
+                setLoading(false);
+              }
+            })();
+          }}
+        />
+      </AdminSection>
 
       <Grid cols={4} min={140} gap={12}>
         {kpi("all", "Providers", summary.total, { color: "blue", glyph: "◎" }, "Show all", "muted")}

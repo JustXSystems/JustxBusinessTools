@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { api } from "@/lib/api";
+import { AdminBusinessProfileSelect } from "@/components/admin/AdminBusinessProfileSelect";
 import {
   Alert,
   Badge,
@@ -153,7 +154,7 @@ export default function AdminOnPremLicensesPage() {
 
   // Issue dialog state
   const [issueOpen, setIssueOpen] = useState(false);
-  const [profileId, setProfileId] = useState("");
+  const [profileId, setProfileId] = useState<number | null>(null);
   const [product, setProduct] = useState<OnPremProduct>("ims");
   const [validUntil, setValidUntil] = useState(defaultExpiryDate());
   const [maxUsers, setMaxUsers] = useState(String(DEFAULT_ONPREM_PRICING.ims.includedUsers));
@@ -295,7 +296,7 @@ export default function AdminOnPremLicensesPage() {
 
   const handleIssue = async (e: FormEvent) => {
     e.preventDefault();
-    if (!profileId) {
+    if (profileId == null) {
       notify("Select a Business Profile first", "error");
       return;
     }
@@ -304,7 +305,7 @@ export default function AdminOnPremLicensesPage() {
       const res = await api<{ license: LicenseRow; licenseKey: string }>("/admin/onprem-licenses", {
         method: "POST",
         body: JSON.stringify({
-          businessProfileId: Number(profileId),
+          businessProfileId: profileId,
           product,
           validUntil: `${validUntil}T23:59:59Z`,
           maxUsers: Number(maxUsers) || 15,
@@ -405,7 +406,13 @@ export default function AdminOnPremLicensesPage() {
           <Link href="/admin/subscriptions#onprem" className="bos-btn bos-btn-secondary bos-btn-sm">
             Edit list prices
           </Link>
-          <Button variant="primary" onClick={() => setIssueOpen(true)}>
+          <Button
+            variant="primary"
+            onClick={() => {
+              setProfileId(null);
+              setIssueOpen(true);
+            }}
+          >
             + Issue On-Prem License
           </Button>
         </div>
@@ -522,7 +529,13 @@ export default function AdminOnPremLicensesPage() {
           <EmptyState
             title="No on-premise licenses issued yet"
             actions={
-              <Button variant="primary" onClick={() => setIssueOpen(true)}>
+              <Button
+            variant="primary"
+            onClick={() => {
+              setProfileId(null);
+              setIssueOpen(true);
+            }}
+          >
                 Issue first license
               </Button>
             }
@@ -707,18 +720,21 @@ export default function AdminOnPremLicensesPage() {
       <Dialog open={issueOpen} onClose={() => setIssueOpen(false)} title="Issue On-Premise License">
         <form onSubmit={handleIssue} style={{ display: "grid", gap: 12 }}>
           <FormGrid>
-            <Field label="Business Profile">
-              {({ id }) => (
-                <Select id={id} value={profileId} onChange={(e) => setProfileId(e.target.value)} required>
-                  <option value="">Select approved business profile…</option>
-                  {profiles.map((p) => (
-                    <option key={p.id} value={String(p.id)}>
-                      {p.businessName} {p.organizationName ? `(${p.organizationName})` : ""} {p.gstin ? `· ${p.gstin}` : ""}
-                    </option>
-                  ))}
-                </Select>
-              )}
-            </Field>
+            <AdminBusinessProfileSelect
+              full
+              required
+              label="Business Profile"
+              value={profileId}
+              options={profiles.map((p) => ({
+                id: p.id,
+                businessName: p.gstin
+                  ? `${p.businessName} · ${p.gstin}`
+                  : p.businessName,
+                organizationName: p.organizationName ?? null,
+              }))}
+              emptyLabel="Select approved business profile…"
+              onChange={setProfileId}
+            />
             <Field label="Product" hint="Seats & branches prefill from Admin → Subscriptions → On-Prem pricing">
               {({ id }) => (
                 <Select

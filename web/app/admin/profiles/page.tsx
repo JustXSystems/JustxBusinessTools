@@ -30,6 +30,8 @@ import {
   AdminTabs,
   useAdminConfirm,
 } from "@/components/admin/ui";
+import { AdminBusinessProfileSelect } from "@/components/admin/AdminBusinessProfileSelect";
+import { AdminOrgSelect } from "@/components/admin/AdminOrgSelect";
 import { SelectField, TextareaField, TextField } from "@/components/admin/ui/AdminFields";
 import { AccessFabricPane } from "@/components/admin/AccessFabricPane";
 import { HomeToolPicker } from "@/components/profile/HomeToolPicker";
@@ -259,18 +261,17 @@ function AdminProfilesInner() {
   const previousSelectedId = useRef<number | null>(null);
 
   const selected = profiles.find((p) => p.id === selectedId) ?? null;
-  const orgOptions = useMemo(() => {
-    const map = new Map<number, string>();
-    for (const p of profiles) {
-      if (p.organizationId == null) continue;
-      if (!map.has(p.organizationId)) {
-        map.set(p.organizationId, p.organizationName || `Org ${p.organizationId}`);
-      }
-    }
-    return [...map.entries()]
-      .map(([id, name]) => ({ id, name }))
-      .sort((a, b) => a.name.localeCompare(b.name));
-  }, [profiles]);
+  const profileSelectOptions = useMemo(
+    () =>
+      profiles.map((p) => ({
+        id: p.id,
+        businessName: p.businessName,
+        isDefault: p.isDefault,
+        organizationId: p.organizationId ?? undefined,
+        organizationName: p.organizationName ?? null,
+      })),
+    [profiles],
+  );
 
   const reload = useCallback(async () => {
     try {
@@ -443,7 +444,7 @@ function AdminProfilesInner() {
     setForm(emptyForm);
     setHomeToolIds(catalogIds);
     setPeople([]);
-    setCreateOrgId(orgOptions[0]?.id ?? null);
+    setCreateOrgId(null);
     setTab("identity");
     setMessage("");
     appliedFocus.current = null;
@@ -727,6 +728,24 @@ function AdminProfilesInner() {
                 ) : null}
               </div>
 
+              {!creating && selected ? (
+                <AdminSection
+                  title="Switch Business Profile"
+                  description="Access Fabric and profile settings are scoped to the profile you pick here."
+                >
+                  <AdminBusinessProfileSelect
+                    value={selected.id}
+                    options={profileSelectOptions}
+                    allowEmpty={false}
+                    onChange={(id) => {
+                      if (id == null || id === selected.id) return;
+                      void openProfile(id, tab);
+                      revealDetail();
+                    }}
+                  />
+                </AdminSection>
+              ) : null}
+
               <div className="admin-cc-tabs-bar">
                 <AdminTabs aria-label="Profile section" options={tabOptions} value={tab} onChange={setTab} />
                 <div className="admin-cc-actions">
@@ -747,25 +766,14 @@ function AdminProfilesInner() {
                 {tab === "identity" ? (
                   <FormGrid>
                     {creating ? (
-                      <SelectField
+                      <AdminOrgSelect
                         full
                         label="Organization"
-                        value={createOrgId ?? ""}
+                        value={createOrgId}
                         required
-                        onChange={(e) => {
-                          const v = Number(e.target.value);
-                          setCreateOrgId(Number.isInteger(v) && v > 0 ? v : null);
-                        }}
-                      >
-                        <option value="">
-                          {orgOptions.length === 0 ? "No organizations yet" : "Select organization…"}
-                        </option>
-                        {orgOptions.map((o) => (
-                          <option key={o.id} value={o.id}>
-                            {o.name}
-                          </option>
-                        ))}
-                      </SelectField>
+                        emptyLabel="Select organization…"
+                        onChange={setCreateOrgId}
+                      />
                     ) : null}
                     <TextField
                       label="Legal name"
