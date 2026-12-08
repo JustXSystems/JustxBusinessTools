@@ -3,9 +3,9 @@
 import "./finance.css";
 import { useMemo, useState, type ReactNode } from "react";
 import { Alert, Button, Card, DataTable, EmptyState, Grid, KpiCard, SearchInput, Segmented, Select, WidgetCard, type BosColumn } from "@/components/bos";
-import { AP_PRIORITY_BADGE, BILL_BADGE, billPayable, finance, gstStateName, intraStateFor, methodLabel, normalizeCurrencyCode, RUN_BADGE, type ApPriority, type BillDetail, type ImsBill, type PaymentInput, type PaymentRun, type PayMethod } from "@/lib/ims/finance";
+import { AP_PRIORITY_BADGE, BILL_BADGE, billPayable, finance, gstStateName, intraStateFor, methodLabel, normalizeCurrencyCode, RUN_BADGE, type ApPriority, type BillDetail, type BillMatch, type ImsBill, type PaymentInput, type PaymentRun, type PayMethod, type ThreeWayMatchFlag } from "@/lib/ims/finance";
 import { computeTotals, dateLabel, downloadCsv, inrCompact, inrExact, moneyFmt, stampLabel } from "@/lib/ims/format";
-import { Loaded, PageHeader, RequirePerm, Stack, StatusBadge, SubTabs, useIms, useImsAction, useImsData, usePrint } from "../core";
+import { Loaded, PageHeader, RequirePerm, Stack, StatusBadge, SubTabs, useIms, useImsAction, useImsData, usePrint, type ImsData } from "../core";
 import { DocumentPaper } from "../shared/DocumentPaper";
 import { EntityAttachments } from "../shared/EntityAttachments";
 import { purchase } from "@/lib/ims/purchase";
@@ -393,6 +393,7 @@ function BillBody({ detail }: { detail: BillDetail }) {
     () => (b.supplierId ? purchase.party(b.supplierId).then((r) => r.party) : Promise.resolve(null)),
     [b.supplierId],
   );
+  const matchState = useImsData(() => (b.poId ? finance.billMatch(b.id) : Promise.resolve(null)), [b.id, b.poId]);
   const canPay = can("payables");
   const canApprove = can("approvals");
   const intraState = intraStateFor(session.settings, gstStateName(b.supplierGstin));
@@ -568,6 +569,8 @@ function BillBody({ detail }: { detail: BillDetail }) {
             </div>
           </Card>
 
+          {b.poId ? <BillMatchCard state={matchState} currencyCode={b.currencyCode} /> : null}
+
           {detail.payments.length ? (
             <WidgetCard title="Payments" note={`${detail.payments.length}`}>
               <div className="fin-table-wrap">
@@ -687,6 +690,84 @@ function BillBody({ detail }: { detail: BillDetail }) {
         }}
       />
     </>
+  );
+}
+
+const MATCH_FLAG_LABEL: Record<ThreeWayMatchFlag, string> = {
+  over_received_bill: "Over-billed vs GRN",
+  qty_over_order: "Over PO qty",
+  price_up: "Price up",
+  price_down: "Price down",
+  unmatched_bill_line: "Not on PO",
+  unbilled_po_line: "Unbilled PO line",
+};
+
+function signedQty(n: number): string {
+  if (Math.abs(n) <= 0.0005) return "—";
+  return `${n > 0 ? "+" : ""}${n}`;
+}
+
+function BillMatchCard({ state, currencyCode }: { state: ImsData<BillMatch | null>; currencyCode?: string | null }) {
+  if (state.loading && !state.data) {
+    return (
+      <WidgetCard title="Match">
+        <div className="ims-muted" style={{ fontSize: 13 }}>
+          Checking bill vs PO / GRN…
+        </div>
+      </WidgetCard>
+    );
+  }
+  if (state.error || !state.data) return null;
+  const { match, poNo } = state.data;
+  const note = match.hasVariance ? `${match.mismatchCount} variance${match.mismatchCount === 1 ? "" : "s"}` : "Matched";
+  return (
+    <WidgetCard title="Match" note={note}>
+      <div className="ims-muted" style={{ fontSize: 12, marginBottom: 8 }}>
+        Bill vs {poNo} ordered / received
+      </div>
+      {!match.rows.length ? (
+        <div className="ims-muted" style={{ fontSize: 13 }}>
+          No lines to compare.
+        </div>
+      ) : (
+        <div className="fin-table-wrap">
+          <table className="fin-table">
+            <thead>
+              <tr>
+                <th>Item</th>
+                <th className="is-num">Ord</th>
+                <th className="is-num">Recv</th>
+                <th className="is-num">Bill</th>
+                <th className="is-num">Qty Δ</th>
+                <th className="is-num">Rate Δ</th>
+              </tr>
+            </thead>
+            <tbody>
+              {match.rows.map((r) => {
+                const bad = r.flags.length > 0;
+                return (
+                  <tr key={r.key} className={bad ? "is-mismatch" : undefined}>
+                    <td>
+                      <span className="ims-cell-stack">
+                        <span>{r.name}</span>
+                        {bad ? <small>{r.flags.map((f) => MATCH_FLAG_LABEL[f] ?? f).join(" · ")}</small> : null}
+                      </span>
+                    </td>
+                    <td className="is-num">{r.orderedQty || "—"}</td>
+                    <td className="is-num">{r.receivedQty || "—"}</td>
+                    <td className="is-num">{r.billedQty || "—"}</td>
+                    <td className={`is-num${Math.abs(r.qtyVariance) > 0.0005 ? (r.qtyVariance > 0 ? " is-var-pos" : " is-var-neg") : ""}`}>{signedQty(r.qtyVariance)}</td>
+                    <td className={`is-num${Math.abs(r.priceVariance) > 0.005 ? (r.priceVariance > 0 ? " is-var-pos" : " is-var-neg") : ""}`}>
+                      {Math.abs(r.priceVariance) > 0.005 ? `${r.priceVariance > 0 ? "+" : ""}${moneyFmt(r.priceVariance, currencyCode)}` : "—"}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </WidgetCard>
   );
 }
 

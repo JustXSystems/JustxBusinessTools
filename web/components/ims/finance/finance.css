@@ -67,6 +67,9 @@
 .bos .fin-table tfoot td { font-weight: 700; border-top: 1.5px solid var(--bos-border); }
 .bos .fin-table tr.is-click { cursor: pointer; }
 .bos .fin-table tr.is-click:hover td { background: var(--ims-well, var(--bos-surface-2)); }
+.bos .fin-table tr.is-mismatch td { background: color-mix(in srgb, var(--bos-amber) 8%, transparent); }
+.bos .fin-table .is-var-neg { color: var(--bos-coral); font-weight: 650; }
+.bos .fin-table .is-var-pos { color: var(--bos-amber-700, #b45309); font-weight: 650; }
 
 /* Paper extras (HSN summary, statements, closing report) */
 .bos .fin-paper-section { margin-top: 18px; }

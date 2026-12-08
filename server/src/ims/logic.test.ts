@@ -30,6 +30,7 @@ import {
   permissionsFor,
   poNeedsApproval,
   poReceiptStatus,
+  threeWayMatch,
   reminderRuleFor,
   renderTemplate,
   reorderQty,
@@ -309,6 +310,33 @@ describe("purchase orders", () => {
   it("derives receipt status", () => {
     expect(poReceiptStatus([{ qty: 5, receivedQty: 5 }, { qty: 2, receivedQty: 2 }])).toBe("received");
     expect(poReceiptStatus([{ qty: 5, receivedQty: 3 }])).toBe("partially_received");
+  });
+
+  it("three-way matches bill vs PO ordered and received", () => {
+    const match = threeWayMatch(
+      [
+        { itemId: "a", name: "LED", qty: 12, rate: 110 },
+        { name: "Cable", qty: 5, rate: 20 },
+        { name: "Extra Foam", qty: 1, rate: 50 },
+      ],
+      [
+        { itemId: "a", name: "LED Panel", qty: 10, rate: 100, receivedQty: 8 },
+        { name: "cable", qty: 5, rate: 20, receivedQty: 5 },
+        { itemId: "b", name: "Bracket", qty: 2, rate: 40, receivedQty: 2 },
+      ],
+    );
+    expect(match.hasVariance).toBe(true);
+    const byKey = Object.fromEntries(match.rows.map((r) => [r.key, r]));
+    expect(byKey["i:a"].orderedQty).toBe(10);
+    expect(byKey["i:a"].receivedQty).toBe(8);
+    expect(byKey["i:a"].billedQty).toBe(12);
+    expect(byKey["i:a"].qtyVariance).toBe(4);
+    expect(byKey["i:a"].priceVariance).toBe(10);
+    expect(byKey["i:a"].flags).toEqual(expect.arrayContaining(["over_received_bill", "qty_over_order", "price_up"]));
+    expect(byKey["n:cable"].flags).toEqual([]);
+    expect(byKey["n:extra foam"].flags).toContain("unmatched_bill_line");
+    expect(byKey["i:b"].flags).toContain("unbilled_po_line");
+    expect(match.mismatchCount).toBe(3);
   });
 });
 

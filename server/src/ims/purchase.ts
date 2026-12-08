@@ -29,6 +29,7 @@ import {
   round2,
   round3,
   stockStatus,
+  threeWayMatch,
   todayISO,
   waNumber,
   type ImsLine,
@@ -400,6 +401,52 @@ const mapBill = (b: BillRow) => ({
 const READ_PERMS = ["po", "approvals", "stockIn", "payables", "reports"] as const;
 
 export function registerPurchase(router: Router, deps: ImsDeps): void {
+  /** Open bills linked to a PO that have three-way match variances (lean list). */
+  router.get("/purchase/match-report", async (_req, res) => {
+    const actor = actorOf(res);
+    requireAnyPerm(res, ["payables", "po", "approvals", "reports"]);
+    type BillPo = {
+      id: string;
+      bill_no: string;
+      supplier_name: string;
+      status: string;
+      po_id: string;
+      po_no: string | null;
+      lines: unknown;
+      po_lines: unknown;
+    };
+    const list = await rows<BillPo>(
+      deps.db,
+      `SELECT b.id, b.bill_no, b.supplier_name, b.status, b.po_id, b.po_no, b.\`lines\`, p.\`lines\` AS po_lines
+         FROM ims_bills b
+         INNER JOIN ims_purchase_orders p ON p.tenant_id = b.tenant_id AND p.id = b.po_id
+        WHERE b.tenant_id = :tenantId
+          AND b.po_id IS NOT NULL
+          AND b.status NOT IN ('cancelled')
+          AND (b.grand_total - COALESCE(b.amount_paid, 0) - COALESCE(b.credit_applied, 0) - COALESCE(b.advance_applied, 0)) > 0.005
+        ORDER BY b.bill_date DESC, b.created_at DESC
+        LIMIT 200`,
+      { tenantId: actor.tenantId },
+    );
+    type Ln = { itemId?: string | null; name?: string; qty?: number; rate?: number; receivedQty?: number };
+    const bills = [];
+    for (const b of list) {
+      const match = threeWayMatch(json<Ln[]>(b.lines, []), json<Ln[]>(b.po_lines, []));
+      if (!match.hasVariance) continue;
+      bills.push({
+        billId: b.id,
+        billNo: b.bill_no,
+        supplierName: b.supplier_name,
+        status: b.status,
+        poId: b.po_id,
+        poNo: b.po_no,
+        mismatchCount: match.mismatchCount,
+        flags: [...new Set(match.rows.flatMap((r) => r.flags))],
+      });
+    }
+    res.json({ bills });
+  });
+
   router.get("/purchase-orders", async (req, res) => {
     const actor = actorOf(res);
     requireAnyPerm(res, READ_PERMS);

@@ -1817,6 +1817,122 @@ export function applyPoReceipt<L extends { name?: string; qty: number; receivedQ
   return { lines: next, errors };
 }
 
+/** Match key for three-way compare: catalog itemId when present, else normalized name. */
+export function threeWayMatchKey(line: { itemId?: string | null; name?: string | null }): string {
+  const id = String(line.itemId ?? "").trim();
+  if (id) return `i:${id}`;
+  return `n:${String(line.name ?? "").trim().toLowerCase().replace(/\s+/g, " ")}`;
+}
+
+export type ThreeWayMatchFlag = "over_received_bill" | "price_up" | "price_down" | "unmatched_bill_line" | "unbilled_po_line" | "qty_over_order";
+
+export type ThreeWayMatchRow = {
+  key: string;
+  itemId: string | null;
+  name: string;
+  orderedQty: number;
+  receivedQty: number;
+  billedQty: number;
+  orderedRate: number;
+  billedRate: number;
+  /** Billed qty − received (GRN) qty. */
+  qtyVariance: number;
+  /** Billed unit rate − PO ordered rate. */
+  priceVariance: number;
+  flags: ThreeWayMatchFlag[];
+};
+
+export type ThreeWayMatchResult = {
+  rows: ThreeWayMatchRow[];
+  mismatchCount: number;
+  hasVariance: boolean;
+};
+
+type TwmAgg = {
+  key: string;
+  itemId: string | null;
+  name: string;
+  orderedQty: number;
+  receivedQty: number;
+  billedQty: number;
+  orderedValue: number;
+  billedValue: number;
+};
+
+/**
+ * Three-way match: supplier bill lines vs PO ordered qty/rate and received (GRN) qty.
+ * Aggregates by itemId when present, else normalized name. Qty variance is billed − received.
+ */
+export function threeWayMatch(
+  billLines: ReadonlyArray<{ itemId?: string | null; name?: string | null; qty?: number; rate?: number }>,
+  poLines: ReadonlyArray<{ itemId?: string | null; name?: string | null; qty?: number; rate?: number; receivedQty?: number }>,
+): ThreeWayMatchResult {
+  const map = new Map<string, TwmAgg>();
+  const ensure = (key: string, itemId: string | null, name: string): TwmAgg => {
+    let row = map.get(key);
+    if (!row) {
+      row = { key, itemId, name: name || "Item", orderedQty: 0, receivedQty: 0, billedQty: 0, orderedValue: 0, billedValue: 0 };
+      map.set(key, row);
+    } else if ((!row.name || row.name === "Item") && name) {
+      row.name = name;
+    }
+    if (!row.itemId && itemId) row.itemId = itemId;
+    return row;
+  };
+
+  for (const l of poLines) {
+    const key = threeWayMatchKey(l);
+    const qty = round3(Math.max(0, num(l.qty)));
+    const rate = round2(num(l.rate));
+    const recv = round3(Math.max(0, num(l.receivedQty)));
+    const row = ensure(key, l.itemId ? String(l.itemId).trim() : null, String(l.name ?? "").trim());
+    row.orderedQty = round3(row.orderedQty + qty);
+    row.receivedQty = round3(row.receivedQty + recv);
+    row.orderedValue = round2(row.orderedValue + qty * rate);
+  }
+  for (const l of billLines) {
+    const key = threeWayMatchKey(l);
+    const qty = round3(Math.max(0, num(l.qty)));
+    const rate = round2(num(l.rate));
+    const row = ensure(key, l.itemId ? String(l.itemId).trim() : null, String(l.name ?? "").trim());
+    row.billedQty = round3(row.billedQty + qty);
+    row.billedValue = round2(row.billedValue + qty * rate);
+  }
+
+  const rows: ThreeWayMatchRow[] = [...map.values()].map((a) => {
+    const orderedRate = a.orderedQty > 0.0005 ? round2(a.orderedValue / a.orderedQty) : 0;
+    const billedRate = a.billedQty > 0.0005 ? round2(a.billedValue / a.billedQty) : 0;
+    const qtyVariance = round3(a.billedQty - a.receivedQty);
+    const priceVariance = round2(billedRate - orderedRate);
+    const flags: ThreeWayMatchFlag[] = [];
+    const onPo = a.orderedQty > 0.0005 || a.receivedQty > 0.0005;
+    const onBill = a.billedQty > 0.0005;
+    if (onBill && !onPo) flags.push("unmatched_bill_line");
+    if (onPo && !onBill) flags.push("unbilled_po_line");
+    if (onBill && onPo && a.billedQty > a.receivedQty + 0.0005) flags.push("over_received_bill");
+    if (onBill && onPo && a.billedQty > a.orderedQty + 0.0005) flags.push("qty_over_order");
+    if (onBill && onPo && a.orderedQty > 0.0005 && priceVariance > 0.005) flags.push("price_up");
+    if (onBill && onPo && a.orderedQty > 0.0005 && priceVariance < -0.005) flags.push("price_down");
+    return {
+      key: a.key,
+      itemId: a.itemId,
+      name: a.name,
+      orderedQty: a.orderedQty,
+      receivedQty: a.receivedQty,
+      billedQty: a.billedQty,
+      orderedRate,
+      billedRate,
+      qtyVariance,
+      priceVariance,
+      flags,
+    };
+  });
+
+  rows.sort((a, b) => a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
+  const mismatchCount = rows.filter((r) => r.flags.length > 0).length;
+  return { rows, mismatchCount, hasVariance: mismatchCount > 0 };
+}
+
 /** Bill lines for a receipt: received quantity at the receipt cost (else the PO rate), keeping the PO discount and GST. */
 export function receiptBillLines(lines: ReadonlyArray<ImsLineInput>, receipts: ReadonlyArray<PoReceipt>): ImsLineInput[] {
   const out: ImsLineInput[] = [];

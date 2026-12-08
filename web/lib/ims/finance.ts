@@ -633,6 +633,30 @@ export type BillDetail = {
   events: Array<{ id: number; actorName: string | null; type: string; summary: string; createdAt: string | null }>;
 };
 
+export type ThreeWayMatchFlag = "over_received_bill" | "price_up" | "price_down" | "unmatched_bill_line" | "unbilled_po_line" | "qty_over_order";
+
+export type ThreeWayMatchRow = {
+  key: string;
+  itemId: string | null;
+  name: string;
+  orderedQty: number;
+  receivedQty: number;
+  billedQty: number;
+  orderedRate: number;
+  billedRate: number;
+  qtyVariance: number;
+  priceVariance: number;
+  flags: ThreeWayMatchFlag[];
+};
+
+export type BillMatch = {
+  billId: string;
+  billNo: string;
+  poId: string;
+  poNo: string;
+  match: { rows: ThreeWayMatchRow[]; mismatchCount: number; hasVariance: boolean };
+};
+
 export type BillList = {
   bills: ImsBill[];
   counts: Record<string, number>;
@@ -1058,6 +1082,7 @@ export const finance = {
 
   bills: (params: BillQuery = {}) => get<BillList>("/bills", params),
   bill: (id: string) => get<BillDetail>(`/bills/${id}`),
+  billMatch: (id: string) => get<BillMatch>(`/bills/${id}/match`),
   createBill: (input: BillInput & { approveNow?: boolean }) => post<BillDetail>("/bills", input),
   updateBill: (id: string, input: BillInput) => patch<BillDetail>(`/bills/${id}`, input),
   approveBill: (id: string, note?: string | null) => post<BillDetail>(`/bills/${id}/approve`, { note }),

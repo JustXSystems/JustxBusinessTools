@@ -20,6 +20,7 @@ import {
   intraStateFor,
   monthStartISO,
   round2,
+  threeWayMatch,
   todayISO,
   type ImsLine,
   type PayMethod,
@@ -556,6 +557,31 @@ export function registerPayables(router: Router, deps: ImsDeps): void {
     const actor = actorOf(res);
     requireAnyPerm(res, ["payables", "approvals"]);
     res.json(await billDetail(deps, actor.tenantId, req.params.id));
+  });
+
+  /** Three-way match: bill lines vs linked PO ordered/received (GRN) qty and rates. */
+  router.get("/bills/:id/match", async (req, res) => {
+    const actor = actorOf(res);
+    requireAnyPerm(res, ["payables", "approvals"]);
+    const bill = await loadBillRow(deps.db, actor.tenantId, req.params.id);
+    if (!bill.po_id) throw conflict("This bill isn't linked to a purchase order");
+    const po = await one<{ id: string; po_no: string; lines: unknown }>(
+      deps.db,
+      `SELECT id, po_no, \`lines\` FROM ims_purchase_orders WHERE tenant_id = :tenantId AND id = :id LIMIT 1`,
+      { tenantId: actor.tenantId, id: bill.po_id },
+    );
+    if (!po) throw notFound("Purchase order");
+    type Ln = { itemId?: string | null; name?: string; qty?: number; rate?: number; receivedQty?: number };
+    const billLines = json<Ln[]>(bill.lines, []);
+    const poLines = json<Ln[]>(po.lines, []);
+    const match = threeWayMatch(billLines, poLines);
+    res.json({
+      billId: bill.id,
+      billNo: bill.bill_no,
+      poId: po.id,
+      poNo: po.po_no,
+      match,
+    });
   });
 
   /* Manual bill. Approvers' bills are approved on entry; everyone else's wait for an approver. */
