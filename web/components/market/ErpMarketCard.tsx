@@ -178,7 +178,7 @@ export function ErpMarketCard({
     <article className={`tm-card tm-erp is-${scenario}${inCart ? " is-cart" : ""}${businessLocked ? " is-locked" : ""}`}>
       <header className="tm-card-head">
         <span className="tm-card-icon" aria-hidden>
-          <ToolIconMark toolId={sku.toolId} fallback={icon} size={34} />
+          <ToolIconMark toolId={sku.toolId} fallback={icon} size={42} />
         </span>
         <div className="tm-card-title">
           <strong>{sku.name}</strong>

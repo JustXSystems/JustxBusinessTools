@@ -76,7 +76,7 @@ function Row({
   return (
     <li className="tm-row">
       <span className="tm-card-icon" aria-hidden>
-        <ToolIconMark toolId={sku.toolId} fallback={icon} size={30} />
+        <ToolIconMark toolId={sku.toolId} fallback={icon} size={42} />
       </span>
       <div className="tm-row-main">
         <div className="tm-row-title">

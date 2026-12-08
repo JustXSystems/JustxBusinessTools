@@ -82,6 +82,9 @@ export function ToolIconMark({
 
   if (isImageIcon(raw)) {
     const src = resolveIconAssetUrl(raw);
+    // Tile padding/shape must stay inside the declared box or parent chips clip awkwardly.
+    const tile = tileStyle ? { ...tileStyle } : undefined;
+    const shape = cfg?.shape ?? (tile?.borderRadius === "50%" ? "circle" : undefined);
     return (
       // eslint-disable-next-line @next/next/no-img-element -- static public or signed uploaded tool icon
       <img
@@ -90,12 +93,17 @@ export function ToolIconMark({
         alt=""
         width={effectiveSize}
         height={effectiveSize}
+        data-icon-shape={shape || undefined}
         style={{
           width: effectiveSize,
           height: effectiveSize,
+          maxWidth: "100%",
+          maxHeight: "100%",
           objectFit: "contain",
+          objectPosition: "center",
+          display: "block",
           boxSizing: "border-box",
-          ...tileStyle,
+          ...tile,
           ...style,
         }}
       />

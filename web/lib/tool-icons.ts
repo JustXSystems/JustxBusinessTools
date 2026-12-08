@@ -49,12 +49,15 @@ export const BUILTIN_TOOL_ICON_DEFAULTS: ToolIconsMap = {
     size192: "/icons/BOS/web/android-chrome-192x192.png",
     size512: "/icons/BOS/web/android-chrome-512x512.png",
     size1024: "/icons/BOS/png/app-light/bos-app-light-1024.png",
+    /** Full app mark is circular — tile chrome should match so the ring isn't clipped. */
+    shape: "circle",
   },
   bosdesign: {
     light: "/icons/BOS/svg/bos-mark-light.svg",
     dark: "/icons/BOS/svg/bos-mark-dark.svg",
     favicon: "/icons/BOS/web/favicon-mark.ico",
     appleTouch: "/icons/BOS/web/apple-touch-icon.png",
+    shape: "circle",
   },
   imsdealer: {
     light: "/icons/IMS/justx-invoice-icon.svg",
@@ -62,6 +65,7 @@ export const BUILTIN_TOOL_ICON_DEFAULTS: ToolIconsMap = {
     appleTouch: "/icons/IMS/justx-invoice-icon-512.png",
     size512: "/icons/IMS/justx-invoice-icon-512.png",
     size1024: "/icons/IMS/justx-invoice-icon-1024.png",
+    shape: "rounded",
   },
   gmap2mappls: {
     light: "/icons/Google2MapplsMap/justx-mappls-india-icon.svg",
