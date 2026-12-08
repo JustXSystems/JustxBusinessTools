@@ -565,6 +565,7 @@ export type ImsBill = {
   fxBaseTotal: number;
   amountPaid: number;
   creditApplied: number;
+  advanceApplied: number;
   balance: number;
   status: BillStatus;
   displayStatus: BillDisplayStatus;
@@ -1013,6 +1014,12 @@ export const finance = {
   unscheduleBill: (id: string) => post<BillDetail>(`/bills/${id}/unschedule`),
   cancelBill: (id: string, reason: string) => post<BillDetail>(`/bills/${id}/cancel`, { reason }),
   payBill: (id: string, input: PaymentInput) => post<BillDetail>(`/bills/${id}/payments`, input),
+  supplierAdvances: (params: { supplierId?: string } = {}) =>
+    get<{ advances: Array<ImsPayment & { appliedAmount: number; unapplied: number }> }>("/supplier-advances", params),
+  recordSupplierAdvance: (input: PaymentInput & { supplierId?: string | null; supplierName: string }) =>
+    post<{ payment: ImsPayment | null }>("/supplier-advances", input),
+  applyBillAdvance: (id: string, input: { paymentId: string; amount?: number }) =>
+    post<BillDetail>(`/bills/${id}/apply-advance`, input),
 
   paymentRuns: () => get<{ runs: PaymentRun[] }>("/payment-runs"),
   paymentRun: (id: string) => get<{ run: PaymentRun; bills: ImsBill[]; payments: ImsPayment[] }>(`/payment-runs/${id}`),

@@ -648,21 +648,32 @@ export function billBalance(bill: {
   grandTotal: number;
   amountPaid: number;
   creditApplied?: number;
+  advanceApplied?: number;
 }): number {
   if (bill.status === "cancelled") return 0;
   const credit = round2(Number(bill.creditApplied) || 0);
-  return Math.max(0, round2(bill.grandTotal - bill.amountPaid - credit));
+  const advance = round2(Number(bill.advanceApplied) || 0);
+  return Math.max(0, round2(bill.grandTotal - bill.amountPaid - credit - advance));
 }
 
 export function billDisplayStatus(
-  bill: { status: string; grandTotal: number; amountPaid: number; creditApplied?: number; dueDate: string | null },
+  bill: {
+    status: string;
+    grandTotal: number;
+    amountPaid: number;
+    creditApplied?: number;
+    advanceApplied?: number;
+    dueDate: string | null;
+  },
   today: string,
 ): BillDisplayStatus {
   if (bill.status === "cancelled") return "cancelled";
   if (billBalance(bill) <= 0.005) return "paid";
   if (bill.status === "pending_approval" || bill.status === "on_hold") return bill.status;
   if (bill.dueDate && bill.dueDate < today) return "overdue";
-  if (bill.amountPaid > 0 || (Number(bill.creditApplied) || 0) > 0.005) return "partial";
+  if (bill.amountPaid > 0 || (Number(bill.creditApplied) || 0) > 0.005 || (Number(bill.advanceApplied) || 0) > 0.005) {
+    return "partial";
+  }
   return bill.status as BillStatus;
 }
 

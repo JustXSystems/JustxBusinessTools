@@ -3,13 +3,188 @@
 import { useMemo, useState } from "react";
 import { Alert, Button, Dialog, Field, FormGrid, Input, Segmented, Select, Switch, Textarea } from "@/components/bos";
 import type { PartyOption } from "@/lib/ims/api";
-import { BILL_BADGE, commonCurrenciesFor, finance, fxPreview, gstStateName, intraStateFor, methodLabel, normalizeCurrencyCode, parseCurrencyCode, RUN_BADGE, type BillInput, type ImsBill, type PaymentRun, type PayMethod } from "@/lib/ims/finance";
+import { BILL_BADGE, commonCurrenciesFor, finance, fxPreview, gstStateName, intraStateFor, methodLabel, normalizeCurrencyCode, parseCurrencyCode, RUN_BADGE, type BillInput, type ImsBill, type ImsPayment, type PaymentInput, type PaymentRun, type PayMethod } from "@/lib/ims/finance";
 import { addDaysISO, computeTotals, dateLabel, downloadCsv, inrExact, moneyFmt, num, round2 } from "@/lib/ims/format";
 import { purchase } from "@/lib/ims/purchase";
 import { Loaded, StatusBadge, useIms, useImsAction, useImsData, usePrint } from "../core";
 import { lineKey, LineEditor, toLineInputs, type EditableLine } from "../shared/LineEditor";
 import { fillRelated, ForceRelatedToggle, PartySelect } from "../shared/pickers";
-import { ConfirmDialog, KeyValues, MethodSelect, Stats } from "./shared";
+import { ConfirmDialog, KeyValues, MethodSelect, PaymentDialog, Stats } from "./shared";
+
+/* ---------- Supplier on-account advance ---------- */
+
+export function SupplierAdvanceDialog({ onClose }: { onClose: () => void }) {
+  const { session } = useIms();
+  const { run, busy } = useImsAction();
+  const [supplier, setSupplier] = useState<{ id: string | null; name: string }>({ id: null, name: "" });
+  const [payOpen, setPayOpen] = useState(false);
+  const ready = Boolean(supplier.name.trim());
+
+  return (
+    <>
+      <Dialog
+        open={!payOpen}
+        onClose={onClose}
+        title="Pay supplier on account"
+        description="Record an advance paid to a supplier. Apply it later against their open bills."
+        icon={{ tone: "blue", name: "wallet" }}
+        actions={
+          <>
+            <Button variant="ghost" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button variant="primary" disabled={!ready} onClick={() => setPayOpen(true)}>
+              Continue
+            </Button>
+          </>
+        }
+      >
+        <Field label="Supplier *">
+          {({ id }) => (
+            <PartySelect
+              id={id}
+              kind="supplier"
+              value={supplier}
+              onChange={(next) => setSupplier({ id: next.id, name: next.name.trim() })}
+              placeholder="Search or type a supplier"
+            />
+          )}
+        </Field>
+      </Dialog>
+      <PaymentDialog
+        open={payOpen}
+        onClose={() => {
+          setPayOpen(false);
+          onClose();
+        }}
+        title={`Advance to ${supplier.name.trim() || "supplier"}`}
+        description="Cash leaves now; the amount stays unapplied until you attach it to a bill."
+        balance={null}
+        today={session.today}
+        defaultMethod="bank"
+        confirmLabel="Record advance"
+        busy={busy === "advance"}
+        onSubmit={async (input) => {
+          const pay: PaymentInput = "payments" in input && Array.isArray(input.payments) ? input.payments[0]! : (input as PaymentInput);
+          const out = await run(
+            "advance",
+            () =>
+              finance.recordSupplierAdvance({
+                ...pay,
+                supplierId: supplier.id,
+                supplierName: supplier.name.trim(),
+              }),
+            { success: `Advance of ${inrExact(pay.amount)} recorded for ${supplier.name.trim()}` },
+          );
+          if (out) onClose();
+          return out;
+        }}
+      />
+    </>
+  );
+}
+
+/* ---------- Apply unapplied advance to a bill ---------- */
+
+export function ApplyBillAdvanceDialog({
+  bill,
+  onClose,
+}: {
+  bill: ImsBill;
+  onClose: () => void;
+}) {
+  const { run, busy } = useImsAction();
+  const state = useImsData(
+    () => finance.supplierAdvances({ supplierId: bill.supplierId ?? undefined }),
+    [bill.supplierId],
+  );
+  const [paymentId, setPaymentId] = useState("");
+  const [amount, setAmount] = useState("");
+  const advances = (state.data?.advances ?? []).filter((a) => a.unapplied > 0.005);
+  const selected = advances.find((a) => a.id === paymentId) ?? null;
+  const max = selected ? round2(Math.min(selected.unapplied, bill.balance)) : 0;
+  const value = amount.trim() ? round2(num(amount)) : max;
+  const invalid = !selected || !(value > 0) || value > max + 0.005;
+
+  const save = async () => {
+    if (invalid || !selected) return;
+    const out = await run(
+      "apply-advance",
+      () => finance.applyBillAdvance(bill.id, { paymentId: selected.id, amount: value }),
+      { success: `Applied ${inrExact(value)} advance to ${bill.billNo}` },
+    );
+    if (out) onClose();
+  };
+
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={`Apply advance · ${bill.billNo}`}
+      description={`Balance due ${inrExact(bill.balance)}. Pick an unapplied supplier advance.`}
+      icon={{ tone: "blue", name: "wallet" }}
+      actions={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="primary" icon="check" disabled={invalid || busy === "apply-advance" || state.loading} onClick={save}>
+            {busy === "apply-advance" ? "Applying…" : `Apply ${value > 0 ? inrExact(value) : ""}`}
+          </Button>
+        </>
+      }
+    >
+      <Loaded state={state}>
+        {() =>
+          advances.length ? (
+            <FormGrid columns="1fr 1fr">
+              <Field label="Advance *" full>
+                {({ id }) => (
+                  <Select
+                    id={id}
+                    value={paymentId}
+                    onChange={(e) => {
+                      setPaymentId(e.target.value);
+                      setAmount("");
+                    }}
+                  >
+                    <option value="">Select…</option>
+                    {advances.map((a: ImsPayment & { unapplied: number }) => (
+                      <option key={a.id} value={a.id}>
+                        {dateLabel(a.paidOn)} · {inrExact(a.unapplied)} left · {methodLabel(a.method)}
+                        {a.reference ? ` · ${a.reference}` : ""}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </Field>
+              <Field label="Amount to apply" hint={selected ? `Up to ${inrExact(max)}` : undefined}>
+                {({ id }) => (
+                  <Input
+                    id={id}
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    max={max || undefined}
+                    placeholder={selected ? String(max) : ""}
+                    value={amount}
+                    onChange={(e) => setAmount(e.target.value)}
+                    disabled={!selected}
+                  />
+                )}
+              </Field>
+            </FormGrid>
+          ) : (
+            <Alert tone="amber" title="No unapplied advances">
+              Record a supplier advance from Accounts Payable first
+              {bill.supplierName ? ` for ${bill.supplierName}` : ""}, then apply it here.
+            </Alert>
+          )
+        }
+      </Loaded>
+    </Dialog>
+  );
+}
 
 /* ---------- Add / edit bill ---------- */
 
@@ -600,7 +775,11 @@ export function RunDetailDialog({ runId, today, canPay, onClose, onOpenBill }: {
                     <td>{b.billNo}</td>
                     <td>{b.supplierBillNo || "—"}</td>
                     <td className="is-num">
-                      {inrExact(state.data!.run.status === "paid" ? b.amountPaid || b.grandTotal - (b.creditApplied ?? 0) : b.balance)}
+                      {inrExact(
+                        state.data!.run.status === "paid"
+                          ? b.amountPaid || b.grandTotal - (b.creditApplied ?? 0) - (b.advanceApplied ?? 0)
+                          : b.balance,
+                      )}
                     </td>
                   </tr>
                 ))}

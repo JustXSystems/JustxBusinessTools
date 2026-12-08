@@ -10,7 +10,7 @@ import { DocumentPaper } from "../shared/DocumentPaper";
 import { EntityAttachments } from "../shared/EntityAttachments";
 import { purchase } from "@/lib/ims/purchase";
 import { usePartyOptions } from "../shared/pickers";
-import { BillEditorDialog, CreateRunDialog, RunDetailDialog, ScheduleDialog } from "./BillDialogs";
+import { ApplyBillAdvanceDialog, BillEditorDialog, CreateRunDialog, RunDetailDialog, ScheduleDialog, SupplierAdvanceDialog } from "./BillDialogs";
 import { BackLink, ConfirmDialog, KeyValues, PaymentDialog, ReasonDialog, sellerOf, Stats, Timeline } from "./shared";
 
 type View = { kind: "list" } | { kind: "view"; id: string };
@@ -33,11 +33,12 @@ const STATUS_TABS: ReadonlyArray<{ value: string; label: string }> = [
 ];
 
 export function PayablesModule() {
-  const { takeIntent } = useIms();
+  const { takeIntent, can } = useIms();
   const [intent] = useState(() => takeIntent("payables"));
   const [view, setView] = useState<View>(() => (intent?.startsWith("open:") ? { kind: "view", id: intent.slice(5) } : { kind: "list" }));
   const [tab, setTab] = useState<Tab>("bills");
   const [adding, setAdding] = useState(intent === "new");
+  const [advanceOpen, setAdvanceOpen] = useState(false);
 
   return (
     <RequirePerm perm={["payables", "approvals"]} what="accounts payable">
@@ -49,9 +50,16 @@ export function PayablesModule() {
             title="Accounts Payable"
             sub="Supplier bills, approvals and payment runs."
             actions={
-              <Button variant="primary" icon="plus" onClick={() => setAdding(true)}>
-                Add bill
-              </Button>
+              <>
+                {can("payables") ? (
+                  <Button icon="wallet" onClick={() => setAdvanceOpen(true)}>
+                    Pay on account
+                  </Button>
+                ) : null}
+                <Button variant="primary" icon="plus" onClick={() => setAdding(true)}>
+                  Add bill
+                </Button>
+              </>
             }
           />
           <SubTabs
@@ -67,6 +75,7 @@ export function PayablesModule() {
         </Stack>
       )}
       {adding ? <AddBill onClose={() => setAdding(false)} onSaved={(id) => setView({ kind: "view", id })} /> : null}
+      {advanceOpen ? <SupplierAdvanceDialog onClose={() => setAdvanceOpen(false)} /> : null}
     </RequirePerm>
   );
 }
@@ -350,7 +359,7 @@ function RunList({ onOpenBill }: { onOpenBill: (id: string) => void }) {
 
 /* ---------- Bill document view ---------- */
 
-type Dlg = null | "pay" | "hold" | "cancel" | "schedule" | "edit" | "approve" | { voidId: string; amount: number };
+type Dlg = null | "pay" | "hold" | "cancel" | "schedule" | "edit" | "approve" | "apply-advance" | { voidId: string; amount: number };
 
 function BillView({ id, onBack }: { id: string; onBack: () => void }) {
   const state = useImsData(() => finance.bill(id), [id]);
@@ -382,7 +391,8 @@ function BillBody({ detail }: { detail: BillDetail }) {
   const baseCurrency = normalizeCurrencyCode(session.settings.baseCurrency);
   const foreignBill = billCurrency !== baseCurrency;
   const open = b.status !== "cancelled" && b.balance > 0.005;
-  const editable = b.status !== "cancelled" && b.amountPaid <= 0.005 && b.status !== "scheduled";
+  const settledApplied = (b.creditApplied ?? 0) > 0.005 || (b.advanceApplied ?? 0) > 0.005;
+  const editable = b.status !== "cancelled" && b.amountPaid <= 0.005 && !settledApplied && b.status !== "scheduled";
 
   const actions: ReactNode[] = [];
   if (b.status === "pending_approval" && canApprove) {
@@ -396,6 +406,11 @@ function BillBody({ detail }: { detail: BillDetail }) {
     actions.push(
       <Button key="pay" variant="success" icon="wallet" onClick={() => setDlg("pay")}>
         Pay
+      </Button>,
+    );
+    actions.push(
+      <Button key="apply-advance" variant="ghost" onClick={() => setDlg("apply-advance")}>
+        Apply advance
       </Button>,
     );
     if (b.status === "approved") {
@@ -493,6 +508,9 @@ function BillBody({ detail }: { detail: BillDetail }) {
                 ...(b.creditApplied > 0.005
                   ? [{ label: "Vendor credit", value: billMoney(b, b.creditApplied), tone: "blue" as const }]
                   : []),
+                ...((b.advanceApplied ?? 0) > 0.005
+                  ? [{ label: "Advance applied", value: billMoney(b, b.advanceApplied), tone: "blue" as const }]
+                  : []),
                 { label: "Balance", value: billMoney(b, b.balance), tone: b.priority === "OVERDUE" && open ? "coral" : open ? "amber" : null },
               ]}
             />
@@ -532,7 +550,7 @@ function BillBody({ detail }: { detail: BillDetail }) {
                   View PO
                 </Button>
               ) : null}
-              {b.status !== "cancelled" && b.amountPaid <= 0.005 && (canPay || canApprove) ? (
+              {b.status !== "cancelled" && b.amountPaid <= 0.005 && !settledApplied && (canPay || canApprove) ? (
                 <Button size="sm" variant="ghost" onClick={() => setDlg("cancel")}>
                   Cancel bill
                 </Button>
@@ -614,6 +632,7 @@ function BillBody({ detail }: { detail: BillDetail }) {
         }}
       />
       {dlg === "schedule" ? <ScheduleDialog bill={b} today={session.today} onClose={() => setDlg(null)} /> : null}
+      {dlg === "apply-advance" ? <ApplyBillAdvanceDialog bill={b} onClose={() => setDlg(null)} /> : null}
       {dlg === "edit" ? <BillEditorDialog bill={b} canApprove={canApprove} onClose={() => setDlg(null)} onSaved={() => setDlg(null)} /> : null}
       <ReasonDialog
         open={dlg === "hold"}

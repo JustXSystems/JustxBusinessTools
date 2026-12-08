@@ -190,6 +190,13 @@ describe("receivables & payables", () => {
     expect(billDisplayStatus({ status: "approved", grandTotal: 1000, amountPaid: 0, creditApplied: 100, dueDate: "2026-10-20" }, "2026-10-12")).toBe("partial");
   });
 
+  it("applies supplier advance to bill balance", async () => {
+    const { billBalance, billDisplayStatus } = await import("./logic.js");
+    expect(billBalance({ status: "approved", grandTotal: 1000, amountPaid: 100, creditApplied: 200, advanceApplied: 300 })).toBe(400);
+    expect(billDisplayStatus({ status: "approved", grandTotal: 1000, amountPaid: 0, advanceApplied: 1000, dueDate: "2026-10-20" }, "2026-10-12")).toBe("paid");
+    expect(billDisplayStatus({ status: "approved", grandTotal: 1000, amountPaid: 0, advanceApplied: 250, dueDate: "2026-10-20" }, "2026-10-12")).toBe("partial");
+  });
+
   it("computes TDS withhold from gross", async () => {
     const { tdsWithholdAmount } = await import("./logic.js");
     expect(tdsWithholdAmount(10000, 10)).toBe(1000);

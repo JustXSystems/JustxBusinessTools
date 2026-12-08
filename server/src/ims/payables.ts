@@ -52,6 +52,7 @@ export type BillRow = {
   fx_base_total?: string | number | null;
   amount_paid: string;
   credit_applied?: string | number | null;
+  advance_applied?: string | number | null;
   hold_reason: string | null;
   scheduled_on: unknown;
   pay_method: string | null;
@@ -76,8 +77,9 @@ export function mapBill(r: BillRow, today: string, opts: boolean | { withLines?:
   const grandTotal = round2(money(r.grand_total));
   const amountPaid = round2(money(r.amount_paid));
   const creditApplied = round2(money(r.credit_applied ?? 0));
+  const advanceApplied = round2(money(r.advance_applied ?? 0));
   const dueDate = r.due_date ? isoOf(r.due_date) : null;
-  const base = { status: r.status, grandTotal, amountPaid, creditApplied, dueDate };
+  const base = { status: r.status, grandTotal, amountPaid, creditApplied, advanceApplied, dueDate };
   const balance = billBalance(base);
   const lines = json<ImsLine[] | null>(r.lines, null);
   return {
@@ -102,6 +104,7 @@ export function mapBill(r: BillRow, today: string, opts: boolean | { withLines?:
     fxBaseTotal: r.fx_base_total == null ? grandTotal : round2(money(r.fx_base_total)),
     amountPaid,
     creditApplied,
+    advanceApplied,
     balance,
     status: r.status as (typeof BILL_STATUSES)[number],
     displayStatus: billDisplayStatus(base, today),
@@ -302,7 +305,8 @@ async function payBill(
   });
   const paid = round2(money(row.amount_paid) + settle);
   const creditApplied = round2(money(row.credit_applied ?? 0));
-  const settled = paid + creditApplied + 0.005 >= money(row.grand_total);
+  const advanceApplied = round2(money(row.advance_applied ?? 0));
+  const settled = paid + creditApplied + advanceApplied + 0.005 >= money(row.grand_total);
   await exec(
     conn,
     `UPDATE ims_bills SET amount_paid = :paid, pay_method = :method ${settled ? ", status = 'approved', scheduled_on = NULL" : ""} ${p.runId ? ", run_id = :runId" : ""}
@@ -328,11 +332,13 @@ export async function applyBillVendorCredit(
     grandTotal: money(row.grand_total),
     amountPaid: money(row.amount_paid),
     creditApplied: money(row.credit_applied ?? 0),
+        advanceApplied: money(row.advance_applied ?? 0),
   });
   const apply = round2(Math.min(Math.max(0, amount), bal));
   if (apply <= 0.005) return 0;
   const creditApplied = round2(money(row.credit_applied ?? 0) + apply);
-  const settled = money(row.amount_paid) + creditApplied + 0.005 >= money(row.grand_total);
+  const advanceApplied = round2(money(row.advance_applied ?? 0));
+  const settled = money(row.amount_paid) + creditApplied + advanceApplied + 0.005 >= money(row.grand_total);
   await exec(
     conn,
     `UPDATE ims_bills SET credit_applied = :creditApplied${settled ? ", scheduled_on = NULL" : ""} WHERE tenant_id = :tenantId AND id = :id`,
@@ -415,18 +421,18 @@ export function registerPayables(router: Router, deps: ImsDeps): void {
     const k = await one<{ payable: string | null; overdue: string | null; overdue_n: string | null; week: string | null; week_n: string | null; scheduled: string | null; scheduled_n: string | null; hold: string | null; hold_n: string | null; pending: string | null; pending_n: string | null }>(
       deps.db,
       `SELECT
-         SUM(grand_total - amount_paid - COALESCE(credit_applied, 0)) AS payable,
-         SUM(CASE WHEN due_date < :today THEN grand_total - amount_paid - COALESCE(credit_applied, 0) ELSE 0 END) AS overdue,
+         SUM(grand_total - amount_paid - COALESCE(credit_applied, 0) - COALESCE(advance_applied, 0)) AS payable,
+         SUM(CASE WHEN due_date < :today THEN grand_total - amount_paid - COALESCE(credit_applied, 0) - COALESCE(advance_applied, 0) ELSE 0 END) AS overdue,
          SUM(CASE WHEN due_date < :today THEN 1 ELSE 0 END) AS overdue_n,
-         SUM(CASE WHEN due_date BETWEEN :today AND :weekEnd THEN grand_total - amount_paid - COALESCE(credit_applied, 0) ELSE 0 END) AS week,
+         SUM(CASE WHEN due_date BETWEEN :today AND :weekEnd THEN grand_total - amount_paid - COALESCE(credit_applied, 0) - COALESCE(advance_applied, 0) ELSE 0 END) AS week,
          SUM(CASE WHEN due_date BETWEEN :today AND :weekEnd THEN 1 ELSE 0 END) AS week_n,
-         SUM(CASE WHEN status = 'scheduled' THEN grand_total - amount_paid - COALESCE(credit_applied, 0) ELSE 0 END) AS scheduled,
+         SUM(CASE WHEN status = 'scheduled' THEN grand_total - amount_paid - COALESCE(credit_applied, 0) - COALESCE(advance_applied, 0) ELSE 0 END) AS scheduled,
          SUM(CASE WHEN status = 'scheduled' THEN 1 ELSE 0 END) AS scheduled_n,
-         SUM(CASE WHEN status = 'on_hold' THEN grand_total - amount_paid - COALESCE(credit_applied, 0) ELSE 0 END) AS hold,
+         SUM(CASE WHEN status = 'on_hold' THEN grand_total - amount_paid - COALESCE(credit_applied, 0) - COALESCE(advance_applied, 0) ELSE 0 END) AS hold,
          SUM(CASE WHEN status = 'on_hold' THEN 1 ELSE 0 END) AS hold_n,
-         SUM(CASE WHEN status = 'pending_approval' THEN grand_total - amount_paid - COALESCE(credit_applied, 0) ELSE 0 END) AS pending,
+         SUM(CASE WHEN status = 'pending_approval' THEN grand_total - amount_paid - COALESCE(credit_applied, 0) - COALESCE(advance_applied, 0) ELSE 0 END) AS pending,
          SUM(CASE WHEN status = 'pending_approval' THEN 1 ELSE 0 END) AS pending_n
-       FROM ims_bills WHERE tenant_id = :tenantId AND status <> 'cancelled' AND grand_total - amount_paid - COALESCE(credit_applied, 0) > 0.005`,
+       FROM ims_bills WHERE tenant_id = :tenantId AND status <> 'cancelled' AND grand_total - amount_paid - COALESCE(credit_applied, 0) - COALESCE(advance_applied, 0) > 0.005`,
       { tenantId: actor.tenantId, today, weekEnd: addDaysISO(today, settings.apDueSoonDays) },
     );
     const paidMonth = await one<{ total: string | null; n: string | null }>(deps.db, `SELECT SUM(amount) AS total, COUNT(*) AS n FROM ims_payments WHERE tenant_id = :tenantId AND direction = 'out' AND paid_on >= :monthStart`, {
@@ -686,6 +692,7 @@ export function registerPayables(router: Router, deps: ImsDeps): void {
         grandTotal: money(row.grand_total),
         amountPaid: money(row.amount_paid),
         creditApplied: money(row.credit_applied ?? 0),
+        advanceApplied: money(row.advance_applied ?? 0),
       }) <= 0.005
     ) {
       throw conflict("This bill is already paid");
@@ -745,6 +752,7 @@ export function registerPayables(router: Router, deps: ImsDeps): void {
         grandTotal: money(r.grand_total),
         amountPaid: money(r.amount_paid),
         creditApplied: money(r.credit_applied ?? 0),
+        advanceApplied: money(r.advance_applied ?? 0),
       });
       const tdsAmount = round2(Math.max(0, Number(input.tdsAmount) || 0));
       const settle = round2(input.amount + tdsAmount);
@@ -814,6 +822,7 @@ export function registerPayables(router: Router, deps: ImsDeps): void {
             grandTotal: money(b.grand_total),
             amountPaid: money(b.amount_paid),
             creditApplied: money(b.credit_applied ?? 0),
+        advanceApplied: money(b.advance_applied ?? 0),
           }),
         }))
         .filter((b) => b.balance > 0.005);
@@ -886,6 +895,7 @@ export function registerPayables(router: Router, deps: ImsDeps): void {
           grandTotal: money(b.grand_total),
           amountPaid: money(b.amount_paid),
           creditApplied: money(b.credit_applied ?? 0),
+        advanceApplied: money(b.advance_applied ?? 0),
         });
         if (balance <= 0.005) continue;
         await payBill(conn, actor, b, { amount: balance, method: (PAY_METHODS as readonly string[]).includes(run.method) ? (run.method as PayMethod) : "bank", reference: input.reference ?? run.reference ?? run.run_no, date: paidOn, runId: run.id, notes: `Payment run ${run.run_no}` });
@@ -915,5 +925,134 @@ export function registerPayables(router: Router, deps: ImsDeps): void {
     });
     await recordEvent(deps, actor, { type: "payrun.cancelled", entityType: "payrun", entityId: run.id, summary: `Cancelled payment run ${run.run_no}; its bills are unscheduled` });
     res.json({ ok: true });
+  });
+
+  /** Record a supplier on-account advance (cash out, not yet applied to a bill). */
+  router.post("/supplier-advances", async (req, res) => {
+    const actor = actorOf(res);
+    requirePerm(res, "payables");
+    const input = parse(
+      PaymentInput.extend({
+        supplierId: z.string().uuid().nullable().optional(),
+        supplierName: z.string().trim().min(1).max(200),
+      }),
+      req.body,
+    );
+    const date = input.date ?? todayISO();
+    const id = await tx(deps.db, async (conn) => {
+      await assertDayOpen(conn, actor.tenantId, date);
+      return insertPayment(conn, actor, {
+        direction: "out",
+        partyId: input.supplierId ?? null,
+        partyName: input.supplierName,
+        docType: "on_account",
+        docId: null,
+        docNo: null,
+        amount: input.amount,
+        method: input.method,
+        reference: input.reference ?? null,
+        paidOn: date,
+        notes: input.notes ?? "Supplier advance",
+      });
+    });
+    await recordEvent(deps, actor, {
+      type: "supplier.advance",
+      entityType: "payment",
+      entityId: id,
+      summary: `Supplier advance ${formatINR(input.amount)} to ${input.supplierName}`,
+    });
+    const row = await one<PaymentRow>(deps.db, `SELECT * FROM ims_payments WHERE tenant_id = :tenantId AND id = :id`, { tenantId: actor.tenantId, id });
+    res.status(201).json({ payment: row ? mapPayment(row) : null });
+  });
+
+  router.get("/supplier-advances", async (req, res) => {
+    const actor = actorOf(res);
+    requirePerm(res, "payables");
+    const supplierId = qstr(req.query.supplierId, 36);
+    const where = ["tenant_id = :tenantId", "direction = 'out'", "doc_type = 'on_account'", "amount - COALESCE(applied_amount, 0) > 0.005"];
+    const params: Record<string, unknown> = { tenantId: actor.tenantId };
+    if (supplierId) {
+      where.push("party_id = :supplierId");
+      params.supplierId = supplierId;
+    }
+    const list = await rows<PaymentRow & { applied_amount?: string | number | null }>(
+      deps.db,
+      `SELECT * FROM ims_payments WHERE ${where.join(" AND ")} ORDER BY paid_on DESC, created_at DESC LIMIT 200`,
+      params,
+    );
+    res.json({
+      advances: list.map((r) => {
+        const p = mapPayment(r);
+        const applied = round2(money(r.applied_amount ?? 0));
+        return { ...p, appliedAmount: applied, unapplied: round2(Math.max(0, p.amount - applied)) };
+      }),
+    });
+  });
+
+  /** Apply unapplied supplier advance onto an open bill. */
+  router.post("/bills/:id/apply-advance", async (req, res) => {
+    const actor = actorOf(res);
+    requirePerm(res, "payables");
+    const input = parse(
+      z.object({
+        paymentId: z.string().uuid(),
+        amount: z.coerce.number().positive().max(1e12).optional(),
+      }),
+      req.body,
+    );
+    const applied = await tx(deps.db, async (conn) => {
+      const bill = await loadBillRow(conn, actor.tenantId, req.params.id, true);
+      if (!billPayable(bill.status)) {
+        throw conflict(
+          bill.status === "pending_approval"
+            ? "Approve the bill before applying an advance"
+            : bill.status === "on_hold"
+              ? "Release the hold before applying an advance"
+              : "This bill can't receive an advance",
+        );
+      }
+      const bal = billBalance({
+        status: bill.status,
+        grandTotal: money(bill.grand_total),
+        amountPaid: money(bill.amount_paid),
+        creditApplied: money(bill.credit_applied ?? 0),
+        advanceApplied: money(bill.advance_applied ?? 0),
+      });
+      if (bal <= 0.005) throw conflict("This bill is already settled");
+      const adv = await one<PaymentRow & { applied_amount?: string | number | null }>(
+        conn,
+        `SELECT * FROM ims_payments WHERE tenant_id = :tenantId AND id = :id AND direction = 'out' AND doc_type = 'on_account' LIMIT 1 FOR UPDATE`,
+        { tenantId: actor.tenantId, id: input.paymentId },
+      );
+      if (!adv) throw notFound("Supplier advance");
+      if (bill.supplier_id && adv.party_id && bill.supplier_id !== adv.party_id) {
+        throw conflict("Advance belongs to a different supplier");
+      }
+      const unapplied = round2(money(adv.amount) - money(adv.applied_amount ?? 0));
+      if (unapplied <= 0.005) throw conflict("No unapplied amount left on this advance");
+      const apply = round2(Math.min(input.amount ?? unapplied, unapplied, bal));
+      if (apply <= 0.005) throw badRequest("Nothing to apply");
+      const advanceApplied = round2(money(bill.advance_applied ?? 0) + apply);
+      const settled =
+        money(bill.amount_paid) + money(bill.credit_applied ?? 0) + advanceApplied + 0.005 >= money(bill.grand_total);
+      await exec(
+        conn,
+        `UPDATE ims_bills SET advance_applied = :advanceApplied${settled ? ", scheduled_on = NULL" : ""} WHERE tenant_id = :tenantId AND id = :id`,
+        { tenantId: actor.tenantId, id: bill.id, advanceApplied },
+      );
+      await exec(conn, `UPDATE ims_payments SET applied_amount = ROUND(COALESCE(applied_amount, 0) + :apply, 2) WHERE tenant_id = :tenantId AND id = :id`, {
+        tenantId: actor.tenantId,
+        id: adv.id,
+        apply,
+      });
+      return { apply, billNo: bill.bill_no };
+    });
+    await recordEvent(deps, actor, {
+      type: "bill.advance_applied",
+      entityType: "bill",
+      entityId: req.params.id,
+      summary: `Applied ${formatINR(applied.apply)} supplier advance to ${applied.billNo}`,
+    });
+    res.json(await billDetail(deps, actor.tenantId, req.params.id));
   });
 }
