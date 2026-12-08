@@ -193,13 +193,18 @@ function NavigationSettings() {
   );
 }
 
+function FooterClockSettingsGate() {
+  const { canManage } = useBosApp();
+  return <FooterClockSettingsCard disabled={!canManage} />;
+}
+
 const MODULES: ReadonlyArray<LiveModule> = [
   { key: "company", label: "Company & GST", icon: "🏢", title: "Company & GST", sub: "Legal name, GSTIN, registered state and address", render: () => <CompanySettings /> },
   { key: "invoicing", label: "Invoicing", icon: "🧾", title: "Invoicing & Terms", sub: "Numbering, financial year, default GST rate, payment terms and notes", render: () => <InvoicingSettings /> },
   { key: "hrpolicy", label: "HR Policy", icon: "🗓️", title: "HR Policy", sub: "Leave allowances, weekly off and employee numbering", render: () => <HrSettings /> },
   { key: "integrations", label: "Integrations", icon: "🔗", title: "Integrations", sub: "JBT tool sync, notifications and deployment details", render: () => <IntegrationSettings /> },
   { key: "navigation", label: "Layout & Navigation", icon: "🧭", title: "Layout & Navigation", sub: "Page width slider and the minimized floating launcher (glowing ring, square or breathing logo)", render: () => <NavigationSettings /> },
-  { key: "footer", label: "Footer & Clock", icon: "🕒", title: "Footer & Clock", sub: "Show or hide the JBT status footer and live clock format", render: () => <FooterClockSettingsCard /> },
+  { key: "footer", label: "Footer & Clock", icon: "🕒", title: "Footer & Clock", sub: "Show or hide the JBT status footer and live clock format", render: () => <FooterClockSettingsGate /> },
   { key: "audit", label: "Audit Log", icon: "🔍", title: "Audit Log", sub: "Append-only trail of every action in BOS — who, what and when", render: () => <ActivityLog /> },
 ];
 

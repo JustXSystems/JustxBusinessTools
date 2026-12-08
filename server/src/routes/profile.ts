@@ -618,7 +618,7 @@ router.put("/", requireWriteAccess, requireBusinessProfileOwner, async (req, res
   res.json(toApi(row, cfg ? await publicDeliveryConfig(cfg) : null, { orgThemes, organizationTheme }));
 });
 
-router.patch("/clock-display", async (req, res) => {
+router.patch("/clock-display", requireWriteAccess, requireBusinessProfileOwner, async (req, res) => {
   const profileId = getActiveProfileId();
   const next = normalizeClockDisplaySettings(req.body ?? {});
   await pool.query(
@@ -637,7 +637,7 @@ router.patch("/clock-display", async (req, res) => {
   res.json({ clockDisplay: next });
 });
 
-router.patch("/page-layout", async (req, res) => {
+router.patch("/page-layout", requireWriteAccess, requireBusinessProfileOwner, async (req, res) => {
   const profileId = getActiveProfileId();
   await ensurePageLayoutColumn();
   const next = normalizePageLayoutSettings(req.body ?? {});
@@ -652,7 +652,7 @@ router.patch("/page-layout", async (req, res) => {
   res.json({ pageLayout: next });
 });
 
-router.patch("/nav-launcher", async (req, res) => {
+router.patch("/nav-launcher", requireWriteAccess, requireBusinessProfileOwner, async (req, res) => {
   const profileId = getActiveProfileId();
   await ensureNavLauncherColumn();
   const next = normalizeNavLauncherSettings(req.body ?? {});
