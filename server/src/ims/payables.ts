@@ -157,6 +157,8 @@ const BillInput = z.object({
   supplierId: z.string().uuid().nullable().optional(),
   supplierName: z.string().trim().min(1, "Pick a supplier or type a name").max(200),
   supplierBillNo: optText(64),
+  /** Optional link to a purchase order (three-way match foundation). */
+  poId: z.string().uuid().nullable().optional(),
   billDate: isoDate,
   dueDate: isoDate.nullable().optional(),
   lines: z.array(LineInput).max(300).optional(),
@@ -202,7 +204,60 @@ async function billValues(deps: ImsDeps, actor: ImsActor, input: BillInputT) {
   const dueDate = input.dueDate ?? dueDateFor(input.billDate, supplier?.payment_terms_days ?? null, settings.paymentTermsDays);
   if (dueDate < input.billDate) throw badRequest("The due date can't be before the bill date");
   const fx = resolveFx({ currencyCode: input.currencyCode, fxRate: input.fxRate, baseCurrency: settings.baseCurrency, grandTotal });
-  return { settings, supplierId: supplier?.id ?? null, lines, subtotal, taxTotal, grandTotal, dueDate, currencyCode: fx.currencyCode, fxRate: fx.fxRate, fxBaseTotal: fx.fxBaseTotal };
+  let poId: string | null = null;
+  let poNo: string | null = null;
+  if (input.poId) {
+    const po = await one<{ id: string; po_no: string; supplier_id: string | null; status: string; lines: unknown }>(
+      deps.db,
+      `SELECT id, po_no, supplier_id, status, \`lines\` FROM ims_purchase_orders WHERE tenant_id = :tenantId AND id = :id LIMIT 1`,
+      { tenantId: actor.tenantId, id: input.poId },
+    );
+    if (!po) throw notFound("Purchase order");
+    if (["draft", "cancelled", "rejected"].includes(po.status)) {
+      throw conflict(`Purchase order ${po.po_no} isn't receivable yet (${po.status.replace(/_/g, " ")})`);
+    }
+    if (supplier?.id && po.supplier_id && po.supplier_id !== supplier.id) {
+      throw conflict(`Purchase order ${po.po_no} belongs to a different supplier`);
+    }
+    if (lines?.length) {
+      type PoLn = { itemId?: string | null; name?: string; qty?: number; receivedQty?: number };
+      const poLines = json<PoLn[]>(po.lines, []);
+      const receivedByItem = new Map<string, number>();
+      for (const l of poLines) {
+        if (!l.itemId) continue;
+        const recv = Number(l.receivedQty) || 0;
+        receivedByItem.set(l.itemId, round2((receivedByItem.get(l.itemId) ?? 0) + recv));
+      }
+      if ([...receivedByItem.values()].some((q) => q > 0.005)) {
+        for (const bl of lines) {
+          if (!bl.itemId) continue;
+          const received = receivedByItem.get(bl.itemId) ?? 0;
+          if (received <= 0.005) continue;
+          if (bl.qty > received + 0.005) {
+            throw conflict(
+              `“${bl.name}” qty ${bl.qty} exceeds received qty ${received} on PO ${po.po_no} — receive more goods or reduce the bill line`,
+            );
+          }
+        }
+      }
+    }
+    poId = po.id;
+    poNo = po.po_no;
+  }
+  return {
+    settings,
+    supplierId: supplier?.id ?? null,
+    lines,
+    subtotal,
+    taxTotal,
+    grandTotal,
+    dueDate,
+    currencyCode: fx.currencyCode,
+    fxRate: fx.fxRate,
+    fxBaseTotal: fx.fxBaseTotal,
+    poId,
+    poNo,
+  };
 }
 
 async function assertNoDuplicate(db: Queryable, tenantId: number, supplierId: string | null, supplierName: string, supplierBillNo: string | null | undefined, exceptId?: string) {
@@ -419,9 +474,9 @@ export function registerPayables(router: Router, deps: ImsDeps): void {
       const no = await nextDocNo(conn, actor.tenantId, "bill", v.settings.billPrefix, input.billDate, docSeriesCode(v.settings));
       await exec(
         conn,
-        `INSERT INTO ims_bills (id, tenant_id, bill_no, supplier_bill_no, status, supplier_id, supplier_name, bill_date, due_date, \`lines\`, subtotal, tax_total, grand_total,
+        `INSERT INTO ims_bills (id, tenant_id, bill_no, supplier_bill_no, status, supplier_id, supplier_name, po_id, po_no, bill_date, due_date, \`lines\`, subtotal, tax_total, grand_total,
            currency_code, fx_rate, fx_base_total, category, notes, decided_by, decided_by_name, decided_at, created_by, created_by_name)
-         VALUES (:id, :tenantId, :billNo, :supplierBillNo, :status, :supplierId, :supplierName, :billDate, :dueDate, :lines, :subtotal, :taxTotal, :grandTotal,
+         VALUES (:id, :tenantId, :billNo, :supplierBillNo, :status, :supplierId, :supplierName, :poId, :poNo, :billDate, :dueDate, :lines, :subtotal, :taxTotal, :grandTotal,
            :currencyCode, :fxRate, :fxBaseTotal, :category, :notes, :decidedBy, :decidedByName, ${approved ? "CURRENT_TIMESTAMP" : "NULL"}, :userId, :userName)`,
         {
           id,
@@ -431,6 +486,8 @@ export function registerPayables(router: Router, deps: ImsDeps): void {
           status: approved ? "approved" : "pending_approval",
           supplierId: v.supplierId,
           supplierName: input.supplierName.trim(),
+          poId: v.poId,
+          poNo: v.poNo,
           billDate: input.billDate,
           dueDate: v.dueDate,
           lines: v.lines ? JSON.stringify(v.lines) : null,
@@ -448,6 +505,13 @@ export function registerPayables(router: Router, deps: ImsDeps): void {
           userName: actorName(actor),
         },
       );
+      if (v.poId) {
+        await exec(conn, `UPDATE ims_purchase_orders SET bill_id = :billId WHERE tenant_id = :tenantId AND id = :poId AND (bill_id IS NULL OR bill_id = '')`, {
+          tenantId: actor.tenantId,
+          poId: v.poId,
+          billId: id,
+        });
+      }
       return no;
     });
     await recordEvent(deps, actor, {
@@ -480,7 +544,7 @@ export function registerPayables(router: Router, deps: ImsDeps): void {
     const backToApproval = row.status === "approved" && !can(res, "approvals") && Math.abs(v.grandTotal - money(row.grand_total)) > 0.005;
     await exec(
       deps.db,
-      `UPDATE ims_bills SET supplier_id = :supplierId, supplier_name = :supplierName, supplier_bill_no = :supplierBillNo, bill_date = :billDate, due_date = :dueDate,
+      `UPDATE ims_bills SET supplier_id = :supplierId, supplier_name = :supplierName, supplier_bill_no = :supplierBillNo, po_id = :poId, po_no = :poNo, bill_date = :billDate, due_date = :dueDate,
          \`lines\` = :lines, subtotal = :subtotal, tax_total = :taxTotal, grand_total = :grandTotal,
          currency_code = :currencyCode, fx_rate = :fxRate, fx_base_total = :fxBaseTotal, category = :category, notes = :notes
          ${backToApproval ? ", status = 'pending_approval', decided_by = NULL, decided_by_name = NULL, decided_at = NULL" : ""}
@@ -491,6 +555,8 @@ export function registerPayables(router: Router, deps: ImsDeps): void {
         supplierId: v.supplierId,
         supplierName: input.supplierName.trim(),
         supplierBillNo: input.supplierBillNo?.trim() || null,
+        poId: v.poId,
+        poNo: v.poNo,
         billDate: input.billDate,
         dueDate: v.dueDate,
         lines: v.lines ? JSON.stringify(v.lines) : null,

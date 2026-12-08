@@ -609,6 +609,7 @@ export type BillInput = {
   supplierId?: string | null;
   supplierName: string;
   supplierBillNo?: string | null;
+  poId?: string | null;
   billDate: string;
   dueDate?: string | null;
   lines?: ImsLineInput[];

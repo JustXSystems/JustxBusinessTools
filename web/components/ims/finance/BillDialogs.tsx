@@ -5,6 +5,7 @@ import { Alert, Button, Dialog, Field, FormGrid, Input, Segmented, Select, Switc
 import type { PartyOption } from "@/lib/ims/api";
 import { BILL_BADGE, commonCurrenciesFor, finance, fxPreview, gstStateName, intraStateFor, methodLabel, normalizeCurrencyCode, parseCurrencyCode, RUN_BADGE, type BillInput, type ImsBill, type PaymentRun, type PayMethod } from "@/lib/ims/finance";
 import { addDaysISO, computeTotals, dateLabel, downloadCsv, inrExact, moneyFmt, num, round2 } from "@/lib/ims/format";
+import { purchase } from "@/lib/ims/purchase";
 import { Loaded, StatusBadge, useIms, useImsAction, useImsData, usePrint } from "../core";
 import { lineKey, LineEditor, toLineInputs, type EditableLine } from "../shared/LineEditor";
 import { fillRelated, ForceRelatedToggle, PartySelect } from "../shared/pickers";
@@ -20,6 +21,7 @@ export function BillEditorDialog({ bill, canApprove, onClose, onSaved }: { bill:
   const [supplier, setSupplier] = useState<{ id: string | null; name: string }>({ id: bill?.supplierId ?? null, name: bill?.supplierName ?? "" });
   const [party, setParty] = useState<PartyOption | null>(null);
   const [supplierBillNo, setSupplierBillNo] = useState(bill?.supplierBillNo ?? "");
+  const [poId, setPoId] = useState(bill?.poId ?? "");
   const [billDate, setBillDate] = useState(bill?.billDate ?? today);
   const [dueDate, setDueDate] = useState(bill?.dueDate ?? addDaysISO(today, settings.paymentTermsDays));
   const [mode, setMode] = useState<"lines" | "amount">(bill && !bill.lines?.length ? "amount" : "lines");
@@ -54,6 +56,12 @@ export function BillEditorDialog({ bill, canApprove, onClose, onSaved }: { bill:
   const invalid = Object.values(errors).some(Boolean);
   const fx = fxPreview({ currencyCode: currencyCode || baseCurrency, fxRate: fxRateNum, baseCurrency, grandTotal: grand });
   const money = (n: number) => moneyFmt(n, currencyCode || baseCurrency);
+  const poList = useImsData(async () => {
+    if (!supplier.id) return { orders: [] as Array<{ id: string; poNo: string; status: string; grandTotal: number }> };
+    const raw = await purchase.orders({ supplierId: supplier.id });
+    const linkable = new Set(["approved", "sent", "partially_received", "received"]);
+    return { orders: (raw.orders ?? []).filter((o) => linkable.has(o.status)) };
+  }, [supplier.id]);
 
   const save = async () => {
     setTouched(true);
@@ -62,6 +70,7 @@ export function BillEditorDialog({ bill, canApprove, onClose, onSaved }: { bill:
       supplierId: supplier.id,
       supplierName: supplier.name.trim(),
       supplierBillNo: supplierBillNo.trim() || null,
+      poId: poId || null,
       billDate,
       dueDate: dueDate || null,
       ...(mode === "lines" ? { lines: toLineInputs(lines) } : { lines: [], amount: round2(num(amount)), taxAmount: round2(num(taxAmount)) }),
@@ -112,6 +121,7 @@ export function BillEditorDialog({ bill, canApprove, onClose, onSaved }: { bill:
                 onChange={(v, meta) => {
                   setSupplier({ id: v.id, name: v.name });
                   setParty(v.party);
+                  setPoId("");
                   if (v.party?.paymentTermsDays == null) return;
                   // Due starts on settings default for new bills — treat that as "empty" for empty-only fill.
                   // Force (list pick only) overwrites a custom due; never clear when supplier has no terms.
@@ -126,6 +136,26 @@ export function BillEditorDialog({ bill, canApprove, onClose, onSaved }: { bill:
             )}
           </Field>
           <Field label="Supplier's bill / invoice no.">{({ id }) => <Input id={id} value={supplierBillNo} onChange={(e) => setSupplierBillNo(e.target.value)} maxLength={64} placeholder="As printed on their invoice" />}</Field>
+          <Field label="Purchase order" hint={supplier.id ? "Optional — links this bill for match against receipts" : "Pick a supplier to list their open POs"}>
+            {({ id }) => (
+              <Select
+                id={id}
+                value={poId}
+                onChange={(e) => setPoId(e.target.value)}
+                disabled={!supplier.id}
+              >
+                <option value="">No PO link</option>
+                {(poList.data?.orders ?? []).map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.poNo} · {o.status.replace(/_/g, " ")} · {inrExact(o.grandTotal)}
+                  </option>
+                ))}
+                {bill?.poId && !(poList.data?.orders ?? []).some((o) => o.id === bill.poId) ? (
+                  <option value={bill.poId}>{bill.poNo || bill.poId}</option>
+                ) : null}
+              </Select>
+            )}
+          </Field>
           <Field label="Bill date">{({ id }) => <Input id={id} type="date" max={today} value={billDate} onChange={(e) => setBillDate(e.target.value)} />}</Field>
           <Field label="Due date" error={touched ? errors.due : undefined}>
             {({ id, describedBy, invalid: bad }) => <Input id={id} aria-describedby={describedBy} aria-invalid={bad} type="date" min={billDate} value={dueDate} onChange={(e) => setDueDate(e.target.value)} />}
