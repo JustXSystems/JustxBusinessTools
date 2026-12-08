@@ -148,6 +148,12 @@ export function normalizeBomPaperDensity(v: unknown): BomPaperDensity {
   return (BOM_PAPER_DENSITIES as readonly string[]).includes(s) ? (s as BomPaperDensity) : "comfort";
 }
 
+export const INVOICE_PAPER_DENSITIES = BOM_PAPER_DENSITIES;
+export type InvoicePaperDensity = BomPaperDensity;
+export function normalizeInvoicePaperDensity(v: unknown): InvoicePaperDensity {
+  return normalizeBomPaperDensity(v);
+}
+
 const BOM_SCHEDULE_COLUMN_IDS = [
   "index",
   "item",
@@ -262,6 +268,8 @@ export type ImsSettings = {
   bomIndustryPack: BomIndustryPackId;
   bomPaperTone: BomPaperTone;
   bomPaperDensity: BomPaperDensity;
+  /** Tax invoice / DocumentPaper print density. */
+  invoicePaperDensity: InvoicePaperDensity;
   bomHideMargin: boolean;
   /** When true, confirming a BOM requires the Approvals permission (owners always can). */
   bomConfirmNeedsApproval: boolean;
@@ -377,6 +385,7 @@ type SettingsRow = {
   bom_industry_pack?: string | null;
   bom_paper_tone?: string | null;
   bom_paper_density?: string | null;
+  invoice_paper_density?: string | null;
   bom_hide_margin?: number | boolean | null;
   bom_confirm_needs_approval?: number | boolean | null;
   bom_require_quotation_ref?: number | boolean | null;
@@ -463,6 +472,7 @@ const mapSettings = (r: SettingsRow): ImsSettings => ({
   bomIndustryPack: normalizeBomIndustryPack(r.bom_industry_pack),
   bomPaperTone: normalizeBomPaperTone(r.bom_paper_tone),
   bomPaperDensity: normalizeBomPaperDensity(r.bom_paper_density),
+  invoicePaperDensity: normalizeInvoicePaperDensity(r.invoice_paper_density),
   bomHideMargin: Boolean(r.bom_hide_margin),
   bomConfirmNeedsApproval: Boolean(r.bom_confirm_needs_approval),
   bomRequireQuotationRef: normalizeDocRequiredFieldsSetting(r.doc_required_fields_json, Boolean(r.bom_require_quotation_ref)).bom.includes("quotationRef"),
@@ -595,6 +605,7 @@ export const SettingsInput = z.object({
   bomIndustryPack: z.enum(BOM_INDUSTRY_PACKS).optional(),
   bomPaperTone: z.enum(BOM_PAPER_TONES).optional(),
   bomPaperDensity: z.enum(BOM_PAPER_DENSITIES).optional(),
+  invoicePaperDensity: z.enum(INVOICE_PAPER_DENSITIES).optional(),
   bomHideMargin: z.boolean().optional(),
   bomConfirmNeedsApproval: z.boolean().optional(),
   bomRequireQuotationRef: z.boolean().optional(),
@@ -787,6 +798,7 @@ const COLUMN: Record<string, string> = {
   bomIndustryPack: "bom_industry_pack",
   bomPaperTone: "bom_paper_tone",
   bomPaperDensity: "bom_paper_density",
+  invoicePaperDensity: "invoice_paper_density",
   bomHideMargin: "bom_hide_margin",
   bomConfirmNeedsApproval: "bom_confirm_needs_approval",
   bomRequireQuotationRef: "bom_require_quotation_ref",
@@ -882,6 +894,7 @@ export async function updateSettings(deps: ImsDeps, actor: ImsActor, body: unkno
     else if (key === "bomIndustryPack") v = normalizeBomIndustryPack(value);
     else if (key === "bomPaperTone") v = normalizeBomPaperTone(value);
     else if (key === "bomPaperDensity") v = normalizeBomPaperDensity(value);
+    else if (key === "invoicePaperDensity") v = normalizeInvoicePaperDensity(value);
     else if (key === "bomScheduleColumns") {
       const cols = normalizeBomScheduleColumnsSetting(value);
       v = cols ? JSON.stringify(cols) : null;

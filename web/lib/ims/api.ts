@@ -330,6 +330,8 @@ export type ImsSettings = {
   bomIndustryPack: BomIndustryPackId;
   bomPaperTone: BomPaperTone;
   bomPaperDensity: BomPaperDensity;
+  /** Tax invoice DocumentPaper density (Classic template). */
+  invoicePaperDensity?: BomPaperDensity;
   bomHideMargin: boolean;
   /** When true, confirming a BOM requires Approvals permission (owners always can). */
   bomConfirmNeedsApproval?: boolean;
@@ -401,7 +403,17 @@ export type ImsSettings = {
 
 export type ImsSourceRef = { id: string; label: string; icon: string; href: string; description: string; kind: "documents" | "catalog" };
 
-export type ImsBrand = { name: string; logoUrl: string | null; gstin: string | null; state: string | null; address: string | null; phone: string | null; email: string | null };
+export type ImsBrand = {
+  name: string;
+  logoUrl: string | null;
+  /** Business Profile document accent (`#rrggbb`) for printable papers. */
+  accent?: string | null;
+  gstin: string | null;
+  state: string | null;
+  address: string | null;
+  phone: string | null;
+  email: string | null;
+};
 
 /* ---------- Workspace ---------- */
 

@@ -276,7 +276,18 @@ export function registerWorkspace(router: Router, deps: ImsDeps): void {
       /** Admin ceiling for left-nav modules. `null` = all modules allowed for this profile. */
       enabledModules,
       settings,
-      brand: brand ? { name: brand.name, logoUrl: brand.logoUrl, gstin: brand.gstin, state: brand.state, address: brand.address, phone: brand.phone, email: brand.email } : null,
+      brand: brand
+        ? {
+            name: brand.name,
+            logoUrl: brand.logoUrl,
+            accent: brand.accent,
+            gstin: brand.gstin,
+            state: brand.state,
+            address: brand.address,
+            phone: brand.phone,
+            email: brand.email,
+          }
+        : null,
       /** Only tools this business profile is licensed for — the UI hides Connected Tools when both lists are empty. */
       sources: connections.sources.map((s) => ({ id: s.id, label: s.label, icon: s.icon, href: s.href, description: s.description, kind: "documents" })),
       catalogs: connections.catalogs.map((c) => ({ id: c.id, label: c.label, icon: c.icon, href: c.href, description: c.description, kind: "catalog" })),

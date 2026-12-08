@@ -100,6 +100,7 @@ const SAVE_KEYS: ReadonlyArray<keyof SettingsPatch> = [
   "bomIndustryPack",
   "bomPaperTone",
   "bomPaperDensity",
+  "invoicePaperDensity",
   "bomHideMargin",
   "bomConfirmNeedsApproval",
   "bomQuotationStatuses",

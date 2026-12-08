@@ -398,8 +398,25 @@ export function DocumentsTab({ draft, set, errors, readOnly }: TabProps) {
         })}
       </SectionCard>
 
-      <SectionCard title="Print & attachments" desc="Batch printing and file upload limits used across Sales, Bills and Audit.">
+      <SectionCard title="Print & attachments" desc="Batch printing and file upload limits used across Sales, Bills and Audit. Invoice paper uses the Classic template with your Business Profile accent colour.">
         <FormGrid>
+          <Field
+            label="Invoice paper density"
+            hint="Compact tightens padding for multi-page print packs. Accent colour comes from Business Profile → Brand."
+          >
+            {({ id, describedBy }) => (
+              <Select
+                id={id}
+                aria-describedby={describedBy}
+                size="sm"
+                value={draft.invoicePaperDensity === "compact" ? "compact" : "comfort"}
+                onChange={(e) => set("invoicePaperDensity", e.target.value as "compact" | "comfort")}
+              >
+                <option value="comfort">Comfort (Classic)</option>
+                <option value="compact">Compact (Classic)</option>
+              </Select>
+            )}
+          </Field>
           <Field
             label="Print pack max"
             error={errors.printPackMax}

@@ -56,7 +56,7 @@ Legend: ❌ missing · 🟡 partial · ✅ present
 | 18 | Multi-currency + forex | ✅ | ✅ | ✅ | ✅ | ✅ doc currency + locked FX rate | P2 | 6 |
 | 19 | Email invoice + payment link | ✅ | ✅ | 🟡 | ✅ | ✅ Email Outbox + portal pay link | P1 | 4 |
 | 20 | Customer portal | ✅ | 🟡 | ❌ | ✅ | ✅ magic link + UPI QR (no card) | P2 | 6 |
-| 21 | Invoice templates / branding | ✅ | 🟡 | ✅ | ✅ | 🟡 DocumentPaper | P2 | 5 |
+| 21 | Invoice templates / branding | ✅ | 🟡 | ✅ | ✅ | ✅ Classic + accent + density | P2 | 5 |
 | 22 | Attachments on invoice | ✅ | ✅ | ❌ | ✅ | ✅ | P2 | 5 |
 | 23 | Salesperson override | ✅ | ✅ | ✅ | ✅ | ✅ | P2 | 3 |
 | 24 | Actual vs billed qty / free qty | ❌ | 🟡 | ✅ | ❌ | ✅ freeQty on lines (tax on billed; stock = billed+free) | P2 | 5 |

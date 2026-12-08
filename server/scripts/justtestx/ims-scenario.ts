@@ -50,6 +50,7 @@ export const IMS_SETTINGS = {
   bomIndustryPack: "general",
   bomPaperTone: "neutral",
   bomPaperDensity: "comfort",
+  invoicePaperDensity: "comfort",
   bomHideMargin: 0,
   poApprovalLimit: 75_000,
   draftPoPurgeDays: 7,

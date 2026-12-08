@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { publicAssetUrl } from "@/lib/base-path";
 import { moneyFmt, qtyText, rupeesInWords, type ImsLine, type ImsTotals } from "@/lib/ims/format";
 
@@ -99,6 +99,10 @@ export function DocumentPaper({
   brandLogoUrl,
   /** Document currency; non-INR amounts print with their ISO code. */
   currencyCode,
+  /** Business Profile accent for the Classic template header bar. */
+  accent,
+  /** Print density — compact tightens padding for multi-page packs. */
+  density,
 }: {
   title: string;
   seller: PaperParty;
@@ -114,11 +118,15 @@ export function DocumentPaper({
   showReceived?: boolean;
   brandLogoUrl?: string | null;
   currencyCode?: string | null;
+  accent?: string | null;
+  density?: "compact" | "comfort" | null;
 }) {
   const money = (n: number) => moneyFmt(n, currencyCode);
   const inrDoc = !currencyCode || currencyCode.trim().toUpperCase() === "INR";
   const lines: ImsLine[] = totals.lines;
   const logoUrl = brandLogoUrl ?? seller.logoUrl ?? null;
+  const accentColor = accent?.trim() || null;
+  const densityClass = density === "compact" ? " bos-inv-paper--compact" : "";
   const block = (p: PaperParty) => (
     <div>
       <div className="bos-inv-paper-label">{p.label}</div>
@@ -127,7 +135,18 @@ export function DocumentPaper({
     </div>
   );
   return (
-    <article className="bos-inv-paper" aria-label={title} style={{ position: "static" }}>
+    <article
+      className={`bos-inv-paper${densityClass}`}
+      aria-label={title}
+      style={
+        {
+          position: "static",
+          ...(accentColor ? { ["--bos-inv-accent" as string]: accentColor } : null),
+        } as CSSProperties
+      }
+      data-template="classic"
+    >
+      <div className="bos-inv-paper-accent" aria-hidden="true" />
       <div className="bos-inv-paper-top">
         <PaperBrandHead name={seller.name} logoUrl={logoUrl} detail={sellerDetail(seller)} />
         <div style={{ textAlign: "right" }}>

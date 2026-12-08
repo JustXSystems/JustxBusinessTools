@@ -746,6 +746,8 @@ export function InvoicePaper({ detail, session }: { detail: InvoiceDetail; sessi
       meta={meta}
       totals={totals}
       currencyCode={docCurrency}
+      accent={session.brand?.accent ?? null}
+      density={session.settings.invoicePaperDensity === "compact" ? "compact" : "comfort"}
       intraState={inv.intraState}
       notes={inv.notes}
       terms={inv.terms}

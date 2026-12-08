@@ -620,8 +620,31 @@
 .bos .bos-inv-remove:hover { transform: scale(1.08); }
 .bos .bos-inv-remove svg { width: 11px; height: 11px; }
 
-/* The paper is always light — it is what prints. */
-.bos .bos-inv-paper { background: #ffffff; color: #1f2430; border: 1px solid var(--bos-border-soft); border-radius: var(--bos-r-xl); box-shadow: var(--bos-shadow-lg); padding: 36px; position: sticky; top: 88px; }
+/* The paper is always light — it is what prints. Classic template + optional brand accent. */
+.bos .bos-inv-paper {
+  --bos-inv-accent: #0f3d3e;
+  background: #ffffff;
+  color: #1f2430;
+  border: 1px solid var(--bos-border-soft);
+  border-radius: var(--bos-r-xl);
+  box-shadow: var(--bos-shadow-lg);
+  padding: 36px;
+  position: sticky;
+  top: 88px;
+  overflow: hidden;
+}
+.bos .bos-inv-paper-accent {
+  height: 4px;
+  margin: -36px -36px 22px;
+  background: var(--bos-inv-accent);
+}
+.bos .bos-inv-paper--compact { padding: 22px; }
+.bos .bos-inv-paper--compact .bos-inv-paper-accent { margin: -22px -22px 14px; }
+.bos .bos-inv-paper--compact .bos-inv-paper-top { margin-bottom: 16px; }
+.bos .bos-inv-paper--compact .bos-inv-paper-meta { margin-bottom: 14px; padding-bottom: 12px; }
+.bos .bos-inv-paper--compact .bos-inv-paper-table td { padding: 6px 0; font-size: 12px; }
+.bos .bos-inv-paper--compact .bos-inv-paper-title { font-size: 18px; }
+.bos .bos-inv-paper--compact .bos-inv-notes { margin-top: 16px; padding-top: 10px; }
 .bos .bos-inv-paper-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 28px; }
 .bos .bos-inv-paper-top > :first-child { min-width: 0; flex: 1 1 auto; }
 .bos .bos-inv-paper-top > :last-child { flex: 0 0 auto; min-width: max-content; }
