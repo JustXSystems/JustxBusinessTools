@@ -8,6 +8,14 @@ import { api } from "@/lib/api";
 import { canManageBilling } from "@/lib/auth-access";
 import { DEFAULT_COMMERCE_POLICY } from "@/lib/types/subscription";
 
+type HybridSyncStatus = {
+  enabled: boolean;
+  entities: string[];
+  lastPullAt: string | null;
+  lastPushAt: string | null;
+  installationId: string | null;
+};
+
 type CustomerLicense = {
   id: number;
   product: "ims" | "bos" | "suite";
@@ -25,6 +33,7 @@ type CustomerLicense = {
   lastVerifiedAt: string | null;
   lastAppVersion: string | null;
   lastActiveUsers: number | null;
+  hybridSync?: HybridSyncStatus;
 };
 
 type PublicKeyInfo = { kid: string; publicKeyPem: string } | null;
@@ -53,6 +62,7 @@ export function OnPremLicensesPanel({
   const [desiredBranches, setDesiredBranches] = useState("");
   const [note, setNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [hybridBusyId, setHybridBusyId] = useState<number | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const canManage = canManageBilling(user);
@@ -113,6 +123,31 @@ export function OnPremLicensesPanel({
       showToast("Ed25519 public key copied to clipboard.");
     } catch {
       showToast("Copy failed — select manually.");
+    }
+  };
+
+  const toggleHybridSync = async (lic: CustomerLicense, enabled: boolean) => {
+    if (!lic.boundInstallationId) {
+      showToast("Activate this license on an On-Premise server first");
+      return;
+    }
+    setHybridBusyId(lic.id);
+    try {
+      const res = await api<{ message?: string; hybridSync: HybridSyncStatus }>(
+        `/subscription/onprem-licenses/${lic.id}/hybrid-sync`,
+        {
+          method: "PUT",
+          body: JSON.stringify({ enabled, entities: ["parties", "items"] }),
+        },
+      );
+      setLicenses((prev) =>
+        prev.map((row) => (row.id === lic.id ? { ...row, hybridSync: res.hybridSync } : row)),
+      );
+      showToast(res.message || (enabled ? "Hybrid sync enabled" : "Hybrid sync paused"));
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Could not update Hybrid sync");
+    } finally {
+      setHybridBusyId(null);
     }
   };
 
@@ -229,6 +264,53 @@ export function OnPremLicensesPanel({
                   <span className="muted">Last check: {new Date(lic.lastVerifiedAt).toLocaleString()}</span>
                 ) : null}
               </div>
+
+              {lic.boundInstallationId ? (
+                <div
+                  style={{
+                    display: "flex",
+                    flexWrap: "wrap",
+                    gap: 10,
+                    alignItems: "center",
+                    fontSize: 13,
+                    padding: "8px 10px",
+                    borderRadius: 8,
+                    background: "var(--surface-2, #f8fafc)",
+                  }}
+                >
+                  <strong>Hybrid sync</strong>
+                  <span className="muted">Parties + item master with this cloud profile</span>
+                  <span
+                    className="badge"
+                    style={{
+                      background: lic.hybridSync?.enabled ? "#dcfce7" : "#e2e8f0",
+                      color: lic.hybridSync?.enabled ? "#166534" : "#475569",
+                    }}
+                  >
+                    {lic.hybridSync?.enabled ? "On" : "Off"}
+                  </span>
+                  {lic.hybridSync?.lastPushAt ? (
+                    <span className="muted">Last push {new Date(lic.hybridSync.lastPushAt).toLocaleString()}</span>
+                  ) : null}
+                  {lic.hybridSync?.lastPullAt ? (
+                    <span className="muted">Last pull {new Date(lic.hybridSync.lastPullAt).toLocaleString()}</span>
+                  ) : null}
+                  {canManage ? (
+                    <button
+                      type="button"
+                      className={`btn btn-sm ${lic.hybridSync?.enabled ? "btn-ghost" : "btn-secondary"}`}
+                      disabled={hybridBusyId === lic.id}
+                      onClick={() => void toggleHybridSync(lic, !lic.hybridSync?.enabled)}
+                    >
+                      {hybridBusyId === lic.id
+                        ? "Saving…"
+                        : lic.hybridSync?.enabled
+                          ? "Pause sync"
+                          : "Enable sync"}
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
 
               {isOpen ? (
                 <form

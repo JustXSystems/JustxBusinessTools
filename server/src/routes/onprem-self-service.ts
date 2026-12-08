@@ -1,5 +1,5 @@
 import { Router } from "express";
-import type { Pool } from "mysql2/promise";
+import type { Pool, RowDataPacket } from "mysql2/promise";
 import { z } from "zod";
 import { pool } from "../db.js";
 import { publishNotificationAsync } from "../lib/notification-publish.js";
@@ -10,7 +10,13 @@ import {
   listOnPremLicenses,
   recordOnPremLicenseAuditEvent,
 } from "../lib/onprem-licenses.js";
-import { getActiveOrgId, getActiveRole, getActiveUserId } from "../lib/request-context.js";
+import { getActiveOrgId, getActiveProfileId, getActiveRole, getActiveUserId } from "../lib/request-context.js";
+
+const HybridSyncPutSchema = z.object({
+  enabled: z.boolean(),
+  /** Slice 1 entities. Open docs land in a later slice. */
+  entities: z.array(z.enum(["parties", "items"])).min(1).max(8).optional(),
+});
 
 const SelfServiceRequestSchema = z.object({
   requestType: z.enum(["renewal", "upgrade", "rebind"]),
@@ -53,9 +59,144 @@ export function createOnPremSelfServiceRouter(deps?: OnPremSelfServiceDeps): Rou
       listOnPremLicenses({ organizationId: orgId }, db),
       getLicenseAuthorityKeyPair(db).catch(() => null),
     ]);
+
+    /** Attach Hybrid sync link status (parties/items) when the table exists. */
+    let hybridByLicense = new Map<
+      number,
+      { enabled: boolean; entities: string[]; lastPullAt: string | null; lastPushAt: string | null; installationId: string | null }
+    >();
+    try {
+      const ids = licenses.map((l) => l.id);
+      if (ids.length) {
+        const [rows] = await db.query<
+          (RowDataPacket & {
+            onprem_license_id: number;
+            enabled: number;
+            entities_json: string | object;
+            last_pull_at: Date | string | null;
+            last_push_at: Date | string | null;
+            installation_id: string;
+          })[]
+        >(
+          `SELECT onprem_license_id, enabled, entities_json, last_pull_at, last_push_at, installation_id
+           FROM hybrid_sync_link WHERE onprem_license_id IN (${ids.map(() => "?").join(",")})`,
+          ids,
+        );
+        hybridByLicense = new Map(
+          (rows ?? []).map((r) => {
+            const raw =
+              typeof r.entities_json === "string" ? JSON.parse(r.entities_json) : r.entities_json;
+            return [
+              Number(r.onprem_license_id),
+              {
+                enabled: Boolean(r.enabled),
+                entities: Array.isArray(raw) ? raw.map(String) : ["parties", "items"],
+                lastPullAt: r.last_pull_at ? new Date(r.last_pull_at).toISOString() : null,
+                lastPushAt: r.last_push_at ? new Date(r.last_push_at).toISOString() : null,
+                installationId: String(r.installation_id),
+              },
+            ];
+          }),
+        );
+      }
+    } catch {
+      /* hybrid_sync_link may not exist on older DBs */
+    }
+
     res.json({
-      licenses,
+      licenses: licenses.map((l) => ({
+        ...l,
+        hybridSync: hybridByLicense.get(l.id) ?? {
+          enabled: false,
+          entities: ["parties", "items"],
+          lastPullAt: null,
+          lastPushAt: null,
+          installationId: l.boundInstallationId,
+        },
+      })),
       publicKey: keyPair ? { kid: keyPair.kid, publicKeyPem: keyPair.publicKeyPem } : null,
+    });
+  });
+
+  /**
+   * Owner/Admin: enable or pause selective Hybrid sync (parties + item master) for a bound On-Prem install.
+   */
+  router.put("/:id/hybrid-sync", async (req, res) => {
+    const { orgId, userId, role } = ctxOf();
+    if (!orgId || !userId) {
+      res.status(401).json({ error: "Sign in required" });
+      return;
+    }
+    if (role !== "owner" && role !== "admin") {
+      res.status(403).json({ error: "Only organization Owners or Admins can change Hybrid sync." });
+      return;
+    }
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      res.status(400).json({ error: "Invalid license id" });
+      return;
+    }
+    const parsed = HybridSyncPutSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      res.status(400).json({ error: "Invalid Hybrid sync payload", details: parsed.error.issues });
+      return;
+    }
+    const license = await getOnPremLicenseById(id, db);
+    if (!license || license.organizationId !== orgId) {
+      res.status(404).json({ error: "License not found" });
+      return;
+    }
+    const installationId = license.boundInstallationId?.trim();
+    if (!installationId) {
+      res.status(409).json({
+        error: "Activate this On-Premise license on a server first — Hybrid sync needs a bound installation.",
+      });
+      return;
+    }
+    const entities = parsed.data.entities ?? ["parties", "items"];
+    const profileId = license.businessProfileId || getActiveProfileId();
+    try {
+      await db.query(
+        `INSERT INTO hybrid_sync_link
+           (organization_id, business_profile_id, onprem_license_id, installation_id, enabled, entities_json)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE
+           organization_id = VALUES(organization_id),
+           business_profile_id = VALUES(business_profile_id),
+           onprem_license_id = VALUES(onprem_license_id),
+           enabled = VALUES(enabled),
+           entities_json = VALUES(entities_json)`,
+        [orgId, profileId, license.id, installationId, parsed.data.enabled ? 1 : 0, JSON.stringify(entities)],
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Could not save Hybrid sync";
+      res.status(500).json({ error: msg });
+      return;
+    }
+    await recordOnPremLicenseAuditEvent(
+      {
+        licenseId: license.id,
+        eventType: "hybrid_sync",
+        outcome: "ok",
+        reasonCode: parsed.data.enabled ? "ENABLED" : "DISABLED",
+        actorUserId: userId,
+        ip: req.ip ?? null,
+        detail: { enabled: parsed.data.enabled, entities, installationId },
+      },
+      db,
+    );
+    res.json({
+      ok: true,
+      hybridSync: {
+        enabled: parsed.data.enabled,
+        entities,
+        installationId,
+        lastPullAt: null,
+        lastPushAt: null,
+      },
+      message: parsed.data.enabled
+        ? "Hybrid sync enabled — parties and items will sync with this On-Premise install."
+        : "Hybrid sync paused for this install.",
     });
   });
 
