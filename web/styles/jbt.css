@@ -1482,6 +1482,110 @@ body:has(.mobile-menu) .float-dock {
   box-shadow: 0 2px 10px rgba(239, 147, 147, 0.18);
 }
 
+/* btn-success: positive confirm (Apply, Approve, Complete) — theme-aware emerald. */
+.btn-success {
+  background: color-mix(in srgb, var(--success, #10b981) 14%, var(--glass-2));
+  color: var(--success, #0f7a4c);
+  border: 1px solid color-mix(in srgb, var(--success, #10b981) 40%, transparent);
+}
+
+.btn-success:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--success, #10b981) 22%, var(--glass-2));
+  box-shadow: var(--shadow-soft);
+}
+
+/*
+ * Bridge: BOS Button classes used outside a `.bos` skin root (Admin, Tool Market
+ * migration wizard, login, etc.) had no stylesheet rules — browser-default /
+ * washed-out chrome. Theme tokens below. Inside `.bos`, pack rules stay more
+ * specific and keep the design-system look.
+ */
+.bos-btn {
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  padding: 10px 18px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  transition: background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease,
+    color 0.16s ease, filter 0.16s ease, transform 0.12s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.bos-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.bos-btn-primary {
+  background: var(--grad, var(--accent));
+  color: var(--on-accent, #fff);
+  font-weight: 700;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+}
+.bos-btn-primary:hover:not(:disabled) {
+  filter: brightness(0.94);
+  box-shadow: 0 4px 14px rgba(var(--accent-rgb), 0.28), 0 0 0 4px rgba(var(--accent-rgb), 0.14);
+}
+.bos-btn-secondary {
+  background: var(--glass-2);
+  color: var(--text-hi);
+  border-color: var(--border-hair);
+}
+.bos-btn-secondary:hover:not(:disabled) {
+  border-color: var(--border-hair-strong);
+  background: var(--glass-3);
+  box-shadow: var(--shadow-soft);
+}
+.bos-btn-ghost {
+  background: none;
+  color: var(--text-mid);
+  border-color: var(--border-hair);
+}
+.bos-btn-ghost:hover:not(:disabled) {
+  background: var(--glass-hover);
+  color: var(--text-hi);
+  border-color: var(--border-hair-strong);
+}
+.bos-btn-destructive {
+  background: rgba(239, 147, 147, 0.12);
+  color: var(--danger);
+  border-color: rgba(239, 147, 147, 0.28);
+}
+.bos-btn-destructive:hover:not(:disabled) {
+  background: rgba(239, 147, 147, 0.2);
+}
+.bos-btn-success {
+  background: color-mix(in srgb, var(--success, #10b981) 14%, var(--glass-2));
+  color: var(--success, #0f7a4c);
+  border-color: color-mix(in srgb, var(--success, #10b981) 40%, transparent);
+}
+.bos-btn-sm {
+  padding: 6px 13px;
+  font-size: 12.5px;
+}
+.bos-btn-block {
+  width: 100%;
+}
+.bos-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--border-hair);
+  background: var(--glass-2);
+  color: var(--text-hi);
+  cursor: pointer;
+}
+.bos-icon-btn:hover:not(:disabled) {
+  background: var(--glass-3);
+  border-color: var(--border-hair-strong);
+}
+
 /* ---------- Justxsystems BOS pack: exact button treatment from the BOS design system ---------- */
 [data-pack="bos"][data-scheme="light"] {
   --bos-coral: #ee8b76;
