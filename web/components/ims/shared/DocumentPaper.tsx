@@ -183,7 +183,12 @@ export function DocumentPaper({
                   ) : null}
                 </td>
                 <td>{l.hsn || "—"}</td>
-                <td>{qtyText(l.qty, l.unit)}</td>
+                <td>
+                  {qtyText(l.qty, l.unit)}
+                  {l.freeQty && l.freeQty > 0 ? (
+                    <small style={{ display: "block", opacity: 0.75 }}>+{qtyText(l.freeQty)} free</small>
+                  ) : null}
+                </td>
                 {showReceived ? <td>{qtyText(l.receivedQty ?? 0)}</td> : null}
                 <td>{money(l.rate)}</td>
                 <td>{l.discountPct ? `${l.discountPct}%` : "—"}</td>

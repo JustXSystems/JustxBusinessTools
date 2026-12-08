@@ -34,6 +34,7 @@ import {
   reminderRulesFromOffsets,
   renderTemplate,
   round2,
+  stockQtyOf,
   todayISO,
   withShippingTotals,
   type ArPriority,
@@ -554,6 +555,8 @@ export const LineInput = z.object({
   hsn: optText(20),
   unit: optText(20),
   qty: z.coerce.number().positive("Quantity must be more than zero").max(1e9),
+  /** Complimentary units — not taxed; stock OUT uses qty + freeQty. */
+  freeQty: z.coerce.number().min(0).max(1e9).optional(),
   rate: z.coerce.number().min(0).max(1e10),
   discountPct: z.coerce.number().min(0).max(100).optional(),
   gstRate: z.coerce.number().min(0).max(100),
@@ -1044,7 +1047,10 @@ async function issueDraft(
 
   // BOM explode invoices: refuse a second OUT and keep stock_issued_at in sync. Lump-sum never owns the BOM stock flag.
   // Skip when DCs already own stock movements.
-  const bomStockItems = !skipStock && row.source_tool === "ims_bom" && row.source_ref ? [...new Set(lines.filter((l) => l.itemId && l.qty > 0).map((l) => l.itemId!))] : [];
+  const bomStockItems =
+    !skipStock && row.source_tool === "ims_bom" && row.source_ref
+      ? [...new Set(lines.filter((l) => l.itemId && stockQtyOf(l) > 0).map((l) => l.itemId!))]
+      : [];
   let bomExplode = false;
   if (!skipStock && row.source_tool === "ims_bom" && row.source_ref && bomStockItems.length) {
     if (await bomHasLiveDcsLocal(conn, actor.tenantId, row.source_ref)) {
@@ -1065,11 +1071,14 @@ async function issueDraft(
 
   if (!skipStock) {
     for (const l of lines) {
-      if (!l.itemId || !(l.qty > 0)) continue;
+      const moveQty = stockQtyOf(l);
+      if (!l.itemId || !(moveQty > 0)) continue;
       try {
         const uniqueSerials = l.serials?.length ? [...new Set(l.serials.map((s) => s.trim()).filter(Boolean))] : [];
-        if (uniqueSerials.length && uniqueSerials.length !== Math.round(l.qty)) {
-          throw badRequest(`${l.name}: quantity (${l.qty}) must match the number of scan codes selected (${uniqueSerials.length}).`);
+        if (uniqueSerials.length && uniqueSerials.length !== Math.round(moveQty)) {
+          throw badRequest(
+            `${l.name}: stock quantity (${moveQty}${l.freeQty ? ` = ${l.qty} billed + ${l.freeQty} free` : ""}) must match the number of scan codes selected (${uniqueSerials.length}).`,
+          );
         }
         if (settings.moduleConfigs.inventory.requireSerialsOnOut && !uniqueSerials.length) {
           const itemMeta = await one<{ track_serials: number }>(
@@ -1088,7 +1097,7 @@ async function issueDraft(
           {
             itemId: l.itemId,
             type: "OUT",
-            qty: l.qty,
+            qty: moveQty,
             unitCost: specificCost,
             unitPrice: l.qty ? round2(l.taxable / l.qty) : l.rate,
             refType,
@@ -1214,7 +1223,8 @@ async function reverseInvoiceStock(conn: PoolConnection, actor: ImsActor, row: I
   // Sales-order DCs keep the stock OUT (and any return) on the challan, not the invoice.
   if ((await listInvoiceSoDcIds(conn, actor.tenantId, row.id)).length) return;
   for (const l of json<ImsLine[]>(row.lines, [])) {
-    if (!l.itemId || !(l.qty > 0)) continue;
+    const moveQty = stockQtyOf(l);
+    if (!l.itemId || !(moveQty > 0)) continue;
     const exists = await one<{ id: string }>(conn, `SELECT id FROM ims_items WHERE tenant_id = :tenantId AND id = :id`, { tenantId: actor.tenantId, id: l.itemId });
     if (!exists) continue;
     await postMovement(
@@ -1223,7 +1233,7 @@ async function reverseInvoiceStock(conn: PoolConnection, actor: ImsActor, row: I
       {
         itemId: l.itemId,
         type: "RETURN_IN",
-        qty: l.qty,
+        qty: moveQty,
         unitPrice: l.qty ? round2(l.taxable / l.qty) : l.rate,
         refType: "invoice",
         refId: row.id,
@@ -1927,7 +1937,18 @@ export function registerSales(router: Router, deps: ImsDeps): void {
       invoiceDate: today,
       dueDate: null,
       docKind: "tax_invoice",
-      lines: lines.map((l) => ({ itemId: l.itemId ?? null, name: l.name, sku: l.sku ?? null, hsn: l.hsn ?? null, unit: l.unit ?? null, qty: l.qty, rate: l.rate, discountPct: l.discountPct, gstRate: l.gstRate })),
+      lines: lines.map((l) => ({
+        itemId: l.itemId ?? null,
+        name: l.name,
+        sku: l.sku ?? null,
+        hsn: l.hsn ?? null,
+        unit: l.unit ?? null,
+        qty: l.qty,
+        ...(l.freeQty ? { freeQty: l.freeQty } : {}),
+        rate: l.rate,
+        discountPct: l.discountPct,
+        gstRate: l.gstRate,
+      })),
       roundToRupee: Boolean(src.round_to_rupee),
       notes: src.notes,
       terms: src.terms,
@@ -2266,7 +2287,18 @@ export function registerSales(router: Router, deps: ImsDeps): void {
       docKind: "tax_invoice",
       shippingCharges: Number(src.shipping_charges ?? 0),
       shippingGstRate: Number(src.shipping_gst_rate ?? 0),
-      lines: lines.map((l) => ({ itemId: l.itemId ?? null, name: l.name, sku: l.sku ?? null, hsn: l.hsn ?? null, unit: l.unit ?? null, qty: l.qty, rate: l.rate, discountPct: l.discountPct, gstRate: l.gstRate })),
+      lines: lines.map((l) => ({
+        itemId: l.itemId ?? null,
+        name: l.name,
+        sku: l.sku ?? null,
+        hsn: l.hsn ?? null,
+        unit: l.unit ?? null,
+        qty: l.qty,
+        ...(l.freeQty ? { freeQty: l.freeQty } : {}),
+        rate: l.rate,
+        discountPct: l.discountPct,
+        gstRate: l.gstRate,
+      })),
       roundToRupee: Boolean(src.round_to_rupee),
       notes: src.notes,
       terms: src.terms,
@@ -2314,6 +2346,7 @@ export function registerSales(router: Router, deps: ImsDeps): void {
         hsn: l.hsn ?? null,
         unit: l.unit ?? null,
         qty: l.qty,
+        ...(l.freeQty ? { freeQty: l.freeQty } : {}),
         rate: l.rate,
         discountPct: l.discountPct,
         gstRate: l.gstRate,
@@ -2365,6 +2398,7 @@ export function registerSales(router: Router, deps: ImsDeps): void {
         hsn: l.hsn ?? null,
         unit: l.unit ?? null,
         qty: l.qty,
+        ...(l.freeQty ? { freeQty: l.freeQty } : {}),
         rate: l.rate,
         discountPct: l.discountPct,
         gstRate: l.gstRate,

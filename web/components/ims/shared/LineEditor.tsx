@@ -35,7 +35,17 @@ export const toLineInputs = (lines: ReadonlyArray<EditableLine>): ImsLineInput[]
   lines
     .filter((l) => l.name.trim() && num(l.qty) > 0)
     // eslint-disable-next-line @typescript-eslint/no-unused-vars -- drops the editor-only key
-    .map(({ key, ...rest }) => ({ ...rest, qty: num(rest.qty), rate: num(rest.rate), discountPct: num(rest.discountPct), gstRate: num(rest.gstRate) }));
+    .map(({ key, ...rest }) => {
+      const freeQty = num(rest.freeQty);
+      return {
+        ...rest,
+        qty: num(rest.qty),
+        ...(freeQty > 0 ? { freeQty } : {}),
+        rate: num(rest.rate),
+        discountPct: num(rest.discountPct),
+        gstRate: num(rest.gstRate),
+      };
+    });
 
 type Scope = "all" | "catalog" | "freetext";
 
@@ -209,6 +219,9 @@ export function LineEditor({
                   <th className="is-qty" scope="col">
                     Qty
                   </th>
+                  <th className="is-free" scope="col" title="Complimentary units — not taxed">
+                    Free
+                  </th>
                   <th className="is-rate" scope="col">
                     Rate ₹
                   </th>
@@ -274,6 +287,20 @@ export function LineEditor({
                         disabled={readOnly}
                         onChange={(e) => update(l.key, { qty: e.target.value === "" ? 0 : Number(e.target.value) })}
                         aria-label={`Line ${i + 1} quantity`}
+                      />
+                    </td>
+                    <td className="is-free" data-label="Free">
+                      <Input
+                        size="sm"
+                        type="number"
+                        min={0}
+                        step="any"
+                        inputMode="decimal"
+                        value={String(l.freeQty ?? 0)}
+                        disabled={readOnly}
+                        onChange={(e) => update(l.key, { freeQty: e.target.value === "" ? 0 : Number(e.target.value) })}
+                        aria-label={`Line ${i + 1} free quantity`}
+                        title="Complimentary units (not taxed; included in stock OUT)"
                       />
                     </td>
                     <td className="is-rate" data-label="Rate ₹">

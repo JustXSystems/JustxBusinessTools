@@ -161,7 +161,13 @@ export type ImsLineInput = {
   sku?: string | null;
   hsn?: string | null;
   unit?: string | null;
+  /** Billed quantity — drives taxable value. */
   qty: number;
+  /**
+   * Complimentary units shipped with the line (not taxed).
+   * Stock OUT uses billed + free when the invoice posts stock.
+   */
+  freeQty?: number;
   rate: number;
   discountPct?: number;
   gstRate: number;
@@ -170,6 +176,11 @@ export type ImsLineInput = {
   /** Optional unit-level serial / barcode scan codes attached to this line. */
   serials?: string[];
 };
+
+/** Units that leave (or return to) stock for a line: billed qty + free qty. */
+export function stockQtyOf(line: { qty: number; freeQty?: number | null }): number {
+  return round3(Math.max(0, num(line.qty)) + Math.max(0, num(line.freeQty)));
+}
 
 export type ImsLine = Required<Pick<ImsLineInput, "name" | "qty" | "rate" | "gstRate">> &
   Omit<ImsLineInput, "name" | "qty" | "rate" | "gstRate"> & {
@@ -201,6 +212,7 @@ export type ImsTotals = {
 export function computeTotals(input: ReadonlyArray<ImsLineInput>, intraState: boolean, roundToRupee = false): ImsTotals {
   const lines = input.map<ImsLine>((l) => {
     const qty = round3(Math.max(0, num(l.qty)));
+    const freeQty = round3(Math.max(0, num(l.freeQty)));
     const rate = round2(num(l.rate));
     const discountPct = clamp(num(l.discountPct), 0, 100);
     const gstRate = clamp(num(l.gstRate), 0, 100);
@@ -215,6 +227,7 @@ export function computeTotals(input: ReadonlyArray<ImsLineInput>, intraState: bo
       hsn: l.hsn ? String(l.hsn) : null,
       unit: l.unit ? String(l.unit) : null,
       qty,
+      ...(freeQty > 0 ? { freeQty } : {}),
       rate,
       discountPct,
       gstRate,

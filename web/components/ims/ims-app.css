@@ -303,6 +303,7 @@
 }
 .bos .ims-line-table .is-item { width: auto; min-width: 0; }
 .bos .ims-line-table .is-qty { width: 68px; }
+.bos .ims-line-table .is-free { width: 56px; }
 .bos .ims-line-table .is-rate { width: 88px; }
 .bos .ims-line-table .is-disc { width: 56px; }
 .bos .ims-line-table .is-gst { width: 64px; }

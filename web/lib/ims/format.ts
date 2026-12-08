@@ -163,13 +163,21 @@ export type ImsLineInput = {
   sku?: string | null;
   hsn?: string | null;
   unit?: string | null;
+  /** Billed quantity — drives taxable value. */
   qty: number;
+  /** Complimentary units shipped with the line (not taxed). */
+  freeQty?: number;
   rate: number;
   discountPct?: number;
   gstRate: number;
   receivedQty?: number;
   serials?: string[];
 };
+
+/** Units that leave stock for a line: billed + free. */
+export function stockQtyOf(line: { qty: number; freeQty?: number | null }): number {
+  return round3(Math.max(0, num(line.qty)) + Math.max(0, num(line.freeQty)));
+}
 
 export type ImsLine = ImsLineInput & { discountPct: number; gross: number; discount: number; taxable: number; tax: number; amount: number };
 
@@ -185,6 +193,7 @@ export function isIntraState(sellerState?: string | null, placeOfSupply?: string
 export function computeTotals(input: ReadonlyArray<ImsLineInput>, intraState: boolean, roundToRupee = false): ImsTotals {
   const lines = input.map<ImsLine>((l) => {
     const qty = round3(Math.max(0, num(l.qty)));
+    const freeQty = round3(Math.max(0, num(l.freeQty)));
     const rate = round2(num(l.rate));
     const discountPct = clamp(num(l.discountPct), 0, 100);
     const gstRate = clamp(num(l.gstRate), 0, 100);
@@ -192,7 +201,20 @@ export function computeTotals(input: ReadonlyArray<ImsLineInput>, intraState: bo
     const discount = round2((gross * discountPct) / 100);
     const taxable = round2(gross - discount);
     const tax = round2((taxable * gstRate) / 100);
-    return { ...l, name: String(l.name ?? "").trim() || "Item", qty, rate, discountPct, gstRate, gross, discount, taxable, tax, amount: round2(taxable + tax) };
+    return {
+      ...l,
+      name: String(l.name ?? "").trim() || "Item",
+      qty,
+      ...(freeQty > 0 ? { freeQty } : { freeQty: undefined }),
+      rate,
+      discountPct,
+      gstRate,
+      gross,
+      discount,
+      taxable,
+      tax,
+      amount: round2(taxable + tax),
+    };
   });
   const subtotal = round2(lines.reduce((s, l) => s + l.gross, 0));
   const discountTotal = round2(lines.reduce((s, l) => s + l.discount, 0));

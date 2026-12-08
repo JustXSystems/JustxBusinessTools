@@ -59,7 +59,7 @@ Legend: ❌ missing · 🟡 partial · ✅ present
 | 21 | Invoice templates / branding | ✅ | 🟡 | ✅ | ✅ | 🟡 DocumentPaper | P2 | 5 |
 | 22 | Attachments on invoice | ✅ | ✅ | ❌ | ✅ | ✅ | P2 | 5 |
 | 23 | Salesperson override | ✅ | ✅ | ✅ | ✅ | ✅ | P2 | 3 |
-| 24 | Actual vs billed qty / free qty | ❌ | 🟡 | ✅ | ❌ | ❌ | P2 | 5 |
+| 24 | Actual vs billed qty / free qty | ❌ | 🟡 | ✅ | ❌ | ✅ freeQty on lines (tax on billed; stock = billed+free) | P2 | 5 |
 | 25 | Bulk send / bulk IRP push | ✅ | ✅ Doc Gen Wizard | ✅ | 🟡 | ✅ batch IRP + batch Email Outbox | P1 | 5 |
 | 26 | Apply CN to open invoices | ✅ | ✅ | ✅ | ✅ | ✅ | P0 | 1 |
 | 27 | Journal / GL preview | ✅ | ✅ | ✅ | ✅ | 🟡 books | P2 | 5 |

@@ -10,6 +10,7 @@ import {
   computeTotals,
   daysBetween,
   DEFAULT_PERMISSIONS,
+  stockQtyOf,
   exciseApplies,
   expectedCash,
   fiscalYearLabel,
@@ -127,6 +128,13 @@ describe("GST totals", () => {
       { hsn: "8544", unit: "", gstRate: 12, qty: 1, taxable: 10, tax: 1.2 },
       { hsn: "9405", unit: "", gstRate: 18, qty: 3, taxable: 250, tax: 45 },
     ]);
+  });
+
+  it("keeps free qty off the taxable base", () => {
+    const t = computeTotals([{ name: "Panel", qty: 10, freeQty: 2, rate: 100, gstRate: 18 }], true);
+    expect(t.lines[0]).toMatchObject({ qty: 10, freeQty: 2, taxable: 1000, tax: 180 });
+    expect(t.taxable).toBe(1000);
+    expect(stockQtyOf(t.lines[0]!)).toBe(12);
   });
 });
 
