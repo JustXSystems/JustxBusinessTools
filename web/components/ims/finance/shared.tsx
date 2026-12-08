@@ -578,6 +578,7 @@ export function InvoicePaper({ detail, session }: { detail: InvoiceDetail; sessi
     meta.push({ label: `Total in ${baseCurrency}`, value: moneyFmt(inv.fxBaseTotal, baseCurrency) });
   }
   if (inv.customerPoNo) meta.push({ label: "Customer PO", value: inv.customerPoNo });
+  if (inv.seriesCode) meta.push({ label: "Series", value: inv.seriesCode });
   if (inv.againstInvoiceNo) meta.push({ label: "Against invoice", value: inv.againstInvoiceNo });
   if (inv.progressPct != null && inv.progressPct > 0) {
     meta.push({
@@ -644,10 +645,12 @@ export function InvoicePaper({ detail, session }: { detail: InvoiceDetail; sessi
   const bankBits = [session.settings.bankName, session.settings.bankAccountName, session.settings.bankAccountNo ? `A/c ${session.settings.bankAccountNo}` : null, session.settings.bankIfsc ? `IFSC ${session.settings.bankIfsc}` : null]
     .filter(Boolean)
     .join(" · ");
+  const seller = sellerOf(session);
+  if (inv.sellerGstin) seller.gstin = inv.sellerGstin;
   return (
     <DocumentPaper
       title={paperTitle(inv)}
-      seller={sellerOf(session)}
+      seller={seller}
       party={{ label: "Bill to", name: inv.customerName, gstin: inv.customerGstin, address: inv.customerAddress, state: inv.placeOfSupply, phone: inv.customerMobile, email: inv.customerEmail }}
       shipTo={shipTo}
       meta={meta}

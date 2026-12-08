@@ -101,6 +101,10 @@ export type ImsInvoice = {
   customerId: string | null;
   customerName: string;
   customerGstin: string | null;
+  /** Seller GSTIN frozen on the document (Multi-GSTIN). */
+  sellerGstin: string | null;
+  /** Document series code frozen on the document. */
+  seriesCode: string | null;
   customerAddress: string | null;
   customerMobile: string | null;
   customerEmail: string | null;
@@ -238,6 +242,7 @@ export type InvoiceInput = {
   customerId?: string | null;
   customerName: string;
   customerGstin?: string | null;
+  sellerGstin?: string | null;
   customerAddress?: string | null;
   customerMobile?: string | null;
   customerPoNo?: string | null;

@@ -97,9 +97,15 @@ export function QuoteSheet({ quote: q, company: c, showBreakMarkers, customField
                 <br />
               </>
             ) : null}
-            {c.gstin ? (
+            {(q.sellerGstin || c.gstin) ? (
               <>
-                GSTIN: <b>{c.gstin}</b>
+                GSTIN: <b>{q.sellerGstin || c.gstin}</b>
+              </>
+            ) : null}
+            {q.seriesCode ? (
+              <>
+                <br />
+                Series: <b>{q.seriesCode}</b>
               </>
             ) : null}
           </div>

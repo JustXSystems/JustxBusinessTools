@@ -90,6 +90,10 @@ export type QuotationV1 = {
   }>;
   /** Typed custom-field values keyed by Settings → custom field defs (entity=quotation). */
   customFields?: Record<string, string | number | boolean | null>;
+  /** Seller GSTIN frozen on the quotation (Multi-GSTIN). */
+  sellerGstin?: string | null;
+  /** Document series code frozen on the quotation. */
+  seriesCode?: string | null;
   /**
    * Short tax / currency note printed beside the totals on the quote sheet.
    * Undefined on older docs falls back to the built-in default; blank hides the note.

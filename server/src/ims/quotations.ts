@@ -54,6 +54,8 @@ type QuoteRow = {
   customer_city: string | null;
   customer_state: string | null;
   customer_gstin: string | null;
+  seller_gstin?: string | null;
+  series_code?: string | null;
   customer_phone: string | null;
   customer_email: string | null;
   customer_address: string | null;
@@ -155,6 +157,8 @@ function mapQuoteRow(r: QuoteRow) {
     notes: r.notes ?? "",
     billingMilestones: milestonesFromJson(r.billing_milestones_json),
     customFields: customFieldsFromJson(r.custom_fields_json),
+    sellerGstin: r.seller_gstin ?? null,
+    seriesCode: r.series_code ?? null,
     companySnapshot: companySnapshot ?? undefined,
     history,
     approvalToken: r.approval_token,

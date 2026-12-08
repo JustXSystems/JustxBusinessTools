@@ -53,6 +53,7 @@ function EditorForm({ draft, onClose }: { draft: InvoiceDetail | null; onClose: 
   const [customer, setCustomer] = useState<{ id: string | null; name: string }>({ id: inv?.customerId ?? null, name: inv?.customerName ?? "" });
   const [party, setParty] = useState<PartyOption | null>(null);
   const [gstin, setGstin] = useState(inv?.customerGstin ?? "");
+  const [sellerGstin, setSellerGstin] = useState(inv?.sellerGstin ?? settings.gstin ?? "");
   const [mobile, setMobile] = useState(inv?.customerMobile ?? "");
   const [address, setAddress] = useState(inv?.customerAddress ?? "");
   const [customerPoNo, setCustomerPoNo] = useState(inv?.customerPoNo ?? "");
@@ -154,11 +155,14 @@ function EditorForm({ draft, onClose }: { draft: InvoiceDetail | null; onClose: 
   }, [catalog.data, lines, stockViaDc]);
 
   const gstinError = gstin.trim() && !GSTIN_RE.test(gstin.trim().toUpperCase()) ? "That doesn't look like a valid 15-character GSTIN" : null;
+  const sellerGstinError =
+    sellerGstin.trim() && !GSTIN_RE.test(sellerGstin.trim().toUpperCase()) ? "Seller GSTIN must be 15 characters" : null;
   const errors = {
     customer: !customer.name.trim() ? "Pick a customer or type a name" : null,
     lines: !toLineInputs(lines).length ? "Add at least one line with a quantity" : null,
     due: dueDate && dueDate < invoiceDate ? "The due date can't be before the invoice date" : null,
     gstin: gstinError,
+    sellerGstin: sellerGstinError,
     currency: currencyChoice === "__other" && !currencyCode ? "Enter a 3-letter currency code (e.g. SGD)" : null,
     fx: foreign && !(fxRateNum > 0) ? "Enter the locked FX rate (base currency per 1 unit)" : null,
   };
@@ -193,6 +197,7 @@ function EditorForm({ draft, onClose }: { draft: InvoiceDetail | null; onClose: 
     customerId: customer.id,
     customerName: customer.name.trim(),
     customerGstin: gstin.trim().toUpperCase() || null,
+    sellerGstin: sellerGstin.trim().toUpperCase() || null,
     customerAddress: address.trim() || null,
     customerMobile: mobile.trim() || null,
     customerPoNo: customerPoNo.trim() || null,
@@ -454,6 +459,24 @@ function EditorForm({ draft, onClose }: { draft: InvoiceDetail | null; onClose: 
                       meta: `State code ${s.code}`,
                       trailing: s.code,
                     }))}
+                  />
+                )}
+              </Field>
+              <Field
+                label="Seller GSTIN"
+                hint={settings.seriesCode ? `Series ${settings.seriesCode} · frozen on issue for IRN / print` : "Frozen on issue for e-Invoice / print"}
+                error={touched ? errors.sellerGstin ?? undefined : undefined}
+              >
+                {({ id, describedBy, invalid: bad }) => (
+                  <Input
+                    id={id}
+                    aria-describedby={describedBy}
+                    aria-invalid={bad}
+                    className="ims-mono"
+                    value={sellerGstin}
+                    maxLength={15}
+                    onChange={(e) => setSellerGstin(e.target.value.toUpperCase())}
+                    placeholder={settings.gstin || "Your GSTIN"}
                   />
                 )}
               </Field>

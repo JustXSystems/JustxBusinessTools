@@ -43,6 +43,7 @@ import {
   type ReminderChannel,
   type ReminderRuleKey,
   docSeriesCode,
+  isValidGstin,
 } from "./logic.js";
 import { capBatchIds } from "./batch-ids.js";
 import { customFieldsFromJson, mergeCustomFieldValues, normalizeCustomFieldDefs, type CustomFieldDef } from "./custom-fields.js";
@@ -282,6 +283,9 @@ export type InvoiceRow = {
   party_email?: string | null;
   party_state?: string | null;
   last_reminder_channel?: string | null;
+  /** Frozen seller identity at issue (Multi-GSTIN / branch series). */
+  seller_gstin?: string | null;
+  series_code?: string | null;
 };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -339,6 +343,8 @@ export function mapInvoice(r: InvoiceRow, today: string, opts: boolean | Invoice
     customerId: r.customer_id,
     customerName: r.customer_name,
     customerGstin: r.customer_gstin,
+    sellerGstin: r.seller_gstin ?? null,
+    seriesCode: r.series_code ?? null,
     customerAddress: r.customer_address,
     customerMobile: r.customer_mobile || r.party_mobile || null,
     customerEmail: r.party_email ?? null,
@@ -555,6 +561,15 @@ const InvoiceInput = z.object({
   customerId: z.string().uuid().nullable().optional(),
   customerName: z.string().trim().min(1, "Pick a customer or type a name").max(200),
   customerGstin: optText(20),
+  /** Seller GSTIN override for Multi-GSTIN (frozen on issue if still null). */
+  sellerGstin: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .max(20)
+    .nullable()
+    .optional()
+    .refine((v) => v == null || v === "" || isValidGstin(v), "Seller GSTIN must be 15 characters, e.g. 29ABCDE1234F1Z5"),
   customerAddress: optText(500),
   customerMobile: optText(40),
   customerPoNo: optText(64),
@@ -644,6 +659,11 @@ async function invoiceValues(db: Queryable, actor: ImsActor, settings: ImsSettin
     customerId: party?.id ?? null,
     customerName: input.customerName.trim(),
     customerGstin: gstin,
+    sellerGstin:
+      input.sellerGstin !== undefined
+        ? input.sellerGstin?.trim().toUpperCase() || null
+        : settings.gstin?.trim().toUpperCase() || null,
+    seriesCode: docSeriesCode(settings) || null,
     customerAddress: address,
     customerMobile: input.customerMobile?.trim() || party?.mobile || null,
     customerPoNo: input.customerPoNo?.trim() || null,
@@ -729,13 +749,13 @@ async function insertInvoice(
   await exec(
     db,
     `INSERT INTO ims_invoices
-       (id, tenant_id, invoice_no, doc_kind, against_invoice_id, against_invoice_no, status, customer_id, customer_name, customer_gstin, customer_address, customer_mobile,
+       (id, tenant_id, invoice_no, doc_kind, against_invoice_id, against_invoice_no, status, customer_id, customer_name, customer_gstin, seller_gstin, series_code, customer_address, customer_mobile,
         customer_po_no, ship_to_name, ship_to_gstin, ship_to_address, ship_to_state, ship_to_mobile, place_of_supply, intra_state,
         invoice_date, due_date, \`lines\`, subtotal, discount_total, tax_total, cgst, sgst, igst, shipping_charges, shipping_gst_rate, shipping_tax,
         retention_pct, retention_amount, progress_pct, progress_label, round_off, grand_total, currency_code, fx_rate, fx_base_total, round_to_rupee,
         account_manager_id, account_manager_name, source_tool, source_ref, notes, custom_fields_json, terms, created_by, created_by_name)
      VALUES
-       (:id, :tenantId, :invoiceNo, :docKind, :againstInvoiceId, :againstInvoiceNo, 'draft', :customerId, :customerName, :customerGstin, :customerAddress, :customerMobile,
+       (:id, :tenantId, :invoiceNo, :docKind, :againstInvoiceId, :againstInvoiceNo, 'draft', :customerId, :customerName, :customerGstin, :sellerGstin, :seriesCode, :customerAddress, :customerMobile,
         :customerPoNo, :shipToName, :shipToGstin, :shipToAddress, :shipToState, :shipToMobile, :placeOfSupply, :intraState,
         :invoiceDate, :dueDate, :lines, :subtotal, :discountTotal, :taxTotal, :cgst, :sgst, :igst, :shippingCharges, :shippingGstRate, :shippingTax,
         :retentionPct, :retentionAmount, :progressPct, :progressLabel, :roundOff, :grandTotal, :currencyCode, :fxRate, :fxBaseTotal, :roundToRupee,
@@ -1280,6 +1300,8 @@ async function pushInvoiceIrn(deps: ImsDeps, actor: ImsActor, id: string, ip?: s
 
   let result: IrnResult;
   try {
+    // Document seller GSTIN wins (frozen at issue); then GSP config; then Settings.
+    const sellerGstin = (row.seller_gstin || config.gstin || settings.gstin || "").trim().toUpperCase() || null;
     const payload = buildIrnPayload(
       {
         invoiceNo: row.invoice_no,
@@ -1303,7 +1325,7 @@ async function pushInvoiceIrn(deps: ImsDeps, actor: ImsActor, id: string, ip?: s
         againstInvoiceDate: against ? isoOf(against.invoice_date) : null,
       },
       settings,
-      { gstin: config.gstin },
+      { gstin: sellerGstin },
     );
     result = await pushIrn(config, payload);
   } catch (err) {
@@ -1573,7 +1595,8 @@ export function registerSales(router: Router, deps: ImsDeps): void {
       }
       const updated = await exec(
         conn,
-        `UPDATE ims_invoices SET customer_id = :customerId, customer_name = :customerName, customer_gstin = :customerGstin, customer_address = :customerAddress,
+        `UPDATE ims_invoices SET customer_id = :customerId, customer_name = :customerName, customer_gstin = :customerGstin,
+           seller_gstin = :sellerGstin, series_code = :seriesCode, customer_address = :customerAddress,
            customer_mobile = :customerMobile, customer_po_no = :customerPoNo,
            ship_to_name = :shipToName, ship_to_gstin = :shipToGstin, ship_to_address = :shipToAddress, ship_to_state = :shipToState, ship_to_mobile = :shipToMobile,
            place_of_supply = :placeOfSupply, intra_state = :intraState, invoice_date = :invoiceDate, due_date = :dueDate,
