@@ -200,11 +200,18 @@
   overflow: hidden;
 }
 
-.home-dashboard .tool-card-sku,
-.home-dashboard .tool-card-cta-stack,
-.home-dashboard .tool-card-subscribe {
+/* Indent CTAs under the title column (icon width + gap), not under the icon.
+   Use padding on direct children only so width:100% cannot overflow, and nested
+   .tool-card-sku / .tool-card-cta-stack do not get a second indent. */
+.home-dashboard .tool-card > .tool-card-sku,
+.home-dashboard .tool-card > .tool-card-cta-stack,
+.home-dashboard .tool-card > .tool-card-subscribe {
   flex: 1 1 100%;
-  margin-left: calc(48px + 14px);
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  padding-left: calc(48px + 14px);
+  margin-left: 0;
 }
 
 .tool-card-category {
@@ -417,9 +424,10 @@
     flex-direction: column;
   }
 
-  .home-dashboard .tool-card-sku,
-  .home-dashboard .tool-card-cta-stack,
-  .home-dashboard .tool-card-subscribe {
+  .home-dashboard .tool-card > .tool-card-sku,
+  .home-dashboard .tool-card > .tool-card-cta-stack,
+  .home-dashboard .tool-card > .tool-card-subscribe {
+    padding-left: 0;
     margin-left: 0;
   }
 
