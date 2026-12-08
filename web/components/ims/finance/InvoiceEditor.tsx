@@ -81,6 +81,7 @@ function EditorForm({ draft, onClose }: { draft: InvoiceDetail | null; onClose: 
           unit: l.unit ?? null,
           qty: l.qty,
           ...(l.freeQty ? { freeQty: l.freeQty } : {}),
+          ...(l.godown ? { godown: l.godown } : {}),
           rate: l.rate,
           discountPct: l.discountPct,
           gstRate: l.gstRate,

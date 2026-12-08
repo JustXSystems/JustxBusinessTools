@@ -136,6 +136,11 @@ describe("GST totals", () => {
     expect(t.taxable).toBe(1000);
     expect(stockQtyOf(t.lines[0]!)).toBe(12);
   });
+
+  it("keeps godown on the line without changing totals", () => {
+    const t = computeTotals([{ name: "Cable", qty: 1, rate: 50, gstRate: 18, godown: "Main store" }], true);
+    expect(t.lines[0]).toMatchObject({ godown: "Main store", taxable: 50 });
+  });
 });
 
 describe("stock rules", () => {

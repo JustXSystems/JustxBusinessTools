@@ -76,7 +76,7 @@ Legend: ❌ missing · 🟡 partial · ✅ present
 | 38 | **Invoice from timesheet / project** | ✅ | 🟡 | ❌ | ✅ | ❌ | P2 | 6 |
 | 39 | **Split payment on create** | ✅ | ✅ | ✅ | ✅ | 🟡 POS | P2 | 5 |
 | 40 | **MSME UDYAM on invoice** | 🟡 | ❌ | ✅ | — | ✅ | P2 | 5 |
-| 41 | **Godown / warehouse on line** | 🟡 | ✅ | ✅ | ❌ | 🟡 stock loc | P2 | 5 |
+| 41 | **Godown / warehouse on line** | 🟡 | ✅ | ✅ | ❌ | ✅ line godown from taxonomy.locations | P2 | 5 |
 | 42 | **Auto-charge cards on recurring** | ✅ | ❌ | ❌ | ✅ | ⏭ skipped by design (no card capture) | P2 | 6 |
 | 43 | **Progress from quote % / amount** | ✅ | 🟡 | ❌ | 🟡 | ✅ amount + % milestones | P1 | 5 |
 | 44 | **Open amount columns in lists** | ✅ | ✅ | ✅ | ✅ | ✅ balance | P2 | — |

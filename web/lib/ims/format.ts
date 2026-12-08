@@ -167,6 +167,8 @@ export type ImsLineInput = {
   qty: number;
   /** Complimentary units shipped with the line (not taxed). */
   freeQty?: number;
+  /** Godown / warehouse label from Settings taxonomy.locations. */
+  godown?: string | null;
   rate: number;
   discountPct?: number;
   gstRate: number;
@@ -194,6 +196,7 @@ export function computeTotals(input: ReadonlyArray<ImsLineInput>, intraState: bo
   const lines = input.map<ImsLine>((l) => {
     const qty = round3(Math.max(0, num(l.qty)));
     const freeQty = round3(Math.max(0, num(l.freeQty)));
+    const godown = l.godown != null && String(l.godown).trim() ? String(l.godown).trim().slice(0, 80) : undefined;
     const rate = round2(num(l.rate));
     const discountPct = clamp(num(l.discountPct), 0, 100);
     const gstRate = clamp(num(l.gstRate), 0, 100);
@@ -206,6 +209,7 @@ export function computeTotals(input: ReadonlyArray<ImsLineInput>, intraState: bo
       name: String(l.name ?? "").trim() || "Item",
       qty,
       ...(freeQty > 0 ? { freeQty } : { freeQty: undefined }),
+      ...(godown ? { godown } : { godown: undefined }),
       rate,
       discountPct,
       gstRate,

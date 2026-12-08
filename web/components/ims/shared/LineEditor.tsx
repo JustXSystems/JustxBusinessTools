@@ -37,10 +37,12 @@ export const toLineInputs = (lines: ReadonlyArray<EditableLine>): ImsLineInput[]
     // eslint-disable-next-line @typescript-eslint/no-unused-vars -- drops the editor-only key
     .map(({ key, ...rest }) => {
       const freeQty = num(rest.freeQty);
+      const godown = rest.godown?.trim() || null;
       return {
         ...rest,
         qty: num(rest.qty),
         ...(freeQty > 0 ? { freeQty } : {}),
+        ...(godown ? { godown } : {}),
         rate: num(rest.rate),
         discountPct: num(rest.discountPct),
         gstRate: num(rest.gstRate),
@@ -83,6 +85,10 @@ export function LineEditor({
   const money = (n: number) => moneyFmt(n, currencyCode);
   const { session } = useIms();
   const gstOptions = useMemo(() => gstRatesFor(session.settings), [session.settings]);
+  const godowns = useMemo(
+    () => (session.settings.taxonomy?.locations ?? []).map((g) => String(g).trim()).filter(Boolean),
+    [session.settings.taxonomy?.locations],
+  );
   const [picking, setPicking] = useState(false);
   const [serialLineKey, setSerialLineKey] = useState<string | null>(null);
   const [q, setQ] = useState("");
@@ -222,6 +228,11 @@ export function LineEditor({
                   <th className="is-free" scope="col" title="Complimentary units — not taxed">
                     Free
                   </th>
+                  {godowns.length ? (
+                    <th className="is-godown" scope="col" title="Godown / warehouse">
+                      Godown
+                    </th>
+                  ) : null}
                   <th className="is-rate" scope="col">
                     Rate ₹
                   </th>
@@ -303,6 +314,24 @@ export function LineEditor({
                         title="Complimentary units (not taxed; included in stock OUT)"
                       />
                     </td>
+                    {godowns.length ? (
+                      <td className="is-godown" data-label="Godown">
+                        <Select
+                          size="sm"
+                          value={l.godown ?? ""}
+                          disabled={readOnly}
+                          onChange={(e) => update(l.key, { godown: e.target.value || null })}
+                          aria-label={`Line ${i + 1} godown`}
+                        >
+                          <option value="">—</option>
+                          {godowns.map((g) => (
+                            <option key={g} value={g}>
+                              {g}
+                            </option>
+                          ))}
+                        </Select>
+                      </td>
+                    ) : null}
                     <td className="is-rate" data-label="Rate ₹">
                       <Input
                         size="sm"

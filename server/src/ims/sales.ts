@@ -557,6 +557,8 @@ export const LineInput = z.object({
   qty: z.coerce.number().positive("Quantity must be more than zero").max(1e9),
   /** Complimentary units — not taxed; stock OUT uses qty + freeQty. */
   freeQty: z.coerce.number().min(0).max(1e9).optional(),
+  /** Godown / warehouse from Settings taxonomy.locations. */
+  godown: optText(80),
   rate: z.coerce.number().min(0).max(1e10),
   discountPct: z.coerce.number().min(0).max(100).optional(),
   gstRate: z.coerce.number().min(0).max(100),
@@ -1106,6 +1108,7 @@ async function issueDraft(
             partyId: row.customer_id,
             partyName: row.customer_name,
             date: invoiceDate,
+            notes: l.godown ? `Godown: ${l.godown}` : null,
           },
           { allowNegative: settings.allowNegativeStock },
         );
@@ -1945,6 +1948,7 @@ export function registerSales(router: Router, deps: ImsDeps): void {
         unit: l.unit ?? null,
         qty: l.qty,
         ...(l.freeQty ? { freeQty: l.freeQty } : {}),
+        ...(l.godown ? { godown: l.godown } : {}),
         rate: l.rate,
         discountPct: l.discountPct,
         gstRate: l.gstRate,
@@ -2295,6 +2299,7 @@ export function registerSales(router: Router, deps: ImsDeps): void {
         unit: l.unit ?? null,
         qty: l.qty,
         ...(l.freeQty ? { freeQty: l.freeQty } : {}),
+        ...(l.godown ? { godown: l.godown } : {}),
         rate: l.rate,
         discountPct: l.discountPct,
         gstRate: l.gstRate,
@@ -2347,6 +2352,7 @@ export function registerSales(router: Router, deps: ImsDeps): void {
         unit: l.unit ?? null,
         qty: l.qty,
         ...(l.freeQty ? { freeQty: l.freeQty } : {}),
+        ...(l.godown ? { godown: l.godown } : {}),
         rate: l.rate,
         discountPct: l.discountPct,
         gstRate: l.gstRate,
@@ -2399,6 +2405,7 @@ export function registerSales(router: Router, deps: ImsDeps): void {
         unit: l.unit ?? null,
         qty: l.qty,
         ...(l.freeQty ? { freeQty: l.freeQty } : {}),
+        ...(l.godown ? { godown: l.godown } : {}),
         rate: l.rate,
         discountPct: l.discountPct,
         gstRate: l.gstRate,
