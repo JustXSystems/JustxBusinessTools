@@ -953,10 +953,24 @@
 }
 .tm-catalog-plans {
   margin: 0 0 1.5rem;
+  color: var(--text-hi);
+}
+.tm-catalog-plans-head .card-label {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-mid);
 }
 .tm-catalog-plans-head h2 {
   margin: 0.25rem 0 0.35rem;
   font-size: 1.25rem;
+  color: var(--text-hi);
+}
+.tm-catalog-plans-head .muted {
+  margin: 0;
+  color: var(--text-mid);
 }
 .tm-catalog-plans-grid {
   display: grid;
@@ -965,19 +979,21 @@
   margin-top: 1rem;
 }
 .tm-catalog-plan-card {
-  border: 1px solid color-mix(in srgb, var(--border, #cbd5e1) 80%, transparent);
-  border-radius: 14px;
+  border: 1px solid var(--border-hair);
+  border-radius: var(--radius, 14px);
   padding: 1rem 1.1rem;
-  background: color-mix(in srgb, var(--surface, #fff) 92%, transparent);
+  background: var(--tm-card, var(--glass-1));
+  color: var(--text-hi);
   display: flex;
   flex-direction: column;
   gap: 0.65rem;
 }
 .tm-catalog-plan-card.is-unlimited {
-  border-color: color-mix(in srgb, var(--accent, #0d9488) 45%, var(--border, #cbd5e1));
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border-hair));
+  background: color-mix(in srgb, var(--accent) 8%, var(--tm-card, var(--glass-1)));
 }
 .tm-catalog-plan-card.is-current {
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent, #0d9488) 35%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
 }
 .tm-catalog-plan-card header {
   display: flex;
@@ -989,14 +1005,24 @@
   margin: 0;
   width: 100%;
   font-size: 1.1rem;
+  color: var(--text-hi);
+}
+.tm-catalog-plan-card .muted,
+.tm-catalog-plan-card .tm-catalog-plan-desc {
+  color: var(--text-mid);
 }
 .tm-catalog-plan-price {
   display: flex;
   flex-direction: column;
   gap: 0.15rem;
+  color: var(--text-mid);
 }
 .tm-catalog-plan-price strong {
   font-size: 1.35rem;
+  color: var(--text-hi);
+}
+.tm-catalog-plan-card .tm-card-note {
+  color: var(--text-mid);
 }
 .tm-catalog-plan-card ul {
   margin: 0;
@@ -1004,6 +1030,7 @@
   display: grid;
   gap: 0.25rem;
   font-size: 0.9rem;
+  color: var(--text-mid);
 }
 .tm-catalog-plan-card footer {
   margin-top: auto;
