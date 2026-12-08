@@ -34,6 +34,7 @@ import {
 } from "./so-logic.js";
 import { nextDocNo, postMovement } from "./stock.js";
 import { enqueueOpenDocChange, salesOrderOpenDocPayload } from "../lib/hybrid-sync/index.js";
+import { capBatchIds } from "./batch-ids.js";
 
 /* ---------- Shapes ---------- */
 
@@ -967,5 +968,243 @@ export function registerSalesOrders(router: Router, deps: ImsDeps): void {
     });
     const order = await detailOf(deps, actor.tenantId, soId);
     res.status(201).json({ invoice: { id: detail.invoice.id, invoiceNo: detail.invoice.invoiceNo, status: detail.invoice.status, grandTotal: detail.invoice.grandTotal }, ...order });
+  });
+
+  /* ----- Document generation wizard (batch invoice from unbilled SO deliveries) ----- */
+
+  router.get("/sales/doc-gen/deliveries", async (req, res) => {
+    const actor = actorOf(res);
+    requireAnyPerm(res, READ_PERMS);
+    const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 100));
+    const list = await rows<{
+      id: string;
+      doc_no: string;
+      doc_date: unknown;
+      sales_order_id: string;
+      so_no: string;
+      customer_id: string | null;
+      customer_name: string;
+      customer_gstin: string | null;
+      lines: unknown;
+    }>(
+      deps.db,
+      `SELECT d.id, d.doc_no, d.doc_date, d.sales_order_id, so.so_no, so.customer_id, so.customer_name, so.customer_gstin, d.lines
+       FROM ims_so_dcs d
+       INNER JOIN ims_sales_orders so ON so.tenant_id = d.tenant_id AND so.id = d.sales_order_id
+       WHERE d.tenant_id = :tenantId
+         AND d.status = 'approved'
+         AND d.stock_posted = 1
+         AND so.status IN ('confirmed', 'partial', 'fulfilled')
+         AND NOT EXISTS (
+           SELECT 1 FROM ims_invoice_so_dc_links l
+           WHERE l.tenant_id = d.tenant_id AND l.so_dc_id = d.id
+         )
+       ORDER BY d.doc_date DESC, d.created_at DESC
+       LIMIT ${limit}`,
+      { tenantId: actor.tenantId },
+    );
+    res.json({
+      deliveries: list.map((d) => {
+        const lines = json<SoDcLine[]>(d.lines, []);
+        const qty = lines.reduce((s, l) => s + (Number(l.qty) || 0), 0);
+        return {
+          id: d.id,
+          docNo: d.doc_no,
+          docDate: isoOf(d.doc_date),
+          salesOrderId: d.sales_order_id,
+          soNo: d.so_no,
+          customerId: d.customer_id,
+          customerName: d.customer_name,
+          customerGstin: d.customer_gstin,
+          lineCount: lines.length,
+          qty,
+        };
+      }),
+    });
+  });
+
+  router.post("/sales/doc-gen/invoices", async (req, res) => {
+    const actor = actorOf(res);
+    requirePerm(res, "sales");
+    const input = parse(
+      z.object({
+        soDcIds: z.array(z.string().uuid()).min(1).max(200),
+        issue: z.boolean().optional(),
+        groupBy: z.enum(["order", "delivery"]).default("order"),
+        invoiceDate: isoDate.optional(),
+      }),
+      req.body,
+    );
+    const settings = await getSettings(deps, actor.tenantId);
+    const max = Math.max(1, Math.min(200, settings.printPackMax ?? 25));
+    const soDcIds = capBatchIds(input.soDcIds, 200);
+    const invoiceDate = input.invoiceDate ?? todayISO();
+
+    const dcParams: Record<string, unknown> = { tenantId: actor.tenantId };
+    const dcIn = inList("d", soDcIds, dcParams);
+    const dcRows = await rows<{
+      id: string;
+      doc_no: string;
+      sales_order_id: string;
+      status: string;
+      stock_posted: number;
+    }>(
+      deps.db,
+      `SELECT id, doc_no, sales_order_id, status, stock_posted FROM ims_so_dcs
+       WHERE tenant_id = :tenantId AND id IN (${dcIn})`,
+      dcParams,
+    );
+    const byId = new Map(dcRows.map((d) => [d.id, d]));
+    const skipped: Array<{ id: string; reason: string }> = [];
+    const groups = new Map<string, string[]>();
+
+    for (const id of soDcIds) {
+      const dc = byId.get(id);
+      if (!dc) {
+        skipped.push({ id, reason: "Delivery challan not found" });
+        continue;
+      }
+      if (dc.status !== "approved" || !dc.stock_posted) {
+        skipped.push({ id, reason: `${dc.doc_no} is not approved` });
+        continue;
+      }
+      const linked = await one<{ n: number }>(
+        deps.db,
+        `SELECT COUNT(*) AS n FROM ims_invoice_so_dc_links WHERE tenant_id = :tenantId AND so_dc_id = :id`,
+        { tenantId: actor.tenantId, id },
+      );
+      if (Number(linked?.n) > 0) {
+        skipped.push({ id, reason: `${dc.doc_no} is already billed` });
+        continue;
+      }
+      const key = input.groupBy === "delivery" ? `dc:${dc.id}` : `so:${dc.sales_order_id}`;
+      groups.set(key, [...(groups.get(key) ?? []), dc.id]);
+    }
+
+    const groupEntries = [...groups.entries()].slice(0, max);
+    const capped = groups.size > max;
+    const created: Array<{ invoiceId: string; invoiceNo: string; status: string; soId: string; dcIds: string[] }> = [];
+    const failed: Array<{ soId: string; dcIds: string[]; error: string }> = [];
+
+    for (const [, dcIds] of groupEntries) {
+      const first = byId.get(dcIds[0]!);
+      if (!first) continue;
+      const soId = first.sales_order_id;
+      try {
+        const ctx = await loadContext(deps.db, actor.tenantId, soId);
+        if (!BILLABLE.has(ctx.row.status)) {
+          failed.push({ soId, dcIds, error: `Sales order ${ctx.row.so_no} can't be invoiced (${ctx.row.status})` });
+          continue;
+        }
+        const picked = dcIds.map((id) => {
+          const dc = ctx.act.dcs.find((d) => d.id === id);
+          if (!dc) throw badRequest("A selected delivery challan is not on this order");
+          if (dc.status !== "approved" || !dc.stockPosted) throw conflict(`Delivery challan ${dc.docNo} must be approved`);
+          if (dc.invoiceId) throw conflict(`Delivery challan ${dc.docNo} is already billed`);
+          return dc;
+        });
+        const qtys = mergeQtys(picked.map((d) => d.lines.map((l) => ({ lineIndex: l.lineIndex, qty: l.qty }))));
+        const invoiceLines = qtys.map((q) => {
+          const l = ctx.lines[q.lineIndex];
+          return {
+            itemId: l.itemId ?? null,
+            name: l.name,
+            sku: l.sku ?? null,
+            hsn: l.hsn ?? null,
+            unit: l.unit ?? null,
+            qty: q.qty,
+            rate: l.rate,
+            discountPct: l.discountPct,
+            gstRate: l.gstRate,
+          };
+        });
+        if (!invoiceLines.length) {
+          failed.push({ soId, dcIds, error: "Nothing to invoice on selected challans" });
+          continue;
+        }
+        const so = ctx.row;
+        const detail = await createLinkedInvoice(
+          deps,
+          actor,
+          {
+            customerId: so.customer_id,
+            customerName: so.customer_name,
+            customerGstin: so.customer_gstin,
+            customerAddress: so.bill_to_address,
+            customerMobile: so.customer_mobile,
+            customerPoNo: so.customer_po_ref,
+            shipToAddress: so.ship_to_address,
+            invoiceDate,
+            docKind: "tax_invoice",
+            lines: invoiceLines,
+            roundToRupee: false,
+            notes: `Sales order ${so.so_no}${so.customer_po_ref ? ` · Customer PO ${so.customer_po_ref}` : ""} · Doc gen`,
+            terms: so.terms,
+            issue: input.issue === true,
+            sourceTool: "ims_so",
+            sourceRef: so.id,
+          },
+          {
+            before: async (conn) => {
+              const fresh = await loadContext(conn, actor.tenantId, soId, true);
+              if (!BILLABLE.has(fresh.row.status)) throw conflict(`A ${fresh.row.status} sales order can't be invoiced`);
+              for (const id of dcIds) {
+                const dc = fresh.act.dcs.find((d) => d.id === id);
+                if (!dc || dc.invoiceId) throw conflict("A selected delivery challan was billed in the meantime");
+              }
+            },
+            afterInsert: async (conn, invoiceId) => {
+              await exec(conn, `UPDATE ims_invoices SET sales_order_id = :soId WHERE tenant_id = :tenantId AND id = :invoiceId`, {
+                tenantId: actor.tenantId,
+                soId,
+                invoiceId,
+              });
+              for (const dcId of dcIds) {
+                try {
+                  await exec(
+                    conn,
+                    `INSERT INTO ims_invoice_so_dc_links (tenant_id, invoice_id, so_dc_id) VALUES (:tenantId, :invoiceId, :dcId)`,
+                    { tenantId: actor.tenantId, invoiceId, dcId },
+                  );
+                } catch (err) {
+                  if ((err as { code?: string }).code === "ER_DUP_ENTRY") throw conflict("A selected delivery challan is already billed");
+                  throw err;
+                }
+              }
+            },
+            after: async (conn) => {
+              await resync(conn, actor.tenantId, soId);
+            },
+          },
+        );
+        created.push({
+          invoiceId: detail.invoice.id,
+          invoiceNo: detail.invoice.invoiceNo,
+          status: detail.invoice.status,
+          soId,
+          dcIds,
+        });
+      } catch (err) {
+        failed.push({ soId, dcIds, error: err instanceof Error ? err.message : "Invoice failed" });
+      }
+    }
+
+    if (created.length) {
+      await recordEvent(deps, actor, {
+        type: "sales.doc_gen",
+        entityType: "invoice",
+        entityId: created[0]!.invoiceId,
+        summary: `Doc gen created ${created.length} invoice(s) from deliveries${failed.length ? ` · ${failed.length} failed` : ""}`,
+      });
+    }
+
+    res.status(created.length ? 201 : 200).json({
+      created,
+      skipped,
+      failed,
+      capped,
+      max,
+      issue: input.issue === true,
+    });
   });
 }

@@ -69,7 +69,7 @@ Legend: ❌ missing · 🟡 partial · ✅ present
 | 31 | **Dunning wizard / letters** | 🟡 reminders | ✅ | 🟡 | 🟡 | ✅ L1–L3 letter sequence + run history | P1 | 5–6 |
 | 32 | **Down-payment / deposit invoice** | ✅ retainer | ✅ A/R DP | 🟡 | ✅ | ✅ retainer | P1 | 4 |
 | 33 | **Installment payment plans** | 🟡 | ✅ | ❌ | 🟡 | ✅ schedule on invoice | P2 | 6 |
-| 34 | **Document generation wizard** (batch invoice from deliveries) | 🟡 | ✅ | 🟡 | ❌ | ❌ | P1 | 5 |
+| 34 | **Document generation wizard** (batch invoice from deliveries) | 🟡 | ✅ | 🟡 | ❌ | ✅ SO DC → invoice batch | P1 | 5 |
 | 35 | **Packing slip from SO** | 🟡 | ✅ | 🟡 | ❌ | 🟡 DC | P2 | 5 |
 | 36 | **Reserve invoice** | ❌ | ✅ | ❌ | ❌ | ❌ | P2 | 6 |
 | 37 | **Batch print / PDF pack** | ✅ | ✅ | ✅ | ✅ | 🟡 print pack | P2 | 5 |

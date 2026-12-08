@@ -171,6 +171,35 @@ export const salesOrders = {
   cancelDc: (dcId: string) => post<SoDcResult>(`/sales-orders/dcs/${dcId}/cancel`),
   invoice: (id: string, input: SoInvoiceInput = {}) => post<SoInvoiceResult>(`/sales-orders/${id}/invoice`, input),
   events: (id: string) => get<{ events: ImsEvent[] }>("/events", { entityType: "sales_order", entityId: id, limit: 100 }),
+  docGenDeliveries: (limit = 100) =>
+    get<{
+      deliveries: Array<{
+        id: string;
+        docNo: string;
+        docDate: string;
+        salesOrderId: string;
+        soNo: string;
+        customerId: string | null;
+        customerName: string;
+        customerGstin: string | null;
+        lineCount: number;
+        qty: number;
+      }>;
+    }>("/sales/doc-gen/deliveries", { limit }),
+  docGenInvoices: (input: {
+    soDcIds: string[];
+    issue?: boolean;
+    groupBy?: "order" | "delivery";
+    invoiceDate?: string;
+  }) =>
+    post<{
+      created: Array<{ invoiceId: string; invoiceNo: string; status: string; soId: string; dcIds: string[] }>;
+      skipped: Array<{ id: string; reason: string }>;
+      failed: Array<{ soId: string; dcIds: string[]; error: string }>;
+      capped: boolean;
+      max: number;
+      issue: boolean;
+    }>("/sales/doc-gen/invoices", input),
 };
 
 /** Deep-link intents for `?m=salesOrders`. */

@@ -7,6 +7,7 @@ import { DOC_KIND_LABEL, finance, INVOICE_BADGE, type ImsInvoice, type InvoiceDe
 import { dateLabel, downloadCsv, inr, inrCompact, inrExact, pct } from "@/lib/ims/format";
 import { Loaded, PageHeader, RequirePerm, Stack, StatusBadge, SubTabs, useIms, useImsData, usePrint } from "../core";
 import { usePartyOptions } from "../shared/pickers";
+import { DocGenWizard } from "./DocGenWizard";
 import { InvoiceEditor } from "./InvoiceEditor";
 import { InvoiceView } from "./InvoiceView";
 import { PosCounter } from "./Pos";
@@ -59,6 +60,7 @@ export function SalesModule() {
     return { kind: "list" };
   });
   const [tab, setTab] = useState<Tab>(intent === "pos" ? "pos" : "invoices");
+  const [docGenOpen, setDocGenOpen] = useState(false);
 
   return (
     <RequirePerm perm="sales" what="invoices & billing">
@@ -71,7 +73,24 @@ export function SalesModule() {
           <PageHeader
             title="Invoices & Billing"
             sub="GST tax invoices, recurring schedules, payments and the POS counter."
-            actions={tab === "invoices" ? <NewInvoiceButton onClick={() => setView({ kind: "edit", id: null })} /> : null}
+            actions={
+              tab === "invoices" ? (
+                <div className="ims-row">
+                  <Button size="sm" variant="secondary" onClick={() => setDocGenOpen(true)}>
+                    From deliveries
+                  </Button>
+                  <NewInvoiceButton onClick={() => setView({ kind: "edit", id: null })} />
+                </div>
+              ) : null
+            }
+          />
+          <DocGenWizard
+            open={docGenOpen}
+            onClose={() => setDocGenOpen(false)}
+            onCreated={(ids) => {
+              setDocGenOpen(false);
+              if (ids[0]) setView({ kind: "view", id: ids[0] });
+            }}
           />
           <SubTabs
             label="Sales sections"
