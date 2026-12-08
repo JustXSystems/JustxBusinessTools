@@ -46,7 +46,7 @@ Legend: ❌ missing · 🟡 partial · ✅ present
 | 8 | E-Way Bill | ✅ | ✅ | ✅ | — | 🟡 field only | P0 | 2 |
 | 9 | Recurring invoices | ✅ | 🟡 | 🟡 | ✅ | ✅ | P1 | 3 |
 | 10 | Retainer / advance invoices | ✅ | ✅ A/R DP | 🟡 | ✅ | ✅ | P1 | 4 |
-| 11 | Progress / milestone invoicing | ✅ | ✅ | ❌ | 🟡 | 🟡 % + label | P1 | 5 |
+| 11 | Progress / milestone invoicing | ✅ | ✅ | ❌ | 🟡 | 🟡 quote milestones → SO progress bills | P1 | 5 |
 | 12 | Payment retention | ✅ | ✅ | ❌ | 🟡 | ✅ | P1 | 3 |
 | 13 | Sales Orders → DC → Invoice | ✅ | ✅ | ✅ | 🟡 | ✅ SO module + wizard | P1 | 5–6 |
 | 14 | Partial invoice from order/DC | ✅ | ✅ | ✅ | 🟡 | ✅ SO/BOM DC links | P1 | 5–6 |
@@ -137,9 +137,11 @@ Shared UI: `DocumentPaper`, `LineEditor`, `InvoicePaper`, Sales SubTabs (`Invoic
 ## Acceptance (Wave 5d)
 
 - [x] Sales invoice list multi-select → **Print pack** (up to 25 papers)  
-- [x] Sales multi-select → **Push IRP** batch (`POST /invoices/e-invoice/push-batch`, capped by printPackMax)  
-- [x] Sales **price lists** + party assignment + rate resolve on invoice lines  
-- [x] **Custom field defs** (Settings → Price lists & fields) + JSON columns on party / invoice / quotation  
+- [x] Sales multi-select → **Push IRP** batch (`POST /invoices/e-invoice/push-batch`, capped by printPackMax; UI filters pushable B2B)  
+- [x] Sales **price lists** + party assignment + rate resolve on invoice / quote lines  
+- [x] **Custom field defs** + value editors on party / invoice / quotation (paper show-on-doc still deferred)  
+- [x] Quote **billing milestones** authoring → SO progress invoices with re-bill guards  
+
 
 ## Acceptance (Wave 6)
 

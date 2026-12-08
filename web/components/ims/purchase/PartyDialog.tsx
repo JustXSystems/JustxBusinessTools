@@ -6,9 +6,11 @@ import { Alert, Button, Dialog, Field, FormGrid, Input, Segmented, Select, Texta
 import { ims, type PartyKind } from "@/lib/ims/api";
 import { inr } from "@/lib/ims/format";
 import { purchase, type Party, type PartyInput } from "@/lib/ims/purchase";
+import { customFieldsApi } from "@/lib/ims/custom-fields";
 import { priceLists } from "@/lib/ims/price-lists";
 import { GST_STATES, gstinPlace, isValidGstin, stateCodeOf } from "@/lib/ims/settings";
 import { useImsAction, useImsData } from "../core";
+import { CustomFieldsEditor } from "../shared/CustomFieldsEditor";
 
 type Form = {
   kind: PartyKind;
@@ -29,6 +31,7 @@ type Form = {
   tags: string;
   priceListId: string;
   notes: string;
+  customFields: Record<string, string | number | boolean | null>;
 };
 
 const toForm = (p: Party | null, kind: PartyKind): Form => ({
@@ -50,6 +53,7 @@ const toForm = (p: Party | null, kind: PartyKind): Form => ({
   tags: p?.tags.join(", ") ?? "",
   priceListId: p?.priceListId ?? "",
   notes: p?.notes ?? "",
+  customFields: { ...(p?.customFields ?? {}) },
 });
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -100,6 +104,7 @@ function PartyForm({ onClose, party, defaultKind, lockKind, onSaved }: { onClose
   const [touched, setTouched] = useState(false);
   const team = useImsData(() => ims.team().then((r) => r.members.filter((m) => m.active)), []);
   const lists = useImsData(() => priceLists.list().then((r) => r.priceLists.filter((l) => l.active)), []);
+  const fieldDefs = useImsData(() => customFieldsApi.list("party").then((r) => r.fields.filter((d) => d.active)), []);
   const errors = validate(f);
   const shown = touched ? errors : {};
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((s) => ({ ...s, [k]: v }));
@@ -133,6 +138,7 @@ function PartyForm({ onClose, party, defaultKind, lockKind, onSaved }: { onClose
         .filter(Boolean),
       priceListId: f.kind === "supplier" ? null : f.priceListId || null,
       notes: nullable(f.notes),
+      customFields: f.customFields,
     };
     const out = await run("party-save", () => (party ? purchase.updateParty(party.id, input) : purchase.createParty(input)), {
       success: party ? "Saved" : f.kind === "customer" ? "Customer added" : "Supplier added",
@@ -328,6 +334,16 @@ function PartyForm({ onClose, party, defaultKind, lockKind, onSaved }: { onClose
             </Field>
           </FormGrid>
         </section>
+
+        {(fieldDefs.data?.length ?? 0) > 0 ? (
+          <section className="ims-form-section" aria-labelledby="pf-custom">
+            <h3 className="ims-form-section-title" id="pf-custom">
+              Custom fields
+            </h3>
+            <CustomFieldsEditor defs={fieldDefs.data ?? []} values={f.customFields} onChange={(customFields) => set("customFields", customFields)} />
+          </section>
+        ) : null}
+
         {party && !party.active ? (
           <Alert tone="amber" title="This party is archived">
             It won&apos;t appear in pickers until restored.

@@ -169,6 +169,7 @@ export type ImsInvoice = {
   /** Business document number for the source (e.g. BOM no.). */
   sourceLabel: string | null;
   notes: string | null;
+  customFields?: Record<string, string | number | boolean | null>;
   terms: string | null;
   createdByName: string | null;
   createdAt: string | null;
@@ -264,6 +265,7 @@ export type InvoiceInput = {
   roundToRupee?: boolean;
   notes?: string | null;
   terms?: string | null;
+  customFields?: Record<string, string | number | boolean | null>;
 };
 
 export type RecurringProfile = {

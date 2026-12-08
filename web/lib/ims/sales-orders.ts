@@ -68,6 +68,7 @@ export type SalesOrder = {
   terms: string | null;
   billingMilestones?: Array<{ seq: number; label: string; pct: number | null; amount: number | null }>;
   progressBilledPct?: number;
+  billedMilestoneSeqs?: number[];
   createdBy: number | null;
   createdByName: string | null;
   confirmedAt: string | null;

@@ -9,7 +9,14 @@ import { badRequest, conflict, forbidden, notFound, type ImsActor } from "./host
 import { computeTotals, formatINR, gstStateName, intraStateFor, round2, todayISO, type ImsLine, docSeriesCode } from "./logic.js";
 import { exceedingDiscountPct } from "./module-configs.js";
 import { loadParty } from "./parties.js";
-import { milestoneBySeq, milestonesFromJson, remainingProgressCap, scaleQtysByProgressPct } from "./quote-logic.js";
+import {
+  assertMilestoneNotBilled,
+  billedMilestoneSeqsFromJson,
+  milestoneBySeq,
+  milestonesFromJson,
+  remainingProgressCap,
+  scaleQtysByProgressPct,
+} from "./quote-logic.js";
 import { assertDayOpen, createLinkedInvoice, LineInput } from "./sales.js";
 import { getSettings, type ImsSettings } from "./settings.js";
 import {
@@ -51,6 +58,7 @@ type SoRow = {
   terms: string | null;
   billing_milestones_json?: unknown;
   progress_billed_pct?: string | number | null;
+  billed_milestone_seqs_json?: unknown;
   created_by: number | null;
   created_by_name: string | null;
   confirmed_at: unknown;
@@ -126,6 +134,7 @@ function mapSo(r: SoRow, intra = true) {
     terms: r.terms,
     billingMilestones: milestonesFromJson(r.billing_milestones_json),
     progressBilledPct: round2(Number(r.progress_billed_pct) || 0),
+    billedMilestoneSeqs: billedMilestoneSeqsFromJson(r.billed_milestone_seqs_json),
     createdBy: r.created_by == null ? null : Number(r.created_by),
     createdByName: r.created_by_name,
     confirmedAt: tsOf(r.confirmed_at),
@@ -761,6 +770,12 @@ export function registerSalesOrders(router: Router, deps: ImsDeps): void {
       (progressPct != null ? `Progress ${progressPct}%` : null);
     const amountMilestone = milestone?.pct == null && milestone?.amount != null ? milestone : null;
 
+    const billedSeqs = billedMilestoneSeqsFromJson(ctx.row.billed_milestone_seqs_json);
+    try {
+      assertMilestoneNotBilled(billedSeqs, input.milestoneSeq);
+    } catch (err) {
+      throw conflict(err instanceof Error ? err.message : "That milestone was already billed");
+    }
     if (progressPct != null || amountMilestone) {
       const billed = Number(ctx.row.progress_billed_pct) || 0;
       const remaining = remainingProgressCap(billed, milestones);
@@ -859,6 +874,12 @@ export function registerSalesOrders(router: Router, deps: ImsDeps): void {
             const again = resolve(fresh);
             if (JSON.stringify(again) !== JSON.stringify(qtys)) throw conflict("This order changed in the meantime — reload and try again");
           }
+          const freshSeqs = billedMilestoneSeqsFromJson(fresh.row.billed_milestone_seqs_json);
+          try {
+            assertMilestoneNotBilled(freshSeqs, input.milestoneSeq);
+          } catch (err) {
+            throw conflict(err instanceof Error ? err.message : "That milestone was already billed");
+          }
           if (progressPct != null) {
             const billed = Number(fresh.row.progress_billed_pct) || 0;
             const rem = remainingProgressCap(billed, milestonesFromJson(fresh.row.billing_milestones_json));
@@ -872,6 +893,14 @@ export function registerSalesOrders(router: Router, deps: ImsDeps): void {
               conn,
               `UPDATE ims_sales_orders SET progress_billed_pct = LEAST(100, progress_billed_pct + :pct) WHERE tenant_id = :tenantId AND id = :soId`,
               { tenantId: actor.tenantId, soId, pct: progressPct },
+            );
+          }
+          if (input.milestoneSeq != null) {
+            const nextSeqs = [...new Set([...billedSeqs, Number(input.milestoneSeq)])].sort((a, b) => a - b);
+            await exec(
+              conn,
+              `UPDATE ims_sales_orders SET billed_milestone_seqs_json = :seqs WHERE tenant_id = :tenantId AND id = :soId`,
+              { tenantId: actor.tenantId, soId, seqs: JSON.stringify(nextSeqs) },
             );
           }
           for (const dcId of dcIds) {

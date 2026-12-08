@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  assertMilestoneNotBilled,
+  billedMilestoneSeqsFromJson,
   computeQuoteTotals,
   DEFAULT_IMS_QUOTE_SETTINGS,
   formatV1QuoteNo,
@@ -160,5 +162,11 @@ describe("billing milestones", () => {
     ]);
     expect(milestoneBySeq(ms, 2)?.label).toBe("B");
     expect(milestoneBySeq(ms, 9)).toBeNull();
+  });
+
+  it("parses billed seqs and rejects re-bill", () => {
+    expect(billedMilestoneSeqsFromJson([1, "2", 2])).toEqual([1, 2]);
+    expect(() => assertMilestoneNotBilled([1, 3], 3)).toThrow(/already billed/);
+    expect(() => assertMilestoneNotBilled([1], 2)).not.toThrow();
   });
 });

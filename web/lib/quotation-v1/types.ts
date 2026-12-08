@@ -79,6 +79,18 @@ export type QuotationV1 = {
   buybackLabel?: string;
   notes: string;
   /**
+   * Progress-billing milestones copied onto the sales order on convert.
+   * Prefer `pct` (0–100); use `amount` for fixed milestone invoices.
+   */
+  billingMilestones?: Array<{
+    seq?: number;
+    label: string;
+    pct?: number | null;
+    amount?: number | null;
+  }>;
+  /** Typed custom-field values keyed by Settings → custom field defs (entity=quotation). */
+  customFields?: Record<string, string | number | boolean | null>;
+  /**
    * Short tax / currency note printed beside the totals on the quote sheet.
    * Undefined on older docs falls back to the built-in default; blank hides the note.
    */

@@ -359,23 +359,27 @@ function InvoiceStep({ detail, onChanged, onOpenInvoice }: { detail: SoDetail; o
             Already billed {o.progressBilledPct ?? 0}% of planned progress. Pick a milestone to invoice that share of remaining qty (or a fixed amount line).
           </p>
           <div className="ims-row" style={{ gap: 8, flexWrap: "wrap" }}>
-            {(o.billingMilestones ?? []).map((m) => (
-              <Button
-                key={m.seq}
-                size="sm"
-                variant="secondary"
-                disabled={Boolean(busy) || (!hasRemaining && m.pct != null)}
-                onClick={() =>
-                  void create({
-                    milestoneSeq: m.seq,
-                    ...(m.pct != null ? { progressPct: m.pct, progressLabel: m.label } : { progressLabel: m.label }),
-                  })
-                }
-              >
-                {m.label}
-                {m.pct != null ? ` · ${m.pct}%` : m.amount != null ? ` · ${inr(m.amount)}` : ""}
-              </Button>
-            ))}
+            {(o.billingMilestones ?? []).map((m) => {
+              const alreadyBilled = (o.billedMilestoneSeqs ?? []).includes(m.seq);
+              return (
+                <Button
+                  key={m.seq}
+                  size="sm"
+                  variant="secondary"
+                  disabled={Boolean(busy) || alreadyBilled || (!hasRemaining && m.pct != null)}
+                  title={alreadyBilled ? "Already billed" : undefined}
+                  onClick={() =>
+                    void create({
+                      milestoneSeq: m.seq,
+                      ...(m.pct != null ? { progressPct: m.pct, progressLabel: m.label } : { progressLabel: m.label }),
+                    })
+                  }
+                >
+                  {m.label}
+                  {alreadyBilled ? " · billed" : m.pct != null ? ` · ${m.pct}%` : m.amount != null ? ` · ${inr(m.amount)}` : ""}
+                </Button>
+              );
+            })}
           </div>
         </div>
       ) : null}

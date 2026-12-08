@@ -2,7 +2,7 @@ import type { Router } from "express";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { assertCustomFieldEntity, type CustomFieldType } from "./custom-fields.js";
-import { actorOf, parse, recordEvent, requirePerm, type ImsDeps } from "./context.js";
+import { actorOf, parse, recordEvent, requireAnyPerm, requirePerm, type ImsDeps } from "./context.js";
 import { exec, one, rows } from "./db.js";
 import { badRequest, notFound } from "./host.js";
 
@@ -48,7 +48,7 @@ const mapDef = (r: DefRow) => ({
 export function registerCustomFields(router: Router, deps: ImsDeps): void {
   router.get("/custom-fields", async (req, res) => {
     const actor = actorOf(res);
-    requirePerm(res, "settings");
+    requireAnyPerm(res, ["settings", "sales", "suppliers", "quotations"]);
     const entity = req.query.entity ? assertCustomFieldEntity(String(req.query.entity)) : null;
     const list = await rows<DefRow>(
       deps.db,

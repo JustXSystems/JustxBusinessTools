@@ -109,6 +109,8 @@ export function newQuotationDraft(
     extraCharge: { label: "Transport / Miscellaneous", amount: 0, gst: 0 },
     buybackLabel: DEFAULT_BUYBACK_LABEL,
     notes: buildTerms(category, eng, profileTerms),
+    billingMilestones: [],
+    customFields: {},
     gstNote: DEFAULT_GST_NOTE,
     showGstColumns: true,
     gstOverride: { mode: "manual", cgst: 0, sgst: 0, igst: null },

@@ -24,6 +24,9 @@ import { SendViaEmailComposeModal } from "@/components/send-via/SendViaEmailComp
 import { deliverToolArtifact, pdfBase64ToBytes } from "@/lib/artifact-delivery";
 import { withBasePath } from "@/lib/base-path";
 import type { ImsItem, ImsQuoteSettings } from "@/lib/ims/api";
+import { customFieldsApi } from "@/lib/ims/custom-fields";
+import { priceLists } from "@/lib/ims/price-lists";
+import { purchase } from "@/lib/ims/purchase";
 import {
   imsQuotations,
   type ImsQuotation,
@@ -71,8 +74,9 @@ import {
 } from "@/lib/quotation-v1";
 import { type BusinessProfileSendSettings } from "@/lib/types/business-profile";
 import { api } from "@/lib/api";
-import { useIms } from "../core";
+import { useIms, useImsData } from "../core";
 import { ItemPickerDialog } from "../shared/pickers";
+import { CustomFieldsEditor } from "../shared/CustomFieldsEditor";
 
 type ExtendedLine = QuoteItem & { itemId?: string | null; sku?: string | null };
 
@@ -162,6 +166,14 @@ export function QuoteComposer({
   const totals = useMemo(() => computeTotals(quote, company), [quote, company]);
   const showGstCols = showGstColumnsOf(quote);
   const profileTerms = (quoteSettings.termsByEngagement ?? {}) as ProfileQuoteTerms;
+  const quoteCustomDefs = useImsData(() => customFieldsApi.list("quotation").then((r) => r.fields.filter((f) => f.active)), []);
+  const partyPriceList = useImsData(
+    () =>
+      quote.partyId
+        ? purchase.party(quote.partyId).then((d) => d.party.priceListId ?? null)
+        : Promise.resolve(null),
+    [quote.partyId],
+  );
   const isOwner = session.access.role === "owner";
   const canSales = can("sales");
   const canBom = can("bom");
@@ -280,8 +292,18 @@ export function QuoteComposer({
       discount: 0,
     };
     const isOnlyEmpty = lines.length === 1 && !lines[0].desc.trim() && !lines[0].rate;
-    setField("items", isOnlyEmpty ? [nextLine] : [...lines, nextLine]);
+    const nextItems = isOnlyEmpty ? [nextLine] : [...lines, nextLine];
+    setField("items", nextItems);
     toast.show({ tone: "emerald", title: `Added ${item.name}` });
+    const listId = partyPriceList.data;
+    if (!listId) return;
+    void priceLists.rate(listId, item.id).then((out) => {
+      if (out.rate.source !== "price_list") return;
+      setField(
+        "items",
+        nextItems.map((l) => (l.id === nextLine.id ? { ...l, rate: String(out.rate.rate) } : l)),
+      );
+    });
   };
 
   const loadTemplateLines = () => {
@@ -1008,7 +1030,105 @@ export function QuoteComposer({
             </div>
           </Card>
 
-          {/* 4. Terms & Signature */}
+          {/* 4. Billing milestones (copied to SO on convert) */}
+          <Card interactive={false}>
+            <div style={{ display: "grid", gap: 12 }}>
+              <div className="ims-between">
+                <b style={{ fontSize: 14 }}>Progress billing milestones</b>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() =>
+                    setField("billingMilestones", [
+                      ...(quote.billingMilestones ?? []),
+                      { label: `Milestone ${(quote.billingMilestones?.length ?? 0) + 1}`, pct: null, amount: null },
+                    ])
+                  }
+                >
+                  Add milestone
+                </Button>
+              </div>
+              <p className="ims-muted" style={{ margin: 0, fontSize: 12.5 }}>
+                Optional. On convert to sales order these drive progress invoices (prefer % of remaining qty, or a fixed amount line).
+              </p>
+              {(quote.billingMilestones ?? []).length === 0 ? (
+                <p className="ims-muted" style={{ margin: 0 }}>
+                  No milestones — full remaining qty can still be billed from the SO wizard.
+                </p>
+              ) : (
+                <div style={{ display: "grid", gap: 8 }}>
+                  {(quote.billingMilestones ?? []).map((m, idx) => (
+                    <div key={idx} className="ims-row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                      <Input
+                        style={{ flex: "1 1 160px" }}
+                        value={m.label}
+                        placeholder="Label"
+                        onChange={(e) => {
+                          const next = [...(quote.billingMilestones ?? [])];
+                          next[idx] = { ...next[idx]!, label: e.target.value };
+                          setField("billingMilestones", next);
+                        }}
+                      />
+                      <Input
+                        style={{ width: 90 }}
+                        inputMode="decimal"
+                        placeholder="% "
+                        value={m.pct == null ? "" : String(m.pct)}
+                        onChange={(e) => {
+                          const v = e.target.value.trim();
+                          const next = [...(quote.billingMilestones ?? [])];
+                          next[idx] = {
+                            ...next[idx]!,
+                            pct: v === "" ? null : Number(v),
+                            amount: v === "" ? next[idx]!.amount ?? null : null,
+                          };
+                          setField("billingMilestones", next);
+                        }}
+                      />
+                      <Input
+                        style={{ width: 110 }}
+                        inputMode="decimal"
+                        placeholder="₹ amount"
+                        value={m.amount == null ? "" : String(m.amount)}
+                        onChange={(e) => {
+                          const v = e.target.value.trim();
+                          const next = [...(quote.billingMilestones ?? [])];
+                          next[idx] = {
+                            ...next[idx]!,
+                            amount: v === "" ? null : Number(v),
+                            pct: v === "" ? next[idx]!.pct ?? null : null,
+                          };
+                          setField("billingMilestones", next);
+                        }}
+                      />
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setField("billingMilestones", (quote.billingMilestones ?? []).filter((_, i) => i !== idx))}
+                      >
+                        Remove
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </Card>
+
+          {(quoteCustomDefs.data?.length ?? 0) > 0 ? (
+            <Card interactive={false}>
+              <div style={{ display: "grid", gap: 12 }}>
+                <b style={{ fontSize: 14 }}>Custom fields</b>
+                <CustomFieldsEditor
+                  defs={quoteCustomDefs.data ?? []}
+                  values={quote.customFields ?? {}}
+                  onChange={(customFields) => setField("customFields", customFields)}
+                />
+              </div>
+            </Card>
+          ) : null}
+
+          {/* 5. Terms & Signature */}
           <Card interactive={false}>
             <div style={{ display: "grid", gap: 12 }}>
               <div className="ims-between">

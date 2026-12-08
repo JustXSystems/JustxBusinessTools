@@ -472,3 +472,27 @@ export function scaleQtysByProgressPct<T extends { qty: number }>(lines: T[], pc
     .map((l) => ({ ...l, qty: round2(l.qty * factor) }))
     .filter((l) => l.qty > 0);
 }
+
+/** Parse billed milestone sequence numbers from SO JSON. */
+export function billedMilestoneSeqsFromJson(raw: unknown): number[] {
+  try {
+    const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
+    if (!Array.isArray(parsed)) return [];
+    const out: number[] = [];
+    for (const v of parsed) {
+      const n = Math.trunc(Number(v));
+      if (Number.isFinite(n) && n >= 1 && !out.includes(n)) out.push(n);
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+/** Reject re-billing a milestone that was already invoiced. */
+export function assertMilestoneNotBilled(billedSeqs: ReadonlyArray<number>, seq: number | null | undefined): void {
+  if (seq == null) return;
+  if (billedSeqs.includes(Number(seq))) {
+    throw new Error(`Milestone ${seq} was already billed on this sales order`);
+  }
+}

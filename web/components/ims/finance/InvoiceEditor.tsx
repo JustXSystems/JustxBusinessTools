@@ -5,12 +5,14 @@ import { Alert, Badge, Button, Card, Field, FormGrid, Input, Select, Switch, Tex
 import type { PartyOption } from "@/lib/ims/api";
 import { ims } from "@/lib/ims/api";
 import { commonCurrenciesFor, finance, fxPreview, gstStateName, GST_STATES, intraStateFor, normalizeCurrencyCode, parseCurrencyCode, type InvoiceDetail, type InvoiceInput } from "@/lib/ims/finance";
+import { customFieldsApi } from "@/lib/ims/custom-fields";
 import { priceLists } from "@/lib/ims/price-lists";
 import { purchase } from "@/lib/ims/purchase";
 import { normalizePaymentTermPresets, termChipLabel } from "@/lib/ims/settings";
 import { addDaysISO, computeTotals, dateLabel, inrExact, moneyFmt, qtyText, round2 } from "@/lib/ims/format";
 import { DocRefLink } from "../bom/DocRefLink";
 import { ErrorBlock, LoadingBlock, PageHeader, Stack, useIms, useImsAction, useImsData } from "../core";
+import { CustomFieldsEditor } from "../shared/CustomFieldsEditor";
 import { blankLine, lineKey, LineEditor, toLineInputs, type EditableLine } from "../shared/LineEditor";
 import { fillRelated, ForceRelatedToggle, PartySelect, useItemCatalog } from "../shared/pickers";
 import { SuggestInput } from "../shared/SuggestInput";
@@ -79,6 +81,8 @@ function EditorForm({ draft, onClose }: { draft: InvoiceDetail | null; onClose: 
   const [roundToRupee, setRoundToRupee] = useState(inv?.roundToRupee ?? settings.defaultRoundToRupee ?? true);
   const [notes, setNotes] = useState(inv?.notes ?? "");
   const [terms, setTerms] = useState(inv?.terms ?? settings.terms ?? "");
+  const [customFields, setCustomFields] = useState<Record<string, string | number | boolean | null>>(() => ({ ...(inv?.customFields ?? {}) }));
+  const invoiceFieldDefs = useImsData(() => customFieldsApi.list("invoice").then((r) => r.fields.filter((f) => f.active)), []);
   const termOptions = useMemo(() => normalizePaymentTermPresets(settings.paymentTermPresets), [settings.paymentTermPresets]);
   const baseCurrency = normalizeCurrencyCode(settings.baseCurrency);
   const currencyChoices = useMemo(() => [...new Set<string>([baseCurrency, ...commonCurrenciesFor(settings)])], [baseCurrency, settings]);
@@ -214,6 +218,7 @@ function EditorForm({ draft, onClose }: { draft: InvoiceDetail | null; onClose: 
     roundToRupee,
     notes: notes.trim() || null,
     terms: terms.trim() || null,
+    customFields,
   });
 
   const needsApproval =
@@ -635,6 +640,14 @@ function EditorForm({ draft, onClose }: { draft: InvoiceDetail | null; onClose: 
               </Select>
             )}
           </Field>
+          {(invoiceFieldDefs.data?.length ?? 0) > 0 ? (
+            <div style={{ gridColumn: "1 / -1" }}>
+              <p className="ims-strong" style={{ margin: "0 0 8px" }}>
+                Custom fields
+              </p>
+              <CustomFieldsEditor defs={invoiceFieldDefs.data ?? []} values={customFields} onChange={setCustomFields} />
+            </div>
+          ) : null}
           <Field label="Notes (printed)">{({ id, describedBy }) => <Textarea id={id} aria-describedby={describedBy} rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={4000} placeholder="Thank you for your business!" />}</Field>
           <Field label="Terms & conditions">{({ id, describedBy }) => <Textarea id={id} aria-describedby={describedBy} rows={3} value={terms} onChange={(e) => setTerms(e.target.value)} maxLength={4000} />}</Field>
         </FormGrid>

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Badge, Button, Card, DataTable, Dialog, EmptyState, Grid, KpiCard, SearchInput, Segmented, Select, type BosColumn } from "@/components/bos";
+import { filterPushableEInvoiceIds } from "@/lib/ims/einvoice-batch";
 import { DOC_KIND_LABEL, finance, INVOICE_BADGE, type ImsInvoice, type InvoiceDetail, type InvoiceDisplayStatus, type InvoiceDocKind } from "@/lib/ims/finance";
 import { dateLabel, downloadCsv, inr, inrCompact, inrExact, pct } from "@/lib/ims/format";
 import { Loaded, PageHeader, RequirePerm, Stack, StatusBadge, SubTabs, useIms, useImsData, usePrint } from "../core";
@@ -283,12 +284,29 @@ function InvoiceList({ onOpen, onNew }: { onOpen: (id: string) => void; onNew: (
                   size="sm"
                   disabled={!liveSelected.size || irpBusy}
                   onClick={() => {
-                    const ids = [...liveSelected].slice(0, printPackMax);
+                    const selectedInvs = data.invoices.filter((i) => liveSelected.has(i.id));
+                    const ids = filterPushableEInvoiceIds(selectedInvs).slice(0, printPackMax);
+                    const skipped = liveSelected.size - ids.length;
+                    if (!ids.length) {
+                      setIrpResult({
+                        ok: [],
+                        failed: [{ id: "", error: skipped ? `${skipped} selected invoice(s) are not pushable (need issued B2B without IRN)` : "Nothing to push" }],
+                        capped: false,
+                        max: printPackMax,
+                      });
+                      return;
+                    }
                     setIrpBusy(true);
                     void finance
                       .pushEInvoiceBatch(ids)
                       .then((r) => {
-                        setIrpResult(r);
+                        setIrpResult({
+                          ...r,
+                          failed:
+                            skipped > 0
+                              ? [...r.failed, { id: "", error: `Skipped ${skipped} not eligible for IRP` }]
+                              : r.failed,
+                        });
                         state.reload();
                       })
                       .catch((e) => {

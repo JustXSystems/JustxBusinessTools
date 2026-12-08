@@ -45,6 +45,7 @@ import {
   docSeriesCode,
 } from "./logic.js";
 import { capBatchIds } from "./batch-ids.js";
+import { customFieldsFromJson, mergeCustomFieldValues, normalizeCustomFieldDefs, type CustomFieldDef } from "./custom-fields.js";
 import { GspError, buildIrnPayload, cancelIrn, pushIrn, type IrnResult } from "./einvoice/gsp.js";
 import { loadGsp, logSync, noteGspOutcome } from "./integrations.js";
 import { assertDocRequiredFields } from "./doc-required-fields.js";
@@ -250,6 +251,7 @@ export type InvoiceRow = {
   /** Joined BOM doc_no (or other human label) when available. */
   source_label?: string | null;
   notes: string | null;
+  custom_fields_json?: unknown;
   terms: string | null;
   created_by_name: string | null;
   created_at: string;
@@ -392,6 +394,7 @@ export function mapInvoice(r: InvoiceRow, today: string, opts: boolean | Invoice
     sourceRef: r.source_ref,
     sourceLabel: invoiceSourceLabel(r),
     notes: r.notes,
+    customFields: customFieldsFromJson(r.custom_fields_json),
     terms: r.terms,
     createdByName: r.created_by_name,
     createdAt: tsOf(r.created_at),
@@ -575,6 +578,7 @@ const InvoiceInput = z.object({
   roundToRupee: z.boolean().default(false),
   notes: optText(4000),
   terms: optText(4000),
+  customFields: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])).optional(),
 });
 type InvoiceInputT = z.infer<typeof InvoiceInput>;
 
@@ -672,6 +676,31 @@ async function invoiceValues(db: Queryable, actor: ImsActor, settings: ImsSettin
         : (party?.account_manager_name ?? null),
     notes: input.notes ?? null,
     terms: input.terms ?? (settings.moduleConfigs.sales.invoiceTerms || settings.terms || null),
+    customFieldsJson: await (async () => {
+      if (input.customFields === undefined) return undefined;
+      const defRows = await rows<{ field_key: string; label: string; field_type: string; required: number; show_on_doc: number; sort_no: number; active: number }>(
+        db,
+        `SELECT field_key, label, field_type, required, show_on_doc, sort_no, active
+         FROM ims_custom_field_defs WHERE tenant_id = :tenantId AND entity = 'invoice'`,
+        { tenantId: actor.tenantId },
+      );
+      const defs: CustomFieldDef[] = normalizeCustomFieldDefs(
+        defRows.map((d) => ({
+          key: d.field_key,
+          label: d.label,
+          type: d.field_type,
+          required: Boolean(d.required),
+          showOnDoc: Boolean(d.show_on_doc),
+          sortNo: d.sort_no,
+          active: Boolean(d.active),
+        })),
+      );
+      try {
+        return JSON.stringify(mergeCustomFieldValues(defs, input.customFields, { enforceRequired: true }));
+      } catch (err) {
+        throw badRequest(err instanceof Error ? err.message : "Invalid custom fields");
+      }
+    })(),
   };
 }
 
@@ -696,15 +725,16 @@ async function insertInvoice(
         customer_po_no, ship_to_name, ship_to_gstin, ship_to_address, ship_to_state, ship_to_mobile, place_of_supply, intra_state,
         invoice_date, due_date, \`lines\`, subtotal, discount_total, tax_total, cgst, sgst, igst, shipping_charges, shipping_gst_rate, shipping_tax,
         retention_pct, retention_amount, progress_pct, progress_label, round_off, grand_total, currency_code, fx_rate, fx_base_total, round_to_rupee,
-        account_manager_id, account_manager_name, source_tool, source_ref, notes, terms, created_by, created_by_name)
+        account_manager_id, account_manager_name, source_tool, source_ref, notes, custom_fields_json, terms, created_by, created_by_name)
      VALUES
        (:id, :tenantId, :invoiceNo, :docKind, :againstInvoiceId, :againstInvoiceNo, 'draft', :customerId, :customerName, :customerGstin, :customerAddress, :customerMobile,
         :customerPoNo, :shipToName, :shipToGstin, :shipToAddress, :shipToState, :shipToMobile, :placeOfSupply, :intraState,
         :invoiceDate, :dueDate, :lines, :subtotal, :discountTotal, :taxTotal, :cgst, :sgst, :igst, :shippingCharges, :shippingGstRate, :shippingTax,
         :retentionPct, :retentionAmount, :progressPct, :progressLabel, :roundOff, :grandTotal, :currencyCode, :fxRate, :fxBaseTotal, :roundToRupee,
-        :accountManagerId, :accountManagerName, :sourceTool, :sourceRef, :notes, :terms, :userId, :userName)`,
+        :accountManagerId, :accountManagerName, :sourceTool, :sourceRef, :notes, :customFieldsJson, :terms, :userId, :userName)`,
     {
       ...values,
+      customFieldsJson: values.customFieldsJson ?? null,
       id,
       tenantId: actor.tenantId,
       invoiceNo: `${DRAFT_PREFIX}${id.slice(0, 8).toUpperCase()}`,
@@ -1545,9 +1575,9 @@ export function registerSales(router: Router, deps: ImsDeps): void {
            progress_pct = :progressPct, progress_label = :progressLabel,
            round_off = :roundOff, grand_total = :grandTotal, currency_code = :currencyCode, fx_rate = :fxRate, fx_base_total = :fxBaseTotal, round_to_rupee = :roundToRupee,
            account_manager_id = :accountManagerId, account_manager_name = :accountManagerName,
-           notes = :notes, terms = :terms
+           notes = :notes, custom_fields_json = COALESCE(:customFieldsJson, custom_fields_json), terms = :terms
          WHERE tenant_id = :tenantId AND id = :id AND status = 'draft'`,
-        { ...v, tenantId: actor.tenantId, id: existing.id },
+        { ...v, customFieldsJson: v.customFieldsJson ?? null, tenantId: actor.tenantId, id: existing.id },
       );
       if (!updated.affectedRows) throw conflict("This draft was issued or changed by someone else — refresh and try again.");
     });

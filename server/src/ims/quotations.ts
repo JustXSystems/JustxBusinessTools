@@ -8,6 +8,7 @@ import { actorName, actorOf, isOwner, parse, qstr, recordEvent, requireAnyPerm, 
 import { exec, isoOf, json, money, one, rows, tsOf, tx, type Queryable } from "./db.js";
 import { badRequest, conflict, forbidden, normalizeImsWhatsAppPhone, notFound } from "./host.js";
 import { addDaysISO, computeTotals, isIntraState, nameKey, round2, round3, todayISO, type ImsLineInput, docSeriesCode } from "./logic.js";
+import { customFieldsFromJson, mergeCustomFieldValues, normalizeCustomFieldDefs, type CustomFieldDef } from "./custom-fields.js";
 import { milestonesFromJson, normalizeBillingMilestones } from "./quote-logic.js";
 import {
   computeQuoteTotals,
@@ -72,6 +73,7 @@ type QuoteRow = {
   display_json: unknown;
   notes: string | null;
   billing_milestones_json?: unknown;
+  custom_fields_json?: unknown;
   company_snapshot_json: unknown;
   history_json: unknown;
   prepared_by: string;
@@ -152,6 +154,7 @@ function mapQuoteRow(r: QuoteRow) {
     buybackLabel: display.buybackLabel,
     notes: r.notes ?? "",
     billingMilestones: milestonesFromJson(r.billing_milestones_json),
+    customFields: customFieldsFromJson(r.custom_fields_json),
     companySnapshot: companySnapshot ?? undefined,
     history,
     approvalToken: r.approval_token,
@@ -1007,6 +1010,37 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
             throw badRequest(err instanceof Error ? err.message : "Invalid billing milestones");
           }
         })(),
+        customFieldsJson: await (async () => {
+          if (!Object.prototype.hasOwnProperty.call(body, "customFields") && existing) {
+            return existing.custom_fields_json
+              ? typeof existing.custom_fields_json === "string"
+                ? existing.custom_fields_json
+                : JSON.stringify(existing.custom_fields_json)
+              : null;
+          }
+          const defRows = await rows<{ field_key: string; label: string; field_type: string; required: number; show_on_doc: number; sort_no: number; active: number }>(
+            deps.db,
+            `SELECT field_key, label, field_type, required, show_on_doc, sort_no, active
+             FROM ims_custom_field_defs WHERE tenant_id = :tenantId AND entity = 'quotation'`,
+            { tenantId: actor.tenantId },
+          );
+          const defs: CustomFieldDef[] = normalizeCustomFieldDefs(
+            defRows.map((d) => ({
+              key: d.field_key,
+              label: d.label,
+              type: d.field_type,
+              required: Boolean(d.required),
+              showOnDoc: Boolean(d.show_on_doc),
+              sortNo: d.sort_no,
+              active: Boolean(d.active),
+            })),
+          );
+          try {
+            return JSON.stringify(mergeCustomFieldValues(defs, body.customFields, { enforceRequired: true }));
+          } catch (err) {
+            throw badRequest(err instanceof Error ? err.message : "Invalid custom fields");
+          }
+        })(),
         snapshotJson: JSON.stringify(snapshot),
         historyJson: JSON.stringify(history),
         preparedBy: clip(body.preparedBy, 120) ?? actorName(actor),
@@ -1034,7 +1068,7 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
              customer_name, customer_company, customer_city, customer_state, customer_gstin, customer_phone, customer_email, customer_address,
              seller_gstin, series_code,
              subtotal, discount_total, taxable, cgst, sgst, igst, total_gst, buyback_less, round_off, grand_total,
-             lines_json, extra_charge_json, gst_override_json, display_json, notes, billing_milestones_json, company_snapshot_json, history_json,
+             lines_json, extra_charge_json, gst_override_json, display_json, notes, billing_milestones_json, custom_fields_json, company_snapshot_json, history_json,
              prepared_by, prepared_by_phone, prepared_by_email, created_by_user_id,
              approval_token, finance_sent, approved_by, rejected_by
            ) VALUES (
@@ -1043,7 +1077,7 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
              :cName, :cCompany, :cCity, :cState, :cGstin, :cPhone, :cEmail, :cAddress,
              :sellerGstin, :seriesCode,
              :subtotal, :discountTotal, :taxable, :cgst, :sgst, :igst, :totalGst, :buybackLess, :roundOff, :grandTotal,
-             :linesJson, :extraJson, :gstJson, :displayJson, :notes, :milestonesJson, :snapshotJson, :historyJson,
+             :linesJson, :extraJson, :gstJson, :displayJson, :notes, :milestonesJson, :customFieldsJson, :snapshotJson, :historyJson,
              :preparedBy, :preparedByPhone, :preparedByEmail, :createdByUserId,
              :approvalToken, :financeSent, :approvedBy, :rejectedBy
            )`,
@@ -1063,7 +1097,8 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
              cgst = :cgst, sgst = :sgst, igst = :igst, total_gst = :totalGst,
              buyback_less = :buybackLess, round_off = :roundOff, grand_total = :grandTotal,
              lines_json = :linesJson, extra_charge_json = :extraJson, gst_override_json = :gstJson, display_json = :displayJson,
-             notes = :notes, billing_milestones_json = :milestonesJson, company_snapshot_json = :snapshotJson, history_json = :historyJson,
+             notes = :notes, billing_milestones_json = :milestonesJson, custom_fields_json = :customFieldsJson,
+             company_snapshot_json = :snapshotJson, history_json = :historyJson,
              prepared_by = :preparedBy, prepared_by_phone = :preparedByPhone, prepared_by_email = :preparedByEmail,
              finance_sent = :financeSent, approved_by = :approvedBy, rejected_by = :rejectedBy
            WHERE tenant_id = :tenantId AND id = :id`,
