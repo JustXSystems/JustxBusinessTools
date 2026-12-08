@@ -100,7 +100,8 @@ Shared UI: `DocumentPaper`, `LineEditor`, `InvoicePaper`, Sales SubTabs (`Invoic
 ## Next waves
 
 1. **5** — Sales Order module; progress from quote; batch IRP + print pack; dunning letters; attachments; sales price lists  
-2. **6** — shipped: customer portal, multi-currency, installments, multi-level dunning, custom fields on paper, Multi-GSTIN seller identity, Email Outbox (single + bulk), Hybrid open-doc drafts. Still open: document generation wizard from deliveries. Auto-charge is intentionally skipped (no card capture in IMS).
+2. **6** — shipped: customer portal, multi-currency, installments, multi-level dunning, custom fields on paper, Multi-GSTIN seller identity, Email Outbox (single + bulk), Hybrid open-doc drafts, document generation wizard from deliveries. Auto-charge is intentionally skipped (no card capture in IMS).
+3. **7** — installment plan recut after CN/advance; AR aging/KPIs in base currency; Purchase/AP competitive excellence (tracked under #224).
 
 ## Migrations
 

@@ -149,6 +149,65 @@ export function deallocateFromInstallments(rows: ReadonlyArray<InstallmentRow>, 
   return { changes, remainder: left > 0.005 ? left : 0 };
 }
 
+export type InstallmentRecutChange = { id: string; amount: number; amountPaid: number; status: InstallmentStatus; remove: boolean };
+
+/**
+ * After a credit note / advance shrinks open AR, trim unpaid installment amounts (from the back)
+ * so sum(amounts) ≈ sum(amountPaid) + newOpenBalance. Never reduces a row below amountPaid.
+ */
+export function recutPendingInstallments(
+  rows: ReadonlyArray<InstallmentRow>,
+  newOpenBalance: number,
+): { changes: InstallmentRecutChange[]; planStatus: "active" | "completed" } {
+  const open = round2(Math.max(0, Number(newOpenBalance) || 0));
+  const paidSum = round2(rows.reduce((s, r) => s + round2(r.amountPaid), 0));
+  const amountSum = round2(rows.reduce((s, r) => s + round2(r.amount), 0));
+  const targetSum = round2(paidSum + open);
+  let excess = round2(amountSum - targetSum);
+  const working = rows.map((r) => ({ id: r.id, amount: round2(r.amount), amountPaid: round2(r.amountPaid) }));
+  const touched = new Set<string>();
+
+  if (excess > 0.005) {
+    for (let i = working.length - 1; i >= 0 && excess > 0.005; i -= 1) {
+      const r = working[i];
+      const reducible = round2(r.amount - r.amountPaid);
+      if (reducible <= 0.005) continue;
+      const cut = round2(Math.min(reducible, excess));
+      r.amount = round2(r.amount - cut);
+      touched.add(r.id);
+      excess = round2(excess - cut);
+    }
+  }
+
+  const changes: InstallmentRecutChange[] = [];
+  for (const r of working) {
+    if (!touched.has(r.id) && !(open <= 0.005 && r.amountPaid <= 0.005 && r.amount > 0.005)) continue;
+    if (open <= 0.005 && r.amountPaid <= 0.005) {
+      // Settled invoice: drop unpaid leftover rows entirely.
+      if (r.amount > 0.005 || touched.has(r.id)) {
+        changes.push({ id: r.id, amount: 0, amountPaid: 0, status: "paid", remove: true });
+      }
+      continue;
+    }
+    if (!touched.has(r.id)) continue;
+    if (r.amount <= 0.005 && r.amountPaid <= 0.005) {
+      changes.push({ id: r.id, amount: 0, amountPaid: 0, status: "paid", remove: true });
+      continue;
+    }
+    // Keep amount at least amountPaid.
+    const amount = round2(Math.max(r.amount, r.amountPaid));
+    changes.push({
+      id: r.id,
+      amount,
+      amountPaid: r.amountPaid,
+      status: installmentStatusOf(amount, r.amountPaid),
+      remove: false,
+    });
+  }
+
+  return { changes, planStatus: open <= 0.005 ? "completed" : "active" };
+}
+
 /* ---------- Dunning sequences ---------- */
 
 export const DUNNING_TONES = ["friendly", "firm", "final"] as const;

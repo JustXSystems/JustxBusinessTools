@@ -11,6 +11,7 @@ import {
   normalizeDunningSequences,
   parseCurrencyCode,
   pickDunningLevel,
+  recutPendingInstallments,
   resolveFx,
   upiIntent,
   validateInstallments,
@@ -113,6 +114,45 @@ describe("installment allocation", () => {
       { id: "a", amountPaid: 350, status: "partial" },
     ]);
     expect(r.remainder).toBe(0);
+  });
+});
+
+describe("installment recut after CN/advance", () => {
+  it("trims unpaid installments from the back to the new open balance", () => {
+    const rows = [
+      { id: "a", amount: 400, amountPaid: 400 },
+      { id: "b", amount: 300, amountPaid: 0 },
+      { id: "c", amount: 300, amountPaid: 0 },
+    ];
+    // paid 400 + open 200 → target 600; cut 400 from the back
+    const r = recutPendingInstallments(rows, 200);
+    expect(r.planStatus).toBe("active");
+    expect(r.changes).toEqual([
+      { id: "b", amount: 200, amountPaid: 0, status: "pending", remove: false },
+      { id: "c", amount: 0, amountPaid: 0, status: "paid", remove: true },
+    ]);
+  });
+
+  it("marks the plan completed and removes unpaid rows when open balance is zero", () => {
+    const rows = [
+      { id: "a", amount: 500, amountPaid: 500 },
+      { id: "b", amount: 500, amountPaid: 0 },
+    ];
+    const r = recutPendingInstallments(rows, 0);
+    expect(r.planStatus).toBe("completed");
+    expect(r.changes.some((c) => c.id === "b" && c.remove)).toBe(true);
+  });
+
+  it("never reduces a row below amountPaid", () => {
+    const rows = [
+      { id: "a", amount: 400, amountPaid: 200 },
+      { id: "b", amount: 600, amountPaid: 0 },
+    ];
+    const r = recutPendingInstallments(rows, 200);
+    const a = r.changes.find((c) => c.id === "a");
+    if (a && !a.remove) expect(a.amount).toBeGreaterThanOrEqual(200);
+    const b = r.changes.find((c) => c.id === "b");
+    expect(b?.amount === 0 || b?.remove || b?.amount === 200).toBe(true);
   });
 });
 

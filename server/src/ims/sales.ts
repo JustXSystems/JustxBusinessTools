@@ -69,7 +69,13 @@ import { getSettings, listMembers, type ImsSettings } from "./settings.js";
 import { creditLimitBreached, exceedingDiscountPct } from "./module-configs.js";
 import { nextDocNo, postMovement } from "./stock.js";
 import { loadReservedQtyByItem, serialsAvgCost, syncSerializedItemCost } from "./stock-state.js";
-import { allocateInvoicePlanPayment, cancelInvoicePlan, deallocateInvoicePlanPayment, lastDunningByCustomer } from "./wave6-db.js";
+import {
+  allocateInvoicePlanPayment,
+  cancelInvoicePlan,
+  deallocateInvoicePlanPayment,
+  lastDunningByCustomer,
+  recutInvoicePlanForBalance,
+} from "./wave6-db.js";
 import { resolveFx } from "./wave6-logic.js";
 
 /** Invoice ↔ DC links (table in 050). Kept local to avoid a bom ↔ sales import cycle. */
@@ -397,6 +403,15 @@ export function mapInvoice(r: InvoiceRow, today: string, opts: boolean | Invoice
     creditApplied,
     advanceApplied,
     balance,
+    /** Open AR in tenant base currency (aging / KPIs). */
+    balanceBase: round2(
+      (() => {
+        const fxBaseTotal = r.fx_base_total == null ? grandTotal : round2(money(r.fx_base_total));
+        const fxRate = r.fx_rate == null ? 1 : Number(money(r.fx_rate).toFixed(8));
+        if (grandTotal > 0.005 && Number.isFinite(fxBaseTotal)) return (balance / grandTotal) * fxBaseTotal;
+        return balance * (Number.isFinite(fxRate) && fxRate > 0 ? fxRate : 1);
+      })(),
+    ),
     payMode: r.pay_mode,
     approvedBy: r.approved_by == null ? null : Number(r.approved_by),
     approvedByName: r.approved_by_name ?? null,
@@ -1262,6 +1277,7 @@ async function issueDraft(
         `UPDATE ims_invoices SET credit_applied = ROUND(credit_applied + :apply, 2) WHERE tenant_id = :tenantId AND id = :id`,
         { tenantId: actor.tenantId, id: against.id, apply },
       );
+      await recutInvoicePlanForBalance(conn, actor.tenantId, against.id, round2(bal - apply));
     }
     await addActivity(conn, actor, {
       invoiceId: against.id,
@@ -2094,6 +2110,7 @@ export function registerSales(router: Router, deps: ImsDeps): void {
         `UPDATE ims_invoices SET credit_applied = ROUND(credit_applied + :apply, 2) WHERE tenant_id = :tenantId AND id = :id`,
         { tenantId: actor.tenantId, id: retainer.id, apply },
       );
+      await recutInvoicePlanForBalance(conn, actor.tenantId, tax.id, round2(taxBal - apply));
       await addActivity(conn, actor, {
         invoiceId: tax.id,
         partyId: tax.customer_id,
@@ -2989,15 +3006,21 @@ export function registerSales(router: Router, deps: ImsDeps): void {
         tenantId: actor.tenantId,
         monthStart,
       }),
-      one<{ total: string | null }>(deps.db, `SELECT SUM(grand_total) AS total FROM ims_invoices WHERE tenant_id = :tenantId AND status = 'issued' AND COALESCE(doc_kind, 'tax_invoice') IN ('tax_invoice', 'debit_note') AND invoice_date >= :since`, {
-        tenantId: actor.tenantId,
-        since: addDaysISO(today, -89),
-      }),
+      one<{ total: string | null }>(
+        deps.db,
+        `SELECT SUM(COALESCE(fx_base_total, grand_total)) AS total FROM ims_invoices
+         WHERE tenant_id = :tenantId AND status = 'issued' AND COALESCE(doc_kind, 'tax_invoice') IN ('tax_invoice', 'debit_note') AND invoice_date >= :since`,
+        {
+          tenantId: actor.tenantId,
+          since: addDaysISO(today, -89),
+        },
+      ),
       listMembers(deps, actor).catch(() => []),
     ]);
     const mapOpts = invoiceMapOptsFromSettings(settings);
     const invoices = openRows.map((r) => mapInvoice(r, today, mapOpts));
-    const sum = (list: ImsInvoice[], pick: (i: ImsInvoice) => number = (i) => i.balance) => round2(list.reduce((s, i) => s + pick(i), 0));
+    /** Aging / KPI money totals use base currency so FX docs do not skew INR books. */
+    const sum = (list: ImsInvoice[], pick: (i: ImsInvoice) => number = (i) => i.balanceBase) => round2(list.reduce((s, i) => s + pick(i), 0));
     const overdue = invoices.filter((i) => i.dueDate && i.dueDate < today);
     const weekEnd = addDaysISO(today, 7);
     const dueWeek = invoices.filter((i) => i.dueDate && i.dueDate >= today && i.dueDate <= weekEnd);
@@ -3049,8 +3072,8 @@ export function registerSales(router: Router, deps: ImsDeps): void {
         invoiceIds: [],
       };
       c.openCount += 1;
-      c.outstanding = round2(c.outstanding + i.balance);
-      if (i.daysOverdue > 0) c.overdue = round2(c.overdue + i.balance);
+      c.outstanding = round2(c.outstanding + i.balanceBase);
+      if (i.daysOverdue > 0) c.overdue = round2(c.overdue + i.balanceBase);
       c.oldestDaysOverdue = Math.max(c.oldestDaysOverdue, i.daysOverdue);
       if (PRIORITY_RANK[i.priority] > PRIORITY_RANK[c.priority]) c.priority = i.priority;
       if (i.disputed) c.disputedCount += 1;
@@ -3093,7 +3116,7 @@ export function registerSales(router: Router, deps: ImsDeps): void {
         collectedThisMonthCount: Number(collected?.n ?? 0),
         expectedThisMonth: sum(invoices.filter((i) => i.dueDate && i.dueDate.slice(0, 7) === today.slice(0, 7))),
         dso: dsoDays(totalOutstanding, round2(money(sales90?.total)), 90),
-        promisesDue: sum(promises, (i) => i.promiseAmount ?? i.balance),
+        promisesDue: sum(promises, (i) => round2((i.promiseAmount ?? i.balance) * (i.fxRate || 1))),
         promisesDueCount: promises.length,
         promisesMissedCount: missed.length,
         disputed: sum(invoices.filter((i) => i.disputed)),

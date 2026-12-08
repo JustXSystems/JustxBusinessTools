@@ -4,7 +4,13 @@
  */
 import { exec, isoOf, money, one, rows, tsOf, type Queryable } from "./db.js";
 import { round2 } from "./logic.js";
-import { allocateToInstallments, deallocateFromInstallments, installmentStatusOf, type InstallmentStatus } from "./wave6-logic.js";
+import {
+  allocateToInstallments,
+  deallocateFromInstallments,
+  installmentStatusOf,
+  recutPendingInstallments,
+  type InstallmentStatus,
+} from "./wave6-logic.js";
 
 /** Older deploys may not have run migration 059 yet — plan hooks must never break a payment. */
 async function ignoreMissingTable(fn: () => Promise<void>): Promise<void> {
@@ -140,6 +146,38 @@ export function deallocateInvoicePlanPayment(conn: Queryable, tenantId: number, 
 export function cancelInvoicePlan(conn: Queryable, tenantId: number, invoiceId: string): Promise<void> {
   return ignoreMissingTable(async () => {
     await exec(conn, `UPDATE ims_installment_plans SET status = 'cancelled' WHERE tenant_id = :tenantId AND invoice_id = :invoiceId`, { tenantId, invoiceId });
+  });
+}
+
+/** After CN/advance reduces open AR: trim unpaid installment amounts to the new balance. */
+export function recutInvoicePlanForBalance(conn: Queryable, tenantId: number, invoiceId: string, newOpenBalance: number): Promise<void> {
+  return ignoreMissingTable(async () => {
+    const plan = await one<{ id: string }>(
+      conn,
+      `SELECT id FROM ims_installment_plans WHERE tenant_id = :tenantId AND invoice_id = :invoiceId AND status IN ('active', 'completed') LIMIT 1 FOR UPDATE`,
+      { tenantId, invoiceId },
+    );
+    if (!plan) return;
+    const { changes, planStatus } = recutPendingInstallments(await lockedSchedule(conn, tenantId, plan.id), newOpenBalance);
+    for (const c of changes) {
+      if (c.remove) {
+        await exec(conn, `DELETE FROM ims_installment_schedule WHERE tenant_id = :tenantId AND id = :id AND amount_paid <= 0.005`, {
+          tenantId,
+          id: c.id,
+        });
+        continue;
+      }
+      await exec(
+        conn,
+        `UPDATE ims_installment_schedule SET amount = :amount, amount_paid = :amountPaid, status = :status WHERE tenant_id = :tenantId AND id = :id`,
+        { tenantId, id: c.id, amount: c.amount, amountPaid: c.amountPaid, status: c.status },
+      );
+    }
+    await exec(conn, `UPDATE ims_installment_plans SET status = :status WHERE tenant_id = :tenantId AND id = :planId AND status <> 'cancelled'`, {
+      tenantId,
+      planId: plan.id,
+      status: planStatus,
+    });
   });
 }
 

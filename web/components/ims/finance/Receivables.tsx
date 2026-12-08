@@ -203,7 +203,7 @@ function ReceivablesBody({ data, intent }: { data: ReceivablesData; intent: stri
     <>
       <PageHeader
         title="Accounts Receivable"
-        sub={`${inr(k.totalOutstanding)} to collect from ${k.customerCount} customer${k.customerCount === 1 ? "" : "s"} across ${k.openCount} open invoice${k.openCount === 1 ? "" : "s"}.`}
+        sub={`${inr(k.totalOutstanding)} base-currency to collect from ${k.customerCount} customer${k.customerCount === 1 ? "" : "s"} across ${k.openCount} open invoice${k.openCount === 1 ? "" : "s"}.`}
         actions={
           <>
             <Button
