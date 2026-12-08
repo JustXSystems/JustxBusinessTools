@@ -17,6 +17,7 @@ import {
   type PaymentInput,
 } from "@/lib/ims/finance";
 import { computeTotals, dateLabel, inrExact, moneyFmt, num, PERIOD_OPTIONS, qtyText, round2 } from "@/lib/ims/format";
+import { einvoiceQrPayload, isEinvoiceQrImageDataUrl } from "@/lib/ims/einvoice-qr";
 import { DocRefLink } from "../bom/DocRefLink";
 import { DocumentPaper, type PaperParty } from "../shared/DocumentPaper";
 import { useIms } from "../core";
@@ -441,6 +442,66 @@ function InvoicePayQr({ intent, vpa }: { intent: string; vpa: string }) {
   );
 }
 
+/** GST e-Invoice Signed QR — required on printed B2B tax invoices / CN / DN with IRN. */
+function EinvoiceSignedQr({
+  signedQr,
+  irn,
+  ackNo,
+}: {
+  signedQr: string | null | undefined;
+  irn: string | null | undefined;
+  ackNo?: string | null;
+}) {
+  const payload = einvoiceQrPayload(signedQr);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const asImage = isEinvoiceQrImageDataUrl(payload);
+
+  useEffect(() => {
+    if (!payload || asImage) return;
+    let cancelled = false;
+    void import("qrcode").then(async (QRCode) => {
+      if (cancelled || !canvasRef.current) return;
+      await QRCode.toCanvas(canvasRef.current, payload, {
+        width: 128,
+        margin: 1,
+        errorCorrectionLevel: "M",
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [payload, asImage]);
+
+  if (!payload) return null;
+
+  return (
+    <div
+      className="fin-einvoice-qr"
+      style={{ display: "flex", gap: 12, alignItems: "center", marginTop: 10 }}
+      data-testid="einvoice-signed-qr"
+    >
+      {asImage ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={payload} alt="e-Invoice Signed QR" width={128} height={128} />
+      ) : (
+        <canvas ref={canvasRef} aria-label="e-Invoice Signed QR" width={128} height={128} />
+      )}
+      <div style={{ fontSize: 12, lineHeight: 1.45 }}>
+        <div className="fin-paper-h" style={{ marginBottom: 2 }}>
+          e-Invoice QR
+        </div>
+        {irn ? (
+          <div className="ims-mono" style={{ fontSize: 10, wordBreak: "break-all" }}>
+            IRN {irn}
+          </div>
+        ) : null}
+        {ackNo ? <div className="ims-muted">Ack {ackNo}</div> : null}
+        <div className="ims-muted">Scan with GST / accounting apps</div>
+      </div>
+    </div>
+  );
+}
+
 export function InvoicePaper({ detail, session }: { detail: InvoiceDetail; session: ImsSession }) {
   const { can } = useIms();
   const inv = detail.invoice;
@@ -521,6 +582,7 @@ export function InvoicePaper({ detail, session }: { detail: InvoiceDetail; sessi
   }
   if (inv.docKind && inv.docKind !== "tax_invoice") meta.push({ label: "Document", value: DOC_KIND_LABEL[inv.docKind] });
   if (inv.irn) meta.push({ label: "IRN", value: <span className="ims-mono" style={{ fontSize: 11 }}>{inv.irn}</span> });
+  if (inv.ackNo) meta.push({ label: "Ack no.", value: <span className="ims-mono" style={{ fontSize: 11 }}>{inv.ackNo}</span> });
   if (inv.ewayBillNo) meta.push({ label: "E-Way bill", value: inv.ewayBillNo });
   // Business refs only — never print internal UUIDs as "Reference".
   if (inv.sourceTool === "ims_bom" && inv.sourceLabel) {
@@ -652,6 +714,9 @@ export function InvoicePaper({ detail, session }: { detail: InvoiceDetail; sessi
               MSME registered
               {session.settings.msmeUdyam ? ` · UDYAM ${session.settings.msmeUdyam}` : ""}
             </div>
+          ) : null}
+          {inv.signedQr ? (
+            <EinvoiceSignedQr signedQr={inv.signedQr} irn={inv.irn} ackNo={inv.ackNo} />
           ) : null}
           {payIntent && upi ? <InvoicePayQr intent={payIntent} vpa={upi} /> : null}
           {inv.status === "cancelled" ? <div>Cancelled{inv.cancelReason ? ` — ${inv.cancelReason}` : ""}</div> : null}
