@@ -536,17 +536,25 @@ function BatchInvoicePrint({ ids, onClose }: { ids: string[]; onClose: () => voi
   const { session } = useIms();
   const print = usePrint();
   const [details, setDetails] = useState<InvoiceDetail[] | null>(null);
+  const [failed, setFailed] = useState<Array<{ id: string; error: string }>>([]);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     void (async () => {
       try {
-        const out: InvoiceDetail[] = [];
-        for (const id of ids) {
-          out.push(await finance.invoice(id));
-        }
-        if (!cancelled) setDetails(out);
+        const settled = await Promise.all(
+          ids.map(async (id) => {
+            try {
+              return { ok: true as const, detail: await finance.invoice(id) };
+            } catch (e) {
+              return { ok: false as const, id, error: e instanceof Error ? e.message : "Load failed" };
+            }
+          }),
+        );
+        if (cancelled) return;
+        setDetails(settled.filter((r): r is { ok: true; detail: InvoiceDetail } => r.ok).map((r) => r.detail));
+        setFailed(settled.filter((r): r is { ok: false; id: string; error: string } => !r.ok).map((r) => ({ id: r.id, error: r.error })));
       } catch (e) {
         if (!cancelled) setError(e instanceof Error ? e.message : "Could not load invoices");
       }
@@ -557,22 +565,31 @@ function BatchInvoicePrint({ ids, onClose }: { ids: string[]; onClose: () => voi
   }, [ids]);
 
   return (
-    <Dialog open onClose={onClose} title={`Print pack · ${ids.length} invoice${ids.length === 1 ? "" : "s"}`} wide>
+    <Dialog
+      open
+      onClose={onClose}
+      title={`Print pack · ${ids.length} invoice${ids.length === 1 ? "" : "s"}`}
+      description="Each invoice prints on its own page. Use your browser’s Save as PDF for a multi-page pack."
+      wide
+    >
       <div className="ims-row no-print" style={{ marginBottom: 12 }}>
         <Button variant="primary" icon="printer" disabled={!details?.length} onClick={print}>
-          Print
+          Print{details?.length ? ` · ${details.length}` : ""}
         </Button>
         <Button variant="ghost" onClick={onClose}>
           Close
         </Button>
       </div>
       {error ? <p className="ims-neg">{error}</p> : null}
+      {failed.length ? (
+        <p className="ims-muted no-print" style={{ marginTop: 0 }}>
+          {failed.length} could not load{failed[0] ? ` · ${failed[0].error}` : ""}
+        </p>
+      ) : null}
       {!details && !error ? <p className="ims-muted">Loading invoices…</p> : null}
-      <div className="bos-inv-paper" style={{ display: "grid", gap: 24 }}>
-        {(details ?? []).map((d, idx) => (
-          <div key={d.invoice.id} style={{ pageBreakAfter: idx < (details?.length ?? 0) - 1 ? "always" : "auto" }}>
-            <InvoicePaper detail={d} session={session} />
-          </div>
+      <div className="bos-inv-print-pack" style={{ display: "grid", gap: 24 }}>
+        {(details ?? []).map((d) => (
+          <InvoicePaper key={d.invoice.id} detail={d} session={session} />
         ))}
       </div>
     </Dialog>

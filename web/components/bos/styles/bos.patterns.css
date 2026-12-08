@@ -661,6 +661,27 @@
   body.bos-printing .bos-inv-paper,
   body.bos-printing .bos-inv-paper * { visibility: visible !important; }
   body.bos-printing .bos-inv-paper { position: absolute !important; top: 0; left: 0; width: 100%; box-shadow: none !important; border: none !important; }
+  /* Multi-invoice print pack: stack sheets with page breaks (not stacked absolute). */
+  body.bos-printing .bos-inv-print-pack,
+  body.bos-printing .bos-inv-print-pack * { visibility: visible !important; }
+  body.bos-printing .bos-inv-print-pack {
+    position: absolute !important;
+    top: 0;
+    left: 0;
+    width: 100%;
+    display: block !important;
+  }
+  body.bos-printing .bos-inv-print-pack .bos-inv-paper {
+    position: relative !important;
+    top: auto !important;
+    left: auto !important;
+    page-break-after: always;
+    break-after: page;
+  }
+  body.bos-printing .bos-inv-print-pack .bos-inv-paper:last-child {
+    page-break-after: auto;
+    break-after: auto;
+  }
   .bos .bos-inv-paper-title { white-space: nowrap !important; word-break: keep-all !important; overflow: visible !important; }
   .bos .bos-inv-paper-top > :last-child { flex: 0 0 auto !important; min-width: max-content !important; }
 }
