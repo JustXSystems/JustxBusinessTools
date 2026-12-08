@@ -231,8 +231,8 @@ export function BillingTab({
                   <TenantMigrationWizard surface="saas" compact />
                 </BillingDisclose>
                 <BillingDisclose
-                  title="Cutover checklist"
-                  summary="Backup → move → verify → rollback gates before you go live."
+                  title="Go-live checklist"
+                  summary="Prepare → move → prove → rollback — name an owner before freeze."
                   defaultOpen={false}
                 >
                   <DrPlaybookPanel surface="saas" compact />
