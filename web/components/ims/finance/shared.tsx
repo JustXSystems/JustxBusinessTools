@@ -257,6 +257,8 @@ export function PaymentDialog({
   defaultMethod,
   confirmLabel = "Record payment",
   busy,
+  allowTds,
+  defaultTdsRatePct,
   onSubmit,
 }: {
   open: boolean;
@@ -269,6 +271,9 @@ export function PaymentDialog({
   defaultMethod?: PayMethod;
   confirmLabel?: string;
   busy?: boolean;
+  /** AP: show TDS withhold field (single payment only). */
+  allowTds?: boolean;
+  defaultTdsRatePct?: number | null;
   onSubmit: (input: PaymentInput | { payments: PaymentInput[] }) => Promise<unknown>;
 }) {
   return open ? (
@@ -280,6 +285,8 @@ export function PaymentDialog({
       defaultMethod={defaultMethod}
       confirmLabel={confirmLabel}
       busy={busy}
+      allowTds={allowTds}
+      defaultTdsRatePct={defaultTdsRatePct}
       onClose={onClose}
       onSubmit={onSubmit}
     />
@@ -296,6 +303,8 @@ function PaymentForm({
   defaultMethod,
   confirmLabel,
   busy,
+  allowTds,
+  defaultTdsRatePct,
   onClose,
   onSubmit,
 }: {
@@ -306,6 +315,8 @@ function PaymentForm({
   defaultMethod?: PayMethod;
   confirmLabel: string;
   busy?: boolean;
+  allowTds?: boolean;
+  defaultTdsRatePct?: number | null;
   onClose: () => void;
   onSubmit: (input: PaymentInput | { payments: PaymentInput[] }) => Promise<unknown>;
 }) {
@@ -314,19 +325,31 @@ function PaymentForm({
   const [date, setDate] = useState(today);
   const [notes, setNotes] = useState("");
   const [touched, setTouched] = useState(false);
+  const defaultTds =
+    allowTds && balance != null && defaultTdsRatePct && defaultTdsRatePct > 0
+      ? round2((balance * defaultTdsRatePct) / 100)
+      : 0;
+  const [tdsAmount, setTdsAmount] = useState(defaultTds > 0 ? String(defaultTds) : "");
   const [splits, setSplits] = useState<SplitRow[]>([
-    { key: "s0", amount: balance != null ? String(balance) : "", method: initialMethod, reference: "" },
+    {
+      key: "s0",
+      amount: balance != null ? String(round2(Math.max(0, balance - defaultTds))) : "",
+      method: initialMethod,
+      reference: "",
+    },
   ]);
 
   const parsed = splits.map((s) => ({ ...s, value: round2(num(s.amount)) }));
   const total = round2(parsed.reduce((sum, s) => sum + (s.value > 0 ? s.value : 0), 0));
+  const tds = allowTds && splits.length === 1 ? round2(Math.max(0, num(tdsAmount))) : 0;
+  const settle = round2(total + tds);
   const error =
     !parsed.some((s) => s.value > 0)
       ? "Enter at least one amount more than zero"
       : parsed.some((s) => s.amount !== "" && !(s.value > 0))
         ? "Each split amount must be more than zero"
-        : balance != null && total > balance + 0.005
-          ? `That's more than the balance (${inrExact(balance)})`
+        : balance != null && settle > balance + 0.005
+          ? `Net + TDS is more than the balance (${inrExact(balance)})`
           : date > today
             ? "Payments can't be dated in the future"
             : null;
@@ -336,8 +359,9 @@ function PaymentForm({
     if (error) return;
     const payments: PaymentInput[] = parsed
       .filter((s) => s.value > 0)
-      .map((s) => ({
+      .map((s, i) => ({
         amount: s.value,
+        ...(allowTds && i === 0 && tds > 0.005 ? { tdsAmount: tds } : {}),
         date,
         method: s.method,
         reference: s.reference.trim() || null,
@@ -385,10 +409,37 @@ function PaymentForm({
           </Field>
         </FormGrid>
 
+        {allowTds && splits.length === 1 ? (
+          <FormGrid columns="1fr 1fr" style={{ marginBottom: 8 }}>
+            <Field
+              label="TDS withhold (₹)"
+              hint={
+                tds > 0.005
+                  ? `Settles ${inrExact(settle)} · pays supplier ${inrExact(total)}`
+                  : defaultTdsRatePct
+                    ? `Supplier default ${defaultTdsRatePct}%`
+                    : "Optional — reduces cash paid, still clears bill"
+              }
+            >
+              {({ id, describedBy }) => (
+                <Input
+                  id={id}
+                  aria-describedby={describedBy}
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  inputMode="decimal"
+                  value={tdsAmount}
+                  onChange={(e) => setTdsAmount(e.target.value)}
+                />
+              )}
+            </Field>
+          </FormGrid>
+        ) : null}
         {splits.map((s, idx) => (
           <FormGrid key={s.key} columns="1fr 1fr 1fr auto" className={idx > 0 ? "fin-split-row" : undefined}>
             <Field
-              label={idx === 0 ? "Amount (₹) *" : `Split ${idx + 1}`}
+              label={idx === 0 ? (allowTds ? "Net paid (₹) *" : "Amount (₹) *") : `Split ${idx + 1}`}
               error={touched && error && idx === 0 ? error : undefined}
             >
               {({ id, describedBy, invalid }) => (
@@ -432,7 +483,7 @@ function PaymentForm({
         ))}
 
         <div className="ims-row" style={{ marginTop: 12, gap: 8, flexWrap: "wrap" }}>
-          {splits.length < 5 ? (
+          {!allowTds && splits.length < 5 ? (
             <Button
               size="sm"
               variant="secondary"

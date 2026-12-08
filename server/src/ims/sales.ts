@@ -170,6 +170,8 @@ export type PaymentInsert = {
   docId: string | null;
   docNo: string | null;
   amount: number;
+  /** Withheld TDS (AP); cash/bank movement is `amount`, bill settles `amount + tdsAmount`. */
+  tdsAmount?: number;
   method: PayMethod;
   reference?: string | null;
   paidOn: string;
@@ -179,10 +181,11 @@ export type PaymentInsert = {
 
 export async function insertPayment(conn: Queryable, actor: ImsActor, p: PaymentInsert): Promise<string> {
   const id = randomUUID();
+  const tdsAmount = round2(Math.max(0, Number(p.tdsAmount) || 0));
   await exec(
     conn,
-    `INSERT INTO ims_payments (id, tenant_id, direction, party_id, party_name, doc_type, doc_id, doc_no, amount, method, reference, paid_on, run_id, notes, created_by, created_by_name)
-     VALUES (:id, :tenantId, :direction, :partyId, :partyName, :docType, :docId, :docNo, :amount, :method, :reference, :paidOn, :runId, :notes, :userId, :userName)`,
+    `INSERT INTO ims_payments (id, tenant_id, direction, party_id, party_name, doc_type, doc_id, doc_no, amount, tds_amount, method, reference, paid_on, run_id, notes, created_by, created_by_name)
+     VALUES (:id, :tenantId, :direction, :partyId, :partyName, :docType, :docId, :docNo, :amount, :tdsAmount, :method, :reference, :paidOn, :runId, :notes, :userId, :userName)`,
     {
       id,
       tenantId: actor.tenantId,
@@ -193,6 +196,7 @@ export async function insertPayment(conn: Queryable, actor: ImsActor, p: Payment
       docId: p.docId,
       docNo: p.docNo,
       amount: round2(p.amount),
+      tdsAmount,
       method: p.method,
       reference: p.reference ?? null,
       paidOn: p.paidOn,
@@ -207,6 +211,8 @@ export async function insertPayment(conn: Queryable, actor: ImsActor, p: Payment
 
 export const PaymentInput = z.object({
   amount: z.coerce.number().positive("Amount must be more than zero").max(1e12),
+  /** Optional TDS withhold (AP). Bill settles by amount + tdsAmount. */
+  tdsAmount: z.coerce.number().min(0).max(1e12).optional(),
   date: isoDate.optional(),
   method: z.enum(PAY_METHODS).default("cash"),
   reference: optText(80),

@@ -79,7 +79,14 @@ export type ImsPayment = {
   createdAt: string | null;
 };
 
-export type PaymentInput = { amount: number; date?: string; method: PayMethod; reference?: string | null; notes?: string | null };
+export type PaymentInput = {
+  amount: number;
+  tdsAmount?: number;
+  date?: string;
+  method: PayMethod;
+  reference?: string | null;
+  notes?: string | null;
+};
 
 /* ---------- Invoices ---------- */
 

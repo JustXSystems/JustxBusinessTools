@@ -25,6 +25,8 @@ type PartyRow = {
   state: string | null;
   state_code: string | null;
   payment_terms_days: number | null;
+  tds_section?: string | null;
+  tds_rate_pct?: string | number | null;
   credit_limit: string | null;
   opening_balance: string;
   account_manager_id: number | null;
@@ -71,6 +73,8 @@ export function mapParty(r: PartyRow) {
     state: r.state,
     stateCode: r.state_code,
     paymentTermsDays: r.payment_terms_days == null ? null : Number(r.payment_terms_days),
+    tdsSection: r.tds_section?.trim() || null,
+    tdsRatePct: r.tds_rate_pct == null || r.tds_rate_pct === "" ? null : round3(Number(r.tds_rate_pct)),
     creditLimit: r.credit_limit == null ? null : round2(money(r.credit_limit)),
     openingBalance: round2(money(r.opening_balance)),
     accountManagerId: r.account_manager_id == null ? null : Number(r.account_manager_id),
@@ -170,6 +174,8 @@ const PartyInput = z.object({
   state: z.preprocess(blank, optText(80)),
   stateCode: z.preprocess(blank, optText(4)),
   paymentTermsDays: z.preprocess(blank, z.coerce.number().int().min(0).max(365).nullable().optional()),
+  tdsSection: z.preprocess(blank, optText(24)),
+  tdsRatePct: z.preprocess(blank, z.coerce.number().min(0).max(100).nullable().optional()),
   creditLimit: z.preprocess(blank, z.coerce.number().min(0).max(1e12).nullable().optional()),
   openingBalance: z.preprocess(blank, z.coerce.number().min(-1e12).max(1e12).nullable().optional()),
   accountManagerId: z.preprocess(blank, z.coerce.number().int().positive().nullable().optional()),
@@ -205,6 +211,8 @@ const COLUMN: Record<string, string> = {
   state: "state",
   stateCode: "state_code",
   paymentTermsDays: "payment_terms_days",
+  tdsSection: "tds_section",
+  tdsRatePct: "tds_rate_pct",
   creditLimit: "credit_limit",
   openingBalance: "opening_balance",
   accountManagerId: "account_manager_id",

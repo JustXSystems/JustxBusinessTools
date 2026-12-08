@@ -3,7 +3,7 @@
 import "./finance.css";
 import { useMemo, useState, type ReactNode } from "react";
 import { Alert, Button, Card, DataTable, EmptyState, Grid, KpiCard, SearchInput, Segmented, Select, WidgetCard, type BosColumn } from "@/components/bos";
-import { AP_PRIORITY_BADGE, BILL_BADGE, billPayable, finance, gstStateName, intraStateFor, methodLabel, normalizeCurrencyCode, RUN_BADGE, type ApPriority, type BillDetail, type ImsBill, type PaymentRun, type PayMethod } from "@/lib/ims/finance";
+import { AP_PRIORITY_BADGE, BILL_BADGE, billPayable, finance, gstStateName, intraStateFor, methodLabel, normalizeCurrencyCode, RUN_BADGE, type ApPriority, type BillDetail, type ImsBill, type PaymentInput, type PaymentRun, type PayMethod } from "@/lib/ims/finance";
 import { computeTotals, dateLabel, downloadCsv, inrCompact, inrExact, moneyFmt, stampLabel } from "@/lib/ims/format";
 import { Loaded, PageHeader, RequirePerm, Stack, StatusBadge, SubTabs, useIms, useImsAction, useImsData, usePrint } from "../core";
 import { DocumentPaper } from "../shared/DocumentPaper";
@@ -599,7 +599,13 @@ function BillBody({ detail }: { detail: BillDetail }) {
         defaultMethod={(b.payMethod as PayMethod | null) ?? "bank"}
         confirmLabel="Record payment"
         busy={busy === "pay"}
-        onSubmit={(input) => run("pay", () => finance.payBill(b.id, input), { success: `Paid ${inrExact(input.amount)} to ${b.supplierName}` })}
+        allowTds
+        onSubmit={(input) => {
+          const pay: PaymentInput = "payments" in input && Array.isArray(input.payments) ? input.payments[0]! : (input as PaymentInput);
+          return run("pay", () => finance.payBill(b.id, pay), {
+            success: `Paid ${inrExact(pay.amount)} to ${b.supplierName}${pay.tdsAmount && pay.tdsAmount > 0.005 ? ` · TDS ${inrExact(pay.tdsAmount)}` : ""}`,
+          });
+        }}
       />
       {dlg === "schedule" ? <ScheduleDialog bill={b} today={session.today} onClose={() => setDlg(null)} /> : null}
       {dlg === "edit" ? <BillEditorDialog bill={b} canApprove={canApprove} onClose={() => setDlg(null)} onSaved={() => setDlg(null)} /> : null}

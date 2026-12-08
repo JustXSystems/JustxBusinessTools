@@ -272,7 +272,19 @@ async function assertNoDuplicate(db: Queryable, tenantId: number, supplierId: st
 }
 
 /** Pays one bill's amount inside the caller's transaction. */
-async function payBill(conn: PoolConnection, actor: ImsActor, row: BillRow, p: { amount: number; method: PayMethod; reference?: string | null; notes?: string | null; date: string; runId?: string | null }) {
+async function payBill(
+  conn: PoolConnection,
+  actor: ImsActor,
+  row: BillRow,
+  p: { amount: number; tdsAmount?: number; method: PayMethod; reference?: string | null; notes?: string | null; date: string; runId?: string | null },
+) {
+  const tdsAmount = round2(Math.max(0, Number(p.tdsAmount) || 0));
+  const netPaid = round2(p.amount);
+  const settle = round2(netPaid + tdsAmount);
+  const note =
+    tdsAmount > 0.005
+      ? `${p.notes ? `${p.notes} · ` : ""}TDS withheld ${formatINR(tdsAmount)} (net ${formatINR(netPaid)})`.slice(0, 500)
+      : p.notes;
   await insertPayment(conn, actor, {
     direction: "out",
     partyId: row.supplier_id,
@@ -280,14 +292,15 @@ async function payBill(conn: PoolConnection, actor: ImsActor, row: BillRow, p: {
     docType: "bill",
     docId: row.id,
     docNo: row.supplier_bill_no ? `${row.bill_no} · ${row.supplier_bill_no}`.slice(0, 64) : row.bill_no,
-    amount: p.amount,
+    amount: netPaid,
+    tdsAmount,
     method: p.method,
     reference: p.reference,
     paidOn: p.date,
     runId: p.runId ?? null,
-    notes: p.notes,
+    notes: note ?? null,
   });
-  const paid = round2(money(row.amount_paid) + p.amount);
+  const paid = round2(money(row.amount_paid) + settle);
   const creditApplied = round2(money(row.credit_applied ?? 0));
   const settled = paid + creditApplied + 0.005 >= money(row.grand_total);
   await exec(
@@ -733,9 +746,11 @@ export function registerPayables(router: Router, deps: ImsDeps): void {
         amountPaid: money(r.amount_paid),
         creditApplied: money(r.credit_applied ?? 0),
       });
-      if (input.amount > balance + 0.005) throw badRequest(`That's more than the balance due (${formatINR(balance)})`);
+      const tdsAmount = round2(Math.max(0, Number(input.tdsAmount) || 0));
+      const settle = round2(input.amount + tdsAmount);
+      if (settle > balance + 0.005) throw badRequest(`Net + TDS is more than the balance due (${formatINR(balance)})`);
       await assertDayOpen(conn, actor.tenantId, date);
-      await payBill(conn, actor, r, { ...input, date });
+      await payBill(conn, actor, r, { ...input, tdsAmount, date });
       return r;
     });
     await recordEvent(deps, actor, {

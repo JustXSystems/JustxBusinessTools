@@ -635,6 +635,14 @@ export const BILL_STATUSES = ["pending_approval", "approved", "on_hold", "schedu
 export type BillStatus = (typeof BILL_STATUSES)[number];
 export type BillDisplayStatus = BillStatus | "partial" | "paid" | "overdue";
 
+/** TDS withhold from a gross settlement amount at rate % (0–100). */
+export function tdsWithholdAmount(gross: number, ratePct: number): number {
+  const g = round2(Math.max(0, Number(gross) || 0));
+  const r = Math.max(0, Math.min(100, Number(ratePct) || 0));
+  if (g <= 0.005 || r <= 0) return 0;
+  return round2((g * r) / 100);
+}
+
 export function billBalance(bill: {
   status: string;
   grandTotal: number;
