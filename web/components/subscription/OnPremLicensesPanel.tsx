@@ -7,6 +7,7 @@ import { useSubscription } from "@/hooks/useSubscription";
 import { api } from "@/lib/api";
 import { canManageBilling } from "@/lib/auth-access";
 import { DEFAULT_COMMERCE_POLICY } from "@/lib/types/subscription";
+import "./onprem-licenses.css";
 
 type HybridOutboxSummary = {
   pending: number;
@@ -207,20 +208,11 @@ export function OnPremLicensesPanel({
   if (licenses.length === 0 && !loadError) return null;
 
   return (
-    <section
-      id="onprem-licenses"
-      className="card"
-      style={{
-        marginTop: 24,
-        padding: 20,
-        display: "grid",
-        gap: 16,
-      }}
-    >
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
+    <section id="onprem-licenses" className="opl-panel">
+      <div className="opl-head">
         <div>
-          <h2 style={{ margin: 0, fontSize: 18 }}>Your On-Premise server licenses</h2>
-          <p className="muted" style={{ margin: "4px 0 0", fontSize: 13 }}>
+          <h2>Your On-Premise server licenses</h2>
+          <p>
             Servers that run IMS, BOS, or Suite on your network. Each license checks in online with this Justxsystems
             account.
           </p>
@@ -233,7 +225,7 @@ export function OnPremLicensesPanel({
       </div>
 
       {loadError ? (
-        <div className="alert" style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center" }}>
+        <div className="alert opl-alert">
           <span>{loadError}</span>
           <button type="button" className="btn btn-secondary btn-sm" onClick={() => void load()}>
             Retry
@@ -241,46 +233,28 @@ export function OnPremLicensesPanel({
         </div>
       ) : null}
 
-      <div style={{ display: "grid", gap: 12 }}>
+      <div className="opl-list">
         {licenses.map((lic) => {
           const daysLeft = Math.ceil((new Date(lic.validUntil).getTime() - Date.now()) / 86_400_000);
           const expiringSoon = lic.effectiveStatus === "active" && daysLeft <= 30;
           const isOpen = requestingId === lic.id;
 
           return (
-            <article
-              key={lic.id}
-              style={{
-                border: "1px solid var(--border, #e2e8f0)",
-                borderRadius: 10,
-                padding: 14,
-                display: "grid",
-                gap: 10,
-              }}
-            >
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <article key={lic.id} className="opl-card">
+              <div className="opl-card-top">
+                <div className="opl-card-title">
                   <strong>{lic.label || lic.businessName || `On-Premise Server #${lic.id}`}</strong>
                   <span className="badge">{lic.product.toUpperCase()}</span>
                   <span
-                    className="badge"
-                    style={{
-                      background:
-                        lic.effectiveStatus === "active"
-                          ? expiringSoon
-                            ? "#fef3c7"
-                            : "#dcfce7"
-                          : "#fee2e2",
-                      color:
-                        lic.effectiveStatus === "active"
-                          ? expiringSoon
-                            ? "#92400e"
-                            : "#166534"
-                          : "#991b1b",
-                    }}
+                    className={`opl-status ${
+                      lic.effectiveStatus === "active" ? (expiringSoon ? "is-warn" : "is-ok") : "is-bad"
+                    }`}
                   >
-                    {lic.effectiveStatus}
-                    {expiringSoon ? ` (${Math.max(0, daysLeft)}d left)` : ""}
+                    {lic.effectiveStatus === "active"
+                      ? expiringSoon
+                        ? `Expiring soon · ${Math.max(0, daysLeft)}d left`
+                        : "Active"
+                      : "Expired"}
                   </span>
                 </div>
                 {canManage ? (
@@ -297,7 +271,7 @@ export function OnPremLicensesPanel({
                 ) : null}
               </div>
 
-              <div style={{ fontSize: 13, display: "flex", flexWrap: "wrap", gap: 16 }}>
+              <div className="opl-meta">
                 <span>
                   Key: <code>{lic.licenseKeyPrefix}…</code>
                 </span>
@@ -319,29 +293,12 @@ export function OnPremLicensesPanel({
               </div>
 
               {lic.boundInstallationId ? (
-                <div
-                  style={{
-                    display: "flex",
-                    flexWrap: "wrap",
-                    gap: 10,
-                    alignItems: "center",
-                    fontSize: 13,
-                    padding: "8px 10px",
-                    borderRadius: 8,
-                    background: "var(--surface-2, #f8fafc)",
-                  }}
-                >
+                <div className="opl-hybrid">
                   <strong>Hybrid sync</strong>
                   <span className="muted">
                     Parties, items, and draft open docs (quote/SO/invoice/PO/BOM) with this cloud profile
                   </span>
-                  <span
-                    className="badge"
-                    style={{
-                      background: lic.hybridSync?.enabled ? "#dcfce7" : "#e2e8f0",
-                      color: lic.hybridSync?.enabled ? "#166534" : "#475569",
-                    }}
-                  >
+                  <span className={`opl-status ${lic.hybridSync?.enabled ? "is-ok" : "is-off"}`}>
                     {lic.hybridSync?.enabled ? "On" : "Off"}
                   </span>
                   {lic.hybridSync?.lastPushAt ? (
@@ -380,17 +337,7 @@ export function OnPremLicensesPanel({
               ) : null}
 
               {hybridDetailId === lic.id && hybridDetail ? (
-                <div
-                  style={{
-                    display: "grid",
-                    gap: 8,
-                    fontSize: 13,
-                    padding: "10px 12px",
-                    borderRadius: 8,
-                    background: "var(--surface-2, #f8fafc)",
-                    border: "1px solid var(--border, #e2e8f0)",
-                  }}
-                >
+                <div className="opl-detail">
                   <div>
                     <strong>Entities:</strong>{" "}
                     <span className="muted">{(hybridDetail.entities || []).join(", ") || "—"}</span>
@@ -401,7 +348,7 @@ export function OnPremLicensesPanel({
                     Last pull {hybridDetail.lastPullAt ? new Date(hybridDetail.lastPullAt).toLocaleString() : "—"}
                   </div>
                   {hybridDetail.outbox ? (
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                    <div className="opl-badges">
                       <span className="badge">Pending {hybridDetail.outbox.pending}</span>
                       <span className="badge">Sent {hybridDetail.outbox.sent}</span>
                       <span className="badge">Failed {hybridDetail.outbox.failed}</span>
@@ -411,7 +358,7 @@ export function OnPremLicensesPanel({
                     <span className="muted">Cloud outbox table not available on this database yet.</span>
                   )}
                   {hybridDetail.outbox?.recentProblems?.length ? (
-                    <div style={{ display: "grid", gap: 6 }}>
+                    <div>
                       <strong>Recent failed / dead</strong>
                       {hybridDetail.outbox.recentProblems.slice(0, 5).map((row) => (
                         <div key={row.id} className="muted">
@@ -420,22 +367,14 @@ export function OnPremLicensesPanel({
                       ))}
                     </div>
                   ) : null}
-                  {hybridDetail.note ? <p className="muted" style={{ margin: 0 }}>{hybridDetail.note}</p> : null}
+                  {hybridDetail.note ? <p className="muted">{hybridDetail.note}</p> : null}
                 </div>
               ) : null}
 
               {isOpen ? (
-                <form
-                  onSubmit={(e) => void submitRequest(e, lic.id)}
-                  style={{
-                    borderTop: "1px solid var(--border, #e2e8f0)",
-                    paddingTop: 12,
-                    display: "grid",
-                    gap: 10,
-                  }}
-                >
-                  <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end" }}>
-                    <label style={{ display: "grid", gap: 4, fontSize: 12 }}>
+                <form className="opl-form" onSubmit={(e) => void submitRequest(e, lic.id)}>
+                  <div className="opl-form-row">
+                    <label className="opl-field">
                       <span>Request Type</span>
                       <select
                         className="input"
@@ -450,7 +389,7 @@ export function OnPremLicensesPanel({
 
                     {requestType === "upgrade" ? (
                       <>
-                        <label style={{ display: "grid", gap: 4, fontSize: 12 }}>
+                        <label className="opl-field">
                           <span>Target Product</span>
                           <select
                             className="input"
@@ -462,7 +401,7 @@ export function OnPremLicensesPanel({
                             <option value="suite">IMS + BOS Suite (Zero-Rebuild)</option>
                           </select>
                         </label>
-                        <label style={{ display: "grid", gap: 4, fontSize: 12 }}>
+                        <label className="opl-field">
                           <span>Seats</span>
                           <input
                             className="input"
@@ -471,10 +410,9 @@ export function OnPremLicensesPanel({
                             placeholder={String(lic.maxUsers)}
                             value={desiredSeats}
                             onChange={(e) => setDesiredSeats(e.target.value)}
-                            style={{ width: 90 }}
                           />
                         </label>
-                        <label style={{ display: "grid", gap: 4, fontSize: 12 }}>
+                        <label className="opl-field">
                           <span>Branches</span>
                           <input
                             className="input"
@@ -483,13 +421,12 @@ export function OnPremLicensesPanel({
                             placeholder={String(lic.maxBranches)}
                             value={desiredBranches}
                             onChange={(e) => setDesiredBranches(e.target.value)}
-                            style={{ width: 90 }}
                           />
                         </label>
                       </>
                     ) : null}
 
-                    <label style={{ display: "grid", gap: 4, fontSize: 12, flex: "1 1 200px" }}>
+                    <label className="opl-field is-grow">
                       <span>Note (optional)</span>
                       <input
                         className="input"
