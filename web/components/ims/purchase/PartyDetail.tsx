@@ -110,6 +110,12 @@ function DetailView({ d, onEdit, onClose }: { d: Detail; onEdit: (p: Party) => v
             ["State", p.state ? `${p.state}${p.stateCode ? ` (${p.stateCode})` : ""}` : null],
             ["Address", [p.address, p.city].filter(Boolean).join(", ")],
             ["Payment terms", p.paymentTermsDays == null ? "Default (Settings)" : p.paymentTermsDays === 0 ? "Immediate" : `${p.paymentTermsDays} days`],
+            ...(p.kind === "supplier" || p.kind === "both"
+              ? ([
+                  ["TDS section", p.tdsSection || "—"],
+                  ["TDS rate", p.tdsRatePct == null ? "—" : `${p.tdsRatePct}%`],
+                ] as Array<[string, string]>)
+              : []),
             ["Credit limit", p.creditLimit == null ? null : inr(p.creditLimit)],
             ["Opening balance", p.openingBalance ? `${inr(Math.abs(p.openingBalance))} ${p.openingBalance > 0 ? "(they owe us)" : "(we owe them)"}` : "None"],
             ["Account manager", p.accountManagerName],

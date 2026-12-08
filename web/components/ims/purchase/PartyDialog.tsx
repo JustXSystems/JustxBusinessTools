@@ -24,6 +24,8 @@ type Form = {
   city: string;
   state: string;
   paymentTermsDays: string;
+  tdsSection: string;
+  tdsRatePct: string;
   creditLimit: string;
   balanceType: "none" | "receivable" | "payable";
   balanceAmount: string;
@@ -46,6 +48,8 @@ const toForm = (p: Party | null, kind: PartyKind): Form => ({
   city: p?.city ?? "",
   state: p?.state ?? "",
   paymentTermsDays: p?.paymentTermsDays == null ? "" : String(p.paymentTermsDays),
+  tdsSection: p?.tdsSection ?? "",
+  tdsRatePct: p?.tdsRatePct == null ? "" : String(p.tdsRatePct),
   creditLimit: p?.creditLimit == null ? "" : String(p.creditLimit),
   balanceType: !p?.openingBalance ? "none" : p.openingBalance > 0 ? "receivable" : "payable",
   balanceAmount: p?.openingBalance ? String(Math.abs(p.openingBalance)) : "",
@@ -69,6 +73,7 @@ function validate(f: Form): Partial<Record<keyof Form, string>> {
   if (f.pan.trim() && !PAN_RE.test(f.pan.trim().toUpperCase())) e.pan = "PAN looks like ABCDE1234F";
   const terms = Number(f.paymentTermsDays);
   if (f.paymentTermsDays.trim() && (!Number.isInteger(terms) || terms < 0 || terms > 365)) e.paymentTermsDays = "0–365 days";
+  if (f.tdsRatePct.trim() && !(Number(f.tdsRatePct) >= 0 && Number(f.tdsRatePct) <= 100)) e.tdsRatePct = "0–100%";
   if (f.creditLimit.trim() && !(Number(f.creditLimit) >= 0)) e.creditLimit = "Enter a positive amount";
   if (f.balanceType !== "none" && !(Number(f.balanceAmount) > 0)) e.balanceAmount = "Enter the opening amount";
   return e;
@@ -129,6 +134,8 @@ function PartyForm({ onClose, party, defaultKind, lockKind, onSaved }: { onClose
       state: place?.state ?? nullable(f.state),
       stateCode: stateCode,
       paymentTermsDays: f.paymentTermsDays.trim() ? Number(f.paymentTermsDays) : null,
+      tdsSection: nullable(f.tdsSection),
+      tdsRatePct: f.tdsRatePct.trim() ? Number(f.tdsRatePct) : null,
       creditLimit: f.creditLimit.trim() ? Number(f.creditLimit) : null,
       openingBalance: f.balanceType === "none" ? 0 : f.balanceType === "receivable" ? amount : -amount,
       accountManagerId: f.accountManagerId ? Number(f.accountManagerId) : null,
@@ -277,6 +284,18 @@ function PartyForm({ onClose, party, defaultKind, lockKind, onSaved }: { onClose
             <Field label="Payment terms (days)" error={shown.paymentTermsDays} hint="Blank uses the default from Settings">
               {({ id, describedBy, invalid }) => <Input id={id} aria-describedby={describedBy} aria-invalid={invalid} type="number" min={0} max={365} inputMode="numeric" value={f.paymentTermsDays} onChange={(e) => set("paymentTermsDays", e.target.value)} placeholder="30" />}
             </Field>
+            {(f.kind === "supplier" || f.kind === "both") ? (
+              <>
+                <Field label="TDS section" hint="e.g. 194C / 194Q — optional">
+                  {({ id }) => <Input id={id} value={f.tdsSection} onChange={(e) => set("tdsSection", e.target.value)} maxLength={24} placeholder="194C" />}
+                </Field>
+                <Field label="TDS rate %" error={shown.tdsRatePct} hint="Prefills withhold on bill payment">
+                  {({ id, describedBy, invalid }) => (
+                    <Input id={id} aria-describedby={describedBy} aria-invalid={invalid} type="number" min={0} max={100} step="0.01" inputMode="decimal" value={f.tdsRatePct} onChange={(e) => set("tdsRatePct", e.target.value)} placeholder="2" />
+                  )}
+                </Field>
+              </>
+            ) : null}
             <Field label="Credit limit (₹)" error={shown.creditLimit} hint={f.creditLimit && Number(f.creditLimit) > 0 ? inr(Number(f.creditLimit)) : undefined}>
               {({ id, describedBy, invalid }) => <Input id={id} aria-describedby={describedBy} aria-invalid={invalid} type="number" min={0} step="any" inputMode="decimal" value={f.creditLimit} onChange={(e) => set("creditLimit", e.target.value)} />}
             </Field>

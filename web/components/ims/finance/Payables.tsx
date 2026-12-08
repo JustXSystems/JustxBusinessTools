@@ -8,6 +8,7 @@ import { computeTotals, dateLabel, downloadCsv, inrCompact, inrExact, moneyFmt, 
 import { Loaded, PageHeader, RequirePerm, Stack, StatusBadge, SubTabs, useIms, useImsAction, useImsData, usePrint } from "../core";
 import { DocumentPaper } from "../shared/DocumentPaper";
 import { EntityAttachments } from "../shared/EntityAttachments";
+import { purchase } from "@/lib/ims/purchase";
 import { usePartyOptions } from "../shared/pickers";
 import { BillEditorDialog, CreateRunDialog, RunDetailDialog, ScheduleDialog } from "./BillDialogs";
 import { BackLink, ConfirmDialog, KeyValues, PaymentDialog, ReasonDialog, sellerOf, Stats, Timeline } from "./shared";
@@ -369,6 +370,10 @@ function BillBody({ detail }: { detail: BillDetail }) {
   const print = usePrint();
   const [dlg, setDlg] = useState<Dlg>(null);
   const b = detail.bill;
+  const supplierTds = useImsData(
+    () => (b.supplierId ? purchase.party(b.supplierId).then((r) => r.party) : Promise.resolve(null)),
+    [b.supplierId],
+  );
   const canPay = can("payables");
   const canApprove = can("approvals");
   const intraState = intraStateFor(session.settings, gstStateName(b.supplierGstin));
@@ -600,6 +605,7 @@ function BillBody({ detail }: { detail: BillDetail }) {
         confirmLabel="Record payment"
         busy={busy === "pay"}
         allowTds
+        defaultTdsRatePct={supplierTds.data?.tdsRatePct ?? null}
         onSubmit={(input) => {
           const pay: PaymentInput = "payments" in input && Array.isArray(input.payments) ? input.payments[0]! : (input as PaymentInput);
           return run("pay", () => finance.payBill(b.id, pay), {

@@ -47,6 +47,8 @@ export type PartyInput = {
   state?: string | null;
   stateCode?: string | null;
   paymentTermsDays?: number | null;
+  tdsSection?: string | null;
+  tdsRatePct?: number | null;
   creditLimit?: number | null;
   openingBalance?: number | null;
   accountManagerId?: number | null;

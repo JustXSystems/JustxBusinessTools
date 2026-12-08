@@ -750,6 +750,8 @@ export type PartyOption = {
   state: string | null;
   stateCode: string | null;
   paymentTermsDays: number | null;
+  tdsSection?: string | null;
+  tdsRatePct?: number | null;
   creditLimit: number | null;
   priceListId?: string | null;
 };
