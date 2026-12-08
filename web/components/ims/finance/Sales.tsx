@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Badge, Button, Card, DataTable, Dialog, EmptyState, Grid, KpiCard, SearchInput, Segmented, Select, type BosColumn } from "@/components/bos";
+import { Badge, Button, Card, DataTable, Dialog, EmptyState, Field, Grid, Input, KpiCard, SearchInput, Segmented, Select, type BosColumn } from "@/components/bos";
 import { filterPushableEInvoiceIds } from "@/lib/ims/einvoice-batch";
 import { DOC_KIND_LABEL, finance, INVOICE_BADGE, type ImsInvoice, type InvoiceDetail, type InvoiceDisplayStatus, type InvoiceDocKind } from "@/lib/ims/finance";
 import { dateLabel, downloadCsv, inr, inrCompact, inrExact, pct } from "@/lib/ims/format";
@@ -142,6 +142,9 @@ function InvoiceList({ onOpen, onNew }: { onOpen: (id: string) => void; onNew: (
   const [irpBusy, setIrpBusy] = useState(false);
   const [irpResult, setIrpResult] = useState<{ ok: string[]; failed: Array<{ id: string; error: string }>; capped: boolean; max: number } | null>(null);
   const [emailBusy, setEmailBusy] = useState(false);
+  const [emailScheduleOpen, setEmailScheduleOpen] = useState(false);
+  const [emailSendAfter, setEmailSendAfter] = useState("");
+  const [emailPendingIds, setEmailPendingIds] = useState<string[]>([]);
   const [emailResult, setEmailResult] = useState<{
     ok: string[];
     skipped: Array<{ id: string; reason: string }>;
@@ -369,30 +372,9 @@ function InvoiceList({ onOpen, onNew }: { onOpen: (id: string) => void; onNew: (
                       });
                       return;
                     }
-                    setEmailBusy(true);
-                    void finance
-                      .sendInvoiceEmailBatch(ids)
-                      .then((r) => {
-                        const extraSkip =
-                          skippedNotIssued > 0
-                            ? [{ id: "", reason: `Skipped ${skippedNotIssued} not issued` }]
-                            : [];
-                        setEmailResult({
-                          ...r,
-                          skipped: [...extraSkip, ...r.skipped],
-                        });
-                        state.reload();
-                      })
-                      .catch((e) => {
-                        setEmailResult({
-                          ok: [],
-                          skipped: [],
-                          failed: [{ id: ids[0] ?? "", error: e instanceof Error ? e.message : "Batch email failed" }],
-                          capped: false,
-                          max: printPackMax,
-                        });
-                      })
-                      .finally(() => setEmailBusy(false));
+                    setEmailPendingIds(ids);
+                    setEmailSendAfter("");
+                    setEmailScheduleOpen(true);
                   }}
                 >
                   {emailBusy ? "Emailing…" : `Email${liveSelected.size ? ` · ${Math.min(liveSelected.size, printPackMax)}` : ""}`}
@@ -458,6 +440,55 @@ function InvoiceList({ onOpen, onNew }: { onOpen: (id: string) => void; onNew: (
                     Done
                   </Button>
                 </div>
+              </Dialog>
+            ) : null}
+            {emailScheduleOpen ? (
+              <Dialog
+                open
+                onClose={() => setEmailScheduleOpen(false)}
+                title="Batch invoice email"
+                description={`Queue ${emailPendingIds.length} issued invoice(s) through Email Outbox. Optional schedule waits until the worker can deliver.`}
+                actions={
+                  <>
+                    <Button variant="ghost" onClick={() => setEmailScheduleOpen(false)}>
+                      Cancel
+                    </Button>
+                    <Button
+                      variant="primary"
+                      disabled={emailBusy}
+                      onClick={() => {
+                        const ids = emailPendingIds;
+                        const sendAfter = emailSendAfter.trim() ? new Date(emailSendAfter.trim()).toISOString() : undefined;
+                        setEmailScheduleOpen(false);
+                        setEmailBusy(true);
+                        void finance
+                          .sendInvoiceEmailBatch(ids, { sendAfter })
+                          .then((r) => {
+                            setEmailResult(r);
+                            state.reload();
+                          })
+                          .catch((e) => {
+                            setEmailResult({
+                              ok: [],
+                              skipped: [],
+                              failed: [{ id: ids[0] ?? "", error: e instanceof Error ? e.message : "Batch email failed" }],
+                              capped: false,
+                              max: printPackMax,
+                            });
+                          })
+                          .finally(() => setEmailBusy(false));
+                      }}
+                    >
+                      {emailSendAfter.trim() ? "Schedule" : "Queue now"}
+                    </Button>
+                  </>
+                }
+              >
+                <Field label="Schedule send" hint="Leave blank to queue immediately">
+                  {({ id }) => (
+                    <Input id={id} type="datetime-local" value={emailSendAfter} onChange={(e) => setEmailSendAfter(e.target.value)} />
+                  )}
+                </Field>
               </Dialog>
             ) : null}
             {emailResult ? (

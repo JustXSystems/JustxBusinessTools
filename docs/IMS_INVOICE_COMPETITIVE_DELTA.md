@@ -64,7 +64,7 @@ Legend: ❌ missing · 🟡 partial · ✅ present
 | 26 | Apply CN to open invoices | ✅ | ✅ | ✅ | ✅ | ✅ | P0 | 1 |
 | 27 | Journal / GL preview | ✅ | ✅ | ✅ | ✅ | 🟡 books | P2 | 5 |
 | 28 | Multi-GSTIN / branch series | ✅ | ✅ | ✅ | — | ✅ seller GSTIN/series stamp + print + IRN | P1 | 6 |
-| 29 | Scheduled send | ✅ | ❌ | ❌ | ✅ | ❌ | P2 | 6 |
+| 29 | Scheduled send | ✅ | ❌ | ❌ | ✅ | ✅ Email Outbox send_after + worker flush | P2 | 6 |
 | 30 | Custom fields | ✅ | ✅ UDF | 🟡 | ✅ | ✅ defs + JSON + showOnDoc on paper | P2 | 6 |
 | 31 | **Dunning wizard / letters** | 🟡 reminders | ✅ | 🟡 | 🟡 | ✅ L1–L3 letter sequence + run history | P1 | 5–6 |
 | 32 | **Down-payment / deposit invoice** | ✅ retainer | ✅ A/R DP | 🟡 | ✅ | ✅ retainer | P1 | 4 |

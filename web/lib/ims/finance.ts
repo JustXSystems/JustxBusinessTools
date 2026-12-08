@@ -910,13 +910,15 @@ export const finance = {
       filename?: string | null;
       pdfBase64?: string | null;
       queueOnly?: boolean;
+      /** ISO datetime — queue until then; worker delivers when due. */
+      sendAfter?: string | null;
     },
   ) =>
     post<{ ok: boolean; delivered: boolean; via: string; outboxId?: string | null; hint?: string }>(
       `/invoices/${id}/send/email`,
       payload,
     ),
-  sendInvoiceEmailBatch: (invoiceIds: string[], subjectPrefix?: string | null) =>
+  sendInvoiceEmailBatch: (invoiceIds: string[], opts?: { subjectPrefix?: string | null; sendAfter?: string | null }) =>
     post<{
       ok: string[];
       skipped: Array<{ id: string; reason: string }>;
@@ -924,7 +926,11 @@ export const finance = {
       capped: boolean;
       max: number;
       hint?: string;
-    }>("/invoices/send/email-batch", { invoiceIds, subjectPrefix: subjectPrefix || undefined }),
+    }>("/invoices/send/email-batch", {
+      invoiceIds,
+      subjectPrefix: opts?.subjectPrefix || undefined,
+      sendAfter: opts?.sendAfter || undefined,
+    }),
   deleteInvoice: (id: string) => del(`/invoices/${id}`),
 
   recurringProfiles: () => get<{ profiles: RecurringProfile[] }>("/recurring-invoices"),

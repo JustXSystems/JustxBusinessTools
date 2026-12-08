@@ -2983,6 +2983,14 @@ export function registerSales(router: Router, deps: ImsDeps): void {
     const fromName = String(req.body?.fromName ?? "").trim() || undefined;
     const fromEmail = String(req.body?.fromEmail ?? "").trim() || undefined;
     const queueOnly = Boolean(req.body?.queueOnly);
+    const sendAfterRaw = typeof req.body?.sendAfter === "string" ? String(req.body.sendAfter).trim() : "";
+    let sendAfter: string | null = null;
+    if (sendAfterRaw) {
+      const when = new Date(sendAfterRaw);
+      if (Number.isNaN(when.getTime())) throw badRequest("sendAfter must be a valid date/time");
+      if (when.getTime() < Date.now() - 60_000) throw badRequest("sendAfter must be in the future");
+      sendAfter = when.toISOString();
+    }
     const filename = typeof req.body?.filename === "string" && req.body.filename.trim() ? String(req.body.filename).trim() : null;
     const pdfBase64 = typeof req.body?.pdfBase64 === "string" && req.body.pdfBase64.trim() ? String(req.body.pdfBase64) : null;
 
@@ -3034,8 +3042,9 @@ export function registerSales(router: Router, deps: ImsDeps): void {
       filename,
       pdfBase64,
       kind: "ims.invoice.send",
-      queueOnly,
-      meta: { invoiceId: row.id, invoiceNo: row.invoice_no, docKind: row.doc_kind },
+      queueOnly: queueOnly || Boolean(sendAfter),
+      sendAfter,
+      meta: { invoiceId: row.id, invoiceNo: row.invoice_no, docKind: row.doc_kind, sendAfter },
     });
 
     if (result.error) {
@@ -3056,7 +3065,9 @@ export function registerSales(router: Router, deps: ImsDeps): void {
       channel: "email",
       message: result.delivered
         ? `Emailed to ${to}${cc ? ` (cc ${cc})` : ""}`
-        : `Email ${queueOnly ? "queued" : "prepared"} for ${to}`,
+        : sendAfter
+          ? `Email scheduled for ${sendAfter} → ${to}`
+          : `Email ${queueOnly ? "queued" : "prepared"} for ${to}`,
     });
     await recordEvent(deps, actor, {
       type: "invoice.send.email",
@@ -3064,7 +3075,9 @@ export function registerSales(router: Router, deps: ImsDeps): void {
       entityId: row.id,
       summary: result.delivered
         ? `Emailed ${row.invoice_no} to ${to}`
-        : `Prepared email for ${row.invoice_no} → ${to}`,
+        : sendAfter
+          ? `Scheduled ${row.invoice_no} → ${to} for ${sendAfter}`
+          : `Prepared email for ${row.invoice_no} → ${to}`,
     });
 
     if (result.delivered) {
@@ -3096,9 +3109,17 @@ export function registerSales(router: Router, deps: ImsDeps): void {
       z.object({
         invoiceIds: z.array(z.string().uuid()).min(1).max(200),
         subjectPrefix: optText(80),
+        sendAfter: z.string().trim().min(1).max(40).optional(),
       }),
       req.body,
     );
+    let sendAfter: string | null = null;
+    if (input.sendAfter) {
+      const when = new Date(input.sendAfter);
+      if (Number.isNaN(when.getTime())) throw badRequest("sendAfter must be a valid date/time");
+      if (when.getTime() < Date.now() - 60_000) throw badRequest("sendAfter must be in the future");
+      sendAfter = when.toISOString();
+    }
     const settings = await getSettings(deps, actor.tenantId);
     const max = Math.max(1, Math.min(200, settings.printPackMax ?? 25));
     const ids = capBatchIds(input.invoiceIds, max);
@@ -3174,7 +3195,8 @@ export function registerSales(router: Router, deps: ImsDeps): void {
           replyTo: fromEmail,
           kind: "ims.invoice.send.batch",
           queueOnly: true,
-          meta: { invoiceId: row.id, invoiceNo, batch: true },
+          sendAfter,
+          meta: { invoiceId: row.id, invoiceNo, batch: true, sendAfter },
         });
         if (result.error) {
           failed.push({ id, error: result.error });
@@ -3186,7 +3208,7 @@ export function registerSales(router: Router, deps: ImsDeps): void {
           partyName: row.customer_name,
           kind: "note",
           channel: "email",
-          message: `Batch emailed to ${to}`,
+          message: sendAfter ? `Batch email scheduled for ${sendAfter} → ${to}` : `Batch emailed to ${to}`,
         });
         ok.push(id);
       } catch (err) {

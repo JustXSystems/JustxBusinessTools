@@ -186,7 +186,14 @@ export const jbtImsHost: ImsHost = {
 
   async sendEmail(_actor, _tenantId, req: ImsEmailSendRequest): Promise<ImsEmailSendResult> {
     const webhookOn = await emailWebhookConfigured().catch(() => false);
-    if (webhookOn && !req.queueOnly) {
+    const sendAfterRaw = req.sendAfter?.trim() || null;
+    const sendAfterDate = sendAfterRaw ? new Date(sendAfterRaw) : null;
+    const scheduleFuture =
+      sendAfterDate && !Number.isNaN(sendAfterDate.getTime()) && sendAfterDate.getTime() > Date.now() + 30_000;
+    // Scheduled sends always queue — worker flushes when send_after is due.
+    const queueOnly = Boolean(req.queueOnly) || Boolean(scheduleFuture);
+
+    if (webhookOn && !queueOnly) {
       try {
         await postEmailWebhookPayload({
           channel: "email",
@@ -285,17 +292,21 @@ export const jbtImsHost: ImsHost = {
       filename: req.filename ?? null,
       pdfBase64: req.pdfBase64 ?? null,
       status: "pending",
-      lastChannel: req.queueOnly ? "queued" : req.entityType === "enquiry" ? "outbox" : "mailto",
+      sendAfter: scheduleFuture ? sendAfterRaw : null,
+      lastChannel: scheduleFuture ? "scheduled" : queueOnly ? "queued" : req.entityType === "enquiry" ? "outbox" : "mailto",
+      meta: scheduleFuture ? { ...(req.meta ?? {}), sendAfter: sendAfterRaw } : req.meta ?? null,
     }).catch(() => null);
     return {
       delivered: false,
-      via: req.queueOnly ? "queued" : req.entityType === "enquiry" ? "email_outbox" : "mailto",
+      via: scheduleFuture ? "scheduled" : queueOnly ? "queued" : req.entityType === "enquiry" ? "email_outbox" : "mailto",
       outboxId: outbox?.id ?? null,
       outbox: outbox ? mapOutboxPublic(outbox) : undefined,
       webhookConfigured: webhookOn,
-      hint: req.queueOnly
-        ? "Saved to Email Outbox. Open Sync Center / Email Outbox to send later."
-        : "No EMAIL_WEBHOOK_URL — open mailto, download PDF to attach, or use Email Outbox → Open in Outlook.",
+      hint: scheduleFuture
+        ? `Scheduled in Email Outbox for ${sendAfterRaw}. The worker delivers when due if a webhook is configured.`
+        : queueOnly
+          ? "Saved to Email Outbox. Open Sync Center / Email Outbox to send later."
+          : "No EMAIL_WEBHOOK_URL — open mailto, download PDF to attach, or use Email Outbox → Open in Outlook.",
     };
   },
 

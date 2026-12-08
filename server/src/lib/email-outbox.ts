@@ -41,6 +41,8 @@ export type EmailOutboxRow = {
   sent_at: Date | string | null;
   opened_at: Date | string | null;
   cancelled_at: Date | string | null;
+  /** When set, delivery waits until this time (worker / manual send). */
+  send_after: Date | string | null;
   meta: unknown;
   created_at: Date | string;
   updated_at: Date | string;
@@ -88,6 +90,20 @@ export async function ensureEmailOutboxSchema(): Promise<void> {
           KEY idx_email_outbox_artifact (artifact_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
       `);
+      try {
+        await pool.query(`ALTER TABLE email_outbox ADD COLUMN send_after DATETIME NULL AFTER cancelled_at`);
+      } catch (err) {
+        const e = err as { code?: string; errno?: number };
+        if (e.code !== "ER_DUP_FIELDNAME" && e.errno !== 1060) throw err;
+      }
+      try {
+        await pool.query(
+          `ALTER TABLE email_outbox ADD KEY idx_email_outbox_send_after (status, send_after)`,
+        );
+      } catch (err) {
+        const e = err as { code?: string; errno?: number };
+        if (e.code !== "ER_DUP_KEYNAME" && e.errno !== 1061) throw err;
+      }
     })().catch((err) => {
       schemaReady = null;
       throw err;
@@ -175,6 +191,7 @@ export function mapOutboxPublic(row: EmailOutboxRow) {
     sentAt: row.sent_at ? String(row.sent_at) : null,
     openedAt: row.opened_at ? String(row.opened_at) : null,
     cancelledAt: row.cancelled_at ? String(row.cancelled_at) : null,
+    sendAfter: row.send_after ? String(row.send_after) : null,
     createdAt: String(row.created_at),
     updatedAt: String(row.updated_at),
     meta: row.meta,
@@ -201,8 +218,19 @@ export type CreateEmailOutboxInput = {
   status?: EmailOutboxStatus;
   lastChannel?: string | null;
   lastError?: string | null;
+  /** Not-before time for delivery (ISO / MySQL DATETIME). */
+  sendAfter?: string | Date | null;
   meta?: Record<string, unknown> | null;
 };
+
+/** Normalize client ISO / datetime into MySQL DATETIME or null. */
+export function mysqlDateTimeOf(value: string | Date | null | undefined): string | null {
+  if (value == null || value === "") return null;
+  const d = value instanceof Date ? value : new Date(String(value).trim());
+  if (Number.isNaN(d.getTime())) return null;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
+}
 
 export async function createEmailOutbox(input: CreateEmailOutboxInput): Promise<EmailOutboxRow> {
   await ensureEmailOutboxSchema();
@@ -241,19 +269,20 @@ export async function createEmailOutbox(input: CreateEmailOutboxInput): Promise<
 
   const id = newOutboxId();
   const status = input.status ?? "pending";
+  const sendAfter = mysqlDateTimeOf(input.sendAfter ?? null);
   await pool.query(
     `INSERT INTO email_outbox (
        id, organization_id, business_profile_id, user_id, tool_id,
        entity_type, entity_id, quote_no, to_addr, cc_addr, subject,
        body_text, body_html, template_id, reply_to, from_name, from_email,
        artifact_id, filename, status, last_error, last_channel, attempt_count,
-       sent_at, meta
+       sent_at, send_after, meta
      ) VALUES (
        :id, :orgId, :profileId, :userId, :toolId,
        :entityType, :entityId, :quoteNo, :toAddr, :ccAddr, :subject,
        :bodyText, :bodyHtml, :templateId, :replyTo, :fromName, :fromEmail,
        :artifactId, :filename, :status, :lastError, :lastChannel, :attempts,
-       :sentAt, :meta
+       :sentAt, :sendAfter, :meta
      )`,
     {
       id,
@@ -280,6 +309,7 @@ export async function createEmailOutbox(input: CreateEmailOutboxInput): Promise<
       lastChannel: input.lastChannel ?? null,
       attempts: status === "sent" || status === "failed" ? 1 : 0,
       sentAt: status === "sent" ? new Date() : null,
+      sendAfter,
       meta: input.meta ? JSON.stringify(input.meta) : null,
     },
   );
@@ -419,6 +449,12 @@ export async function sendOutboxViaWebhook(id: string): Promise<EmailOutboxRow> 
   const row = await getEmailOutboxById(id);
   if (!row) throw new Error("Outbox item not found");
   if (row.status === "cancelled") throw new Error("This email was cancelled");
+  if (row.send_after) {
+    const when = new Date(String(row.send_after).includes("T") ? String(row.send_after) : `${String(row.send_after).replace(" ", "T")}Z`);
+    if (!Number.isNaN(when.getTime()) && when.getTime() > Date.now() + 5_000) {
+      throw new Error(`This email is scheduled for ${String(row.send_after)} — wait until then, or clear the schedule.`);
+    }
+  }
   try {
     const payload = await buildWebhookPayloadFromOutbox(row);
     await postEmailWebhookPayload(payload);
@@ -440,6 +476,61 @@ export async function sendOutboxViaWebhook(id: string): Promise<EmailOutboxRow> 
     });
     throw new Error(msg);
   }
+}
+
+/** Due scheduled outbox rows across all profiles (worker). */
+export async function listDueScheduledEmailOutbox(limit = 50): Promise<EmailOutboxRow[]> {
+  await ensureEmailOutboxSchema();
+  const capped = Math.min(Math.max(limit, 1), 200);
+  const [rows] = await pool.query(
+    `SELECT * FROM email_outbox
+     WHERE status = 'pending'
+       AND send_after IS NOT NULL
+       AND send_after <= UTC_TIMESTAMP()
+     ORDER BY send_after ASC
+     LIMIT ${capped}`,
+  );
+  return (Array.isArray(rows) ? rows : []) as EmailOutboxRow[];
+}
+
+/**
+ * Deliver due scheduled emails via webhook (worker).
+ * Rows without a profile webhook stay pending with a hint in last_error.
+ */
+export async function flushDueScheduledEmails(limit = 50): Promise<{ sent: number; failed: number; skipped: number }> {
+  const { runWithContext } = await import("./request-context.js");
+  const due = await listDueScheduledEmailOutbox(limit);
+  let sent = 0;
+  let failed = 0;
+  let skipped = 0;
+  for (const row of due) {
+    const orgId = Number(row.organization_id) || 1;
+    const profileId = Number(row.business_profile_id);
+    try {
+      await runWithContext(
+        {
+          userId: row.user_id ? Number(row.user_id) : null,
+          organizationId: orgId,
+          businessProfileId: profileId,
+          role: "legacy",
+          sessionId: null,
+          isPlatformAdmin: false,
+        },
+        async () => {
+          if (!(await emailWebhookConfigured(profileId))) {
+            skipped += 1;
+            return;
+          }
+          await sendOutboxViaWebhook(row.id);
+          sent += 1;
+        },
+      );
+    } catch (err) {
+      failed += 1;
+      console.error(`[email-schedule] outbox=${row.id} failed`, err instanceof Error ? err.message : err);
+    }
+  }
+  return { sent, failed, skipped };
 }
 
 /** Agent-facing: load outbox without profile filter when agent token scopes profile. */

@@ -75,6 +75,7 @@ function InvoiceBody({
   const [emailCc, setEmailCc] = useState("");
   const [emailSubject, setEmailSubject] = useState(defaultEmailSubject);
   const [emailBody, setEmailBody] = useState(shareText.replace(/\*/g, ""));
+  const [emailSendAfter, setEmailSendAfter] = useState("");
 
   useEffect(() => {
     if (dlg !== "email") return;
@@ -82,6 +83,7 @@ function InvoiceBody({
     setEmailCc("");
     setEmailSubject(defaultEmailSubject);
     setEmailBody(shareText.replace(/\*/g, ""));
+    setEmailSendAfter("");
   }, [dlg, inv.customerEmail, inv.docKind, inv.isDraftNo, inv.invoiceNo, defaultEmailSubject, shareText]);
 
   const timeline: TimelineItem[] = [
@@ -687,6 +689,9 @@ function InvoiceBody({
                 void run(
                   "email",
                   async () => {
+                    const sendAfter = emailSendAfter.trim()
+                      ? new Date(emailSendAfter.trim()).toISOString()
+                      : undefined;
                     const res = await finance.sendInvoiceEmail(inv.id, {
                       to: emailTo.trim(),
                       cc: emailCc.trim() || undefined,
@@ -695,8 +700,10 @@ function InvoiceBody({
                       fromName: shareSeller.name || undefined,
                       fromEmail: session.settings.email || undefined,
                       replyTo: session.settings.email || undefined,
+                      sendAfter,
+                      queueOnly: Boolean(sendAfter),
                     });
-                    if (!res.delivered) {
+                    if (!res.delivered && !sendAfter) {
                       window.open(
                         buildMailtoHref({
                           to: emailTo.trim(),
@@ -712,14 +719,20 @@ function InvoiceBody({
                     return res;
                   },
                   {
-                    success: emailTo.trim() ? `Email sent toward ${emailTo.trim()}` : "Email prepared",
-                    description: "If delivery isn't configured, check Email Outbox or your mail client.",
+                    success: emailSendAfter.trim()
+                      ? `Email scheduled for ${emailTo.trim()}`
+                      : emailTo.trim()
+                        ? `Email sent toward ${emailTo.trim()}`
+                        : "Email prepared",
+                    description: emailSendAfter.trim()
+                      ? "Queued in Email Outbox until the scheduled time."
+                      : "If delivery isn't configured, check Email Outbox or your mail client.",
                     refresh: false,
                   },
                 )
               }
             >
-              {busy === "email" ? "Sending…" : "Send email"}
+              {busy === "email" ? "Sending…" : emailSendAfter.trim() ? "Schedule email" : "Send email"}
             </Button>
           </>
         }
@@ -747,6 +760,17 @@ function InvoiceBody({
                 value={emailCc}
                 onChange={(e) => setEmailCc(e.target.value)}
                 placeholder="optional"
+              />
+            )}
+          </Field>
+          <Field label="Schedule send" hint="Leave blank to send now">
+            {({ id, describedBy }) => (
+              <Input
+                id={id}
+                aria-describedby={describedBy}
+                type="datetime-local"
+                value={emailSendAfter}
+                onChange={(e) => setEmailSendAfter(e.target.value)}
               />
             )}
           </Field>

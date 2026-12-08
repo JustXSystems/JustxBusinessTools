@@ -70,6 +70,8 @@ export type ImsEmailSendRequest = {
   pdfBase64?: string | null;
   kind: string;
   queueOnly?: boolean;
+  /** ISO datetime — queue and deliver not before this time. */
+  sendAfter?: string | null;
   meta?: Record<string, unknown>;
 };
 
