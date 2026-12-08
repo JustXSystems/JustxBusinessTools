@@ -38,10 +38,11 @@ export async function loadOpenPoQtyByItem(db: Queryable, tenantId: number): Prom
   return out;
 }
 
-/** Aggregates stock reserved on unposted live delivery challans (BOM DCs & Sales Order DCs). */
+/** Aggregates stock reserved on unposted live delivery challans (BOM DCs & Sales Order DCs)
+ *  plus undelivered A/R reserve invoices (issued, stock not yet posted). */
 export async function loadReservedQtyByItem(db: Queryable, tenantId: number): Promise<Map<string, number>> {
   const out = new Map<string, number>();
-  const [bomRes, soRes] = await Promise.all([
+  const [bomRes, soRes, reserveInvs] = await Promise.all([
     rows<{ item_id: string; qty: string }>(
       db,
       `SELECT l.item_id, SUM(l.qty) AS qty
@@ -58,11 +59,23 @@ export async function loadReservedQtyByItem(db: Queryable, tenantId: number): Pr
        WHERE tenant_id = :tenantId AND status IN ('draft', 'verified') AND stock_posted = 0`,
       { tenantId },
     ).catch(() => []),
+    rows<{ lines: unknown }>(
+      db,
+      `SELECT \`lines\` FROM ims_invoices
+       WHERE tenant_id = :tenantId AND status = 'issued' AND stock_posted = 0
+         AND COALESCE(reserve_invoice, 0) = 1
+         AND COALESCE(doc_kind, 'tax_invoice') = 'tax_invoice'`,
+      { tenantId },
+    ).catch(() => []),
   ]);
   for (const r of bomRes) addQty(out, r.item_id, money(r.qty));
   for (const d of soRes) {
-    const lines = json<Array<{ itemId?: string | null; qty?: number }>>(d.lines, []);
-    for (const l of lines) addQty(out, l?.itemId, money(l?.qty));
+    const lines = json<Array<{ itemId?: string | null; qty?: number; freeQty?: number }>>(d.lines, []);
+    for (const l of lines) addQty(out, l?.itemId, money(l?.qty) + money(l?.freeQty));
+  }
+  for (const inv of reserveInvs) {
+    const lines = json<Array<{ itemId?: string | null; qty?: number; freeQty?: number }>>(inv.lines, []);
+    for (const l of lines) addQty(out, l?.itemId, money(l?.qty) + money(l?.freeQty));
   }
   return out;
 }

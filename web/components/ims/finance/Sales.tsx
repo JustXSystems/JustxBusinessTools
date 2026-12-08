@@ -181,6 +181,7 @@ function InvoiceList({ onOpen, onNew }: { onOpen: (id: string) => void; onNew: (
           <small>
             {dateLabel(i.invoiceDate)}
             {i.docKind && i.docKind !== "tax_invoice" ? ` · ${DOC_KIND_LABEL[i.docKind]}` : ""}
+            {i.reserveInvoice ? " · Reserve" : ""}
           </small>
         </span>
       ),

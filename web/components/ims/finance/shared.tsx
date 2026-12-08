@@ -671,6 +671,12 @@ export function InvoicePaper({ detail, session }: { detail: InvoiceDetail; sessi
     });
   }
   if (inv.docKind && inv.docKind !== "tax_invoice") meta.push({ label: "Document", value: DOC_KIND_LABEL[inv.docKind] });
+  if (inv.reserveInvoice) {
+    meta.push({
+      label: "Fulfilment",
+      value: inv.stockPosted ? "Reserve · stock delivered" : inv.status === "issued" ? "Reserve · awaiting delivery" : "Reserve invoice",
+    });
+  }
   if (inv.irn) meta.push({ label: "IRN", value: <span className="ims-mono" style={{ fontSize: 11 }}>{inv.irn}</span> });
   if (inv.ackNo) meta.push({ label: "Ack no.", value: <span className="ims-mono" style={{ fontSize: 11 }}>{inv.ackNo}</span> });
   if (inv.ewayBillNo) meta.push({ label: "E-Way bill", value: inv.ewayBillNo });

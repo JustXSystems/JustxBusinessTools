@@ -150,7 +150,9 @@ function InvoiceBody({
                   ["Customer", inv.customerName],
                   ...(inv.docKind && inv.docKind !== "tax_invoice"
                     ? ([["Document", DOC_KIND_LABEL[inv.docKind] || inv.docKind]] as Array<[string, ReactNode]>)
-                    : []),
+                    : inv.reserveInvoice
+                      ? ([["Document", "Reserve invoice"]] as Array<[string, ReactNode]>)
+                      : []),
                   ...(inv.advanceApplied > 0.005 ? ([["Advance applied", inrExact(inv.advanceApplied)]] as Array<[string, ReactNode]>) : []),
                   ...(isPending && inv.approvalNote ? ([["Approval note", inv.approvalNote]] as Array<[string, ReactNode]>) : []),
                   ...(inv.againstInvoiceNo
@@ -204,12 +206,18 @@ function InvoiceBody({
                           </span>
                         ))}
                       </span>
+                    ) : inv.reserveInvoice && isIssued && !inv.stockPosted ? (
+                      "Reserved · deliver later"
+                    ) : inv.reserveInvoice && inv.stockPosted ? (
+                      "Delivered (was reserved)"
                     ) : inv.stockPosted ? (
                       "Moved out"
                     ) : isDraft ? (
-                      "Moves when issued"
+                      inv.reserveInvoice ? "Reserves on issue · delivers later" : "Moves when issued"
                     ) : detail.activity.some((a) => /stock remains on delivery challan/i.test(String(a.message ?? ""))) ? (
                       "Remained on delivery challans"
+                    ) : detail.activity.some((a) => /no stock was delivered/i.test(String(a.message ?? ""))) ? (
+                      "Never delivered"
                     ) : (
                       "Returned"
                     ),
@@ -226,6 +234,18 @@ function InvoiceBody({
                   Record payment
                 </Button>
               ) : null}
+              {isIssued && canWrite && inv.reserveInvoice && !inv.stockPosted && !inv.dcLinks?.length ? (
+                <Button
+                  variant="primary"
+                  icon="box"
+                  disabled={busy === "deliver"}
+                  onClick={() =>
+                    run("deliver", () => finance.deliverStock(inv.id), { success: "Stock delivered" }).then(() => onReload())
+                  }
+                >
+                  {busy === "deliver" ? "Delivering…" : "Deliver stock"}
+                </Button>
+              ) : null}
               {isDraft && canWrite ? (
                 <>
                   <Button
@@ -234,7 +254,11 @@ function InvoiceBody({
                     disabled={busy === "issue"}
                     onClick={() =>
                       run("issue", () => finance.issueInvoice(inv.id), {
-                        success: inv.dcLinks?.length ? "Invoice issued — stock stays on linked DCs" : "Invoice issued — stock updated",
+                        success: inv.dcLinks?.length
+                          ? "Invoice issued — stock stays on linked DCs"
+                          : inv.reserveInvoice
+                            ? "Reserve invoice issued — deliver stock when goods ship"
+                            : "Invoice issued — stock updated",
                       }).then((out) => {
                         if (out?.invoice.status === "pending_approval") onReload();
                       })

@@ -203,6 +203,7 @@ describe("receivables & payables", () => {
     expect(invoiceNeedsApproval(50_000, 75_000)).toBe(false);
     expect(invoiceNeedsApproval(75_000, 75_000)).toBe(true);
     expect(invoiceSkipsStock("retainer")).toBe(true);
+    expect(invoiceSkipsStock("tax_invoice")).toBe(false);
     expect(isArTaxInvoice("retainer")).toBe(true);
   });
 

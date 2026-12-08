@@ -36,6 +36,7 @@ import {
   reminderRulesFromOffsets,
   renderTemplate,
   round2,
+  round3,
   stockQtyOf,
   todayISO,
   withShippingTotals,
@@ -67,7 +68,7 @@ import { assertDocRequiredFields } from "./doc-required-fields.js";
 import { getSettings, listMembers, type ImsSettings } from "./settings.js";
 import { creditLimitBreached, exceedingDiscountPct } from "./module-configs.js";
 import { nextDocNo, postMovement } from "./stock.js";
-import { serialsAvgCost, syncSerializedItemCost } from "./stock-state.js";
+import { loadReservedQtyByItem, serialsAvgCost, syncSerializedItemCost } from "./stock-state.js";
 import { allocateInvoicePlanPayment, cancelInvoicePlan, deallocateInvoicePlanPayment, lastDunningByCustomer } from "./wave6-db.js";
 import { resolveFx } from "./wave6-logic.js";
 
@@ -251,6 +252,8 @@ export type InvoiceRow = {
   approval_note?: string | null;
   pay_mode: string | null;
   stock_posted: number;
+  /** Bill before delivery — AR/revenue on issue; stock OUT via deliver-stock (or linked DCs). */
+  reserve_invoice?: number;
   account_manager_id: number | null;
   account_manager_name: string | null;
   promise_date: unknown;
@@ -400,6 +403,7 @@ export function mapInvoice(r: InvoiceRow, today: string, opts: boolean | Invoice
     approvedAt: tsOf(r.approved_at),
     approvalNote: r.approval_note ?? null,
     stockPosted: Boolean(r.stock_posted),
+    reserveInvoice: Boolean(r.reserve_invoice),
     accountManagerId: r.account_manager_id == null ? null : Number(r.account_manager_id),
     accountManagerName: r.account_manager_name,
     promiseDate,
@@ -592,6 +596,8 @@ const InvoiceInput = z.object({
   invoiceDate: isoDate,
   dueDate: isoDate.nullable().optional(),
   docKind: z.enum(["tax_invoice", "proforma", "credit_note", "debit_note", "retainer"]).optional(),
+  /** Tax invoice only — bill now, deliver stock later (SAP B1 A/R Reserve Invoice). */
+  reserveInvoice: z.boolean().optional(),
   shippingCharges: z.coerce.number().min(0).max(1e10).optional(),
   shippingGstRate: z.coerce.number().min(0).max(100).optional(),
   retentionPct: z.coerce.number().min(0).max(100).optional(),
@@ -661,6 +667,7 @@ async function invoiceValues(db: Queryable, actor: ImsActor, settings: ImsSettin
   if (dueDate < input.invoiceDate) throw badRequest("The due date can't be before the invoice date");
   const address = input.customerAddress?.trim() || [party?.address, party?.city].filter(Boolean).join(", ") || null;
   const docKind = (input.docKind ?? "tax_invoice") as InvoiceDocKind;
+  const reserveInvoice = docKind === "tax_invoice" && Boolean(input.reserveInvoice);
   const fx = resolveFx({ currencyCode: input.currencyCode, fxRate: input.fxRate, baseCurrency: settings.baseCurrency, grandTotal: totals.grandTotal });
   return {
     currencyCode: fx.currencyCode,
@@ -687,6 +694,7 @@ async function invoiceValues(db: Queryable, actor: ImsActor, settings: ImsSettin
     invoiceDate: input.invoiceDate,
     dueDate,
     docKind,
+    reserveInvoice: reserveInvoice ? 1 : 0,
     lines: JSON.stringify(totals.lines),
     subtotal: totals.subtotal,
     discountTotal: totals.discountTotal,
@@ -763,13 +771,13 @@ async function insertInvoice(
         customer_po_no, ship_to_name, ship_to_gstin, ship_to_address, ship_to_state, ship_to_mobile, place_of_supply, intra_state,
         invoice_date, due_date, \`lines\`, subtotal, discount_total, tax_total, cgst, sgst, igst, shipping_charges, shipping_gst_rate, shipping_tax,
         retention_pct, retention_amount, progress_pct, progress_label, round_off, grand_total, currency_code, fx_rate, fx_base_total, round_to_rupee,
-        account_manager_id, account_manager_name, source_tool, source_ref, notes, custom_fields_json, terms, created_by, created_by_name)
+        reserve_invoice, account_manager_id, account_manager_name, source_tool, source_ref, notes, custom_fields_json, terms, created_by, created_by_name)
      VALUES
        (:id, :tenantId, :invoiceNo, :docKind, :againstInvoiceId, :againstInvoiceNo, 'draft', :customerId, :customerName, :customerGstin, :sellerGstin, :seriesCode, :customerAddress, :customerMobile,
         :customerPoNo, :shipToName, :shipToGstin, :shipToAddress, :shipToState, :shipToMobile, :placeOfSupply, :intraState,
         :invoiceDate, :dueDate, :lines, :subtotal, :discountTotal, :taxTotal, :cgst, :sgst, :igst, :shippingCharges, :shippingGstRate, :shippingTax,
         :retentionPct, :retentionAmount, :progressPct, :progressLabel, :roundOff, :grandTotal, :currencyCode, :fxRate, :fxBaseTotal, :roundToRupee,
-        :accountManagerId, :accountManagerName, :sourceTool, :sourceRef, :notes, :customFieldsJson, :terms, :userId, :userName)`,
+        :reserveInvoice, :accountManagerId, :accountManagerName, :sourceTool, :sourceRef, :notes, :customFieldsJson, :terms, :userId, :userName)`,
     {
       ...values,
       customFieldsJson: values.customFieldsJson ?? null,
@@ -836,10 +844,123 @@ export async function createLinkedInvoice(
   return invoiceDetail(deps, actor.tenantId, id);
 }
 
+/** Ensure free stock covers a reserve invoice commitment (excluding this draft's own lines). */
+async function assertReserveStockAvailable(conn: Queryable, tenantId: number, lines: ImsLine[]): Promise<void> {
+  const need = new Map<string, { name: string; qty: number }>();
+  for (const l of lines) {
+    const q = stockQtyOf(l);
+    if (!l.itemId || !(q > 0)) continue;
+    const prev = need.get(l.itemId);
+    need.set(l.itemId, { name: l.name, qty: round3((prev?.qty ?? 0) + q) });
+  }
+  if (!need.size) return;
+  const ids = [...need.keys()];
+  const params: Record<string, unknown> = { tenantId };
+  const placeholders = ids.map((id, i) => {
+    params[`i${i}`] = id;
+    return `:i${i}`;
+  });
+  const [onHand, reserved] = await Promise.all([
+    rows<{ id: string; current_stock: string; name: string }>(
+      conn,
+      `SELECT id, current_stock, name FROM ims_items WHERE tenant_id = :tenantId AND id IN (${placeholders.join(",")})`,
+      params,
+    ),
+    loadReservedQtyByItem(conn, tenantId),
+  ]);
+  const stock = new Map(onHand.map((r) => [r.id, r]));
+  for (const [itemId, want] of need) {
+    const item = stock.get(itemId);
+    if (!item) throw badRequest(`“${want.name}” is no longer in your items. Remove the line or pick the item again.`);
+    const free = round3(money(item.current_stock) - (reserved.get(itemId) ?? 0));
+    if (free + 1e-9 < want.qty) {
+      throw conflict(
+        `Not enough free stock to reserve “${want.name}” (need ${want.qty}, free ${Math.max(0, free)}). Deliver earlier reserves or allow negative stock in Settings.`,
+      );
+    }
+  }
+}
+
+/** Post stock OUT for every item-linked invoice line (shared by issue and deliver-stock). */
+async function postInvoiceStockOut(
+  conn: PoolConnection,
+  actor: ImsActor,
+  settings: ImsSettings,
+  opts: {
+    id: string;
+    invoiceNo: string;
+    invoiceDate: string;
+    customerId: string | null;
+    customerName: string;
+    refType: "invoice" | "pos";
+    lines: ImsLine[];
+  },
+): Promise<void> {
+  for (const l of opts.lines) {
+    const moveQty = stockQtyOf(l);
+    if (!l.itemId || !(moveQty > 0)) continue;
+    try {
+      const uniqueSerials = l.serials?.length ? [...new Set(l.serials.map((s) => s.trim()).filter(Boolean))] : [];
+      if (uniqueSerials.length && uniqueSerials.length !== Math.round(moveQty)) {
+        throw badRequest(
+          `${l.name}: stock quantity (${moveQty}${l.freeQty ? ` = ${l.qty} billed + ${l.freeQty} free` : ""}) must match the number of scan codes selected (${uniqueSerials.length}).`,
+        );
+      }
+      if (settings.moduleConfigs.inventory.requireSerialsOnOut && !uniqueSerials.length) {
+        const itemMeta = await one<{ track_serials: number }>(
+          conn,
+          `SELECT track_serials FROM ims_items WHERE tenant_id = :tenantId AND id = :itemId LIMIT 1`,
+          { tenantId: actor.tenantId, itemId: l.itemId },
+        );
+        if (itemMeta?.track_serials) {
+          throw badRequest(`${l.name}: scan codes / serial numbers are required when invoicing serialized items (Settings → Inventory & Purchasing).`);
+        }
+      }
+      const specificCost = uniqueSerials.length ? await serialsAvgCost(conn, actor.tenantId, l.itemId, uniqueSerials) : null;
+      const mv = await postMovement(
+        conn,
+        actor,
+        {
+          itemId: l.itemId,
+          type: "OUT",
+          qty: moveQty,
+          unitCost: specificCost,
+          unitPrice: l.qty ? round2(l.taxable / l.qty) : l.rate,
+          refType: opts.refType,
+          refId: opts.id,
+          refNo: opts.invoiceNo,
+          partyId: opts.customerId,
+          partyName: opts.customerName,
+          date: opts.invoiceDate,
+          notes: l.godown ? `Godown: ${l.godown}` : null,
+        },
+        { allowNegative: settings.allowNegativeStock },
+      );
+      if (uniqueSerials.length) {
+        for (const code of uniqueSerials) {
+          const found = await one<{ id: string; item_id: string; status: string }>(
+            conn,
+            `SELECT id, item_id, status FROM ims_item_serials WHERE tenant_id = :tenantId AND serial_no = :code LIMIT 1 FOR UPDATE`,
+            { tenantId: actor.tenantId, code },
+          );
+          if (!found || found.item_id !== l.itemId) throw conflict(`Scan code "${code}" is not registered on ${l.name}.`);
+          if (found.status !== "in_stock") throw conflict(`Scan code "${code}" is already marked ${found.status.replace(/_/g, " ")}.`);
+          await exec(conn, `UPDATE ims_item_serials SET status = 'out', out_movement_id = :mvId WHERE id = :id`, { id: found.id, mvId: mv.id });
+        }
+        await syncSerializedItemCost(conn, actor.tenantId, l.itemId);
+      }
+    } catch (err) {
+      if (err instanceof ImsError && err.status === 404) throw badRequest(`“${l.name}” is no longer in your items. Remove the line or pick the item again.`);
+      throw err;
+    }
+  }
+}
+
 /**
  * Issue a draft in the caller's transaction: number it, post an OUT movement for every item-linked
  * line (respecting the negative-stock rule) and mark stock as posted.
  * When the invoice links one or more delivery challans, stock was already moved on DC approve — skip OUT.
+ * Reserve invoices defer stock until deliver-stock (unless DCs already cover it).
  */
 async function issueDraft(
   conn: PoolConnection,
@@ -1047,7 +1168,10 @@ async function issueDraft(
 
   /** Tally imports are an accounting mirror — stock already moved in Tally (or not tracked here). */
   const tallyImport = row.source_tool === "tally";
-  const skipStock = stockViaDc || tallyImport || nonStockDoc;
+  /** Reserve invoice: bill before delivery — defer stock unless DCs already cover it. */
+  const deferStock =
+    Boolean(row.reserve_invoice) && docKind === "tax_invoice" && !stockViaDc && !tallyImport && !nonStockDoc;
+  const skipStock = stockViaDc || tallyImport || nonStockDoc || deferStock;
 
   // BOM explode invoices: refuse a second OUT and keep stock_issued_at in sync. Lump-sum never owns the BOM stock flag.
   // Skip when DCs already own stock movements.
@@ -1073,68 +1197,24 @@ async function issueDraft(
     }
   }
 
-  if (!skipStock) {
-    for (const l of lines) {
-      const moveQty = stockQtyOf(l);
-      if (!l.itemId || !(moveQty > 0)) continue;
-      try {
-        const uniqueSerials = l.serials?.length ? [...new Set(l.serials.map((s) => s.trim()).filter(Boolean))] : [];
-        if (uniqueSerials.length && uniqueSerials.length !== Math.round(moveQty)) {
-          throw badRequest(
-            `${l.name}: stock quantity (${moveQty}${l.freeQty ? ` = ${l.qty} billed + ${l.freeQty} free` : ""}) must match the number of scan codes selected (${uniqueSerials.length}).`,
-          );
-        }
-        if (settings.moduleConfigs.inventory.requireSerialsOnOut && !uniqueSerials.length) {
-          const itemMeta = await one<{ track_serials: number }>(
-            conn,
-            `SELECT track_serials FROM ims_items WHERE tenant_id = :tenantId AND id = :itemId LIMIT 1`,
-            { tenantId: actor.tenantId, itemId: l.itemId },
-          );
-          if (itemMeta?.track_serials) {
-            throw badRequest(`${l.name}: scan codes / serial numbers are required when invoicing serialized items (Settings → Inventory & Purchasing).`);
-          }
-        }
-        const specificCost = uniqueSerials.length ? await serialsAvgCost(conn, actor.tenantId, l.itemId, uniqueSerials) : null;
-        const mv = await postMovement(
-          conn,
-          actor,
-          {
-            itemId: l.itemId,
-            type: "OUT",
-            qty: moveQty,
-            unitCost: specificCost,
-            unitPrice: l.qty ? round2(l.taxable / l.qty) : l.rate,
-            refType,
-            refId: id,
-            refNo: invoiceNo,
-            partyId: row.customer_id,
-            partyName: row.customer_name,
-            date: invoiceDate,
-            notes: l.godown ? `Godown: ${l.godown}` : null,
-          },
-          { allowNegative: settings.allowNegativeStock },
-        );
-        if (uniqueSerials.length) {
-          for (const code of uniqueSerials) {
-            const found = await one<{ id: string; item_id: string; status: string }>(
-              conn,
-              `SELECT id, item_id, status FROM ims_item_serials WHERE tenant_id = :tenantId AND serial_no = :code LIMIT 1 FOR UPDATE`,
-              { tenantId: actor.tenantId, code },
-            );
-            if (!found || found.item_id !== l.itemId) throw conflict(`Scan code "${code}" is not registered on ${l.name}.`);
-            if (found.status !== "in_stock") throw conflict(`Scan code "${code}" is already marked ${found.status.replace(/_/g, " ")}.`);
-            await exec(conn, `UPDATE ims_item_serials SET status = 'out', out_movement_id = :mvId WHERE id = :id`, { id: found.id, mvId: mv.id });
-          }
-          await syncSerializedItemCost(conn, actor.tenantId, l.itemId);
-        }
-      } catch (err) {
-        if (err instanceof ImsError && err.status === 404) throw badRequest(`“${l.name}” is no longer in your items. Remove the line or pick the item again.`);
-        throw err;
-      }
-    }
+  if (deferStock && !settings.allowNegativeStock) {
+    await assertReserveStockAvailable(conn, actor.tenantId, lines);
   }
-  // stock_posted=1 when invoice moved stock, or when linked DCs already covered stock. Tally / CN / PF stay 0.
-  const stockPosted = tallyImport || nonStockDoc ? 0 : 1;
+
+  if (!skipStock) {
+    await postInvoiceStockOut(conn, actor, settings, {
+      id,
+      invoiceNo,
+      invoiceDate,
+      customerId: row.customer_id,
+      customerName: row.customer_name,
+      refType,
+      lines,
+    });
+  }
+  // stock_posted=1 when invoice moved stock, or when linked DCs already covered stock.
+  // Tally / CN / PF / undelivered reserve stay 0.
+  const stockPosted = tallyImport || nonStockDoc || deferStock ? 0 : 1;
   // B2B tax invoices / credit notes with a GSTIN are IRP-eligible — mark Yet-to-be-pushed until a GSP connector lands.
   const einvEligible =
     (docKind === "tax_invoice" || docKind === "credit_note" || docKind === "debit_note") && Boolean(row.customer_gstin?.trim());
@@ -1773,6 +1853,7 @@ export function registerSales(router: Router, deps: ImsDeps): void {
            retention_pct = :retentionPct, retention_amount = :retentionAmount,
            progress_pct = :progressPct, progress_label = :progressLabel,
            round_off = :roundOff, grand_total = :grandTotal, currency_code = :currencyCode, fx_rate = :fxRate, fx_base_total = :fxBaseTotal, round_to_rupee = :roundToRupee,
+           reserve_invoice = :reserveInvoice,
            account_manager_id = :accountManagerId, account_manager_name = :accountManagerName,
            notes = :notes, custom_fields_json = COALESCE(:customFieldsJson, custom_fields_json), terms = :terms
          WHERE tenant_id = :tenantId AND id = :id AND status = 'draft'`,
@@ -1917,6 +1998,55 @@ export function registerSales(router: Router, deps: ImsDeps): void {
   });
 
   /** Apply paid retainer/advance credit onto an issued tax invoice. */
+  /** Deliver stock for an issued reserve invoice (bill-before-delivery). */
+  router.post("/invoices/:id/deliver-stock", async (req, res) => {
+    const actor = actorOf(res);
+    requirePerm(res, "sales");
+    const settings = await getSettings(deps, actor.tenantId);
+    await tx(deps.db, async (conn) => {
+      const row = await loadInvoiceRow(conn, actor.tenantId, req.params.id, true);
+      if (row.status !== "issued") throw conflict("Only issued invoices can deliver stock");
+      if ((row.doc_kind || "tax_invoice") !== "tax_invoice") throw conflict("Only tax invoices support reserved delivery");
+      if (!row.reserve_invoice) throw conflict("This is not a reserve invoice — stock already moved on issue (or via DCs)");
+      if (row.stock_posted) throw conflict("Stock was already delivered for this invoice");
+      const dcIds = await listInvoiceDcIds(conn, actor.tenantId, row.id);
+      const soDcIds = await listInvoiceSoDcIds(conn, actor.tenantId, row.id);
+      if (dcIds.length || soDcIds.length) {
+        throw conflict("Stock for this invoice is covered by linked delivery challans — no separate deliver step");
+      }
+      const lines = json<ImsLine[]>(row.lines, []);
+      await assertDayOpen(conn, actor.tenantId, isoOf(row.invoice_date));
+      await postInvoiceStockOut(conn, actor, settings, {
+        id: row.id,
+        invoiceNo: row.invoice_no,
+        invoiceDate: isoOf(row.invoice_date),
+        customerId: row.customer_id,
+        customerName: row.customer_name,
+        refType: "invoice",
+        lines,
+      });
+      await exec(
+        conn,
+        `UPDATE ims_invoices SET stock_posted = 1 WHERE tenant_id = :tenantId AND id = :id AND stock_posted = 0`,
+        { tenantId: actor.tenantId, id: row.id },
+      );
+      await addActivity(conn, actor, {
+        invoiceId: row.id,
+        partyId: row.customer_id,
+        partyName: row.customer_name,
+        kind: "note",
+        message: "Stock delivered (reserve invoice)",
+      });
+      await recordEvent(deps, actor, {
+        type: "invoice.stock_delivered",
+        entityType: "invoice",
+        entityId: row.id,
+        summary: `Delivered stock for reserve invoice ${row.invoice_no}`,
+      });
+    });
+    res.json(await invoiceDetail(deps, actor.tenantId, req.params.id));
+  });
+
   router.post("/invoices/:id/apply-advance", async (req, res) => {
     const actor = actorOf(res);
     requireAnyPerm(res, ["sales", "receivables"]);
@@ -2043,6 +2173,7 @@ export function registerSales(router: Router, deps: ImsDeps): void {
           });
         }
       }
+      const reserveUndelivered = Boolean(r.reserve_invoice) && !hadStock && !stockViaDc;
       await addActivity(conn, actor, {
         invoiceId: r.id,
         partyId: r.customer_id,
@@ -2050,9 +2181,11 @@ export function registerSales(router: Router, deps: ImsDeps): void {
         kind: "note",
         message: stockViaDc
           ? "Invoice cancelled — stock remains on delivery challans"
-          : "Invoice cancelled — stock returned to inventory",
+          : reserveUndelivered
+            ? "Invoice cancelled — no stock was delivered yet"
+            : "Invoice cancelled — stock returned to inventory",
       });
-      return { row: r, stockViaDc };
+      return { row: r, stockViaDc, reserveUndelivered };
     });
     await recordEvent(deps, actor, {
       type: "invoice.cancelled",
@@ -2060,8 +2193,10 @@ export function registerSales(router: Router, deps: ImsDeps): void {
       entityId: outcome.row.id,
       summary: outcome.stockViaDc
         ? `Cancelled invoice ${outcome.row.invoice_no} (${formatINR(money(outcome.row.grand_total))}) — stock remains on delivery challans`
-        : `Cancelled invoice ${outcome.row.invoice_no} (${formatINR(money(outcome.row.grand_total))}) — stock returned`,
-      payload: { reason: input.reason, stockViaDc: outcome.stockViaDc },
+        : outcome.reserveUndelivered
+          ? `Cancelled reserve invoice ${outcome.row.invoice_no} (${formatINR(money(outcome.row.grand_total))}) — no stock delivered`
+          : `Cancelled invoice ${outcome.row.invoice_no} (${formatINR(money(outcome.row.grand_total))}) — stock returned`,
+      payload: { reason: input.reason, stockViaDc: outcome.stockViaDc, reserveUndelivered: outcome.reserveUndelivered },
     });
     res.json(await invoiceDetail(deps, actor.tenantId, outcome.row.id));
   });
@@ -2089,6 +2224,7 @@ export function registerSales(router: Router, deps: ImsDeps): void {
       invoiceDate: today,
       dueDate: null,
       docKind: "tax_invoice",
+      reserveInvoice: Boolean(src.reserve_invoice),
       lines: lines.map((l) => ({
         itemId: l.itemId ?? null,
         name: l.name,

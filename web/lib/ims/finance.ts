@@ -154,6 +154,8 @@ export type ImsInvoice = {
   approvedAt: string | null;
   approvalNote: string | null;
   stockPosted: boolean;
+  /** Bill before delivery — AR on issue; stock OUT via deliverStock (or linked DCs). */
+  reserveInvoice: boolean;
   /** Linked delivery challans (stock already moved on DC approve when present). */
   dcIds?: string[];
   dcLinks?: Array<{ id: string; docNo: string; status: string; stockPosted: boolean }>;
@@ -255,6 +257,8 @@ export type InvoiceInput = {
   invoiceDate: string;
   dueDate?: string | null;
   docKind?: InvoiceDocKind;
+  /** Tax invoice only — bill now, deliver stock later. */
+  reserveInvoice?: boolean;
   shippingCharges?: number;
   shippingGstRate?: number;
   retentionPct?: number;
@@ -874,6 +878,7 @@ export const finance = {
   updateInvoice: (id: string, input: InvoiceInput) => patch<InvoiceDetail>(`/invoices/${id}`, input),
   issueInvoice: (id: string, input?: { payments?: PaymentInput[] }) =>
     post<InvoiceDetail>(`/invoices/${id}/issue`, input?.payments?.length ? { payments: input.payments } : {}),
+  deliverStock: (id: string) => post<InvoiceDetail>(`/invoices/${id}/deliver-stock`),
   invoiceGlPreview: (id: string) =>
     get<{
       vouchers: Array<{

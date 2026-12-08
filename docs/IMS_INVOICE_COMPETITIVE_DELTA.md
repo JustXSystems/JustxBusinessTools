@@ -71,7 +71,7 @@ Legend: ❌ missing · 🟡 partial · ✅ present
 | 33 | **Installment payment plans** | 🟡 | ✅ | ❌ | 🟡 | ✅ schedule on invoice | P2 | 6 |
 | 34 | **Document generation wizard** (batch invoice from deliveries) | 🟡 | ✅ | 🟡 | ❌ | ✅ SO + BOM DC → invoice batch | P1 | 5 |
 | 35 | **Packing slip from SO** | 🟡 | ✅ | 🟡 | ❌ | ✅ SO DC print / packing slip | P2 | 5 |
-| 36 | **Reserve invoice** | ❌ | ✅ | ❌ | ❌ | ❌ | P2 | 6 |
+| 36 | **Reserve invoice** | ❌ | ✅ | ❌ | ❌ | ✅ bill before delivery + deliver-stock | P2 | 6 |
 | 37 | **Batch print / PDF pack** | ✅ | ✅ | ✅ | ✅ | ✅ print pack (page breaks) | P2 | 5 |
 | 38 | **Invoice from timesheet / project** | ✅ | 🟡 | ❌ | ✅ | ❌ | P2 | 6 |
 | 39 | **Split payment on create** | ✅ | ✅ | ✅ | ✅ | ✅ POS + invoice issue/record splits | P2 | 5 |

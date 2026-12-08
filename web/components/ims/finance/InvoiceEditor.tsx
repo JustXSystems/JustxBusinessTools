@@ -67,6 +67,7 @@ function EditorForm({ draft, onClose }: { draft: InvoiceDetail | null; onClose: 
   const [docKind, setDocKind] = useState<"tax_invoice" | "proforma" | "retainer">(
     inv?.docKind === "proforma" ? "proforma" : inv?.docKind === "retainer" ? "retainer" : "tax_invoice",
   );
+  const [reserveInvoice, setReserveInvoice] = useState(Boolean(inv?.reserveInvoice));
   const [invoiceDate, setInvoiceDate] = useState(inv?.invoiceDate ?? today);
   const [termsDays, setTermsDays] = useState<number | null>(inv ? null : settings.paymentTermsDays);
   const [dueDate, setDueDate] = useState(inv?.dueDate ?? addDaysISO(today, settings.paymentTermsDays));
@@ -226,6 +227,7 @@ function EditorForm({ draft, onClose }: { draft: InvoiceDetail | null; onClose: 
     invoiceDate,
     dueDate: dueDate || null,
     docKind: isCreditNote ? inv?.docKind : docKind,
+    reserveInvoice: !isCreditNote && docKind === "tax_invoice" ? reserveInvoice : false,
     shippingCharges: shipAmt,
     shippingGstRate: shipGst,
     retentionPct: retPct,
@@ -416,9 +418,22 @@ function EditorForm({ draft, onClose }: { draft: InvoiceDetail | null; onClose: 
                         { key: "proforma", label: "Proforma" },
                         { key: "retainer", label: "Retainer / advance" },
                       ]}
-                      onPick={(k) => setDocKind(k as "tax_invoice" | "proforma" | "retainer")}
+                      onPick={(k) => {
+                        const next = k as "tax_invoice" | "proforma" | "retainer";
+                        setDocKind(next);
+                        if (next !== "tax_invoice") setReserveInvoice(false);
+                      }}
                     />
                   )}
+                </Field>
+              ) : null}
+              {!isCreditNote && docKind === "tax_invoice" ? (
+                <Field
+                  label="Reserve invoice"
+                  hint="Bill now, deliver stock later. AR posts on issue; inventory moves when you deliver."
+                  full
+                >
+                  {() => <Switch checked={reserveInvoice} onChange={setReserveInvoice} aria-label="Reserve invoice — bill before delivery" />}
                 </Field>
               ) : null}
               <Field label="Customer PO / order ref">
