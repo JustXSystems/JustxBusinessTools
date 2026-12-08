@@ -1,10 +1,10 @@
-export type HybridEntityType = "party" | "item" | "quotation" | "sales_order" | "invoice";
+export type HybridEntityType = "party" | "item" | "quotation" | "sales_order" | "invoice" | "purchase_order";
 export type HybridOp = "upsert" | "soft_delete";
 export type HybridOrigin = "saas" | "onprem";
 export type HybridOutboxStatus = "pending" | "sent" | "acked" | "failed" | "dead";
 
 /** Plural keys stored on hybrid_sync_link.entities_json. */
-export type HybridEntityGroup = "parties" | "items" | "quotations" | "sales_orders" | "invoices";
+export type HybridEntityGroup = "parties" | "items" | "quotations" | "sales_orders" | "invoices" | "purchase_orders";
 
 export function hybridEntityGroup(entityType: HybridEntityType): HybridEntityGroup {
   switch (entityType) {
@@ -18,6 +18,8 @@ export function hybridEntityGroup(entityType: HybridEntityType): HybridEntityGro
       return "sales_orders";
     case "invoice":
       return "invoices";
+    case "purchase_order":
+      return "purchase_orders";
   }
 }
 
@@ -122,6 +124,9 @@ export type HybridOpenDocPayload = {
   validUntil?: string | null;
   followUpDate?: string | null;
   partyId?: string | null;
+  /** Purchase order draft extras (supplier mapped onto customer*). */
+  paymentTermsDays?: number | null;
+  intraState?: boolean;
   updatedAt: string;
 };
 

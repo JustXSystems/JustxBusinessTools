@@ -10,7 +10,7 @@ export async function enqueueOpenDocChange(
   db: HybridDb,
   opts: {
     tenantId: number;
-    entityType: "quotation" | "sales_order" | "invoice";
+    entityType: "quotation" | "sales_order" | "invoice" | "purchase_order";
     entityId: string;
     op: HybridOp;
     payload: HybridOpenDocPayload | { id: string; active: false };
@@ -22,6 +22,59 @@ export async function enqueueOpenDocChange(
     rowUpdatedAt: opts.rowUpdatedAt ?? new Date(),
     origin: localOrigin(),
   });
+}
+
+/** Draft PO payload — supplier fields reuse customer* slots on HybridOpenDocPayload. */
+export function purchaseOrderOpenDocPayload(row: {
+  id: string;
+  po_no: string;
+  status: string;
+  supplier_id: string | null;
+  supplier_name: string;
+  order_date: unknown;
+  expected_date?: unknown;
+  delivery_address?: string | null;
+  payment_terms_days?: number | null;
+  intra_state?: number;
+  lines: unknown;
+  subtotal: string | number;
+  discount_total?: string | number;
+  tax_total: string | number;
+  cgst?: string | number;
+  sgst?: string | number;
+  igst?: string | number;
+  grand_total: string | number;
+  notes?: string | null;
+  terms?: string | null;
+  updated_at?: unknown;
+}): HybridOpenDocPayload {
+  return {
+    id: row.id,
+    status: row.status || "draft",
+    docNo: row.po_no,
+    docKind: "purchase_order",
+    customerId: row.supplier_id,
+    customerName: row.supplier_name,
+    customerGstin: null,
+    billToAddress: row.delivery_address ?? null,
+    docDate: String(row.order_date).slice(0, 10),
+    dueOrDeliveryDate: row.expected_date ? String(row.expected_date).slice(0, 10) : null,
+    lines: row.lines,
+    notes: row.notes ?? null,
+    terms: row.terms ?? null,
+    subtotal: Number(row.subtotal) || 0,
+    discountTotal: Number(row.discount_total) || 0,
+    taxTotal: Number(row.tax_total) || 0,
+    cgst: Number(row.cgst) || 0,
+    sgst: Number(row.sgst) || 0,
+    igst: Number(row.igst) || 0,
+    grandTotal: Number(row.grand_total) || 0,
+    currencyCode: "INR",
+    fxRate: 1,
+    paymentTermsDays: row.payment_terms_days ?? null,
+    intraState: row.intra_state == null ? undefined : Boolean(row.intra_state),
+    updatedAt: row.updated_at ? String(row.updated_at) : new Date().toISOString(),
+  };
 }
 
 export function salesOrderOpenDocPayload(row: {

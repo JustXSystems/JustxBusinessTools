@@ -1,10 +1,10 @@
 /**
  * Last-write-wins on updated_at. Tie-break by SoR:
  * - SaaS: parties, quotations (HQ CRM / quote book)
- * - On-Prem: items, sales_orders, invoices (plant catalogue / local draft ops)
+ * - On-Prem: items, sales_orders, invoices, purchase_orders (plant catalogue / local draft ops)
  */
 export function shouldApplyRemote(opts: {
-  entityType: "party" | "item" | "quotation" | "sales_order" | "invoice";
+  entityType: "party" | "item" | "quotation" | "sales_order" | "invoice" | "purchase_order";
   incomingUpdatedAt: string | Date;
   localUpdatedAt: string | Date | null | undefined;
   incomingOrigin: "saas" | "onprem";

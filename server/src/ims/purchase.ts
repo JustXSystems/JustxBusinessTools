@@ -42,6 +42,7 @@ import { assertDocRequiredFields } from "./doc-required-fields.js";
 import { getSettings, type ImsSettings } from "./settings.js";
 import { nextDocNo, postMovement, type PostedMovement } from "./stock.js";
 import { loadStockSignals, syncSerializedItemCost } from "./stock-state.js";
+import { enqueueOpenDocChange, purchaseOrderOpenDocPayload } from "../lib/hybrid-sync/index.js";
 
 /* ---------- Shapes ---------- */
 
@@ -629,7 +630,17 @@ export function registerPurchase(router: Router, deps: ImsDeps): void {
       payload: { status, grandTotal: built.totals.grandTotal },
     });
     if (status === "pending_approval") await notifyApprovalRequested(deps, actor, id, poNo, built.supplierName, built.totals.grandTotal);
-    const order = await getPo(deps.db, actor.tenantId, id);
+    const created = await loadPoRow(deps.db, actor.tenantId, id);
+    if (status === "draft") {
+      await enqueueOpenDocChange(deps.db, {
+        tenantId: actor.tenantId,
+        entityType: "purchase_order",
+        entityId: id,
+        op: "upsert",
+        payload: purchaseOrderOpenDocPayload(created),
+      }).catch(() => null);
+    }
+    const order = mapPo(created);
     res.status(201).json({ order, share: status === "sent" ? share(order) : null });
   });
 
@@ -676,7 +687,17 @@ export function registerPurchase(router: Router, deps: ImsDeps): void {
       payload: { status, grandTotal: built.totals.grandTotal },
     });
     if (status === "pending_approval") await notifyApprovalRequested(deps, actor, row.id, row.po_no, built.supplierName, built.totals.grandTotal);
-    const order = await getPo(deps.db, actor.tenantId, row.id);
+    const updated = await loadPoRow(deps.db, actor.tenantId, row.id);
+    if (status === "draft") {
+      await enqueueOpenDocChange(deps.db, {
+        tenantId: actor.tenantId,
+        entityType: "purchase_order",
+        entityId: row.id,
+        op: "upsert",
+        payload: purchaseOrderOpenDocPayload(updated),
+      }).catch(() => null);
+    }
+    const order = mapPo(updated);
     res.json({ order, share: status === "sent" ? share(order) : null });
   });
 
@@ -809,7 +830,15 @@ export function registerPurchase(router: Router, deps: ImsDeps): void {
       { ...builtParams(built), id, tenantId: actor.tenantId, poNo, userId: actor.userId, userName: actorName(actor) },
     );
     await recordEvent(deps, actor, { type: "po.duplicated", entityType: "po", entityId: id, summary: `Duplicated ${src.poNo} as draft ${poNo}` });
-    res.status(201).json({ order: await getPo(deps.db, actor.tenantId, id) });
+    const dup = await loadPoRow(deps.db, actor.tenantId, id);
+    await enqueueOpenDocChange(deps.db, {
+      tenantId: actor.tenantId,
+      entityType: "purchase_order",
+      entityId: id,
+      op: "upsert",
+      payload: purchaseOrderOpenDocPayload(dup),
+    }).catch(() => null);
+    res.status(201).json({ order: mapPo(dup) });
   });
 
   router.delete("/purchase-orders/:id", async (req, res) => {
@@ -819,6 +848,13 @@ export function registerPurchase(router: Router, deps: ImsDeps): void {
     if (row.status !== "draft") throw conflict("Only drafts can be deleted — cancel the purchase order instead");
     await exec(deps.db, `DELETE FROM ims_purchase_orders WHERE tenant_id = :tenantId AND id = :id AND status = 'draft'`, { tenantId: actor.tenantId, id: row.id });
     await recordEvent(deps, actor, { type: "po.deleted", entityType: "po", entityId: row.id, summary: `Deleted draft ${row.po_no}` });
+    await enqueueOpenDocChange(deps.db, {
+      tenantId: actor.tenantId,
+      entityType: "purchase_order",
+      entityId: row.id,
+      op: "soft_delete",
+      payload: { id: row.id, active: false },
+    }).catch(() => null);
     res.status(204).end();
   });
 

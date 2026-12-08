@@ -14,13 +14,24 @@ import type {
 type AppliedRow = RowDataPacket & { source_updated_at: string | Date };
 type StampRow = RowDataPacket & { updated_at: string | Date; status?: string };
 
-const OPEN_DOC_TABLE: Record<"quotation" | "sales_order" | "invoice", string> = {
+const OPEN_DOC_TABLE: Record<"quotation" | "sales_order" | "invoice" | "purchase_order", string> = {
   quotation: "ims_quotations",
   sales_order: "ims_sales_orders",
   invoice: "ims_invoices",
+  purchase_order: "ims_purchase_orders",
 };
 
-const DRAFTISH = new Set(["draft", "sent", "pending_approval"]);
+/** Quotation may still sync while sent/pending; SO/invoice/PO only while draft. */
+const QUOTE_DRAFTISH = new Set(["draft", "sent", "pending_approval"]);
+
+function localAllowsOpenDocApply(
+  entityType: "quotation" | "sales_order" | "invoice" | "purchase_order",
+  status: string | null,
+): boolean {
+  if (!status) return true;
+  if (entityType === "quotation") return QUOTE_DRAFTISH.has(status);
+  return status === "draft";
+}
 
 async function alreadyApplied(
   db: HybridDb,
@@ -71,8 +82,15 @@ async function localStamp(
   };
 }
 
-function isOpenDoc(entityType: HybridEntityType): entityType is "quotation" | "sales_order" | "invoice" {
-  return entityType === "quotation" || entityType === "sales_order" || entityType === "invoice";
+function isOpenDoc(
+  entityType: HybridEntityType,
+): entityType is "quotation" | "sales_order" | "invoice" | "purchase_order" {
+  return (
+    entityType === "quotation" ||
+    entityType === "sales_order" ||
+    entityType === "invoice" ||
+    entityType === "purchase_order"
+  );
 }
 
 /**
@@ -118,7 +136,7 @@ export async function applyHybridChange(
     } else if (isOpenDoc(change.entityType)) {
       const table = OPEN_DOC_TABLE[change.entityType];
       const local = await localStamp(db, table, tenantId, change.entityId, true);
-      if (local.status && !DRAFTISH.has(local.status)) {
+      if (!localAllowsOpenDocApply(change.entityType, local.status ?? null)) {
         return "skipped_not_draft";
       }
       if (
@@ -271,7 +289,7 @@ async function applyOpenDoc(
   tenantId: number,
   change: HybridChangeEnvelope,
 ): Promise<"applied" | "skipped_not_draft"> {
-  const entityType = change.entityType as "quotation" | "sales_order" | "invoice";
+  const entityType = change.entityType as "quotation" | "sales_order" | "invoice" | "purchase_order";
   if (change.op === "soft_delete") {
     if (entityType === "sales_order") {
       await db.query(
@@ -281,6 +299,11 @@ async function applyOpenDoc(
     } else if (entityType === "invoice") {
       await db.query(
         `DELETE FROM ims_invoices WHERE tenant_id = ? AND id = ? AND status = 'draft'`,
+        [tenantId, change.entityId],
+      );
+    } else if (entityType === "purchase_order") {
+      await db.query(
+        `DELETE FROM ims_purchase_orders WHERE tenant_id = ? AND id = ? AND status = 'draft'`,
         [tenantId, change.entityId],
       );
     } else {
@@ -294,7 +317,80 @@ async function applyOpenDoc(
 
   const p = change.payload as HybridOpenDocPayload;
   const status = String(p.status || "draft").toLowerCase();
-  if (!DRAFTISH.has(status)) return "skipped_not_draft";
+  if (entityType === "quotation") {
+    if (!QUOTE_DRAFTISH.has(status)) return "skipped_not_draft";
+  } else if (status !== "draft") {
+    return "skipped_not_draft";
+  }
+
+  if (entityType === "purchase_order") {
+    const supplierSnap = JSON.stringify({
+      name: p.customerName || "Supplier",
+      gstin: p.customerGstin ?? null,
+      email: p.customerEmail ?? null,
+      mobile: p.customerMobile ?? null,
+      address: p.customerAddress ?? p.billToAddress ?? null,
+      city: p.customerCity ?? null,
+      state: p.customerState ?? null,
+    });
+    const businessSnap = JSON.stringify(p.companySnapshot ?? { name: "" });
+    await db.query(
+      `INSERT INTO ims_purchase_orders (
+         id, tenant_id, po_no, status, supplier_id, supplier_name, supplier_snapshot, business_snapshot,
+         order_date, expected_date, delivery_address, payment_terms_days, intra_state,
+         \`lines\`, subtotal, discount_total, tax_total, cgst, sgst, igst, grand_total, terms, notes
+       ) VALUES (
+         ?, ?, ?, 'draft', ?, ?, CAST(? AS JSON), CAST(? AS JSON),
+         ?, ?, ?, ?, ?,
+         CAST(? AS JSON), ?, ?, ?, ?, ?, ?, ?, ?, ?
+       )
+       ON DUPLICATE KEY UPDATE
+         supplier_id = IF(status = 'draft', VALUES(supplier_id), supplier_id),
+         supplier_name = IF(status = 'draft', VALUES(supplier_name), supplier_name),
+         supplier_snapshot = IF(status = 'draft', VALUES(supplier_snapshot), supplier_snapshot),
+         business_snapshot = IF(status = 'draft', VALUES(business_snapshot), business_snapshot),
+         order_date = IF(status = 'draft', VALUES(order_date), order_date),
+         expected_date = IF(status = 'draft', VALUES(expected_date), expected_date),
+         delivery_address = IF(status = 'draft', VALUES(delivery_address), delivery_address),
+         payment_terms_days = IF(status = 'draft', VALUES(payment_terms_days), payment_terms_days),
+         intra_state = IF(status = 'draft', VALUES(intra_state), intra_state),
+         \`lines\` = IF(status = 'draft', VALUES(\`lines\`), \`lines\`),
+         subtotal = IF(status = 'draft', VALUES(subtotal), subtotal),
+         discount_total = IF(status = 'draft', VALUES(discount_total), discount_total),
+         tax_total = IF(status = 'draft', VALUES(tax_total), tax_total),
+         cgst = IF(status = 'draft', VALUES(cgst), cgst),
+         sgst = IF(status = 'draft', VALUES(sgst), sgst),
+         igst = IF(status = 'draft', VALUES(igst), igst),
+         grand_total = IF(status = 'draft', VALUES(grand_total), grand_total),
+         terms = IF(status = 'draft', VALUES(terms), terms),
+         notes = IF(status = 'draft', VALUES(notes), notes)`,
+      [
+        p.id,
+        tenantId,
+        p.docNo || `PO-${p.id.slice(0, 8)}`,
+        p.customerId,
+        p.customerName || "Supplier",
+        supplierSnap,
+        businessSnap,
+        p.docDate,
+        p.dueOrDeliveryDate ?? null,
+        p.billToAddress ?? null,
+        p.paymentTermsDays ?? null,
+        p.intraState === false ? 0 : 1,
+        JSON.stringify(p.lines ?? []),
+        p.subtotal ?? 0,
+        p.discountTotal ?? 0,
+        p.taxTotal ?? 0,
+        p.cgst ?? 0,
+        p.sgst ?? 0,
+        p.igst ?? 0,
+        p.grandTotal ?? 0,
+        p.terms ?? null,
+        p.notes ?? null,
+      ],
+    );
+    return "applied";
+  }
 
   if (entityType === "sales_order") {
     await db.query(

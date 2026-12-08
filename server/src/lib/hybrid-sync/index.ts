@@ -11,6 +11,7 @@ export { applyHybridChange } from "./apply.js";
 export {
   enqueueOpenDocChange,
   invoiceOpenDocPayload,
+  purchaseOrderOpenDocPayload,
   quotationOpenDocPayload,
   salesOrderOpenDocPayload,
 } from "./open-doc.js";

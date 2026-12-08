@@ -74,6 +74,22 @@ describe("hybrid LWW", () => {
         incomingOrigin: "saas",
       }),
     ).toBe(false);
+    expect(
+      shouldApplyRemote({
+        entityType: "purchase_order",
+        incomingUpdatedAt: ts,
+        localUpdatedAt: ts,
+        incomingOrigin: "onprem",
+      }),
+    ).toBe(true);
+    expect(
+      shouldApplyRemote({
+        entityType: "purchase_order",
+        incomingUpdatedAt: ts,
+        localUpdatedAt: ts,
+        incomingOrigin: "saas",
+      }),
+    ).toBe(false);
   });
 
   it("applies when local row is missing", () => {
