@@ -662,29 +662,13 @@ export default function AdminToolsPage() {
                 title="Choose a Business Profile first"
                 icon="layers"
                 actions={
-                  profiles.length > 0 ? (
-                    <>
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        onClick={() => changeProfile((profiles.find((p) => p.isDefault) ?? profiles[0]).id)}
-                      >
-                        Use {(profiles.find((p) => p.isDefault) ?? profiles[0]).businessName}
-                      </Button>
-                      <Button variant="ghost" size="sm" onClick={() => setDirFilter("all")}>
-                        Show all tools
-                      </Button>
-                    </>
-                  ) : (
-                    <Button variant="ghost" size="sm" onClick={() => setDirFilter("all")}>
-                      Show all tools
-                    </Button>
-                  )
+                  <Button variant="ghost" size="sm" onClick={() => setDirFilter("all")}>
+                    Show all tools
+                  </Button>
                 }
               >
                 {dirFilter === "licensed" ? "Licensed" : dirFilter === "live" ? "Live" : "Hidden"} is evaluated per
-                Business Profile. Pick one in Scope above to see which tools are{" "}
-                {dirFilter === "licensed" ? "licensed" : dirFilter === "live" ? "live on its home" : "hidden from it"}.
+                Business Profile. Use the Scope selector above to switch profiles — Admin never defaults one for you.
               </AdminEmpty>
             ) : groups.length === 0 ? (
               <AdminEmpty title="No tools match" icon="search">

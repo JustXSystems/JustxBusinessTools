@@ -375,9 +375,10 @@ function AdminGatewaysInner() {
   }
 
   async function injectSampleWebhook(g: Gateway) {
+    // Dev sample only — do not hardcode a Business Profile; omit tenant ids so replay stays org-agnostic.
     const sample = {
       type: "subscription.activated",
-      profileId: 1,
+      organizationId: g.organizationId ?? undefined,
       planId: "pro",
       sessionId: `replay_${Date.now()}`,
       periodEnd: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString(),
