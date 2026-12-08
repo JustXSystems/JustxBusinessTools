@@ -505,6 +505,7 @@ function InvoiceBody({
 
           <PaymentPlanCard inv={inv} today={session.today} canWrite={canWrite || canCollect} />
           <CustomerPortalCard inv={inv} canWrite={canWrite} />
+          <InvoiceGlPreviewCard invoiceId={inv.id} issued={isIssued} />
 
           {detail.payments.length ? (
             <WidgetCard title="Payments" note={`${detail.payments.length}`}>
@@ -1067,6 +1068,65 @@ function InvoiceBomDcLinks({
             </Button>
           ) : null}
         </div>
+      )}
+    </WidgetCard>
+  );
+}
+
+function InvoiceGlPreviewCard({ invoiceId, issued }: { invoiceId: string; issued: boolean }) {
+  const money = (n: number) => inrExact(n);
+  const state = useImsData(() => finance.invoiceGlPreview(invoiceId), [invoiceId]);
+  const vouchers = state.data?.vouchers ?? [];
+  return (
+    <WidgetCard title="Journal preview" note={vouchers.length ? `${vouchers.length}` : undefined}>
+      {!issued ? (
+        <p className="fin-note" style={{ margin: 0 }}>
+          Issue the invoice to preview Sales and Receipt journals (same engine as Audit → Books).
+        </p>
+      ) : (
+        <Loaded state={state} rows={2}>
+          {(data) =>
+            data.vouchers.length ? (
+              <div style={{ display: "grid", gap: 12 }}>
+                {data.vouchers.map((v, i) => (
+                  <div key={`${v.type}-${v.ref}-${i}`}>
+                    <div className="ims-between" style={{ marginBottom: 4 }}>
+                      <span style={{ fontSize: 12.5, fontWeight: 650 }}>
+                        {v.type}
+                        {v.ref ? ` · ${v.ref}` : ""}
+                      </span>
+                      <span className="ims-muted" style={{ fontSize: 12 }}>
+                        {dateLabel(v.date)}
+                      </span>
+                    </div>
+                    <table className="fin-table" style={{ width: "100%", fontSize: 12 }}>
+                      <thead>
+                        <tr>
+                          <th>Account</th>
+                          <th style={{ textAlign: "right" }}>Dr</th>
+                          <th style={{ textAlign: "right" }}>Cr</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {v.lines.map((l, j) => (
+                          <tr key={`${l.account}-${j}`}>
+                            <td>{l.name}</td>
+                            <td style={{ textAlign: "right" }}>{l.dr ? money(l.dr) : "—"}</td>
+                            <td style={{ textAlign: "right" }}>{l.cr ? money(l.cr) : "—"}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="fin-note" style={{ margin: 0 }}>
+                {data.hint || "No journal lines for this document."}
+              </p>
+            )
+          }
+        </Loaded>
       )}
     </WidgetCard>
   );

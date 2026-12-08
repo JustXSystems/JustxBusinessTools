@@ -62,7 +62,7 @@ Legend: ❌ missing · 🟡 partial · ✅ present
 | 24 | Actual vs billed qty / free qty | ❌ | 🟡 | ✅ | ❌ | ✅ freeQty on lines (tax on billed; stock = billed+free) | P2 | 5 |
 | 25 | Bulk send / bulk IRP push | ✅ | ✅ Doc Gen Wizard | ✅ | 🟡 | ✅ batch IRP + batch Email Outbox | P1 | 5 |
 | 26 | Apply CN to open invoices | ✅ | ✅ | ✅ | ✅ | ✅ | P0 | 1 |
-| 27 | Journal / GL preview | ✅ | ✅ | ✅ | ✅ | 🟡 books | P2 | 5 |
+| 27 | Journal / GL preview | ✅ | ✅ | ✅ | ✅ | ✅ books + invoice GL preview | P2 | 5 |
 | 28 | Multi-GSTIN / branch series | ✅ | ✅ | ✅ | — | ✅ seller GSTIN/series stamp + print + IRN | P1 | 6 |
 | 29 | Scheduled send | ✅ | ❌ | ❌ | ✅ | ✅ Email Outbox send_after + worker flush | P2 | 6 |
 | 30 | Custom fields | ✅ | ✅ UDF | 🟡 | ✅ | ✅ defs + JSON + showOnDoc on paper | P2 | 6 |

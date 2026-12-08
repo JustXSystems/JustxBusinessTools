@@ -874,6 +874,19 @@ export const finance = {
   updateInvoice: (id: string, input: InvoiceInput) => patch<InvoiceDetail>(`/invoices/${id}`, input),
   issueInvoice: (id: string, input?: { payments?: PaymentInput[] }) =>
     post<InvoiceDetail>(`/invoices/${id}/issue`, input?.payments?.length ? { payments: input.payments } : {}),
+  invoiceGlPreview: (id: string) =>
+    get<{
+      vouchers: Array<{
+        date: string;
+        type: string;
+        ref: string | null;
+        party: string | null;
+        narration: string;
+        amount: number;
+        lines: Array<{ account: string; name: string; dr: number; cr: number }>;
+      }>;
+      hint: string | null;
+    }>(`/invoices/${id}/gl-preview`),
   approveInvoice: (id: string, note?: string | null) => post<InvoiceDetail>(`/invoices/${id}/approve`, { note: note || null }),
   rejectInvoice: (id: string, reason: string) => post<InvoiceDetail>(`/invoices/${id}/reject`, { reason }),
   withdrawInvoiceApproval: (id: string) => post<InvoiceDetail>(`/invoices/${id}/withdraw-approval`),

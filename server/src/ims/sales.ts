@@ -12,7 +12,9 @@ import {
   allocateFifo,
   arPriority,
   arStatus,
+  bookAccount,
   buildAgingBuckets,
+  buildBookVouchers,
   computeTotals,
   daysBetween,
   dsoDays,
@@ -1606,6 +1608,100 @@ export function registerSales(router: Router, deps: ImsDeps): void {
     const actor = actorOf(res);
     requireSalesRead(res);
     res.json(await invoiceDetail(deps, actor.tenantId, req.params.id));
+  });
+
+  /** Books / GL preview for this invoice (Sales voucher + receipts) — Audit books engine. */
+  router.get("/invoices/:id/gl-preview", async (req, res) => {
+    const actor = actorOf(res);
+    requireSalesRead(res);
+    const settings = await getSettings(deps, actor.tenantId);
+    const detail = await invoiceDetail(deps, actor.tenantId, req.params.id);
+    const inv = detail.invoice;
+    const empty = {
+      homeState: settings.state,
+      parties: [],
+      invoices: [] as Array<{ id: string; no: string; date: string; party: string; taxable: number; cgst: number; sgst: number; igst: number; total: number }>,
+      bills: [],
+      payments: [] as Array<{
+        id: string;
+        direction: string;
+        date: string;
+        party: string;
+        amount: number;
+        method: string;
+        docNo: string | null;
+        reference: string | null;
+      }>,
+      notes: [] as Array<{
+        id: string;
+        no: string;
+        kind: "Credit Note" | "Debit Note";
+        date: string;
+        party: string;
+        against: string | null;
+        taxable: number;
+        cgst: number;
+        sgst: number;
+        igst: number;
+        total: number;
+      }>,
+      expenses: [],
+      entries: [],
+    };
+    if (inv.status === "issued" && (inv.docKind || "tax_invoice") === "tax_invoice") {
+      empty.invoices.push({
+        id: inv.id,
+        no: inv.invoiceNo,
+        date: inv.invoiceDate,
+        party: inv.customerName,
+        taxable: inv.taxable,
+        cgst: inv.cgst,
+        sgst: inv.sgst,
+        igst: inv.igst,
+        total: inv.grandTotal,
+      });
+    } else if (inv.status === "issued" && (inv.docKind === "credit_note" || inv.docKind === "debit_note")) {
+      empty.notes.push({
+        id: inv.id,
+        no: inv.invoiceNo,
+        kind: inv.docKind === "credit_note" ? "Credit Note" : "Debit Note",
+        date: inv.invoiceDate,
+        party: inv.customerName,
+        against: inv.againstInvoiceNo,
+        taxable: inv.taxable,
+        cgst: inv.cgst,
+        sgst: inv.sgst,
+        igst: inv.igst,
+        total: inv.grandTotal,
+      });
+    }
+    for (const p of detail.payments) {
+      empty.payments.push({
+        id: p.id,
+        direction: "in",
+        date: p.paidOn,
+        party: inv.customerName,
+        amount: p.amount,
+        method: p.method,
+        docNo: inv.invoiceNo,
+        reference: p.reference,
+      });
+    }
+    const vouchers = buildBookVouchers(empty).map((v) => ({
+      date: v.date,
+      type: v.type,
+      ref: v.ref,
+      party: v.party,
+      narration: v.narration,
+      amount: v.amount,
+      lines: v.lines.map((l) => ({
+        account: l.account,
+        name: bookAccount(l.account).name,
+        dr: l.dr,
+        cr: l.cr,
+      })),
+    }));
+    res.json({ vouchers, hint: inv.status !== "issued" ? "Issue the invoice to see sales / receipt journals." : null });
   });
 
   /* Create a draft, or create + issue in one step with `issue: true`. */
