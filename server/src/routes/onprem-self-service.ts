@@ -10,6 +10,7 @@ import {
   listOnPremLicenses,
   recordOnPremLicenseAuditEvent,
 } from "../lib/onprem-licenses.js";
+import { summarizeHybridOutbox } from "../lib/hybrid-sync/index.js";
 import { getActiveOrgId, getActiveProfileId, getActiveRole, getActiveUserId } from "../lib/request-context.js";
 
 const HYBRID_ENTITY_GROUPS = [
@@ -140,6 +141,67 @@ export function createOnPremSelfServiceRouter(deps?: OnPremSelfServiceDeps): Rou
         },
       })),
       publicKey: keyPair ? { kid: keyPair.kid, publicKeyPem: keyPair.publicKeyPem } : null,
+    });
+  });
+
+  /**
+   * Status for Operators: link flags + cloud outbox pending/failed/dead (#223).
+   * LWW skips stay automatic — failed/dead rows are the actionable surface.
+   */
+  router.get("/:id/hybrid-sync", async (req, res) => {
+    const { orgId } = ctxOf();
+    if (!orgId) {
+      res.status(401).json({ error: "Sign in required" });
+      return;
+    }
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      res.status(400).json({ error: "Invalid license id" });
+      return;
+    }
+    const license = await getOnPremLicenseById(id, db);
+    if (!license || license.organizationId !== orgId) {
+      res.status(404).json({ error: "License not found" });
+      return;
+    }
+    type LinkStatusRow = RowDataPacket & {
+      enabled: number;
+      entities_json: string | object;
+      last_pull_at: Date | string | null;
+      last_push_at: Date | string | null;
+      installation_id: string;
+      business_profile_id: number;
+    };
+    let link: LinkStatusRow | null = null;
+    try {
+      const [rows] = await db.query<LinkStatusRow[]>(
+        `SELECT enabled, entities_json, last_pull_at, last_push_at, installation_id, business_profile_id
+         FROM hybrid_sync_link WHERE onprem_license_id = ? LIMIT 1`,
+        [license.id],
+      );
+      link = rows?.[0] ?? null;
+    } catch {
+      link = null;
+    }
+    const raw = link
+      ? typeof link.entities_json === "string"
+        ? JSON.parse(link.entities_json)
+        : link.entities_json
+      : null;
+    const entities = Array.isArray(raw) ? raw.map(String) : [...DEFAULT_HYBRID_ENTITIES];
+    const tenantId = link ? Number(link.business_profile_id) : license.businessProfileId || getActiveProfileId();
+    const outbox = tenantId ? await summarizeHybridOutbox(db, tenantId).catch(() => null) : null;
+    res.json({
+      hybridSync: {
+        enabled: Boolean(link?.enabled),
+        entities,
+        lastPullAt: link?.last_pull_at ? new Date(link.last_pull_at).toISOString() : null,
+        lastPushAt: link?.last_push_at ? new Date(link.last_push_at).toISOString() : null,
+        installationId: link?.installation_id ?? license.boundInstallationId,
+        outbox,
+        note:
+          "Stock quantities and issued/confirmed documents stay local. Newer drafts win by updated_at (LWW); failed/dead outbox rows need a re-save or support review.",
+      },
     });
   });
 

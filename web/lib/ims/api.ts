@@ -772,6 +772,27 @@ export const ims = {
       deleted: Record<string, number>;
       sequencesCleared: number;
     }>("/settings/clear-operational", { confirmName }),
+  hybridSyncStatus: () =>
+    get<{
+      available: boolean;
+      outbox: {
+        pending: number;
+        sent: number;
+        failed: number;
+        dead: number;
+        recentProblems: Array<{
+          id: string;
+          entityType: string;
+          entityId: string;
+          op: string;
+          status: string;
+          attemptCount: number;
+          lastError: string | null;
+          updatedAt: string;
+        }>;
+      } | null;
+      note: string;
+    }>("/settings/hybrid-sync"),
   team: () => get<{ members: ImsMember[]; canManage: boolean }>("/team"),
   saveMember: (userId: number, input: { imsRole?: Exclude<ImsRole, "owner">; phone?: string | null; displayName?: string | null; isAccountManager?: boolean; active?: boolean }) =>
     put<{ members: ImsMember[] }>(`/team/${userId}`, input),

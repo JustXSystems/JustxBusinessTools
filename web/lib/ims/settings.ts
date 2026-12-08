@@ -12,6 +12,7 @@ export const settingsApi = {
   meta: ims.settings,
   save: ims.saveSettings,
   clearOperational: ims.clearOperational,
+  hybridSyncStatus: ims.hybridSyncStatus,
   team: ims.team,
   saveMember: ims.saveMember,
 };

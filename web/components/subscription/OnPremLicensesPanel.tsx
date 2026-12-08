@@ -8,12 +8,31 @@ import { api } from "@/lib/api";
 import { canManageBilling } from "@/lib/auth-access";
 import { DEFAULT_COMMERCE_POLICY } from "@/lib/types/subscription";
 
+type HybridOutboxSummary = {
+  pending: number;
+  sent: number;
+  failed: number;
+  dead: number;
+  recentProblems: Array<{
+    id: string;
+    entityType: string;
+    entityId: string;
+    op: string;
+    status: string;
+    attemptCount: number;
+    lastError: string | null;
+    updatedAt: string;
+  }>;
+};
+
 type HybridSyncStatus = {
   enabled: boolean;
   entities: string[];
   lastPullAt: string | null;
   lastPushAt: string | null;
   installationId: string | null;
+  outbox?: HybridOutboxSummary | null;
+  note?: string;
 };
 
 type CustomerLicense = {
@@ -63,9 +82,31 @@ export function OnPremLicensesPanel({
   const [note, setNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [hybridBusyId, setHybridBusyId] = useState<number | null>(null);
+  const [hybridDetailId, setHybridDetailId] = useState<number | null>(null);
+  const [hybridDetail, setHybridDetail] = useState<HybridSyncStatus | null>(null);
+  const [hybridDetailBusy, setHybridDetailBusy] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const canManage = canManageBilling(user);
+
+  const loadHybridDetail = async (lic: CustomerLicense) => {
+    if (hybridDetailId === lic.id && hybridDetail) {
+      setHybridDetailId(null);
+      setHybridDetail(null);
+      return;
+    }
+    setHybridDetailBusy(true);
+    setHybridDetailId(lic.id);
+    try {
+      const res = await api<{ hybridSync: HybridSyncStatus }>(`/subscription/onprem-licenses/${lic.id}/hybrid-sync`);
+      setHybridDetail(res.hybridSync);
+    } catch (err) {
+      setHybridDetail(null);
+      showToast(err instanceof Error ? err.message : "Could not load Hybrid status");
+    } finally {
+      setHybridDetailBusy(false);
+    }
+  };
 
   const load = useCallback(async () => {
     try {
@@ -308,6 +349,18 @@ export function OnPremLicensesPanel({
                   {lic.hybridSync?.lastPullAt ? (
                     <span className="muted">Last pull {new Date(lic.hybridSync.lastPullAt).toLocaleString()}</span>
                   ) : null}
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-ghost"
+                    disabled={hybridDetailBusy && hybridDetailId === lic.id}
+                    onClick={() => void loadHybridDetail(lic)}
+                  >
+                    {hybridDetailBusy && hybridDetailId === lic.id
+                      ? "Loading…"
+                      : hybridDetailId === lic.id && hybridDetail
+                        ? "Hide status"
+                        : "Sync status"}
+                  </button>
                   {canManage ? (
                     <button
                       type="button"
@@ -322,6 +375,51 @@ export function OnPremLicensesPanel({
                           : "Enable sync"}
                     </button>
                   ) : null}
+                </div>
+              ) : null}
+
+              {hybridDetailId === lic.id && hybridDetail ? (
+                <div
+                  style={{
+                    display: "grid",
+                    gap: 8,
+                    fontSize: 13,
+                    padding: "10px 12px",
+                    borderRadius: 8,
+                    background: "var(--surface-2, #f8fafc)",
+                    border: "1px solid var(--border, #e2e8f0)",
+                  }}
+                >
+                  <div>
+                    <strong>Entities:</strong>{" "}
+                    <span className="muted">{(hybridDetail.entities || []).join(", ") || "—"}</span>
+                  </div>
+                  <div className="muted">
+                    Last push {hybridDetail.lastPushAt ? new Date(hybridDetail.lastPushAt).toLocaleString() : "—"}
+                    {" · "}
+                    Last pull {hybridDetail.lastPullAt ? new Date(hybridDetail.lastPullAt).toLocaleString() : "—"}
+                  </div>
+                  {hybridDetail.outbox ? (
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                      <span className="badge">Pending {hybridDetail.outbox.pending}</span>
+                      <span className="badge">Sent {hybridDetail.outbox.sent}</span>
+                      <span className="badge">Failed {hybridDetail.outbox.failed}</span>
+                      <span className="badge">Dead {hybridDetail.outbox.dead}</span>
+                    </div>
+                  ) : (
+                    <span className="muted">Cloud outbox table not available on this database yet.</span>
+                  )}
+                  {hybridDetail.outbox?.recentProblems?.length ? (
+                    <div style={{ display: "grid", gap: 6 }}>
+                      <strong>Recent failed / dead</strong>
+                      {hybridDetail.outbox.recentProblems.slice(0, 5).map((row) => (
+                        <div key={row.id} className="muted">
+                          {row.status}: {row.entityType}/{row.op} — {row.lastError || "no detail"}
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+                  {hybridDetail.note ? <p className="muted" style={{ margin: 0 }}>{hybridDetail.note}</p> : null}
                 </div>
               ) : null}
 

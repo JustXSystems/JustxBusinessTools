@@ -3,9 +3,11 @@ export {
   enqueueHybridChange,
   listPendingHybridOutbox,
   markHybridOutboxStatus,
+  summarizeHybridOutbox,
   envelopeFromOutbox,
   type HybridDb,
   type HybridOutboxRecord,
+  type HybridOutboxSummary,
 } from "./outbox.js";
 export { applyHybridChange } from "./apply.js";
 export {

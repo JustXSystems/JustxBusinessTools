@@ -1,6 +1,6 @@
 import type { Router } from "express";
 import { z } from "zod";
-import { accessOf, actorOf, optText, parse, recordEvent, requirePerm, type ImsAccess, type ImsDeps } from "./context.js";
+import { accessOf, actorOf, optText, parse, recordEvent, requireAnyPerm, requirePerm, type ImsAccess, type ImsDeps } from "./context.js";
 import { exec, json, money, one, tx, type Queryable } from "./db.js";
 import {
   DOC_REQUIRED_FIELD_SPEC,
@@ -27,6 +27,7 @@ import {
   normalizeModuleConfigs,
   type ImsModuleConfigs,
 } from "./module-configs.js";
+import { summarizeHybridOutbox } from "../lib/hybrid-sync/index.js";
 import { badRequest, forbidden, type ImsActor } from "./host.js";
 import {
   BUSINESS_TYPES,
@@ -1197,6 +1198,19 @@ export function registerSettings(router: Router, deps: ImsDeps): void {
     if (!allowed) throw forbidden("Only an administrator can clear IMS operational data");
     const input = parse(ClearOperationalInput, req.body);
     res.json(await clearOperationalData(deps, actor, input.confirmName));
+  });
+
+  /** Local Hybrid outbox health for this tenant (SaaS or On-Prem). Read-only (#223). */
+  router.get("/settings/hybrid-sync", async (_req, res) => {
+    const actor = actorOf(res);
+    requireAnyPerm(res, ["settings", "integrations", "audit", "reports"]);
+    const outbox = await summarizeHybridOutbox(deps.db, actor.tenantId).catch(() => null);
+    res.json({
+      available: outbox != null,
+      outbox,
+      note:
+        "This shows the local Hybrid outbox for this business. Enable/pause the Cloud ↔ On-Prem link under Subscription → On-Premise licenses. Stock and issued docs never leave this site.",
+    });
   });
 
   router.get("/team", async (_req, res) => {

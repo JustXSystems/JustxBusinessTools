@@ -16,6 +16,7 @@ type OutboxRow = RowDataPacket & {
   status: string;
   attempt_count: number;
   last_error: string | null;
+  updated_at?: string | Date;
 };
 
 export type HybridOutboxRecord = {
@@ -127,6 +128,68 @@ export async function listPendingHybridOutbox(
     [tenantId, Math.min(Math.max(1, limit), 500)],
   );
   return (rows ?? []).map(mapRow);
+}
+
+export type HybridOutboxSummary = {
+  pending: number;
+  sent: number;
+  failed: number;
+  dead: number;
+  recentProblems: Array<{
+    id: string;
+    entityType: string;
+    entityId: string;
+    op: string;
+    status: string;
+    attemptCount: number;
+    lastError: string | null;
+    updatedAt: string;
+  }>;
+};
+
+/** Counts + recent failed/dead rows for Operator status UI (#223). */
+export async function summarizeHybridOutbox(
+  db: HybridDb,
+  tenantId: number,
+  problemLimit = 8,
+): Promise<HybridOutboxSummary | null> {
+  try {
+    const [countRows] = await db.query<(RowDataPacket & { status: string; n: number | string })[]>(
+      `SELECT status, COUNT(*) AS n FROM hybrid_sync_outbox
+       WHERE tenant_id = ? AND status IN ('pending','sent','failed','dead')
+       GROUP BY status`,
+      [tenantId],
+    );
+    const counts = { pending: 0, sent: 0, failed: 0, dead: 0 };
+    for (const row of countRows ?? []) {
+      const key = String(row.status) as keyof typeof counts;
+      if (key in counts) counts[key] = Number(row.n) || 0;
+    }
+    const [problemRows] = await db.query<OutboxRow[]>(
+      `SELECT * FROM hybrid_sync_outbox
+       WHERE tenant_id = ? AND status IN ('failed','dead')
+       ORDER BY updated_at DESC
+       LIMIT ?`,
+      [tenantId, Math.min(Math.max(1, problemLimit), 25)],
+    );
+    return {
+      ...counts,
+      recentProblems: (problemRows ?? []).map((r) => ({
+        id: r.id,
+        entityType: String(r.entity_type),
+        entityId: String(r.entity_id),
+        op: String(r.op),
+        status: String(r.status),
+        attemptCount: Number(r.attempt_count) || 0,
+        lastError: r.last_error,
+        updatedAt: isoOf(r.updated_at as string | Date),
+      })),
+    };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (/hybrid_sync_outbox|doesn't exist|ER_NO_SUCH_TABLE/i.test(msg)) return null;
+    throw err;
+  }
 }
 
 export async function markHybridOutboxStatus(

@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "@/components/auth/AuthProvider";
-import { Alert, Button, Dialog, Field, Input } from "@/components/bos";
+import { Alert, Badge, Button, Dialog, Field, Input } from "@/components/bos";
+import { withBasePath } from "@/lib/base-path";
 import { ims, type ImsSettings } from "@/lib/ims/api";
 import { bomQuotationStatusesSummary } from "@/lib/ims/bom-quotation-status";
 import { docRequiredFieldsSummary } from "@/lib/ims/doc-required-fields";
@@ -11,6 +12,8 @@ import { purchase } from "@/lib/ims/purchase";
 import { downloadWorkbook, settingsApi, type SheetSpec } from "@/lib/ims/settings";
 import { useIms, useImsAction } from "../core";
 import { SectionCard } from "./parts";
+
+type HybridStatus = Awaited<ReturnType<typeof settingsApi.hybridSyncStatus>>;
 
 async function itemsSheet(): Promise<SheetSpec> {
   const { items } = await ims.items({ includeInactive: true });
@@ -175,8 +178,30 @@ export function DataTab() {
   const stamp = session.today;
   const canItems = can("items") || can("reports") || can("settings");
   const canParties = can("suppliers") || can("sales") || can("po") || can("settings");
+  const canHybrid = can("settings") || can("integrations") || can("audit") || can("reports");
   const [clearOpen, setClearOpen] = useState(false);
   const [confirmName, setConfirmName] = useState("");
+  const [hybrid, setHybrid] = useState<HybridStatus | null>(null);
+  const [hybridErr, setHybridErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!canHybrid) return;
+    let cancelled = false;
+    void settingsApi
+      .hybridSyncStatus()
+      .then((row) => {
+        if (!cancelled) {
+          setHybrid(row);
+          setHybridErr(null);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) setHybridErr(err instanceof Error ? err.message : "Could not load Hybrid status");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [canHybrid]);
 
   const exportBook = (key: string, filename: string, build: () => Promise<SheetSpec[]>) =>
     run(
@@ -206,8 +231,57 @@ export function DataTab() {
       },
     );
 
+  const outbox = hybrid?.outbox;
+  const problemCount = (outbox?.failed ?? 0) + (outbox?.dead ?? 0);
+
   return (
     <>
+      {canHybrid ? (
+        <SectionCard
+          title="Hybrid sync status"
+          desc="Local outbox for Cloud ↔ On-Prem draft sync. Stock quantities and issued/confirmed documents stay on this site."
+        >
+          {hybridErr ? <Alert tone="coral" title="Could not load status">{hybridErr}</Alert> : null}
+          {!hybridErr && !hybrid ? <div className="ims-muted">Loading Hybrid status…</div> : null}
+          {hybrid && !hybrid.available ? (
+            <Alert tone="amber" title="Hybrid tables not installed">
+              Apply shared-erp migration 076 on this database, then enable the link under Subscription → On-Premise licenses.
+            </Alert>
+          ) : null}
+          {hybrid?.available && outbox ? (
+            <div style={{ display: "grid", gap: 12 }}>
+              <div className="ims-row" style={{ flexWrap: "wrap", gap: 8 }}>
+                <Badge tone={outbox.pending ? "amber" : "neutral"}>Pending {outbox.pending}</Badge>
+                <Badge tone="blue">Sent {outbox.sent}</Badge>
+                <Badge tone={outbox.failed ? "coral" : "neutral"}>Failed {outbox.failed}</Badge>
+                <Badge tone={outbox.dead ? "coral" : "neutral"}>Dead {outbox.dead}</Badge>
+              </div>
+              <p className="ims-muted" style={{ margin: 0 }}>
+                {hybrid.note}{" "}
+                <a href={withBasePath("/subscription#onprem-licenses")}>Open On-Premise licenses</a>
+              </p>
+              {problemCount > 0 ? (
+                <div style={{ display: "grid", gap: 8 }}>
+                  <strong>Recent failed / dead rows</strong>
+                  {outbox.recentProblems.map((row) => (
+                    <div key={row.id} className="ims-cell-stack" style={{ fontSize: 13 }}>
+                      <span>
+                        <Badge tone="coral">{row.status}</Badge> {row.entityType} · {row.op} · attempts {row.attemptCount}
+                      </span>
+                      <span className="ims-faint">{row.lastError || "No error detail stored"}</span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <Alert tone="emerald" title="Outbox healthy">
+                  No failed or dead Hybrid changes for this business.
+                </Alert>
+              )}
+            </div>
+          ) : null}
+        </SectionCard>
+      ) : null}
+
       <SectionCard title="Export data" desc="Excel workbooks for your accountant, a backup or bulk edits. Items and parties re-import from their own modules.">
         <div className="ims-export-grid">
           <div className="ims-export">
