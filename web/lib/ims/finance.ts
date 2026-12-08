@@ -916,6 +916,15 @@ export const finance = {
       `/invoices/${id}/send/email`,
       payload,
     ),
+  sendInvoiceEmailBatch: (invoiceIds: string[], subjectPrefix?: string | null) =>
+    post<{
+      ok: string[];
+      skipped: Array<{ id: string; reason: string }>;
+      failed: Array<{ id: string; error: string }>;
+      capped: boolean;
+      max: number;
+      hint?: string;
+    }>("/invoices/send/email-batch", { invoiceIds, subjectPrefix: subjectPrefix || undefined }),
   deleteInvoice: (id: string) => del(`/invoices/${id}`),
 
   recurringProfiles: () => get<{ profiles: RecurringProfile[] }>("/recurring-invoices"),

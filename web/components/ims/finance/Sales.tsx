@@ -122,6 +122,15 @@ function InvoiceList({ onOpen, onNew }: { onOpen: (id: string) => void; onNew: (
   const [printIds, setPrintIds] = useState<string[] | null>(null);
   const [irpBusy, setIrpBusy] = useState(false);
   const [irpResult, setIrpResult] = useState<{ ok: string[]; failed: Array<{ id: string; error: string }>; capped: boolean; max: number } | null>(null);
+  const [emailBusy, setEmailBusy] = useState(false);
+  const [emailResult, setEmailResult] = useState<{
+    ok: string[];
+    skipped: Array<{ id: string; reason: string }>;
+    failed: Array<{ id: string; error: string }>;
+    capped: boolean;
+    max: number;
+    hint?: string;
+  } | null>(null);
   const customers = usePartyOptions("customer");
   const state = useImsData(
     () =>
@@ -322,6 +331,53 @@ function InvoiceList({ onOpen, onNew }: { onOpen: (id: string) => void; onNew: (
                 >
                   {irpBusy ? "Pushing IRP…" : `Push IRP${liveSelected.size ? ` · ${Math.min(liveSelected.size, printPackMax)}` : ""}`}
                 </Button>
+                <Button
+                  size="sm"
+                  disabled={!liveSelected.size || emailBusy || irpBusy}
+                  onClick={() => {
+                    const selectedInvs = data.invoices.filter((i) => liveSelected.has(i.id) && i.status === "issued");
+                    const ids = selectedInvs.map((i) => i.id).slice(0, printPackMax);
+                    const skippedNotIssued = liveSelected.size - selectedInvs.length;
+                    if (!ids.length) {
+                      setEmailResult({
+                        ok: [],
+                        skipped: skippedNotIssued
+                          ? [{ id: "", reason: `${skippedNotIssued} selected invoice(s) are not issued` }]
+                          : [],
+                        failed: [{ id: "", error: "Nothing to email — select issued invoices" }],
+                        capped: false,
+                        max: printPackMax,
+                      });
+                      return;
+                    }
+                    setEmailBusy(true);
+                    void finance
+                      .sendInvoiceEmailBatch(ids)
+                      .then((r) => {
+                        const extraSkip =
+                          skippedNotIssued > 0
+                            ? [{ id: "", reason: `Skipped ${skippedNotIssued} not issued` }]
+                            : [];
+                        setEmailResult({
+                          ...r,
+                          skipped: [...extraSkip, ...r.skipped],
+                        });
+                        state.reload();
+                      })
+                      .catch((e) => {
+                        setEmailResult({
+                          ok: [],
+                          skipped: [],
+                          failed: [{ id: ids[0] ?? "", error: e instanceof Error ? e.message : "Batch email failed" }],
+                          capped: false,
+                          max: printPackMax,
+                        });
+                      })
+                      .finally(() => setEmailBusy(false));
+                  }}
+                >
+                  {emailBusy ? "Emailing…" : `Email${liveSelected.size ? ` · ${Math.min(liveSelected.size, printPackMax)}` : ""}`}
+                </Button>
               </div>
               <div className="ims-toolbar">
                 <PeriodSelect value={period} onChange={setPeriod} />
@@ -380,6 +436,40 @@ function InvoiceList({ onOpen, onNew }: { onOpen: (id: string) => void; onNew: (
                 )}
                 <div className="ims-row" style={{ marginTop: 16 }}>
                   <Button variant="primary" onClick={() => setIrpResult(null)}>
+                    Done
+                  </Button>
+                </div>
+              </Dialog>
+            ) : null}
+            {emailResult ? (
+              <Dialog open onClose={() => setEmailResult(null)} title="Batch invoice email">
+                <p className="ims-muted" style={{ marginTop: 0 }}>
+                  {emailResult.ok.length} queued · {emailResult.skipped.length} skipped · {emailResult.failed.length} failed
+                  {emailResult.capped ? ` · capped at ${emailResult.max}` : ""}
+                </p>
+                {emailResult.hint ? <p className="ims-muted">{emailResult.hint}</p> : null}
+                {emailResult.skipped.length || emailResult.failed.length ? (
+                  <ul style={{ margin: "8px 0 0", paddingLeft: 18, fontSize: 13 }}>
+                    {emailResult.skipped.slice(0, 15).map((s, i) => (
+                      <li key={`s-${s.id}-${i}`}>
+                        {s.id ? <code>{s.id.slice(0, 8)}</code> : null}
+                        {s.id ? " — " : null}
+                        {s.reason}
+                      </li>
+                    ))}
+                    {emailResult.failed.slice(0, 15).map((f, i) => (
+                      <li key={`f-${f.id}-${i}`}>
+                        {f.id ? <code>{f.id.slice(0, 8)}</code> : null}
+                        {f.id ? " — " : null}
+                        {f.error}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p style={{ marginBottom: 0 }}>Selected invoices were queued to Email Outbox.</p>
+                )}
+                <div className="ims-row" style={{ marginTop: 16 }}>
+                  <Button variant="primary" onClick={() => setEmailResult(null)}>
                     Done
                   </Button>
                 </div>

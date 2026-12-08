@@ -3035,6 +3035,112 @@ export function registerSales(router: Router, deps: ImsDeps): void {
     });
   });
 
+  /* Bulk email issued invoices that have a customer email — queue through Email Outbox. */
+  router.post("/invoices/send/email-batch", async (req, res) => {
+    const actor = actorOf(res);
+    requireAnyPerm(res, ["sales", "receivables"]);
+    const input = parse(
+      z.object({
+        invoiceIds: z.array(z.string().uuid()).min(1).max(200),
+        subjectPrefix: optText(80),
+      }),
+      req.body,
+    );
+    const settings = await getSettings(deps, actor.tenantId);
+    const max = Math.max(1, Math.min(200, settings.printPackMax ?? 25));
+    const ids = capBatchIds(input.invoiceIds, max);
+    const capped = input.invoiceIds.length > ids.length;
+
+    if (!deps.host.sendEmail) {
+      res.json({
+        ok: [],
+        skipped: ids.map((id) => ({ id, reason: "Email delivery is not configured on this host" })),
+        failed: [] as Array<{ id: string; error: string }>,
+        capped,
+        max,
+        hint: "Configure Email Outbox / webhook, or email invoices one-by-one with mailto fallback.",
+      });
+      return;
+    }
+
+    const ok: string[] = [];
+    const skipped: Array<{ id: string; reason: string }> = [];
+    const failed: Array<{ id: string; error: string }> = [];
+    const fromName = settings.businessName || undefined;
+    const fromEmail = settings.email || undefined;
+    const prefix = input.subjectPrefix?.trim() || null;
+
+    for (const id of ids) {
+      try {
+        const row = await loadInvoiceRow(deps.db, actor.tenantId, id);
+        if (row.status !== "issued") {
+          skipped.push({ id, reason: "Not issued" });
+          continue;
+        }
+        const to = String(row.party_email ?? "").trim();
+        if (!to || !to.includes("@")) {
+          skipped.push({ id, reason: "No customer email on file" });
+          continue;
+        }
+        const invoiceNo = row.invoice_no;
+        const subject = `${prefix ? `${prefix} · ` : ""}${invoiceNo} — ${settings.businessName || "Invoice"}`;
+        const body = [
+          `Dear ${row.customer_name},`,
+          "",
+          `Please find invoice ${invoiceNo} for ${formatINR(money(row.grand_total))}.`,
+          row.due_date ? `Due date: ${isoOf(row.due_date)}.` : null,
+          "",
+          "Thank you.",
+          settings.businessName || "",
+        ]
+          .filter((line) => line != null)
+          .join("\n");
+
+        const result = await deps.host.sendEmail(actor, actor.tenantId, {
+          toolId: "imsdealer",
+          entityType: "invoice",
+          entityId: row.id,
+          refNo: invoiceNo,
+          to,
+          subject,
+          body,
+          fromName,
+          fromEmail,
+          replyTo: fromEmail,
+          kind: "ims.invoice.send.batch",
+          queueOnly: true,
+          meta: { invoiceId: row.id, invoiceNo, batch: true },
+        });
+        if (result.error) {
+          failed.push({ id, error: result.error });
+          continue;
+        }
+        await addActivity(deps.db, actor, {
+          invoiceId: row.id,
+          partyId: row.customer_id,
+          partyName: row.customer_name,
+          kind: "note",
+          channel: "email",
+          message: `Batch emailed to ${to}`,
+        });
+        ok.push(id);
+      } catch (err) {
+        failed.push({ id, error: err instanceof Error ? err.message : "Send failed" });
+      }
+    }
+
+    if (ok.length) {
+      await recordEvent(deps, actor, {
+        type: "invoice.send.email.batch",
+        entityType: "invoice",
+        entityId: ok[0]!,
+        summary: `Batch emailed ${ok.length} invoice(s)${skipped.length || failed.length ? ` · ${skipped.length} skipped · ${failed.length} failed` : ""}`,
+      });
+    }
+
+    res.json({ ok, skipped, failed, capped, max });
+  });
+
   router.post("/receivables/assign", async (req, res) => {
     const actor = actorOf(res);
     requirePerm(res, "receivables");
