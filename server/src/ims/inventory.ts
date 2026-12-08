@@ -37,6 +37,7 @@ import { getSettings } from "./settings.js";
 import { stockCheckAutoApproves } from "./module-configs.js";
 import { nextDocNo, postMovement, type PostedMovement } from "./stock.js";
 import { loadStockSignals, serialsAvgCost, syncSerializedItemCost } from "./stock-state.js";
+import { applyBillVendorCredit } from "./payables.js";
 
 /* ---------- Items ---------- */
 
@@ -590,6 +591,25 @@ const mapReturn = (r: ReturnRow) => ({
   createdByName: r.created_by_name,
   createdAt: tsOf(r.created_at),
 });
+
+/** Resolve supplier bill by id or bill_no and apply vendor credit (debit note). */
+async function applyVendorCreditFromReturn(
+  conn: Parameters<typeof applyBillVendorCredit>[0],
+  tenantId: number,
+  opts: { refDocId: string | null; refDocNo: string | null; amount: number },
+): Promise<void> {
+  let billId = opts.refDocId;
+  if (!billId && opts.refDocNo) {
+    const hit = await one<{ id: string }>(
+      conn,
+      `SELECT id FROM ims_bills WHERE tenant_id = :tenantId AND (bill_no = :no OR supplier_bill_no = :no) AND status <> 'cancelled' ORDER BY bill_date DESC LIMIT 1`,
+      { tenantId, no: opts.refDocNo },
+    );
+    billId = hit?.id ?? null;
+  }
+  if (!billId) return;
+  await applyBillVendorCredit(conn, tenantId, billId, opts.amount);
+}
 
 const ReturnInput = z.object({
   kind: z.enum(["customer", "supplier"]),
@@ -2088,6 +2108,7 @@ export function registerInventory(router: Router, deps: ImsDeps): void {
         }
       }
       const total = round2(lines.reduce((s, l) => s + l.amount, 0));
+      const refundAmount = refundAmountFor(input.refundStatus, total, input.refundAmount);
       await exec(
         conn,
         `INSERT INTO ims_returns (id, tenant_id, return_no, kind, status, party_id, party_name, ref_doc_id, ref_doc_no, return_date, \`lines\`, total, reason, disposition, refund_status, refund_amount, notes, created_by, created_by_name)
@@ -2107,12 +2128,19 @@ export function registerInventory(router: Router, deps: ImsDeps): void {
           reason: input.reason ?? null,
           disposition: input.disposition,
           refundStatus: input.refundStatus,
-          refundAmount: refundAmountFor(input.refundStatus, total, input.refundAmount),
+          refundAmount,
           notes: input.notes ?? null,
           userId: actor.userId,
           userName: actor.name ?? actor.email,
         },
       );
+      if (input.kind === "supplier" && input.refundStatus === "credit_note" && refundAmount > 0.005) {
+        await applyVendorCreditFromReturn(conn, actor.tenantId, {
+          refDocId: input.refDocId ?? null,
+          refDocNo: input.refDocNo ?? null,
+          amount: refundAmount,
+        });
+      }
       return { returnNo, total };
     });
     await recordEvent(deps, actor, {
@@ -2132,12 +2160,24 @@ export function registerInventory(router: Router, deps: ImsDeps): void {
     if (!row) throw notFound("Return");
     if (row.status === "cancelled") throw conflict("This return is cancelled");
     const input = parse(z.object({ refundStatus: z.enum(["none", "pending", "refunded", "credit_note"]).optional(), refundAmount: z.coerce.number().min(0).max(1e12).optional(), notes: optText(2000) }), req.body);
+    const prevStatus = row.refund_status;
+    const nextStatus = input.refundStatus ?? row.refund_status;
+    const nextAmount = input.refundAmount != null ? round2(input.refundAmount) : round2(money(row.refund_amount));
     await exec(
       deps.db,
       `UPDATE ims_returns SET refund_status = COALESCE(:refundStatus, refund_status), refund_amount = COALESCE(:refundAmount, refund_amount), notes = COALESCE(:notes, notes)
        WHERE tenant_id = :tenantId AND id = :id`,
       { tenantId: actor.tenantId, id: row.id, refundStatus: input.refundStatus ?? null, refundAmount: input.refundAmount ?? null, notes: input.notes ?? null },
     );
+    if (row.kind === "supplier" && nextStatus === "credit_note" && prevStatus !== "credit_note" && nextAmount > 0.005) {
+      await tx(deps.db, async (conn) => {
+        await applyVendorCreditFromReturn(conn, actor.tenantId, {
+          refDocId: row.ref_doc_id,
+          refDocNo: row.ref_doc_no,
+          amount: nextAmount,
+        });
+      });
+    }
     await recordEvent(deps, actor, { type: "return.updated", entityType: "return", entityId: row.id, summary: `Updated return ${row.return_no}${input.refundStatus ? ` — refund ${input.refundStatus.replace("_", " ")}` : ""}` });
     const next = await one<ReturnRow>(deps.db, `SELECT * FROM ims_returns WHERE tenant_id = :tenantId AND id = :id`, { tenantId: actor.tenantId, id: row.id });
     res.json({ return: next ? mapReturn(next) : null });

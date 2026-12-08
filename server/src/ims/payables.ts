@@ -51,6 +51,7 @@ export type BillRow = {
   fx_rate?: string | number | null;
   fx_base_total?: string | number | null;
   amount_paid: string;
+  credit_applied?: string | number | null;
   hold_reason: string | null;
   scheduled_on: unknown;
   pay_method: string | null;
@@ -74,8 +75,9 @@ export function mapBill(r: BillRow, today: string, opts: boolean | { withLines?:
   const withLines = Boolean(o.withLines);
   const grandTotal = round2(money(r.grand_total));
   const amountPaid = round2(money(r.amount_paid));
+  const creditApplied = round2(money(r.credit_applied ?? 0));
   const dueDate = r.due_date ? isoOf(r.due_date) : null;
-  const base = { status: r.status, grandTotal, amountPaid, dueDate };
+  const base = { status: r.status, grandTotal, amountPaid, creditApplied, dueDate };
   const balance = billBalance(base);
   const lines = json<ImsLine[] | null>(r.lines, null);
   return {
@@ -99,6 +101,7 @@ export function mapBill(r: BillRow, today: string, opts: boolean | { withLines?:
     fxRate: r.fx_rate == null ? 1 : Number(money(r.fx_rate).toFixed(8)),
     fxBaseTotal: r.fx_base_total == null ? grandTotal : round2(money(r.fx_base_total)),
     amountPaid,
+    creditApplied,
     balance,
     status: r.status as (typeof BILL_STATUSES)[number],
     displayStatus: billDisplayStatus(base, today),
@@ -230,13 +233,44 @@ async function payBill(conn: PoolConnection, actor: ImsActor, row: BillRow, p: {
     notes: p.notes,
   });
   const paid = round2(money(row.amount_paid) + p.amount);
-  const settled = paid + 0.005 >= money(row.grand_total);
+  const creditApplied = round2(money(row.credit_applied ?? 0));
+  const settled = paid + creditApplied + 0.005 >= money(row.grand_total);
   await exec(
     conn,
     `UPDATE ims_bills SET amount_paid = :paid, pay_method = :method ${settled ? ", status = 'approved', scheduled_on = NULL" : ""} ${p.runId ? ", run_id = :runId" : ""}
      WHERE tenant_id = :tenantId AND id = :id`,
     { tenantId: actor.tenantId, id: row.id, paid, method: p.method, runId: p.runId ?? null },
   );
+}
+
+/** Apply a supplier debit-note / vendor credit against an open bill (caps at remaining balance). */
+export async function applyBillVendorCredit(
+  conn: Queryable,
+  tenantId: number,
+  billId: string,
+  amount: number,
+): Promise<number> {
+  const row = await one<BillRow>(conn, `SELECT * FROM ims_bills WHERE tenant_id = :tenantId AND id = :id LIMIT 1 FOR UPDATE`, {
+    tenantId,
+    id: billId,
+  });
+  if (!row || row.status === "cancelled") return 0;
+  const bal = billBalance({
+    status: row.status,
+    grandTotal: money(row.grand_total),
+    amountPaid: money(row.amount_paid),
+    creditApplied: money(row.credit_applied ?? 0),
+  });
+  const apply = round2(Math.min(Math.max(0, amount), bal));
+  if (apply <= 0.005) return 0;
+  const creditApplied = round2(money(row.credit_applied ?? 0) + apply);
+  const settled = money(row.amount_paid) + creditApplied + 0.005 >= money(row.grand_total);
+  await exec(
+    conn,
+    `UPDATE ims_bills SET credit_applied = :creditApplied${settled ? ", scheduled_on = NULL" : ""} WHERE tenant_id = :tenantId AND id = :id`,
+    { tenantId, id: billId, creditApplied },
+  );
+  return apply;
 }
 
 type RunRow = {
@@ -313,18 +347,18 @@ export function registerPayables(router: Router, deps: ImsDeps): void {
     const k = await one<{ payable: string | null; overdue: string | null; overdue_n: string | null; week: string | null; week_n: string | null; scheduled: string | null; scheduled_n: string | null; hold: string | null; hold_n: string | null; pending: string | null; pending_n: string | null }>(
       deps.db,
       `SELECT
-         SUM(grand_total - amount_paid) AS payable,
-         SUM(CASE WHEN due_date < :today THEN grand_total - amount_paid ELSE 0 END) AS overdue,
+         SUM(grand_total - amount_paid - COALESCE(credit_applied, 0)) AS payable,
+         SUM(CASE WHEN due_date < :today THEN grand_total - amount_paid - COALESCE(credit_applied, 0) ELSE 0 END) AS overdue,
          SUM(CASE WHEN due_date < :today THEN 1 ELSE 0 END) AS overdue_n,
-         SUM(CASE WHEN due_date BETWEEN :today AND :weekEnd THEN grand_total - amount_paid ELSE 0 END) AS week,
+         SUM(CASE WHEN due_date BETWEEN :today AND :weekEnd THEN grand_total - amount_paid - COALESCE(credit_applied, 0) ELSE 0 END) AS week,
          SUM(CASE WHEN due_date BETWEEN :today AND :weekEnd THEN 1 ELSE 0 END) AS week_n,
-         SUM(CASE WHEN status = 'scheduled' THEN grand_total - amount_paid ELSE 0 END) AS scheduled,
+         SUM(CASE WHEN status = 'scheduled' THEN grand_total - amount_paid - COALESCE(credit_applied, 0) ELSE 0 END) AS scheduled,
          SUM(CASE WHEN status = 'scheduled' THEN 1 ELSE 0 END) AS scheduled_n,
-         SUM(CASE WHEN status = 'on_hold' THEN grand_total - amount_paid ELSE 0 END) AS hold,
+         SUM(CASE WHEN status = 'on_hold' THEN grand_total - amount_paid - COALESCE(credit_applied, 0) ELSE 0 END) AS hold,
          SUM(CASE WHEN status = 'on_hold' THEN 1 ELSE 0 END) AS hold_n,
-         SUM(CASE WHEN status = 'pending_approval' THEN grand_total - amount_paid ELSE 0 END) AS pending,
+         SUM(CASE WHEN status = 'pending_approval' THEN grand_total - amount_paid - COALESCE(credit_applied, 0) ELSE 0 END) AS pending,
          SUM(CASE WHEN status = 'pending_approval' THEN 1 ELSE 0 END) AS pending_n
-       FROM ims_bills WHERE tenant_id = :tenantId AND status <> 'cancelled' AND grand_total - amount_paid > 0.005`,
+       FROM ims_bills WHERE tenant_id = :tenantId AND status <> 'cancelled' AND grand_total - amount_paid - COALESCE(credit_applied, 0) > 0.005`,
       { tenantId: actor.tenantId, today, weekEnd: addDaysISO(today, settings.apDueSoonDays) },
     );
     const paidMonth = await one<{ total: string | null; n: string | null }>(deps.db, `SELECT SUM(amount) AS total, COUNT(*) AS n FROM ims_payments WHERE tenant_id = :tenantId AND direction = 'out' AND paid_on >= :monthStart`, {
@@ -567,7 +601,16 @@ export function registerPayables(router: Router, deps: ImsDeps): void {
     const input = parse(z.object({ date: isoDate, method: z.enum(PAY_METHODS).default("bank") }), req.body);
     const row = await loadBillRow(deps.db, actor.tenantId, req.params.id);
     if (!billPayable(row.status)) throw conflict(row.status === "pending_approval" ? "Approve the bill before scheduling payment" : row.status === "on_hold" ? "Release the hold before scheduling payment" : "Cancelled bills can't be scheduled");
-    if (billBalance({ status: row.status, grandTotal: money(row.grand_total), amountPaid: money(row.amount_paid) }) <= 0.005) throw conflict("This bill is already paid");
+    if (
+      billBalance({
+        status: row.status,
+        grandTotal: money(row.grand_total),
+        amountPaid: money(row.amount_paid),
+        creditApplied: money(row.credit_applied ?? 0),
+      }) <= 0.005
+    ) {
+      throw conflict("This bill is already paid");
+    }
     await exec(deps.db, `UPDATE ims_bills SET status = 'scheduled', scheduled_on = :date, pay_method = :method WHERE tenant_id = :tenantId AND id = :id`, {
       tenantId: actor.tenantId,
       id: row.id,
@@ -618,7 +661,12 @@ export function registerPayables(router: Router, deps: ImsDeps): void {
     const row = await tx(deps.db, async (conn) => {
       const r = await loadBillRow(conn, actor.tenantId, req.params.id, true);
       if (!billPayable(r.status)) throw conflict(r.status === "pending_approval" ? "Approve the bill before paying it" : r.status === "on_hold" ? "Release the hold before paying" : "Cancelled bills can't be paid");
-      const balance = billBalance({ status: r.status, grandTotal: money(r.grand_total), amountPaid: money(r.amount_paid) });
+      const balance = billBalance({
+        status: r.status,
+        grandTotal: money(r.grand_total),
+        amountPaid: money(r.amount_paid),
+        creditApplied: money(r.credit_applied ?? 0),
+      });
       if (input.amount > balance + 0.005) throw badRequest(`That's more than the balance due (${formatINR(balance)})`);
       await assertDayOpen(conn, actor.tenantId, date);
       await payBill(conn, actor, r, { ...input, date });
@@ -678,7 +726,15 @@ export function registerPayables(router: Router, deps: ImsDeps): void {
       const blocked = bills.filter((b) => !billPayable(b.status));
       if (blocked.length) throw conflict(`These bills aren't approved for payment: ${blocked.map((b) => b.bill_no).join(", ")}`);
       const payable = bills
-        .map((b) => ({ row: b, balance: billBalance({ status: b.status, grandTotal: money(b.grand_total), amountPaid: money(b.amount_paid) }) }))
+        .map((b) => ({
+          row: b,
+          balance: billBalance({
+            status: b.status,
+            grandTotal: money(b.grand_total),
+            amountPaid: money(b.amount_paid),
+            creditApplied: money(b.credit_applied ?? 0),
+          }),
+        }))
         .filter((b) => b.balance > 0.005);
       if (!payable.length) throw badRequest("Every selected bill is already paid");
       const total = round2(payable.reduce((s, b) => s + b.balance, 0));
@@ -744,7 +800,12 @@ export function registerPayables(router: Router, deps: ImsDeps): void {
       let count = 0;
       for (const b of bills) {
         if (!billPayable(b.status)) continue;
-        const balance = billBalance({ status: b.status, grandTotal: money(b.grand_total), amountPaid: money(b.amount_paid) });
+        const balance = billBalance({
+          status: b.status,
+          grandTotal: money(b.grand_total),
+          amountPaid: money(b.amount_paid),
+          creditApplied: money(b.credit_applied ?? 0),
+        });
         if (balance <= 0.005) continue;
         await payBill(conn, actor, b, { amount: balance, method: (PAY_METHODS as readonly string[]).includes(run.method) ? (run.method as PayMethod) : "bank", reference: input.reference ?? run.reference ?? run.run_no, date: paidOn, runId: run.id, notes: `Payment run ${run.run_no}` });
         total = round2(total + balance);

@@ -182,6 +182,14 @@ describe("receivables & payables", () => {
     expect(arPriority(45, { critical: 60, high: 40, medium: 20 })).toBe("HIGH");
   });
 
+  it("applies vendor credit to bill balance", async () => {
+    const { billBalance, billDisplayStatus } = await import("./logic.js");
+    expect(billBalance({ status: "approved", grandTotal: 1000, amountPaid: 200, creditApplied: 300 })).toBe(500);
+    expect(billBalance({ status: "cancelled", grandTotal: 1000, amountPaid: 0, creditApplied: 0 })).toBe(0);
+    expect(billDisplayStatus({ status: "approved", grandTotal: 1000, amountPaid: 0, creditApplied: 1000, dueDate: "2026-10-20" }, "2026-10-12")).toBe("paid");
+    expect(billDisplayStatus({ status: "approved", grandTotal: 1000, amountPaid: 0, creditApplied: 100, dueDate: "2026-10-20" }, "2026-10-12")).toBe("partial");
+  });
+
   it("derives invoice display status", () => {
     const base = { status: "issued", grandTotal: 1000, amountPaid: 0, dueDate: "2026-10-01" };
     expect(invoiceDisplayStatus({ ...base, status: "draft" }, "2026-10-12")).toBe("draft");

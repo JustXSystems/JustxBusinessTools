@@ -5,7 +5,7 @@ import { Alert, Button, Dialog, Field, FormGrid, Input, Segmented, Select, Switc
 import type { PartyOption } from "@/lib/ims/api";
 import { BILL_BADGE, commonCurrenciesFor, finance, fxPreview, gstStateName, intraStateFor, methodLabel, normalizeCurrencyCode, parseCurrencyCode, RUN_BADGE, type BillInput, type ImsBill, type PaymentRun, type PayMethod } from "@/lib/ims/finance";
 import { addDaysISO, computeTotals, dateLabel, downloadCsv, inrExact, moneyFmt, num, round2 } from "@/lib/ims/format";
-import { Loaded, StatusBadge, useIms, useImsAction, useImsData } from "../core";
+import { Loaded, StatusBadge, useIms, useImsAction, useImsData, usePrint } from "../core";
 import { lineKey, LineEditor, toLineInputs, type EditableLine } from "../shared/LineEditor";
 import { fillRelated, ForceRelatedToggle, PartySelect } from "../shared/pickers";
 import { ConfirmDialog, KeyValues, MethodSelect, Stats } from "./shared";
@@ -377,17 +377,20 @@ export function exportRunCsv(run: PaymentRun, bills: ImsBill[]) {
 }
 
 export function RunDetailDialog({ runId, today, canPay, onClose, onOpenBill }: { runId: string; today: string; canPay: boolean; onClose: () => void; onOpenBill: (id: string) => void }) {
+  const { session } = useIms();
   const { run, busy } = useImsAction();
+  const print = usePrint();
   const state = useImsData(() => finance.paymentRun(runId), [runId]);
   const [paying, setPaying] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const [printing, setPrinting] = useState(false);
   const [paidOn, setPaidOn] = useState(today);
   const [reference, setReference] = useState("");
   const r = state.data?.run ?? null;
   return (
     <>
       <Dialog
-        open={!paying && !cancelling}
+        open={!paying && !cancelling && !printing}
         onClose={onClose}
         title={r ? `Payment run ${r.runNo}` : "Payment run"}
         wide
@@ -396,6 +399,9 @@ export function RunDetailDialog({ runId, today, canPay, onClose, onOpenBill }: {
             <>
               <Button variant="ghost" icon="download" onClick={() => state.data && exportRunCsv(state.data.run, state.data.bills)}>
                 Bank CSV
+              </Button>
+              <Button variant="ghost" icon="printer" onClick={() => setPrinting(true)} disabled={!state.data?.bills.length}>
+                Remittance
               </Button>
               {canPay && r.status === "scheduled" ? (
                 <>
@@ -520,6 +526,72 @@ export function RunDetailDialog({ runId, today, canPay, onClose, onOpenBill }: {
           }
         }}
       />
+      {printing && state.data ? (
+        <Dialog
+          open
+          onClose={() => setPrinting(false)}
+          title={`Remittance · ${state.data.run.runNo}`}
+          description="Payment advice for this run — print or save as PDF."
+          wide
+          actions={
+            <>
+              <Button variant="ghost" onClick={() => setPrinting(false)}>
+                Close
+              </Button>
+              <Button variant="primary" icon="printer" onClick={print}>
+                Print
+              </Button>
+            </>
+          }
+        >
+          <div className="fin-remittance" style={{ padding: 8 }}>
+            <div style={{ marginBottom: 16 }}>
+              <div className="ims-strong" style={{ fontSize: 18 }}>
+                {session.settings.businessName || "Payment advice"}
+              </div>
+              <div className="ims-muted" style={{ fontSize: 13 }}>
+                Remittance / payment advice · {state.data.run.runNo} · {dateLabel(state.data.run.runDate)} · {methodLabel(state.data.run.method)}
+                {state.data.run.reference ? ` · Ref ${state.data.run.reference}` : ""}
+              </div>
+            </div>
+            <table className="fin-table" style={{ width: "100%" }}>
+              <thead>
+                <tr>
+                  <th>Supplier</th>
+                  <th>Bill</th>
+                  <th>Supplier bill</th>
+                  <th className="is-num">Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                {state.data.bills.map((b) => (
+                  <tr key={b.id}>
+                    <td>{b.supplierName}</td>
+                    <td>{b.billNo}</td>
+                    <td>{b.supplierBillNo || "—"}</td>
+                    <td className="is-num">
+                      {inrExact(state.data!.run.status === "paid" ? b.amountPaid || b.grandTotal - (b.creditApplied ?? 0) : b.balance)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td colSpan={3} className="ims-strong">
+                    Total
+                  </td>
+                  <td className="is-num ims-strong">{inrExact(state.data.run.total)}</td>
+                </tr>
+              </tfoot>
+            </table>
+            {state.data.run.notes ? (
+              <p className="ims-muted" style={{ marginTop: 12, fontSize: 13 }}>
+                Notes: {state.data.run.notes}
+              </p>
+            ) : null}
+          </div>
+        </Dialog>
+      ) : null}
     </>
   );
 }

@@ -557,6 +557,7 @@ export type ImsBill = {
   fxRate: number;
   fxBaseTotal: number;
   amountPaid: number;
+  creditApplied: number;
   balance: number;
   status: BillStatus;
   displayStatus: BillDisplayStatus;

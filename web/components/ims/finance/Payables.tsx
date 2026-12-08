@@ -485,6 +485,9 @@ function BillBody({ detail }: { detail: BillDetail }) {
               items={[
                 { label: "Total", value: billMoney(b, b.grandTotal) },
                 { label: "Paid", value: billMoney(b, b.amountPaid), tone: b.amountPaid > 0 ? "emerald" : null },
+                ...(b.creditApplied > 0.005
+                  ? [{ label: "Vendor credit", value: billMoney(b, b.creditApplied), tone: "blue" as const }]
+                  : []),
                 { label: "Balance", value: billMoney(b, b.balance), tone: b.priority === "OVERDUE" && open ? "coral" : open ? "amber" : null },
               ]}
             />
