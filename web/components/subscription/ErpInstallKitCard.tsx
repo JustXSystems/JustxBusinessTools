@@ -365,10 +365,10 @@ export function ErpInstallKitCard({
                 <img src={justxLogo} alt="Justxsystems" width={32} height={32} style={ICON_32} className="rounded object-contain" />
               </div>
               <div className="space-y-1">
-                <h2 className="text-lg font-bold tracking-tight text-white">On-Premise ERP Installation Kit</h2>
+                <h2 className="text-lg font-bold tracking-tight text-white">Install On-Premise ERP</h2>
                 <p className="max-w-2xl text-xs sm:text-sm text-slate-300">
-                  Install your subscribed ERP on your own server: pick the edition and OS, then download the kit or copy a
-                  one-line command.
+                  Put your licensed IMS, BOS, or Suite on your own server. Choose the edition and OS, then download the
+                  kit or copy a one-line install command.
                 </p>
               </div>
             </div>

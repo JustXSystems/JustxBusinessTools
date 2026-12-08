@@ -132,11 +132,11 @@ export function CategoryTierComparison({
     <section className="sub-tier-matrix card" aria-label="Workspace tier comparison">
       <div className="sub-tier-matrix-head">
         <div>
-          <p className="card-label">Workspace categories</p>
-          <h2>Built for every stage — Personal, Business &amp; Enterprise</h2>
+          <p className="card-label">Workspace type</p>
+          <h2>Personal, Business, or Enterprise</h2>
           <p className="muted">
-            Your workspace tier adjusts automatically from your GSTIN and branch count — no forced upgrades or hidden
-            seat fees.
+            Your type follows your GSTIN and branch count automatically. There are no forced upgrades or hidden seat
+            fees.
           </p>
         </div>
         {annualEnabled ? (

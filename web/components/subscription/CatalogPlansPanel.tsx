@@ -29,9 +29,12 @@ export function CatalogPlansPanel({
   return (
     <section className="tm-catalog-plans" aria-label="Subscription plans">
       <div className="tm-catalog-plans-head">
-        <p className="card-label">Catalog plans</p>
-        <h2>Freemium vs All Tools Pack</h2>
-        <p className="muted">Prices and features come from Admin → Subscriptions (live catalog plans).</p>
+        <p className="card-label">Workspace plans</p>
+        <h2>Start free, or unlock every tool</h2>
+        <p className="muted">
+          Freemium lets you try tools with a record limit. All Tools Pack removes the cap and licenses every paid tool
+          for this workspace.
+        </p>
       </div>
       <div className="tm-catalog-plans-grid">
         {visible.map((plan) => {
@@ -61,14 +64,14 @@ export function CatalogPlansPanel({
                 <strong>{displayPrice > 0 ? formatInr(displayPrice) : "₹0"}</strong>
                 <span>
                   {unlimited
-                    ? `list ${cycleLabel}`
+                    ? `Listed price ${cycleLabel}`
                     : plan.recordLimit != null
-                      ? `${plan.recordLimit} records / tool freemium cap`
-                      : "Freemium record cap"}
+                      ? `Up to ${plan.recordLimit} records per tool on Freemium`
+                      : "Limited records per tool on Freemium"}
                 </span>
               </div>
               {(plan.trialDays ?? 0) > 0 ? (
-                <p className="tm-card-note">{plan.trialDays}-day trial when assigned by admin</p>
+                <p className="tm-card-note">{plan.trialDays}-day trial available when your admin assigns this plan</p>
               ) : null}
               {plan.features?.length ? (
                 <ul>
@@ -80,11 +83,11 @@ export function CatalogPlansPanel({
               <footer>
                 {unlimited ? (
                   <Link href="/subscription?tab=packs" className="btn btn-primary btn-sm">
-                    View All Tools Pack
+                    See All Tools Pack
                   </Link>
                 ) : (
                   <Link href="/subscription?tab=discover" className="btn btn-secondary btn-sm">
-                    Browse tools
+                    Browse free tools
                   </Link>
                 )}
               </footer>

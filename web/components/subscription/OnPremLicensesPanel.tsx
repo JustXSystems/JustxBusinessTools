@@ -219,14 +219,15 @@ export function OnPremLicensesPanel({
     >
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
         <div>
-          <h2 style={{ margin: 0, fontSize: 18 }}>On-Premise ERP Server Licenses</h2>
+          <h2 style={{ margin: 0, fontSize: 18 }}>Your On-Premise server licenses</h2>
           <p className="muted" style={{ margin: "4px 0 0", fontSize: 13 }}>
-            Self-hosted IMS, BOS, and Suite appliances verified online against your Justxsystems account.
+            Servers that run IMS, BOS, or Suite on your network. Each license checks in online with this Justxsystems
+            account.
           </p>
         </div>
         {publicKey ? (
           <button type="button" className="btn btn-secondary btn-sm" onClick={() => void copyPublicKey()}>
-            Copy Ed25519 Public Key ({publicKey.kid})
+            Copy license public key ({publicKey.kid})
           </button>
         ) : null}
       </div>

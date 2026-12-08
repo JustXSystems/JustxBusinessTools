@@ -37,15 +37,15 @@ type Props = {
 const SCOPE_COPY: Record<MigrationScope, { title: string; desc: string }> = {
   suite: {
     title: "IMS + BOS (Suite)",
-    desc: "Full portable ERP cutover — both products plus shared parties.",
+    desc: "Move both products together, including shared customers and suppliers.",
   },
   ims: {
     title: "IMS only",
-    desc: "Inventory / sales / dealers. Shared parties upsert; BOS data untouched.",
+    desc: "Inventory, sales, and dealers. Shared parties update safely; BOS data stays as-is.",
   },
   bos: {
     title: "BOS only",
-    desc: "Operations / HR. Shared parties upsert; IMS data untouched.",
+    desc: "Operations and HR. Shared parties update safely; IMS data stays as-is.",
   },
 };
 
@@ -285,12 +285,12 @@ export function TenantMigrationWizard({ surface, tenantId, compact }: Props) {
   return (
     <section className="tmig" data-compact={compact ? "1" : undefined} aria-label="ERP data migration wizard">
       <header className="tmig-head">
-        <p className="tmig-kicker">Portable cutover · AES-256-GCM</p>
-        <h2 className="tmig-title">ERP Data Migration</h2>
+        <p className="tmig-kicker">Secure one-time transfer</p>
+        <h2 className="tmig-title">Move ERP data</h2>
         <p className="tmig-sub">
-          Move <strong>IMS</strong>, <strong>BOS</strong>, or <strong>Suite</strong> business rows between{" "}
-          <strong>{hereLabel}</strong> and <strong>{peerLabel}</strong>. Users, seats, billing, and licenses never
-          leave their home. One-shot clone/cutover — not live Hybrid sync.
+          Transfer <strong>IMS</strong>, <strong>BOS</strong>, or <strong>Suite</strong> business data between{" "}
+          <strong>{hereLabel}</strong> and <strong>{peerLabel}</strong>. Users, seats, billing, and licenses stay where
+          they are. This is a one-time move — not live Hybrid sync.
         </p>
         <div style={{ marginTop: 10 }}>
           <Button
@@ -303,7 +303,7 @@ export function TenantMigrationWizard({ surface, tenantId, compact }: Props) {
               );
             }}
           >
-            Export migration audit CSV
+            Download audit log (CSV)
           </Button>
         </div>
       </header>
@@ -337,9 +337,9 @@ export function TenantMigrationWizard({ surface, tenantId, compact }: Props) {
                 resetResults();
               }}
             >
-              <span className="tmig-choice-title">{hereLabel} → {peerLabel}</span>
+              <span className="tmig-choice-title">Export from {hereLabel}</span>
               <span className="tmig-choice-desc">
-                Export a sealed `.jbt-tenant.enc` archive from this workspace.
+                Create a password-protected archive to take to {peerLabel}.
               </span>
             </button>
             <button
@@ -350,9 +350,9 @@ export function TenantMigrationWizard({ surface, tenantId, compact }: Props) {
                 resetResults();
               }}
             >
-              <span className="tmig-choice-title">{peerLabel} → {hereLabel}</span>
+              <span className="tmig-choice-title">Import into {hereLabel}</span>
               <span className="tmig-choice-desc">
-                Inspect, dry-run, then apply an archive into this workspace (tenant id remapped safely).
+                Open an archive from {peerLabel}, preview the changes, then apply them here.
               </span>
             </button>
           </div>
@@ -409,7 +409,7 @@ export function TenantMigrationWizard({ surface, tenantId, compact }: Props) {
               ) : null}
             </>
           ) : (
-            <p className="tmig-sub">{busy ? "Scanning portable tables…" : "No preflight yet."}</p>
+            <p className="tmig-sub">{busy ? "Counting rows for this product…" : "Choose a product to see row counts."}</p>
           )}
 
           <div className="tmig-actions">
@@ -417,7 +417,7 @@ export function TenantMigrationWizard({ surface, tenantId, compact }: Props) {
               Back
             </Button>
             <Button variant="secondary" onClick={() => void loadPreflight(scope)} disabled={busy}>
-              Refresh counts
+              Refresh row counts
             </Button>
             <Button variant="primary" onClick={() => setStep("secure")} disabled={busy || !preflight}>
               Continue
@@ -429,7 +429,7 @@ export function TenantMigrationWizard({ surface, tenantId, compact }: Props) {
       {step === "secure" ? (
         <div className="tmig-panel" key="secure">
           <div className="tmig-field-row">
-            <Field label={`Archive passphrase (min ${MIGRATION_MIN_PASSPHRASE} characters)`}>
+            <Field label={`Archive password (at least ${MIGRATION_MIN_PASSPHRASE} characters)`}>
               {({ id }) => (
                 <Input
                   id={id}
@@ -437,12 +437,12 @@ export function TenantMigrationWizard({ surface, tenantId, compact }: Props) {
                   autoComplete="new-password"
                   value={passphrase}
                   onChange={(e) => setPassphrase(e.target.value)}
-                  placeholder="Strong shared secret for this cutover only"
+                  placeholder="Choose a strong password you will share only for this move"
                 />
               )}
             </Field>
             {direction === "export" ? (
-              <Field label="Confirm passphrase">
+              <Field label="Confirm password">
                 {({ id }) => (
                   <Input
                     id={id}
@@ -455,7 +455,7 @@ export function TenantMigrationWizard({ surface, tenantId, compact }: Props) {
               </Field>
             ) : (
               <div className="tmig-file">
-                <strong style={{ fontSize: 13 }}>Encrypted archive (.jbt-tenant.enc)</strong>
+                <strong style={{ fontSize: 13 }}>Choose the encrypted archive (.jbt-tenant.enc)</strong>
                 <input
                   type="file"
                   accept=".enc,.jbt-tenant.enc,application/octet-stream"
@@ -479,8 +479,8 @@ export function TenantMigrationWizard({ surface, tenantId, compact }: Props) {
                   onChange={(e) => setReplaceExisting(e.target.checked)}
                 />
                 <span>
-                  Replace existing rows for matching tables before import. IMS-only / BOS-only never wipe the other
-                  product; shared parties are upserted (not deleted) unless the archive is Suite.
+                  Clear matching tables on this workspace before importing. IMS-only or BOS-only never deletes the other
+                  product. Shared customers/suppliers are updated in place (not wiped) unless the archive is Suite.
                 </span>
               </label>
             </>
@@ -489,8 +489,8 @@ export function TenantMigrationWizard({ surface, tenantId, compact }: Props) {
           {!passphraseOk && passphrase.length > 0 ? (
             <p className="tmig-sub">
               {passphrase.length < MIGRATION_MIN_PASSPHRASE
-                ? `Passphrase needs ${MIGRATION_MIN_PASSPHRASE - passphrase.length} more character(s).`
-                : "Passphrases do not match."}
+                ? `Password needs ${MIGRATION_MIN_PASSPHRASE - passphrase.length} more character(s).`
+                : "Passwords do not match."}
             </p>
           ) : null}
 
@@ -504,11 +504,11 @@ export function TenantMigrationWizard({ surface, tenantId, compact }: Props) {
             </Button>
             {direction === "export" ? (
               <Button variant="primary" disabled={busy || !passphraseOk} onClick={() => void runExport()}>
-                {busy ? "Sealing archive…" : `Export ${scope.toUpperCase()} archive`}
+                {busy ? "Creating archive…" : `Download ${scope.toUpperCase()} archive`}
               </Button>
             ) : (
               <Button variant="primary" disabled={busy || !passphraseOk || !file} onClick={() => void runInspect()}>
-                {busy ? "Verifying…" : "Decrypt & inspect"}
+                {busy ? "Opening archive…" : "Open & preview archive"}
               </Button>
             )}
           </div>
@@ -618,14 +618,14 @@ export function TenantMigrationWizard({ surface, tenantId, compact }: Props) {
               Back
             </Button>
             <Button variant="secondary" disabled={busy || summary.empty} onClick={() => void runDryImport()}>
-              {busy && !dryResult ? "Running dry-run…" : "Dry-run import"}
+              {busy && !dryResult ? "Previewing…" : "Preview import (no changes)"}
             </Button>
             <Button
               variant="primary"
               disabled={busy || !dryResult || !canApplyReplace || Boolean(summary.empty)}
               onClick={() => void runLiveImport()}
             >
-              {busy && dryResult ? "Applying…" : "Apply import"}
+              {busy && dryResult ? "Importing…" : "Apply import now"}
             </Button>
           </div>
         </div>
@@ -639,7 +639,7 @@ export function TenantMigrationWizard({ surface, tenantId, compact }: Props) {
               passphrase offline. Import on {peerLabel}
               {surface === "saas"
                 ? " → On-Prem Admin → Data Migration"
-                : " → Subscription → Billing → ERP Data Migration"}
+                : " → Subscription → Billing → Move ERP data"}
               .
               <div style={{ marginTop: 8 }} className="tmig-mono">
                 sha256 {exportedMeta.sha256 || "—"}
@@ -690,7 +690,7 @@ export function TenantMigrationWizard({ surface, tenantId, compact }: Props) {
                 setStep("direction");
               }}
             >
-              Start another migration
+              Start another transfer
             </Button>
           </div>
         </div>

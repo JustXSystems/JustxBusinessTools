@@ -26,9 +26,9 @@ vi.mock("@/lib/tenant-migration", async () => {
 describe("TenantMigrationWizard", () => {
   it("supports SaaS→On-Prem export path with product scope choices", async () => {
     render(<TenantMigrationWizard surface="saas" />);
-    expect(screen.getByText("ERP Data Migration")).toBeTruthy();
-    expect(screen.getByText(/Cloud SaaS → On-Premise/)).toBeTruthy();
-    expect(screen.getByText(/On-Premise → Cloud SaaS/)).toBeTruthy();
+    expect(screen.getByText("Move ERP data")).toBeTruthy();
+    expect(screen.getByText(/Export from Cloud SaaS/)).toBeTruthy();
+    expect(screen.getByText(/Import into Cloud SaaS/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(await screen.findByText("IMS + BOS (Suite)")).toBeTruthy();
     expect(screen.getByText("IMS only")).toBeTruthy();
@@ -37,9 +37,9 @@ describe("TenantMigrationWizard", () => {
     expect(await screen.findByText("12")).toBeTruthy();
   });
 
-  it("On-Prem surface labels directions inverted", () => {
+  it("On-Prem surface labels directions for the appliance", () => {
     render(<TenantMigrationWizard surface="onprem" />);
-    expect(screen.getByText(/On-Premise → Cloud SaaS/)).toBeTruthy();
-    expect(screen.getByText(/Cloud SaaS → On-Premise/)).toBeTruthy();
+    expect(screen.getByText(/Export from On-Premise/)).toBeTruthy();
+    expect(screen.getByText(/Import into On-Premise/)).toBeTruthy();
   });
 });

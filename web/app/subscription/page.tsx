@@ -1118,20 +1118,37 @@ export default function SubscriptionPage() {
             {tab === "billing" ? (
               <div className="tm-billing">
                 <section className="tm-billing-block">
-                  <h2>Invoices &amp; payments</h2>
+                  <header className="tm-billing-head">
+                    <p className="card-label">Payments</p>
+                    <h2>Invoices &amp; receipts</h2>
+                    <p className="tm-billing-lead">
+                      Review charges for this workspace and download a printable receipt after each successful payment.
+                    </p>
+                  </header>
                   <BillingHistoryPanel refreshKey={subscription.serverTime} policy={policy} />
                 </section>
 
                 {catalog.some((s) => isErpSaasToolId(s.toolId)) ? (
                   <section className="tm-billing-block">
-                    <h2>IMS &amp; BOS deployment</h2>
-                    <div className="tm-deploy">
-                      <p>
-                        {erpDeploymentCopy(erpMode).blurb} Default for new cart adds (prefer one edition
-                        {policy.erpHybridPurchaseEnabled ? "; Hybrid is advanced" : ""}). Tools already in the cart keep
-                        their per-line edition unless you change them on the card.
+                    <header className="tm-billing-head">
+                      <p className="card-label">IMS &amp; BOS</p>
+                      <h2>Where should new ERP licenses run?</h2>
+                      <p className="tm-billing-lead">
+                        Choose the default for tools you add next. Items already in your cart keep their own edition
+                        until you change them on the card.
                       </p>
-                      <div className="tm-cycle" role="group" aria-label="IMS BOS deployment mode">
+                    </header>
+                    <div className="tm-deploy">
+                      <div className="tm-deploy-copy">
+                        <strong>Selected: {erpDeploymentCopy(erpMode).title}</strong>
+                        <p>
+                          {erpDeploymentCopy(erpMode).blurb}
+                          {policy.erpHybridPurchaseEnabled
+                            ? " Most teams pick Cloud or On-Premise first; Hybrid is only for special setups."
+                            : ""}
+                        </p>
+                      </div>
+                      <div className="tm-cycle" role="group" aria-label="Default IMS and BOS deployment">
                         {(
                           (policy.erpHybridPurchaseEnabled
                             ? ["saas", "onprem", "both"]
@@ -1143,7 +1160,7 @@ export default function SubscriptionPage() {
                             className={erpMode === mode ? "is-active" : ""}
                             title={
                               mode === "both"
-                                ? "Advanced: only for first-time hybrid purchase. Do not use to re-bill On-Prem already held."
+                                ? "Advanced option for a first hybrid purchase (cloud + on-premise together). Do not use this to re-bill an on-premise license you already hold."
                                 : erpDeploymentCopy(mode).blurb
                             }
                             onClick={() => {
@@ -1161,11 +1178,18 @@ export default function SubscriptionPage() {
                 ) : null}
 
                 <section className="tm-billing-block">
-                  <h2>Self-hosted (On-Premise)</h2>
+                  <header className="tm-billing-head">
+                    <p className="card-label">Self-hosted</p>
+                    <h2>On-Premise ERP</h2>
+                    <p className="tm-billing-lead">
+                      Run IMS, BOS, or the Suite on your own server. Use the kit to install, move data safely between
+                      Cloud and On-Premise, and manage server licenses here.
+                    </p>
+                  </header>
                   <OnPremPricingCards
                     pricing={subscription ? subscription.onpremPricing ?? null : undefined}
-                    heading="On-Premise list prices"
-                    subheading="IMS, BOS or Suite — priced separately. Support and services are optional extras."
+                    heading="On-Premise price list"
+                    subheading="Pick IMS, BOS, or Suite. Optional support and services are listed separately."
                   />
                   <ErpInstallKitCard />
                   {billingAllowed ? (
@@ -1188,7 +1212,6 @@ export default function SubscriptionPage() {
 
                 {policy.showTierComparisonMatrix ? (
                   <section className="tm-billing-block">
-                    <h2>Workspace categories</h2>
                     <CategoryTierComparison
                       currentCategory={userCategory}
                       branchCount={subscription.branchCount ?? user?.branches?.length ?? 1}

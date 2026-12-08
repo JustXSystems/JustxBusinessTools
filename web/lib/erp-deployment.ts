@@ -19,19 +19,20 @@ export function erpDeploymentCopy(mode: ErpDeploymentMode): { title: string; blu
   if (mode === "onprem") {
     return {
       title: "Self-hosted On-Premise",
-      blurb: "Deploy on your VPS/server with the Slim Installation Kit. License verifies online against JBT.",
+      blurb:
+        "Install on your own VPS or server with the Installation Kit. The license still checks in online with Justxsystems.",
     };
   }
   if (mode === "both") {
     return {
       title: "Hybrid (Cloud + On-Premise)",
       blurb:
-        "Advanced: cloud workspace for HQ/remote teams plus an appliance for plant or private network. Most orgs pick one edition first.",
+        "Advanced: Cloud for HQ or remote teams, plus a server for plant or private network. Most teams choose one edition first.",
     };
   }
   return {
     title: "Cloud SaaS",
-    blurb: "Run IMS/BOS in your Justxsystems cloud workspace immediately after activation.",
+    blurb: "Use IMS and BOS in your Justxsystems cloud workspace right after payment — no server to install.",
   };
 }
 

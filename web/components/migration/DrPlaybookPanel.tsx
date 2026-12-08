@@ -87,11 +87,12 @@ export function DrPlaybookPanel({ surface, compact }: Props) {
     <section className="tmig" data-compact={compact ? "1" : undefined} aria-label="Disaster recovery playbook">
       <header className="tmig-hero" style={{ marginBottom: 12 }}>
         <div>
-          <p className="tmig-kicker">Disaster recovery</p>
-          <h2 className="tmig-title">Cutover playbook</h2>
+          <p className="tmig-kicker">Go-live checklist</p>
+          <h2 className="tmig-title">Safe cutover playbook</h2>
           <p className="tmig-sub">
-            Backup → migrate → verify → rollback for {surface === "onprem" ? "this On-Premise appliance" : "Cloud ↔ On-Prem"}.
-            Check off each gate; name a rollback owner before freeze.
+            Follow Backup → Move → Verify → Rollback for{" "}
+            {surface === "onprem" ? "this On-Premise server" : "Cloud ↔ On-Premise moves"}. Tick each step and name who
+            can roll back before you freeze posting.
           </p>
         </div>
         <div className="tmig-progress" aria-label={`Playbook ${progress.pct}% complete`}>

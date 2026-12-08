@@ -39,8 +39,8 @@ describe("CatalogPlansPanel", () => {
     expect(screen.getByRole("heading", { name: "Freemium" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "All Tools Pack" })).toBeTruthy();
     expect(screen.getByText(/₹4,999/)).toBeTruthy();
-    expect(screen.getByText("28 records / tool freemium cap")).toBeTruthy();
-    expect(screen.getByText("14-day trial when assigned by admin")).toBeTruthy();
+    expect(screen.getByText("Up to 28 records per tool on Freemium")).toBeTruthy();
+    expect(screen.getByText("14-day trial available when your admin assigns this plan")).toBeTruthy();
     expect(screen.getByText("Per-tool freemium")).toBeTruthy();
   });
 
@@ -54,7 +54,7 @@ describe("CatalogPlansPanel", () => {
       />,
     );
     expect(screen.getByText(/₹49,990/)).toBeTruthy();
-    expect(screen.getByText("list /yr")).toBeTruthy();
+    expect(screen.getByText("Listed price /yr")).toBeTruthy();
   });
 
   it("shows plan description from admin catalog", () => {

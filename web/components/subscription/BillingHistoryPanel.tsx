@@ -174,21 +174,21 @@ export function BillingHistoryPanel({
     <section className="billing-history card">
       <div className="sub-lines-head">
         <div>
-          <p className="card-label">Billing history &amp; receipts</p>
+          <p className="card-label">Payment history</p>
           <p className="muted" style={{ margin: "2px 0 0", fontSize: 12.5 }}>
             {data?.account.hasGstin
-              ? `Business billing ledger · GSTIN ${data.account.gstin}`
-              : "Personal payment ledger · printable receipts available"}
-            {totalPaidInr > 0 ? ` · Total paid: ${formatInr(totalPaidInr)}` : ""}
+              ? `Billed to your business GSTIN ${data.account.gstin}`
+              : "Personal account receipts (add a GSTIN in Profile for business invoices)"}
+            {totalPaidInr > 0 ? ` · Paid so far: ${formatInr(totalPaidInr)}` : ""}
           </p>
         </div>
         {entries.length > 1 ? (
-          <div className="sub-filter-chips" role="tablist" aria-label="Filter billing history">
+          <div className="sub-filter-chips" role="tablist" aria-label="Filter payment history">
             {(
               [
                 ["all", `All (${entries.length})`],
                 ["paid", "Paid"],
-                ["pending", "Pending / Other"],
+                ["pending", "Pending"],
               ] as const
             ).map(([id, label]) => (
               <button
@@ -207,11 +207,11 @@ export function BillingHistoryPanel({
       </div>
 
       {loading ? (
-        <p className="muted">Loading billing history…</p>
+        <p className="muted">Loading payments…</p>
       ) : entries.length === 0 ? (
-        <p className="muted">No billing history yet. Receipts appear here after a successful payment.</p>
+        <p className="muted">No payments yet. After you pay for a tool or pack, the receipt will show up here.</p>
       ) : visible.length === 0 ? (
-        <p className="muted">No billing records match this filter.</p>
+        <p className="muted">Nothing matches this filter. Try All or Paid.</p>
       ) : (
         <ul className="sub-history-list">
           {visible.map((entry) => {
@@ -249,7 +249,7 @@ export function BillingHistoryPanel({
                     className="btn btn-secondary btn-sm"
                     onClick={() => openPrintableReceipt(entry, data.account, { appName, legalName }, policy)}
                   >
-                    Receipt / PDF
+                    Download receipt
                   </button>
                 ) : null}
               </li>
