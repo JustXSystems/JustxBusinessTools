@@ -106,6 +106,39 @@ describe("pushIrn", () => {
     await expect(pushIrn({ mode: "live", baseUrl: "https://gsp.example.com", apiKey: "k" }, buildIrnPayload(invoice(), seller), { fetchImpl })).rejects.toThrow(/2150: Duplicate IRN/);
   });
 
+  it("live recovers IRN from duplicate responses that include the hash", async () => {
+    const irn = "b".repeat(64);
+    const fetchImpl = (async () =>
+      new Response(
+        JSON.stringify({
+          Status: 0,
+          ErrorDetails: [{ ErrorCode: "2150", ErrorMessage: `Duplicate IRN ${irn}` }],
+        }),
+        { status: 200 },
+      )) as unknown as typeof fetch;
+    const res = await pushIrn({ mode: "live", baseUrl: "https://gsp.example.com", apiKey: "k" }, buildIrnPayload(invoice(), seller), {
+      fetchImpl,
+      now: new Date("2026-12-08T00:00:00Z"),
+    });
+    expect(res.irn).toBe(irn);
+    expect(res.mode).toBe("live");
+  });
+
+  it("live retries transient 503 then succeeds", async () => {
+    let n = 0;
+    const fetchImpl = (async () => {
+      n += 1;
+      if (n < 3) return new Response("busy", { status: 503 });
+      return new Response(
+        JSON.stringify({ Status: 1, Data: { Irn: "c".repeat(64), AckNo: 1, AckDt: "2026-12-08 10:00:00", SignedQRCode: "qr" } }),
+        { status: 200 },
+      );
+    }) as unknown as typeof fetch;
+    const res = await pushIrn({ mode: "live", baseUrl: "https://gsp.example.com", apiKey: "k" }, buildIrnPayload(invoice(), seller), { fetchImpl });
+    expect(n).toBe(3);
+    expect(res.irn).toBe("c".repeat(64));
+  });
+
   it("live reports a rejected key clearly", async () => {
     const fetchImpl = (async () => new Response("{}", { status: 401 })) as unknown as typeof fetch;
     await expect(pushIrn({ mode: "live", baseUrl: "https://gsp.example.com", apiKey: "bad" }, buildIrnPayload(invoice(), seller), { fetchImpl })).rejects.toThrow(/refused the API key/);

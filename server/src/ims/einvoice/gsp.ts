@@ -359,43 +359,76 @@ export function parseIrpResponse(body: unknown, now = new Date()): Omit<IrnResul
   };
 }
 
+const GSP_RETRYABLE = new Set([408, 425, 429, 500, 502, 503, 504]);
+const GSP_MAX_ATTEMPTS = 3;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
 async function callGsp(c: GspConfig, path: string, body: unknown, f: Fetch): Promise<unknown> {
   const { base, apiKey } = requireLive(c);
   const url = `${base}${path}`;
   const host = new URL(url).host;
-  let res: Response;
-  try {
-    res = await f(url, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json",
-        Authorization: `Bearer ${apiKey}`,
-        ...(c.gstin ? { gstin: c.gstin } : {}),
-      },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(HTTP_TIMEOUT_MS),
-      redirect: "manual",
-    });
-  } catch (err) {
-    const e = err as { name?: string; cause?: { code?: string } };
-    const reason = e.name === "TimeoutError" || e.name === "AbortError" ? `no answer within ${HTTP_TIMEOUT_MS / 1000} s` : (e.cause?.code ?? (err instanceof Error ? err.message : "network error"));
-    throw new GspError(`Could not reach the GSP at ${host}: ${reason}`);
+  let lastErr: GspError | null = null;
+
+  for (let attempt = 1; attempt <= GSP_MAX_ATTEMPTS; attempt++) {
+    let res: Response;
+    try {
+      res = await f(url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+          Authorization: `Bearer ${apiKey}`,
+          ...(c.gstin ? { gstin: c.gstin } : {}),
+        },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(HTTP_TIMEOUT_MS),
+        redirect: "manual",
+      });
+    } catch (err) {
+      const e = err as { name?: string; cause?: { code?: string } };
+      const reason =
+        e.name === "TimeoutError" || e.name === "AbortError"
+          ? `no answer within ${HTTP_TIMEOUT_MS / 1000} s`
+          : (e.cause?.code ?? (err instanceof Error ? err.message : "network error"));
+      lastErr = new GspError(`Could not reach the GSP at ${host}: ${reason}`);
+      if (attempt < GSP_MAX_ATTEMPTS) {
+        await sleep(250 * attempt * attempt);
+        continue;
+      }
+      throw lastErr;
+    }
+
+    const text = (await res.text()).slice(0, 500_000);
+    let parsed: unknown = null;
+    try {
+      parsed = text ? JSON.parse(text) : null;
+    } catch {
+      /* non-JSON body handled below */
+    }
+    if (res.status === 401 || res.status === 403) {
+      throw new GspError(`GSP refused the API key (HTTP ${res.status}) — check the key in Integrations → GSP`, extractGspErrors(parsed), res.status);
+    }
+    if (res.status >= 300) {
+      const errs = extractGspErrors(parsed);
+      lastErr = new GspError(
+        `GSP error (HTTP ${res.status})${errs[0] ? `: ${errs[0]}` : text ? `: ${text.slice(0, 160)}` : ""}`,
+        errs,
+        res.status >= 400 && res.status < 600 ? res.status : 502,
+      );
+      if (GSP_RETRYABLE.has(res.status) && attempt < GSP_MAX_ATTEMPTS) {
+        await sleep(250 * attempt * attempt);
+        continue;
+      }
+      throw lastErr;
+    }
+    if (parsed === null) throw new GspError(`GSP at ${host} answered with something that isn't JSON`);
+    return parsed;
   }
-  const text = (await res.text()).slice(0, 500_000);
-  let parsed: unknown = null;
-  try {
-    parsed = text ? JSON.parse(text) : null;
-  } catch {
-    /* non-JSON body handled below */
-  }
-  if (res.status === 401 || res.status === 403) throw new GspError(`GSP refused the API key (HTTP ${res.status}) — check the key in Integrations → GSP`, extractGspErrors(parsed), res.status);
-  if (res.status >= 300) {
-    const errs = extractGspErrors(parsed);
-    throw new GspError(`GSP error (HTTP ${res.status})${errs[0] ? `: ${errs[0]}` : text ? `: ${text.slice(0, 160)}` : ""}`, errs);
-  }
-  if (parsed === null) throw new GspError(`GSP at ${host} answered with something that isn't JSON`);
-  return parsed;
+
+  throw lastErr ?? new GspError(`Could not reach the GSP at ${host}`);
 }
 
 /** Register the invoice with the IRP and return the IRN, acknowledgement and signed QR. */
@@ -408,8 +441,29 @@ export async function pushIrn(config: GspConfig, payload: IrnPayload, opts: Call
     const ackNo = sandboxAckNo(irn);
     return { irn, ackNo, ackAt: now.toISOString(), signedQr: sandboxQr(payload, irn, ackNo, now), mode: "sandbox" };
   }
-  const body = await callGsp(config, GSP_PATHS.generate, payload, opts.fetchImpl ?? fetch);
-  return { ...parseIrpResponse(body, now), mode: "live" };
+  try {
+    const body = await callGsp(config, GSP_PATHS.generate, payload, opts.fetchImpl ?? fetch);
+    return { ...parseIrpResponse(body, now), mode: "live" };
+  } catch (err) {
+    // Duplicate / already-generated responses sometimes still carry the IRN — treat as success.
+    if (err instanceof GspError && isDuplicateIrnError(err)) {
+      const recovered = tryRecoverIrnFromDetails(err, now);
+      if (recovered) return { ...recovered, mode: "live" };
+    }
+    throw err;
+  }
+}
+
+export function isDuplicateIrnError(err: GspError): boolean {
+  const blob = `${err.message} ${err.details.join(" ")}`.toLowerCase();
+  return /duplicate\s*irn|already\s*generated|2150|irn\s*exist/.test(blob);
+}
+
+function tryRecoverIrnFromDetails(err: GspError, now: Date): Omit<IrnResult, "mode"> | null {
+  const blob = [err.message, ...err.details].join(" ");
+  const m = blob.match(/\b([A-F0-9]{64})\b/i) || blob.match(/\bIRN[:\s]+([A-Za-z0-9_-]{16,128})\b/i);
+  if (!m?.[1]) return null;
+  return { irn: m[1], ackNo: "", ackAt: now.toISOString(), signedQr: "" };
 }
 
 /** Cancel a registered IRN (IRP allows this within 24 h of generation). */

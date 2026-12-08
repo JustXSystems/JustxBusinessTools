@@ -19,6 +19,7 @@ import {
 import { healthCheckFromBundle, runMigrationHealthCheck } from "../lib/tenant-migration-health.js";
 import {
   enqueueMigrationJob,
+  exportMigrationAuditCsv,
   getMigrationJobSnapshot,
   readMigrationJobArtifact,
   runMigrationJobById,
@@ -127,6 +128,23 @@ export function createTenantMigrationRouter(deps?: TenantMigrationRouterDeps): R
         error: err instanceof Error ? err.message : "Preflight failed",
         code: (err as { code?: string }).code,
       });
+    }
+  });
+
+  router.get("/audit/export", async (_req, res) => {
+    try {
+      const orgId = getActiveOrgId();
+      const profileId = getActiveProfileId();
+      if (!orgId || !profileId) {
+        res.status(401).json({ error: "Sign in required" });
+        return;
+      }
+      const csv = await exportMigrationAuditCsv(db, { organizationId: orgId, limit: 500 });
+      res.setHeader("Content-Type", "text/csv; charset=utf-8");
+      res.setHeader("Content-Disposition", `attachment; filename="migration-audit-${profileId}.csv"`);
+      res.send(csv);
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : "Audit export failed" });
     }
   });
 

@@ -404,3 +404,91 @@ export function startTenantMigrationJobScheduler(db: Pool): void {
   migrationJobTimer = setInterval(tick, 5_000);
   migrationJobTimer.unref?.();
 }
+
+function csvEscape(v: unknown): string {
+  const s = v == null ? "" : String(v);
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+/** CSV audit of recent migration jobs for owners/admins (#181). */
+export async function exportMigrationAuditCsv(
+  db: Pool,
+  opts: { organizationId?: number | null; tenantId?: number | null; limit?: number } = {},
+): Promise<string> {
+  const limit = Math.min(Math.max(1, opts.limit ?? 200), 1000);
+  const where: string[] = ["1=1"];
+  const params: Record<string, unknown> = { limit };
+  if (opts.organizationId) {
+    where.push("organization_id = :organizationId");
+    params.organizationId = opts.organizationId;
+  }
+  if (opts.tenantId) {
+    where.push("tenant_id = :tenantId");
+    params.tenantId = opts.tenantId;
+  }
+  const [rows] = await db.query<RowDataPacket[]>(
+    `SELECT public_id, direction, scope, status, dry_run, tenant_id, organization_id, actor_user_id,
+            progress_pct, schema_fingerprint, last_error, started_at, finished_at, created_at,
+            table_counts_json, result_json
+     FROM tenant_migration_jobs
+     WHERE ${where.join(" AND ")}
+     ORDER BY id DESC
+     LIMIT :limit`,
+    params,
+  );
+  const header = [
+    "job_id",
+    "direction",
+    "scope",
+    "status",
+    "dry_run",
+    "tenant_id",
+    "organization_id",
+    "actor_user_id",
+    "progress_pct",
+    "total_rows",
+    "schema_fingerprint",
+    "schema_mismatch",
+    "error",
+    "started_at",
+    "finished_at",
+    "created_at",
+  ];
+  const lines = [header.join(",")];
+  for (const r of Array.isArray(rows) ? rows : []) {
+    const counts =
+      typeof r.table_counts_json === "string"
+        ? JSON.parse(r.table_counts_json || "{}")
+        : (r.table_counts_json as Record<string, number> | null);
+    const totalRows = counts
+      ? Object.values(counts).reduce((a, b) => a + Number(b || 0), 0)
+      : "";
+    const result =
+      typeof r.result_json === "string"
+        ? JSON.parse(r.result_json || "{}")
+        : ((r.result_json as Record<string, unknown> | null) ?? {});
+    lines.push(
+      [
+        r.public_id,
+        r.direction,
+        r.scope,
+        r.status,
+        r.dry_run ? 1 : 0,
+        r.tenant_id,
+        r.organization_id,
+        r.actor_user_id ?? "",
+        r.progress_pct ?? 0,
+        totalRows,
+        r.schema_fingerprint ?? "",
+        result?.schemaMismatch ? 1 : 0,
+        r.last_error ?? "",
+        r.started_at ?? "",
+        r.finished_at ?? "",
+        r.created_at ?? "",
+      ]
+        .map(csvEscape)
+        .join(","),
+    );
+  }
+  return lines.join("\n");
+}

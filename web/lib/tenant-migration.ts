@@ -181,6 +181,22 @@ export function downloadBlob(blob: Blob, filename: string): void {
   URL.revokeObjectURL(url);
 }
 
+export async function downloadMigrationAuditCsv(
+  surface: MigrationSurface,
+  opts?: { tenantId?: number },
+): Promise<void> {
+  const qs = new URLSearchParams();
+  if (surface === "onprem" && opts?.tenantId) qs.set("tenantId", String(opts.tenantId));
+  const res = await fetch(apiUrl(`${migrationApiBase(surface)}/audit/export${qs.size ? `?${qs}` : ""}`), {
+    credentials: "include",
+    cache: "no-store",
+  });
+  if (!res.ok) throw new Error(await readError(res));
+  const blob = await res.blob();
+  const stamp = new Date().toISOString().slice(0, 10);
+  downloadBlob(blob, `migration-audit-${stamp}.csv`);
+}
+
 export function shortFingerprint(fp: string | null | undefined): string {
   if (!fp) return "—";
   return `${fp.slice(0, 10)}…${fp.slice(-6)}`;

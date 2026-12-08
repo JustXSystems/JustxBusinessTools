@@ -1271,11 +1271,33 @@ async function pushInvoiceIrn(deps: ImsDeps, actor: ImsActor, id: string, ip?: s
     if (!(err instanceof GspError)) throw err;
     await tx(deps.db, async (conn) => {
       await exec(conn, `UPDATE ims_invoices SET einv_status = 'failed' WHERE tenant_id = :tenantId AND id = :id AND irn IS NULL`, { tenantId: actor.tenantId, id: row.id });
-      await addActivity(conn, actor, { invoiceId: row.id, partyId: row.customer_id, partyName: row.customer_name, kind: "e_invoice", message: `IRP push failed (${config.mode}): ${err.message}`.slice(0, 480), status: "failed" });
+      const detailTail = err.details.length ? ` · ${err.details.slice(0, 3).join("; ")}` : "";
+      await addActivity(conn, actor, {
+        invoiceId: row.id,
+        partyId: row.customer_id,
+        partyName: row.customer_name,
+        kind: "e_invoice",
+        message: `IRP push failed (${config.mode}): ${err.message}${detailTail}`.slice(0, 480),
+        status: "failed",
+      });
     });
-    await logSync(deps.db, actor, { provider: "gsp", direction: "export", entity: "irn-push", status: "failed", records: 0, message: `${row.invoice_no}: ${err.message}` });
+    await logSync(deps.db, actor, {
+      provider: "gsp",
+      direction: "export",
+      entity: "irn-push",
+      status: "failed",
+      records: 0,
+      message: `${row.invoice_no}: ${err.message}${err.details[0] ? ` (${err.details[0]})` : ""}`,
+    });
     await noteGspOutcome(deps.db, actor.tenantId, "failed");
-    await recordEvent(deps, actor, { type: "invoice.einvoice.failed", entityType: "invoice", entityId: row.id, summary: `IRP push failed for ${row.invoice_no}: ${err.message}`, payload: { mode: config.mode, details: err.details }, ip });
+    await recordEvent(deps, actor, {
+      type: "invoice.einvoice.failed",
+      entityType: "invoice",
+      entityId: row.id,
+      summary: `IRP push failed for ${row.invoice_no}: ${err.message}`,
+      payload: { mode: config.mode, details: err.details, httpStatus: err.status },
+      ip,
+    });
     throw new ImsError(err.status, err.message, err.details.length ? err.details : undefined);
   }
 

@@ -2,9 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Alert, Button, Field, Input } from "@/components/bos";
+import { openMigrationDryRunPrint } from "@/lib/migration-dry-run-report";
 import {
   MIGRATION_MIN_PASSPHRASE,
   downloadBlob,
+  downloadMigrationAuditCsv,
   enqueueMigrationExportJob,
   exportMigrationArchive,
   fetchMigrationPreflight,
@@ -290,6 +292,20 @@ export function TenantMigrationWizard({ surface, tenantId, compact }: Props) {
           <strong>{hereLabel}</strong> and <strong>{peerLabel}</strong>. Users, seats, billing, and licenses never
           leave their home. One-shot clone/cutover — not live Hybrid sync.
         </p>
+        <div style={{ marginTop: 10 }}>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={busy}
+            onClick={() => {
+              void downloadMigrationAuditCsv(surface, { tenantId }).catch((err) =>
+                setError(err instanceof Error ? err.message : "Audit export failed"),
+              );
+            }}
+          >
+            Export migration audit CSV
+          </Button>
+        </div>
       </header>
 
       <nav className="tmig-steps" aria-label="Migration steps">
@@ -571,6 +587,21 @@ export function TenantMigrationWizard({ surface, tenantId, compact }: Props) {
                 ? ` · shared parties upsert-only (protects the other product)`
                 : ""}
               {dryResult.schemaMismatch ? " · schema mismatch flagged" : ""}.
+              <div style={{ marginTop: 8 }}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    try {
+                      openMigrationDryRunPrint(dryResult);
+                    } catch (err) {
+                      setError(err instanceof Error ? err.message : "Could not open print report");
+                    }
+                  }}
+                >
+                  Print / Save PDF report
+                </Button>
+              </div>
             </Alert>
           ) : null}
 

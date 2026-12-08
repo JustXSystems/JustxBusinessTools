@@ -205,6 +205,10 @@ Export returns a binary `.jbt-tenant.enc` file. Prefer `import-binary` (octet-st
 
 **Multi-GSTIN / branch series:** set **Document series code** in IMS Settings → Business (2–8 alnum). Document numbers use that code instead of the first three letters of the business name; issued invoices and quotations snapshot `seller_gstin` + `series_code`.
 
+**Progress billing:** quotation `billingMilestones` copy onto the sales order on convert; SO invoice wizard can bill a milestone `%` of remaining qty (or a fixed amount line). Cumulative `progress_billed_pct` caps over-billing.
+
+**Ops polish:** dry-run → Print/Save PDF report; **Export migration audit CSV** on the Migration wizard; worker seat-usage anomaly alerts when On-Prem `last_active_users` ≥ 90% of `max_users`.
+
 ```bash
 # 0. Preflight row counts + schema fingerprint
 npm run tenant:preflight -w server -- --tenant 14 --scope suite

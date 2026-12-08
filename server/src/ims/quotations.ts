@@ -8,6 +8,7 @@ import { actorName, actorOf, isOwner, parse, qstr, recordEvent, requireAnyPerm, 
 import { exec, isoOf, json, money, one, rows, tsOf, tx, type Queryable } from "./db.js";
 import { badRequest, conflict, forbidden, normalizeImsWhatsAppPhone, notFound } from "./host.js";
 import { addDaysISO, computeTotals, isIntraState, nameKey, round2, round3, todayISO, type ImsLineInput, docSeriesCode } from "./logic.js";
+import { milestonesFromJson, normalizeBillingMilestones } from "./quote-logic.js";
 import {
   computeQuoteTotals,
   formatV1QuoteNo,
@@ -70,6 +71,7 @@ type QuoteRow = {
   gst_override_json: unknown;
   display_json: unknown;
   notes: string | null;
+  billing_milestones_json?: unknown;
   company_snapshot_json: unknown;
   history_json: unknown;
   prepared_by: string;
@@ -149,6 +151,7 @@ function mapQuoteRow(r: QuoteRow) {
     gstNote: display.gstNote,
     buybackLabel: display.buybackLabel,
     notes: r.notes ?? "",
+    billingMilestones: milestonesFromJson(r.billing_milestones_json),
     companySnapshot: companySnapshot ?? undefined,
     history,
     approvalToken: r.approval_token,
@@ -989,6 +992,21 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
         gstJson: JSON.stringify(gstOverride),
         displayJson: JSON.stringify(display),
         notes: clip(body.notes, 8000),
+        milestonesJson: (() => {
+          if (!Object.prototype.hasOwnProperty.call(body, "billingMilestones") && existing) {
+            return existing.billing_milestones_json
+              ? typeof existing.billing_milestones_json === "string"
+                ? existing.billing_milestones_json
+                : JSON.stringify(existing.billing_milestones_json)
+              : null;
+          }
+          try {
+            const ms = normalizeBillingMilestones(body.billingMilestones);
+            return ms.length ? JSON.stringify(ms) : null;
+          } catch (err) {
+            throw badRequest(err instanceof Error ? err.message : "Invalid billing milestones");
+          }
+        })(),
         snapshotJson: JSON.stringify(snapshot),
         historyJson: JSON.stringify(history),
         preparedBy: clip(body.preparedBy, 120) ?? actorName(actor),
@@ -1016,7 +1034,7 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
              customer_name, customer_company, customer_city, customer_state, customer_gstin, customer_phone, customer_email, customer_address,
              seller_gstin, series_code,
              subtotal, discount_total, taxable, cgst, sgst, igst, total_gst, buyback_less, round_off, grand_total,
-             lines_json, extra_charge_json, gst_override_json, display_json, notes, company_snapshot_json, history_json,
+             lines_json, extra_charge_json, gst_override_json, display_json, notes, billing_milestones_json, company_snapshot_json, history_json,
              prepared_by, prepared_by_phone, prepared_by_email, created_by_user_id,
              approval_token, finance_sent, approved_by, rejected_by
            ) VALUES (
@@ -1025,7 +1043,7 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
              :cName, :cCompany, :cCity, :cState, :cGstin, :cPhone, :cEmail, :cAddress,
              :sellerGstin, :seriesCode,
              :subtotal, :discountTotal, :taxable, :cgst, :sgst, :igst, :totalGst, :buybackLess, :roundOff, :grandTotal,
-             :linesJson, :extraJson, :gstJson, :displayJson, :notes, :snapshotJson, :historyJson,
+             :linesJson, :extraJson, :gstJson, :displayJson, :notes, :milestonesJson, :snapshotJson, :historyJson,
              :preparedBy, :preparedByPhone, :preparedByEmail, :createdByUserId,
              :approvalToken, :financeSent, :approvedBy, :rejectedBy
            )`,
@@ -1045,7 +1063,7 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
              cgst = :cgst, sgst = :sgst, igst = :igst, total_gst = :totalGst,
              buyback_less = :buybackLess, round_off = :roundOff, grand_total = :grandTotal,
              lines_json = :linesJson, extra_charge_json = :extraJson, gst_override_json = :gstJson, display_json = :displayJson,
-             notes = :notes, company_snapshot_json = :snapshotJson, history_json = :historyJson,
+             notes = :notes, billing_milestones_json = :milestonesJson, company_snapshot_json = :snapshotJson, history_json = :historyJson,
              prepared_by = :preparedBy, prepared_by_phone = :preparedByPhone, prepared_by_email = :preparedByEmail,
              finance_sent = :financeSent, approved_by = :approvedBy, rejected_by = :rejectedBy
            WHERE tenant_id = :tenantId AND id = :id`,
@@ -1352,16 +1370,17 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
         const totals = computeTotals(imsLines, intraState);
         const soId = randomUUID();
         const soNo = await nextDocNo(conn, actor.tenantId, "sales_order", settings.soPrefix || "SO", today, docSeriesCode(settings));
+        const quoteMilestones = milestonesFromJson(q.billing_milestones_json);
         await exec(
           conn,
           `INSERT INTO ims_sales_orders (
              id, tenant_id, so_no, status, customer_id, customer_name, customer_gstin, customer_email, customer_mobile,
              bill_to_address, ship_to_address, customer_po_ref, quotation_id, order_date, delivery_date, currency_code,
-             \`lines\`, subtotal, tax_total, grand_total, notes, terms, created_by, created_by_name
+             \`lines\`, subtotal, tax_total, grand_total, notes, terms, billing_milestones_json, created_by, created_by_name
            ) VALUES (
              :id, :tenantId, :soNo, 'draft', :customerId, :customerName, :gstin, :email, :mobile,
              :addr, :addr, :poRef, :quotationId, :orderDate, :deliveryDate, :currency,
-             :lines, :subtotal, :taxTotal, :grandTotal, :notes, :terms, :userId, :userName
+             :lines, :subtotal, :taxTotal, :grandTotal, :notes, :terms, :milestonesJson, :userId, :userName
            )`,
           {
             id: soId,
@@ -1384,6 +1403,7 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
             grandTotal: totals.grandTotal,
             notes: `From Quotation ${q.quote_no}`,
             terms: q.notes || settings.terms,
+            milestonesJson: quoteMilestones.length ? JSON.stringify(quoteMilestones) : null,
             userId: actor.userId,
             userName: actorName(actor),
           },

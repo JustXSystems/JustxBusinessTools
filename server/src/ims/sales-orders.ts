@@ -9,6 +9,7 @@ import { badRequest, conflict, forbidden, notFound, type ImsActor } from "./host
 import { computeTotals, formatINR, gstStateName, intraStateFor, round2, todayISO, type ImsLine, docSeriesCode } from "./logic.js";
 import { exceedingDiscountPct } from "./module-configs.js";
 import { loadParty } from "./parties.js";
+import { milestoneBySeq, milestonesFromJson, remainingProgressCap, scaleQtysByProgressPct } from "./quote-logic.js";
 import { assertDayOpen, createLinkedInvoice, LineInput } from "./sales.js";
 import { getSettings, type ImsSettings } from "./settings.js";
 import {
@@ -48,6 +49,8 @@ type SoRow = {
   grand_total: string;
   notes: string | null;
   terms: string | null;
+  billing_milestones_json?: unknown;
+  progress_billed_pct?: string | number | null;
   created_by: number | null;
   created_by_name: string | null;
   confirmed_at: unknown;
@@ -121,6 +124,8 @@ function mapSo(r: SoRow, intra = true) {
     grandTotal: round2(money(r.grand_total)),
     notes: r.notes,
     terms: r.terms,
+    billingMilestones: milestonesFromJson(r.billing_milestones_json),
+    progressBilledPct: round2(Number(r.progress_billed_pct) || 0),
     createdBy: r.created_by == null ? null : Number(r.created_by),
     createdByName: r.created_by_name,
     confirmedAt: tsOf(r.confirmed_at),
@@ -326,6 +331,10 @@ const InvoiceFromSoInput = z.object({
   lines: z.array(QtyPick).max(300).optional(),
   invoiceDate: isoDate.optional(),
   dueDate: isoDate.nullable().optional(),
+  /** Progress billing % of remaining qty (or of ordered when no lines/DCs). */
+  progressPct: z.coerce.number().min(0.01).max(100).optional(),
+  progressLabel: optText(120),
+  milestoneSeq: z.coerce.number().int().min(1).max(24).optional(),
 });
 
 async function buildSo(deps: ImsDeps, actor: ImsActor, input: SoInputT, settings: ImsSettings) {
@@ -734,6 +743,31 @@ export function registerSalesOrders(router: Router, deps: ImsDeps): void {
 
     const dcIds = [...new Set(input.dcIds ?? [])];
     if (dcIds.length && input.lines?.length) throw badRequest("Bill either delivery challans or remaining lines — not both");
+    if (dcIds.length && (input.progressPct != null || input.milestoneSeq != null)) {
+      throw badRequest("Progress billing applies to remaining lines — not linked delivery challans");
+    }
+
+    const milestones = milestonesFromJson(ctx.row.billing_milestones_json);
+    const milestone = milestoneBySeq(milestones, input.milestoneSeq);
+    const progressPct =
+      input.progressPct != null
+        ? round2(input.progressPct)
+        : milestone?.pct != null
+          ? round2(milestone.pct)
+          : null;
+    const progressLabel =
+      input.progressLabel?.trim() ||
+      milestone?.label ||
+      (progressPct != null ? `Progress ${progressPct}%` : null);
+    const amountMilestone = milestone?.pct == null && milestone?.amount != null ? milestone : null;
+
+    if (progressPct != null || amountMilestone) {
+      const billed = Number(ctx.row.progress_billed_pct) || 0;
+      const remaining = remainingProgressCap(billed, milestones);
+      if (progressPct != null && progressPct > remaining + 0.01) {
+        throw conflict(`Only ${remaining}% progress billing remains on this order (already billed ${billed}%)`);
+      }
+    }
 
     /** Quantities to bill, validated against the order as it is right now. */
     const resolve = (c: SoContext): SoQty[] => {
@@ -747,17 +781,51 @@ export function registerSalesOrders(router: Router, deps: ImsDeps): void {
         });
         return mergeQtys(picked.map((d) => d.lines.map((l) => ({ lineIndex: l.lineIndex, qty: l.qty }))));
       }
-      const plan = planFromRemaining(c.progress, input.lines as SoQty[] | undefined, "Nothing left to invoice directly — approved challans are billed by linking them");
+      if (amountMilestone) return [];
+      let picks = input.lines as SoQty[] | undefined;
+      if (progressPct != null && !picks?.length) {
+        picks = c.progress.filter((p) => p.remaining > 0).map((p) => ({ lineIndex: p.lineIndex, qty: p.remaining }));
+        picks = scaleQtysByProgressPct(picks, progressPct);
+      } else if (progressPct != null && picks?.length) {
+        picks = scaleQtysByProgressPct(picks, progressPct);
+      }
+      const plan = planFromRemaining(c.progress, picks, "Nothing left to invoice directly — approved challans are billed by linking them");
       if (plan.error) throw conflict(plan.error);
       return plan.lines;
     };
     const qtys = resolve(ctx);
     const so = ctx.row;
-    const invoiceLines = qtys.map((q) => {
-      const l = ctx.lines[q.lineIndex];
-      return { itemId: l.itemId ?? null, name: l.name, sku: l.sku ?? null, hsn: l.hsn ?? null, unit: l.unit ?? null, qty: q.qty, rate: l.rate, discountPct: l.discountPct, gstRate: l.gstRate };
-    });
+    const settings = await getSettings(deps, actor.tenantId);
+    const invoiceLines = amountMilestone
+      ? [
+          {
+            itemId: null,
+            name: progressLabel || amountMilestone.label,
+            sku: null,
+            hsn: null,
+            unit: "job",
+            qty: 1,
+            rate: amountMilestone.amount!,
+            discountPct: 0,
+            gstRate: settings.defaultGstRate ?? 18,
+          },
+        ]
+      : qtys.map((q) => {
+          const l = ctx.lines[q.lineIndex];
+          return {
+            itemId: l.itemId ?? null,
+            name: l.name,
+            sku: l.sku ?? null,
+            hsn: l.hsn ?? null,
+            unit: l.unit ?? null,
+            qty: q.qty,
+            rate: l.rate,
+            discountPct: l.discountPct,
+            gstRate: l.gstRate,
+          };
+        });
 
+    if (!invoiceLines.length) throw badRequest("Nothing to invoice");
     const detail = await createLinkedInvoice(
       deps,
       actor,
@@ -774,8 +842,10 @@ export function registerSalesOrders(router: Router, deps: ImsDeps): void {
         docKind: "tax_invoice",
         lines: invoiceLines,
         roundToRupee: false,
-        notes: `Sales order ${so.so_no}${so.customer_po_ref ? ` · Customer PO ${so.customer_po_ref}` : ""}`,
+        notes: `Sales order ${so.so_no}${so.customer_po_ref ? ` · Customer PO ${so.customer_po_ref}` : ""}${progressLabel ? ` · ${progressLabel}` : ""}`,
         terms: so.terms,
+        progressPct: progressPct,
+        progressLabel,
         issue: input.issue === true,
         sourceTool: "ims_so",
         sourceRef: so.id,
@@ -785,11 +855,25 @@ export function registerSalesOrders(router: Router, deps: ImsDeps): void {
         before: async (conn) => {
           const fresh = await loadContext(conn, actor.tenantId, soId, true);
           if (!BILLABLE.has(fresh.row.status)) throw conflict(`A ${fresh.row.status} sales order can't be invoiced`);
-          const again = resolve(fresh);
-          if (JSON.stringify(again) !== JSON.stringify(qtys)) throw conflict("This order changed in the meantime — reload and try again");
+          if (!amountMilestone) {
+            const again = resolve(fresh);
+            if (JSON.stringify(again) !== JSON.stringify(qtys)) throw conflict("This order changed in the meantime — reload and try again");
+          }
+          if (progressPct != null) {
+            const billed = Number(fresh.row.progress_billed_pct) || 0;
+            const rem = remainingProgressCap(billed, milestonesFromJson(fresh.row.billing_milestones_json));
+            if (progressPct > rem + 0.01) throw conflict(`Only ${rem}% progress billing remains on this order`);
+          }
         },
         afterInsert: async (conn, invoiceId) => {
           await exec(conn, `UPDATE ims_invoices SET sales_order_id = :soId WHERE tenant_id = :tenantId AND id = :invoiceId`, { tenantId: actor.tenantId, soId, invoiceId });
+          if (progressPct != null) {
+            await exec(
+              conn,
+              `UPDATE ims_sales_orders SET progress_billed_pct = LEAST(100, progress_billed_pct + :pct) WHERE tenant_id = :tenantId AND id = :soId`,
+              { tenantId: actor.tenantId, soId, pct: progressPct },
+            );
+          }
           for (const dcId of dcIds) {
             try {
               await exec(conn, `INSERT INTO ims_invoice_so_dc_links (tenant_id, invoice_id, so_dc_id) VALUES (:tenantId, :invoiceId, :dcId)`, { tenantId: actor.tenantId, invoiceId, dcId });

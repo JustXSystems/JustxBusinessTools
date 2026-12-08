@@ -66,6 +66,8 @@ export type SalesOrder = {
   grandTotal: number;
   notes: string | null;
   terms: string | null;
+  billingMilestones?: Array<{ seq: number; label: string; pct: number | null; amount: number | null }>;
+  progressBilledPct?: number;
   createdBy: number | null;
   createdByName: string | null;
   confirmedAt: string | null;
@@ -144,7 +146,16 @@ export type SoInput = {
 
 export type SoQtyPick = { lineIndex: number; qty: number };
 export type SoDcInput = { lines?: SoQtyPick[]; shipTo?: string | null; transporter?: string | null; vehicleNo?: string | null; notes?: string | null; docDate?: string };
-export type SoInvoiceInput = { issue?: boolean; dcIds?: string[]; lines?: SoQtyPick[]; invoiceDate?: string; dueDate?: string | null };
+export type SoInvoiceInput = {
+  issue?: boolean;
+  dcIds?: string[];
+  lines?: SoQtyPick[];
+  invoiceDate?: string;
+  dueDate?: string | null;
+  progressPct?: number;
+  progressLabel?: string | null;
+  milestoneSeq?: number;
+};
 
 export const salesOrders = {
   list: (params: SoListParams = {}) => get<SoList>("/sales-orders", params),

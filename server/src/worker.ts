@@ -2,6 +2,7 @@ import "dotenv/config";
 import { startAnalyticsRollupScheduler } from "./jobs/analytics-rollup.js";
 import { startRenewalNoticeScheduler } from "./jobs/renewal-notices.js";
 import { startFollowUpReminderScheduler } from "./jobs/quotation-followup-reminders.js";
+import { startSeatUsageAnomalyScheduler } from "./jobs/seat-usage-anomaly.js";
 import { startTallySyncScheduler } from "./jobs/tally-sync.js";
 import { ensureArtifactDeliverySchema } from "./lib/artifact-delivery.js";
 import { startArtifactDispatchScheduler } from "./lib/artifact-dispatch.js";
@@ -53,6 +54,7 @@ startRenewalNoticeScheduler();
 startFollowUpReminderScheduler();
 startTallySyncScheduler();
 startTenantMigrationJobScheduler(pool);
+startSeatUsageAnomalyScheduler();
 
 // Keep process alive; schedulers use setInterval.
 setInterval(() => {}, 60_000).unref?.();

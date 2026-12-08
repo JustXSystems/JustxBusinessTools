@@ -644,7 +644,7 @@ function EInvoiceAssociateDialog({
       open={open}
       onClose={onClose}
       title={`e-Invoice · ${invoiceNo}`}
-      description="Paste the IRN (and optional Ack / e-Way bill) from the IRP or your GSP. Live push arrives in a later wave."
+      description="Paste the IRN (and optional Ack / e-Way bill) from the IRP or your GSP. Use Retry push when GSP is configured; associate when the IRN was created outside IMS or a duplicate response returned an IRN."
       actions={
         <>
           <Button variant="ghost" onClick={onClose} disabled={busy}>
