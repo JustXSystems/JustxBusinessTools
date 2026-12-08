@@ -1,7 +1,25 @@
-export type HybridEntityType = "party" | "item";
+export type HybridEntityType = "party" | "item" | "quotation" | "sales_order" | "invoice";
 export type HybridOp = "upsert" | "soft_delete";
 export type HybridOrigin = "saas" | "onprem";
 export type HybridOutboxStatus = "pending" | "sent" | "acked" | "failed" | "dead";
+
+/** Plural keys stored on hybrid_sync_link.entities_json. */
+export type HybridEntityGroup = "parties" | "items" | "quotations" | "sales_orders" | "invoices";
+
+export function hybridEntityGroup(entityType: HybridEntityType): HybridEntityGroup {
+  switch (entityType) {
+    case "party":
+      return "parties";
+    case "item":
+      return "items";
+    case "quotation":
+      return "quotations";
+    case "sales_order":
+      return "sales_orders";
+    case "invoice":
+      return "invoices";
+  }
+}
 
 export type HybridPartyPayload = {
   id: string;
@@ -50,13 +68,70 @@ export type HybridItemPayload = {
   updatedAt: string;
 };
 
+/** Open commercial drafts only — issued/confirmed/cancelled docs stay local SoR. */
+export type HybridOpenDocPayload = {
+  id: string;
+  /** Must be a draft-class status on apply. */
+  status: string;
+  docNo: string;
+  customerId: string | null;
+  customerName: string;
+  customerGstin: string | null;
+  customerEmail?: string | null;
+  customerMobile?: string | null;
+  customerAddress?: string | null;
+  customerCompany?: string | null;
+  customerCity?: string | null;
+  customerState?: string | null;
+  placeOfSupply?: string | null;
+  billToAddress?: string | null;
+  shipToAddress?: string | null;
+  customerPoRef?: string | null;
+  docDate: string;
+  dueOrDeliveryDate?: string | null;
+  lines: unknown;
+  /** Quotation-specific JSON blobs. */
+  extraCharge?: unknown;
+  gstOverride?: unknown;
+  display?: unknown;
+  companySnapshot?: unknown;
+  history?: unknown;
+  notes?: string | null;
+  terms?: string | null;
+  subtotal: number;
+  discountTotal?: number;
+  taxable?: number;
+  taxTotal?: number;
+  cgst?: number;
+  sgst?: number;
+  igst?: number;
+  totalGst?: number;
+  buybackLess?: number;
+  roundOff?: number;
+  grandTotal: number;
+  currencyCode?: string;
+  fxRate?: number;
+  docKind?: string;
+  category?: string;
+  engagement?: string;
+  preparedBy?: string;
+  preparedByPhone?: string | null;
+  preparedByEmail?: string | null;
+  approvalToken?: string | null;
+  revision?: number;
+  validUntil?: string | null;
+  followUpDate?: string | null;
+  partyId?: string | null;
+  updatedAt: string;
+};
+
 export type HybridChangeEnvelope = {
   entityType: HybridEntityType;
   entityId: string;
   op: HybridOp;
   origin: HybridOrigin;
   rowUpdatedAt: string;
-  payload: HybridPartyPayload | HybridItemPayload | { id: string; active: false };
+  payload: HybridPartyPayload | HybridItemPayload | HybridOpenDocPayload | { id: string; active: false };
 };
 
-export type HybridApplyDecision = "applied" | "skipped_stale" | "skipped_duplicate" | "failed";
+export type HybridApplyDecision = "applied" | "skipped_stale" | "skipped_duplicate" | "failed" | "skipped_not_draft";

@@ -4,9 +4,11 @@ import { z } from "zod";
 import {
   applyHybridChange,
   envelopeFromOutbox,
+  hybridEntityGroup,
   listPendingHybridOutbox,
   markHybridOutboxStatus,
   type HybridChangeEnvelope,
+  type HybridEntityType,
 } from "../lib/hybrid-sync/index.js";
 import { verifyOnPremLicenseRequest } from "../lib/onprem-licenses.js";
 import type { OnPremProductMode } from "../lib/onprem-license-crypto.js";
@@ -27,8 +29,8 @@ const PushSchema = LicenseAuthSchema.extend({
   changes: z
     .array(
       z.object({
-        entityType: z.enum(["party", "item"]),
-        entityId: z.string().trim().min(1).max(36),
+        entityType: z.enum(["party", "item", "quotation", "sales_order", "invoice"]),
+        entityId: z.string().trim().min(1).max(64),
         op: z.enum(["upsert", "soft_delete"]),
         origin: z.enum(["saas", "onprem"]),
         rowUpdatedAt: z.string().min(8).max(40),
@@ -74,7 +76,7 @@ async function resolveHybridLink(
 
 /**
  * License-bound Hybrid sync endpoints under `/api/license/v1/hybrid/*`.
- * Slice 1: On-Prem pushes party/item outbox → SaaS applies with LWW; pull drains SaaS outbox.
+ * Parties/items + open SO/quote/invoice drafts → SaaS applies with LWW; pull drains SaaS outbox.
  */
 export function createHybridSyncRouter(deps?: HybridSyncRouterDeps): Router {
   const router = Router();
@@ -116,7 +118,7 @@ export function createHybridSyncRouter(deps?: HybridSyncRouterDeps): Router {
 
     const results: Array<{ entityId: string; decision: string }> = [];
     for (const change of parsed.data.changes) {
-      const entityKey = change.entityType === "party" ? "parties" : "items";
+      const entityKey = hybridEntityGroup(change.entityType as HybridEntityType);
       if (!link.entities.has(entityKey) && !link.entities.has(change.entityType)) {
         results.push({ entityId: change.entityId, decision: "skipped_disabled" });
         continue;
@@ -167,7 +169,7 @@ export function createHybridSyncRouter(deps?: HybridSyncRouterDeps): Router {
     const pending = await listPendingHybridOutbox(db, link.tenantId, limit);
     const changes = pending
       .filter((row) => {
-        const key = row.entityType === "party" ? "parties" : "items";
+        const key = hybridEntityGroup(row.entityType);
         return link.entities.has(key) || link.entities.has(row.entityType);
       })
       .map((row) => ({ ...envelopeFromOutbox(row), outboxId: row.id }));

@@ -33,6 +33,7 @@ import {
   type SoStatus,
 } from "./so-logic.js";
 import { nextDocNo, postMovement } from "./stock.js";
+import { enqueueOpenDocChange, salesOrderOpenDocPayload } from "../lib/hybrid-sync/index.js";
 
 /* ---------- Shapes ---------- */
 
@@ -491,6 +492,14 @@ export function registerSalesOrders(router: Router, deps: ImsDeps): void {
       { ...built, id, tenantId: actor.tenantId, soNo, userId: actor.userId, userName: actorName(actor) },
     );
     await recordEvent(deps, actor, { type: "so.created", entityType: "sales_order", entityId: id, summary: `Drafted ${soNo} for ${built.customerName} · ${formatINR(built.grandTotal)}` });
+    const created = await loadRow(deps.db, actor.tenantId, id);
+    await enqueueOpenDocChange(deps.db, {
+      tenantId: actor.tenantId,
+      entityType: "sales_order",
+      entityId: id,
+      op: "upsert",
+      payload: salesOrderOpenDocPayload(created),
+    }).catch(() => null);
     res.status(201).json(await detailOf(deps, actor.tenantId, id));
   });
 
@@ -519,6 +528,14 @@ export function registerSalesOrders(router: Router, deps: ImsDeps): void {
     );
     if (!out.affectedRows) throw conflict("This sales order changed in the meantime — reload and try again");
     await recordEvent(deps, actor, { type: "so.updated", entityType: "sales_order", entityId: row.id, summary: `Updated ${row.so_no} · ${formatINR(built.grandTotal)}` });
+    const updated = await loadRow(deps.db, actor.tenantId, row.id);
+    await enqueueOpenDocChange(deps.db, {
+      tenantId: actor.tenantId,
+      entityType: "sales_order",
+      entityId: row.id,
+      op: "upsert",
+      payload: salesOrderOpenDocPayload(updated),
+    }).catch(() => null);
     res.json(await detailOf(deps, actor.tenantId, row.id));
   });
 
@@ -588,6 +605,13 @@ export function registerSalesOrders(router: Router, deps: ImsDeps): void {
       await exec(conn, `DELETE FROM ims_sales_orders WHERE tenant_id = :tenantId AND id = :id AND status = 'draft'`, { tenantId: actor.tenantId, id: row.id });
     });
     await recordEvent(deps, actor, { type: "so.deleted", entityType: "sales_order", entityId: row.id, summary: `Deleted draft ${row.so_no}` });
+    await enqueueOpenDocChange(deps.db, {
+      tenantId: actor.tenantId,
+      entityType: "sales_order",
+      entityId: row.id,
+      op: "soft_delete",
+      payload: { id: row.id, active: false },
+    }).catch(() => null);
     res.status(204).end();
   });
 

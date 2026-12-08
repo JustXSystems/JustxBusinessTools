@@ -9,6 +9,7 @@ import { exec, isoOf, json, money, one, rows, tsOf, tx, type Queryable } from ".
 import { badRequest, conflict, forbidden, normalizeImsWhatsAppPhone, notFound } from "./host.js";
 import { addDaysISO, computeTotals, isIntraState, nameKey, round2, round3, todayISO, type ImsLineInput, docSeriesCode } from "./logic.js";
 import { customFieldsFromJson, mergeCustomFieldValues, normalizeCustomFieldDefs, type CustomFieldDef } from "./custom-fields.js";
+import { enqueueOpenDocChange, quotationOpenDocPayload } from "../lib/hybrid-sync/index.js";
 import { milestonesFromJson, normalizeBillingMilestones } from "./quote-logic.js";
 import {
   computeQuoteTotals,
@@ -1124,6 +1125,15 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
     });
 
     const mapped = mapQuoteRow(saved.row);
+    if (mapped.status === "draft" || mapped.status === "sent") {
+      await enqueueOpenDocChange(deps.db, {
+        tenantId: actor.tenantId,
+        entityType: "quotation",
+        entityId: mapped.id,
+        op: "upsert",
+        payload: quotationOpenDocPayload(mapped),
+      }).catch(() => null);
+    }
     const actionLabel = historyAction || (saved.isNew ? "create" : "update");
     await recordEvent(deps, actor, {
       type: saved.isNew ? "quotation.create" : "quotation.update",

@@ -14,8 +14,12 @@ import { getActiveOrgId, getActiveProfileId, getActiveRole, getActiveUserId } fr
 
 const HybridSyncPutSchema = z.object({
   enabled: z.boolean(),
-  /** Slice 1 entities. Open docs land in a later slice. */
-  entities: z.array(z.enum(["parties", "items"])).min(1).max(8).optional(),
+  /** Parties/items + optional open SO/quote/invoice drafts (#196). */
+  entities: z
+    .array(z.enum(["parties", "items", "quotations", "sales_orders", "invoices"]))
+    .min(1)
+    .max(8)
+    .optional(),
 });
 
 const SelfServiceRequestSchema = z.object({
@@ -153,7 +157,7 @@ export function createOnPremSelfServiceRouter(deps?: OnPremSelfServiceDeps): Rou
       });
       return;
     }
-    const entities = parsed.data.entities ?? ["parties", "items"];
+    const entities = parsed.data.entities ?? ["parties", "items", "quotations", "sales_orders", "invoices"];
     const profileId = license.businessProfileId || getActiveProfileId();
     try {
       await db.query(
@@ -195,7 +199,7 @@ export function createOnPremSelfServiceRouter(deps?: OnPremSelfServiceDeps): Rou
         lastPushAt: null,
       },
       message: parsed.data.enabled
-        ? "Hybrid sync enabled — parties and items will sync with this On-Premise install."
+        ? "Hybrid sync enabled — parties, items, and open SO/quote/invoice drafts will sync with this On-Premise install."
         : "Hybrid sync paused for this install.",
     });
   });

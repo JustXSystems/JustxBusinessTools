@@ -47,6 +47,7 @@ import {
 } from "./logic.js";
 import { capBatchIds } from "./batch-ids.js";
 import { customFieldsFromJson, mergeCustomFieldValues, normalizeCustomFieldDefs, type CustomFieldDef } from "./custom-fields.js";
+import { enqueueOpenDocChange, invoiceOpenDocPayload } from "../lib/hybrid-sync/index.js";
 import {
   GspError,
   buildIrnPayload,
@@ -811,6 +812,18 @@ export async function createLinkedInvoice(
       : `Saved draft invoice for ${values.customerName} (${formatINR(values.grandTotal)})`,
   });
   if (input.issue) await autoPushIrn(deps, actor, id);
+  else {
+    const draft = await loadInvoiceRow(deps.db, actor.tenantId, id).catch(() => null);
+    if (draft) {
+      await enqueueOpenDocChange(deps.db, {
+        tenantId: actor.tenantId,
+        entityType: "invoice",
+        entityId: id,
+        op: "upsert",
+        payload: invoiceOpenDocPayload(draft),
+      }).catch(() => null);
+    }
+  }
   return invoiceDetail(deps, actor.tenantId, id);
 }
 
@@ -1618,6 +1631,14 @@ export function registerSales(router: Router, deps: ImsDeps): void {
       entityId: req.params.id,
       summary: `Updated draft invoice for ${v.customerName} (${formatINR(v.grandTotal)})`,
     });
+    const updated = await loadInvoiceRow(deps.db, actor.tenantId, req.params.id);
+    await enqueueOpenDocChange(deps.db, {
+      tenantId: actor.tenantId,
+      entityType: "invoice",
+      entityId: updated.id,
+      op: "upsert",
+      payload: invoiceOpenDocPayload(updated),
+    }).catch(() => null);
     res.json(await invoiceDetail(deps, actor.tenantId, req.params.id));
   });
 
@@ -2408,6 +2429,13 @@ export function registerSales(router: Router, deps: ImsDeps): void {
       }
     });
     await recordEvent(deps, actor, { type: "invoice.deleted", entityType: "invoice", entityId: row.id, summary: `Deleted draft invoice for ${row.customer_name}` });
+    await enqueueOpenDocChange(deps.db, {
+      tenantId: actor.tenantId,
+      entityType: "invoice",
+      entityId: row.id,
+      op: "soft_delete",
+      payload: { id: row.id, active: false },
+    }).catch(() => null);
     res.status(204).end();
   });
 

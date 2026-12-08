@@ -1,9 +1,10 @@
 /**
- * Last-write-wins on updated_at. Tie-break: prefer On-Prem for items, SaaS for parties
- * (HQ owns the party book; plant owns local catalogue tweaks when clocks match).
+ * Last-write-wins on updated_at. Tie-break by SoR:
+ * - SaaS: parties, quotations (HQ CRM / quote book)
+ * - On-Prem: items, sales_orders, invoices (plant catalogue / local draft ops)
  */
 export function shouldApplyRemote(opts: {
-  entityType: "party" | "item";
+  entityType: "party" | "item" | "quotation" | "sales_order" | "invoice";
   incomingUpdatedAt: string | Date;
   localUpdatedAt: string | Date | null | undefined;
   incomingOrigin: "saas" | "onprem";
@@ -15,7 +16,7 @@ export function shouldApplyRemote(opts: {
   if (!Number.isFinite(localMs)) return true;
   if (incomingMs > localMs) return true;
   if (incomingMs < localMs) return false;
-  if (opts.entityType === "party") return opts.incomingOrigin === "saas";
+  if (opts.entityType === "party" || opts.entityType === "quotation") return opts.incomingOrigin === "saas";
   return opts.incomingOrigin === "onprem";
 }
 

@@ -8,11 +8,20 @@ export {
   type HybridOutboxRecord,
 } from "./outbox.js";
 export { applyHybridChange } from "./apply.js";
+export {
+  enqueueOpenDocChange,
+  invoiceOpenDocPayload,
+  quotationOpenDocPayload,
+  salesOrderOpenDocPayload,
+} from "./open-doc.js";
+export { hybridEntityGroup } from "./types.js";
 export type {
   HybridApplyDecision,
   HybridChangeEnvelope,
+  HybridEntityGroup,
   HybridEntityType,
   HybridItemPayload,
+  HybridOpenDocPayload,
   HybridOp,
   HybridOrigin,
   HybridOutboxStatus,
