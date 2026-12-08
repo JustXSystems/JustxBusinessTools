@@ -68,7 +68,7 @@ export default function SubscriptionCheckoutPage() {
     const base = catalogPriceFingerprint(catalog, packs);
     const op = subscription?.onpremPricing;
     if (op == null) return `${base}::op:hidden`;
-    return `${base}::op:${op.ims.monthlyInr}:${op.ims.yearlyInr}:${op.bos.monthlyInr}:${op.bos.yearlyInr}:${op.suite.monthlyInr}:${op.suite.yearlyInr}`;
+    return `${base}::op:${op.ims.monthlyInr}:${op.ims.yearlyInr}:${op.bos.monthlyInr}:${op.bos.yearlyInr}:${op.suite.monthlyInr}:${op.suite.yearlyInr}:${op.showOnPublicStore ? 1 : 0}`;
   }, [catalog, packs, subscription?.onpremPricing]);
 
   useEffect(() => {

@@ -55,6 +55,12 @@ function Row({
   const icon = getToolDefinition(sku.toolId)?.icon ?? "🧩";
   const seats = item?.quantity ?? 1;
   const end = (item?.periodEnd ?? sku.usage?.periodEnd)?.slice(0, 10);
+  const unit = Number(item?.unitPriceInr ?? sku.priceInr) || 0;
+  const annualList =
+    Number(sku.resolvedAnnualPriceInr ?? sku.annualPriceInr ?? 0) || 0;
+  // Annual seats store the yearly unit price — do not always label "/mo".
+  const looksAnnual = annualList > 0 && Math.abs(unit - annualList) <= 1;
+  const periodSuffix = looksAnnual ? "/yr" : "/mo";
 
   const scenario = erpScenario(sku.erp);
   const isErp = Boolean(sku.erp);
@@ -65,7 +71,7 @@ function Row({
     ? "Free licence · no payment"
     : isTrial
       ? `No charge during trial${end ? ` · ends ${end}` : ""}`
-      : `${formatInr(item?.unitPriceInr ?? sku.priceInr)}/mo${seats > 1 ? ` × ${seats} seats` : ""}${end ? ` · paid until ${end}` : ""}`;
+      : `${formatInr(unit)}${periodSuffix}${seats > 1 ? ` × ${seats} seats` : ""}${end ? ` · paid until ${end}` : ""}`;
 
   return (
     <li className="tm-row">

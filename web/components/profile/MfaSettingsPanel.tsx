@@ -11,6 +11,7 @@ export function MfaSettingsPanel() {
   const [enabled, setEnabled] = useState(false);
   const [secret, setSecret] = useState("");
   const [otpauthUrl, setOtpauthUrl] = useState("");
+  const [qrDataUrl, setQrDataUrl] = useState("");
   const [code, setCode] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -28,6 +29,27 @@ export function MfaSettingsPanel() {
   useEffect(() => {
     if (user) void refresh();
   }, [user, refresh]);
+
+  useEffect(() => {
+    if (!otpauthUrl) {
+      setQrDataUrl("");
+      return;
+    }
+    let cancelled = false;
+    void import("qrcode")
+      .then((QRCode) =>
+        QRCode.toDataURL(otpauthUrl, { margin: 1, width: 180, errorCorrectionLevel: "M" }),
+      )
+      .then((url) => {
+        if (!cancelled) setQrDataUrl(url);
+      })
+      .catch(() => {
+        if (!cancelled) setQrDataUrl("");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [otpauthUrl]);
 
   if (!user) return null;
 
@@ -59,6 +81,7 @@ export function MfaSettingsPanel() {
       });
       setSecret("");
       setOtpauthUrl("");
+      setQrDataUrl("");
       setCode("");
       setMessage("Authenticator enabled.");
       await refresh();
@@ -109,11 +132,23 @@ export function MfaSettingsPanel() {
       ) : null}
       {secret ? (
         <div className="stack" style={{ gap: "0.75rem" }}>
+          {qrDataUrl ? (
+            <div>
+              <p className="muted" style={{ marginBottom: 8 }}>
+                Scan this QR with your authenticator app:
+              </p>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={qrDataUrl}
+                alt="Authenticator setup QR code"
+                width={180}
+                height={180}
+                style={{ borderRadius: 8, background: "#fff", padding: 8 }}
+              />
+            </div>
+          ) : null}
           <p className="muted">
-            Secret: <code>{secret}</code>
-          </p>
-          <p className="muted" style={{ wordBreak: "break-all" }}>
-            {otpauthUrl}
+            Or enter secret manually: <code>{secret}</code>
           </p>
           <label className="field">
             <span className="label">Confirm with 6-digit code</span>

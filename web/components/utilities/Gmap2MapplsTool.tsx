@@ -40,6 +40,7 @@ import { apiUrl } from "@/lib/api-base";
 import { withBasePath } from "@/lib/base-path";
 import { useSubscription } from "@/hooks/useSubscription";
 import { useToast } from "@/components/common/ToastProvider";
+import { formatInr, resolveClientSkuPrice } from "@/lib/subscription-store-helpers";
 import {
   Alert,
   BosRoot,
@@ -53,14 +54,6 @@ import {
 import "./gmap2mappls/gmap2mappls.css";
 
 const PINWAY_TOOL_ID = "gmap2mappls";
-
-function inr(n: number) {
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    maximumFractionDigits: 0,
-  }).format(n);
-}
 
 type QrState = { dataUrl: string; payload: string } | null;
 
@@ -195,6 +188,12 @@ export function Gmap2MapplsTool({
     pinwaySku?.trialEligible && (pinwaySku.trialDays ?? 0) > 0 && !pinwayLicensed,
   );
   const pinwayLocked = !subLoading && !pinwayLicensed;
+  const pinwayMonth = pinwaySku ? resolveClientSkuPrice(pinwaySku, "month") : null;
+  const pinwayYear = pinwaySku ? resolveClientSkuPrice(pinwaySku, "year") : null;
+  const pinwayPriceHint =
+    pinwayMonth && pinwayYear && pinwayMonth.priceInr > 0
+      ? `${formatInr(pinwayMonth.priceInr)}/mo or ${formatInr(pinwayYear.priceInr)}/yr`
+      : "a paid license";
 
   const brands = OEM_BRANDS;
 
@@ -529,7 +528,7 @@ export function Gmap2MapplsTool({
             return;
           }
         } else {
-          setError(`Subscribe to ${PINWAY_PRODUCT_NAME} (₹100/mo or ₹1000/yr) to resolve places.`);
+          setError(`Subscribe to ${PINWAY_PRODUCT_NAME} (${pinwayPriceHint}) to resolve places.`);
           openUpgrade(PINWAY_TOOL_ID);
           return;
         }
@@ -610,6 +609,7 @@ export function Gmap2MapplsTool({
       rememberPlace,
       isToolLicensed,
       pinwayTrialEligible,
+      pinwayPriceHint,
       startTrial,
       showToast,
       openUpgrade,
@@ -811,8 +811,8 @@ export function Gmap2MapplsTool({
           <strong>{pinwayTrialEligible ? "Start your free trial" : `Subscribe to continue`}</strong>
           <p className="g2m-hint">
             {pinwayTrialEligible
-              ? "14 days free, then ₹100/month or ₹1000/year."
-              : "Trial ended. Continue for ₹100/month or ₹1000/year."}
+              ? `14 days free, then ${pinwayPriceHint}.`
+              : `Trial ended. Continue for ${pinwayPriceHint}.`}
           </p>
           <div className="g2m-actions">
             {pinwayTrialEligible ? (
@@ -830,9 +830,10 @@ export function Gmap2MapplsTool({
               </Button>
             ) : null}
             <Button variant="secondary" onClick={() => openUpgrade(PINWAY_TOOL_ID)}>
-              Subscribe · {inr(pinwaySku?.resolvedAnnualPriceInr || pinwaySku?.annualPriceInr || (pinwaySku?.priceInr ?? 100) * 10)}/yr
-              {" · "}
-              {inr(pinwaySku?.priceInr ?? 100)}/mo
+              Subscribe
+              {pinwayYear && pinwayMonth && pinwayMonth.priceInr > 0
+                ? ` · ${formatInr(pinwayYear.priceInr)}/yr · ${formatInr(pinwayMonth.priceInr)}/mo`
+                : ""}
             </Button>
           </div>
         </section>

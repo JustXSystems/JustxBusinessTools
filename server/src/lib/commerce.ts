@@ -208,7 +208,8 @@ export async function activateToolCommerce(input: {
         const p = erpProductForToolId(tid);
         if (p) products.add(p);
       }
-      // Collapse to Suite when Suite pricing applied, or legacy pure-onprem IMS+BOS (pre-flag claims).
+      // Collapse to Suite only when checkout explicitly applied Suite pricing.
+      // Do not infer from null (avoids wrong suite license when flag was never set).
       const pureOnpremProducts = [
         ...new Set(
           onpremFulfillTools
@@ -219,10 +220,7 @@ export async function activateToolCommerce(input: {
       ];
       const bothPureOnprem =
         pureOnpremProducts.includes("ims") && pureOnpremProducts.includes("bos");
-      const collapseToSuite =
-        bothPureOnprem &&
-        (input.onPremSuiteApplied === true ||
-          (input.onPremSuiteApplied == null && products.has("ims") && products.has("bos")));
+      const collapseToSuite = bothPureOnprem && input.onPremSuiteApplied === true;
       if (collapseToSuite) {
         products.clear();
         products.add("suite");

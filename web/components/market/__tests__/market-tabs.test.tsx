@@ -122,6 +122,39 @@ describe("MyToolsTab", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove" }));
     expect(onRemoveFree).toHaveBeenCalled();
   });
+
+  it("labels annual seats with /yr when unit price matches annual list", () => {
+    const paid = [
+      sku("invoice", {
+        priceInr: 199,
+        annualPriceInr: 1990,
+        resolvedAnnualPriceInr: 1990,
+        licensed: true,
+        licenseHeld: true,
+      }),
+    ];
+    render(
+      <MyToolsTab
+        {...baseProps}
+        billingItems={[
+          {
+            toolId: "invoice",
+            name: "Invoice",
+            unitPriceInr: 1990,
+            quantity: 1,
+            status: "active",
+            source: "upi",
+            externalRef: null,
+            periodEnd: "2027-12-01T00:00:00.000Z",
+          },
+        ]}
+        groups={groupMyTools(paid)}
+        onBrowse={vi.fn()}
+      />,
+    );
+    expect(screen.getByText(/₹1,990\/yr/)).toBeTruthy();
+    expect(screen.queryByText(/₹1,990\/mo/)).toBeNull();
+  });
 });
 
 // IMS / BOS can be held as Cloud SaaS, On-Premise or both — every state must offer what is still missing.
