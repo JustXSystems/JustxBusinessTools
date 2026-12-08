@@ -18,9 +18,10 @@ import {
 } from "@/lib/ims/finance";
 import { computeTotals, dateLabel, inrExact, moneyFmt, num, PERIOD_OPTIONS, qtyText, round2 } from "@/lib/ims/format";
 import { einvoiceQrPayload, isEinvoiceQrImageDataUrl } from "@/lib/ims/einvoice-qr";
+import { customFieldsApi, docVisibleCustomFields } from "@/lib/ims/custom-fields";
 import { DocRefLink } from "../bom/DocRefLink";
 import { DocumentPaper, type PaperParty } from "../shared/DocumentPaper";
-import { useIms } from "../core";
+import { useIms, useImsData } from "../core";
 
 /* ---------- Layout bits ---------- */
 
@@ -505,6 +506,10 @@ function EinvoiceSignedQr({
 export function InvoicePaper({ detail, session }: { detail: InvoiceDetail; session: ImsSession }) {
   const { can } = useIms();
   const inv = detail.invoice;
+  const invoiceFieldDefs = useImsData(
+    () => customFieldsApi.list("invoice").then((r) => r.fields.filter((f) => f.active && f.showOnDoc)),
+    [],
+  );
   const totals = (() => {
     const base = computeTotals(inv.lines ?? [], inv.intraState, false);
     const shipAmt = Number(inv.shippingCharges) || 0;
@@ -584,6 +589,9 @@ export function InvoicePaper({ detail, session }: { detail: InvoiceDetail; sessi
   if (inv.irn) meta.push({ label: "IRN", value: <span className="ims-mono" style={{ fontSize: 11 }}>{inv.irn}</span> });
   if (inv.ackNo) meta.push({ label: "Ack no.", value: <span className="ims-mono" style={{ fontSize: 11 }}>{inv.ackNo}</span> });
   if (inv.ewayBillNo) meta.push({ label: "E-Way bill", value: inv.ewayBillNo });
+  for (const cf of docVisibleCustomFields(invoiceFieldDefs.data ?? [], inv.customFields)) {
+    meta.push({ label: cf.label, value: cf.value });
+  }
   // Business refs only — never print internal UUIDs as "Reference".
   if (inv.sourceTool === "ims_bom" && inv.sourceLabel) {
     meta.push({

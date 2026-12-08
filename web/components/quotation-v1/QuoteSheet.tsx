@@ -11,6 +11,7 @@ import {
   showGstColumnsOf,
   typeLabel,
 } from "@/lib/quotation-v1";
+import { docVisibleCustomFields, type CustomFieldDef } from "@/lib/ims/custom-fields";
 import { documentAccentCssVars } from "@/lib/document-accent";
 import { publicAssetUrl } from "@/lib/base-path";
 import type { CSSProperties } from "react";
@@ -20,11 +21,14 @@ type Props = {
   quote: QuotationV1;
   company: CompanyProfileV1;
   showBreakMarkers?: boolean;
+  /** IMS custom-field defs; when provided, showOnDoc values print in the meta block. */
+  customFieldDefs?: ReadonlyArray<CustomFieldDef>;
 };
 
-export function QuoteSheet({ quote: q, company: c, showBreakMarkers }: Props) {
+export function QuoteSheet({ quote: q, company: c, showBreakMarkers, customFieldDefs }: Props) {
   const t = computeTotals(q, c);
   const showGstCols = showGstColumnsOf(q);
+  const docCustom = docVisibleCustomFields(customFieldDefs ?? [], q.customFields);
   const gstNoteLines = gstNoteOf(q)
     .split("\n")
     .map((l) => l.trim())
@@ -112,6 +116,11 @@ export function QuoteSheet({ quote: q, company: c, showBreakMarkers }: Props) {
             Q No: <b className="mono">{q.quoteNo || "(unsaved)"}</b>
           </div>
           <div>Prepared by : {q.preparedBy || "_______________"}</div>
+          {docCustom.map((cf) => (
+            <div key={cf.key}>
+              {cf.label}: <b>{cf.value}</b>
+            </div>
+          ))}
         </div>
       </div>
 

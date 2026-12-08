@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mergeCustomFieldValues, normalizeCustomFieldDefs } from "./custom-fields.js";
+import { docVisibleCustomFields, mergeCustomFieldValues, normalizeCustomFieldDefs } from "./custom-fields.js";
 
 const defs = normalizeCustomFieldDefs([
   { key: "site_code", label: "Site", type: "text", required: true, showOnDoc: true },
@@ -21,5 +21,12 @@ describe("custom fields", () => {
 
   it("enforces required fields", () => {
     expect(() => mergeCustomFieldValues(defs, {}, { enforceRequired: true })).toThrow(/Site/);
+  });
+
+  it("lists only showOnDoc fields with values for paper", () => {
+    expect(
+      docVisibleCustomFields(defs, { site_code: "BLR-01", priority: 3, warranty: true }),
+    ).toEqual([{ key: "site_code", label: "Site", value: "BLR-01" }]);
+    expect(docVisibleCustomFields(defs, { site_code: "", priority: 3 })).toEqual([]);
   });
 });

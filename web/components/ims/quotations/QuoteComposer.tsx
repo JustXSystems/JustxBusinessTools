@@ -1201,7 +1201,7 @@ export function QuoteComposer({
         <div className="ims-q-preview-sticky">
           <div ref={sheetRef}>
             <PaperFit>
-              <QuoteSheet quote={quote} company={company} />
+              <QuoteSheet quote={quote} company={company} customFieldDefs={quoteCustomDefs.data ?? []} />
             </PaperFit>
           </div>
         </div>
