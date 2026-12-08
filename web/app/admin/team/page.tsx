@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
   Alert,
@@ -28,6 +29,7 @@ import {
 } from "@/components/admin/ui";
 import { SelectField, TextField } from "@/components/admin/ui/AdminFields";
 import { api } from "@/lib/api";
+import { adminDeepLink } from "@/lib/admin-deep-links";
 import { withBasePath } from "@/lib/base-path";
 import { AdminOrgSelect } from "@/components/admin/AdminOrgSelect";
 import { RoleMatrixPanel } from "@/components/admin/RoleMatrixPanel";
@@ -50,7 +52,14 @@ type Member = {
   gstin?: string | null;
 };
 
-type Branch = { id: number; businessName: string };
+type Branch = {
+  id: number;
+  businessName: string;
+  isDefault?: boolean;
+  organizationName?: string | null;
+  granted?: boolean;
+  explicitGrant?: boolean;
+};
 type Tab = "profile" | "access" | "verify";
 type Filter = "all" | "pending" | "active" | "suspended" | "unverified";
 type AccessMode = "all" | "selected";
@@ -74,14 +83,15 @@ const FILTER_OPTIONS: ReadonlyArray<{ value: Filter; label: string }> = [
 
 const TAB_OPTIONS: ReadonlyArray<{ value: Tab; label: string }> = [
   { value: "profile", label: "Profile" },
-  { value: "access", label: "Branch access" },
+  { value: "access", label: "Business Profiles" },
   { value: "verify", label: "Verification" },
 ];
 
-function syncTeamUrl(filter: Filter, userId: number | null) {
+function syncTeamUrl(filter: Filter, userId: number | null, tab: Tab = "profile") {
   const params = new URLSearchParams();
   if (filter !== "all") params.set("filter", filter);
   if (userId != null) params.set("user", String(userId));
+  if (tab !== "profile") params.set("tab", tab);
   const qs = params.toString();
   window.history.replaceState(null, "", withBasePath(`/admin/team${qs ? `?${qs}` : ""}`));
 }
@@ -113,6 +123,12 @@ function AdminTeamInner() {
     const n = Number(raw);
     return Number.isFinite(n) && n > 0 ? n : null;
   }, [search]);
+  const initialTab = useMemo((): Tab => {
+    const t = search.get("tab");
+    if (t === "access" || t === "branches" || t === "profiles") return "access";
+    if (t === "verify" || t === "verification") return "verify";
+    return "profile";
+  }, [search]);
 
   const [members, setMembers] = useState<Member[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -123,7 +139,7 @@ function AdminTeamInner() {
   const [filter, setFilter] = useState<Filter>(initialFilter);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const { ref: detailRef, reveal: revealDetail } = useRevealWhenStacked<HTMLElement>();
-  const [tab, setTab] = useState<Tab>("profile");
+  const [tab, setTab] = useState<Tab>(initialTab);
   const [branchIds, setBranchIds] = useState<number[]>([]);
   const [branchMode, setBranchMode] = useState<AccessMode>("all");
   const [sessions, setSessions] = useState({ active: 0, lastSeenAt: null as string | null });
@@ -186,18 +202,22 @@ function AdminTeamInner() {
     if (!loaded) return;
     // Deep-linked user not opened yet — don't strip ?user= before the open effect runs.
     if (focusUserId != null && selectedId == null && members.some((m) => m.id === focusUserId)) return;
-    syncTeamUrl(filter, selectedId);
-  }, [loaded, filter, selectedId, focusUserId, members]);
+    syncTeamUrl(filter, selectedId, tab);
+  }, [loaded, filter, selectedId, focusUserId, members, tab]);
 
   async function openMember(id: number, resetTab = true) {
     setSelectedId(id);
-    if (resetTab) setTab("profile");
+    if (resetTab) {
+      // Honour deep-link tab only for the focused user; otherwise land on Profile.
+      setTab(focusUserId === id && (initialTab === "access" || initialTab === "verify") ? initialTab : "profile");
+    }
     setError("");
     try {
       const data = await api<{
         member: Member;
         branchIds: number[];
         branchMode?: AccessMode;
+        profiles?: Branch[];
         sessions?: { active: number; lastSeenAt: string | null };
       }>(`/admin/team/${id}`);
       setProfile({
@@ -210,14 +230,19 @@ function AdminTeamInner() {
       setSessions(data.sessions ?? { active: 0, lastSeenAt: null });
       setNewPassword("");
       setCopyFrom("");
-      const orgId = data.member.organizationId;
-      if (orgId != null) {
-        const branchData = await api<{ branches: Branch[] }>(
-          `/admin/branches?organizationId=${orgId}`,
-        );
-        setBranches(branchData.branches);
+      // Prefer enriched profiles from member detail (includes association flags).
+      if (Array.isArray(data.profiles) && data.profiles.length > 0) {
+        setBranches(data.profiles);
       } else {
-        setBranches([]);
+        const orgId = data.member.organizationId;
+        if (orgId != null) {
+          const branchData = await api<{ branches: Branch[] }>(
+            `/admin/branches?organizationId=${orgId}`,
+          );
+          setBranches(branchData.branches);
+        } else {
+          setBranches([]);
+        }
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load member");
@@ -669,8 +694,43 @@ function AdminTeamInner() {
                       <Button variant="destructive" onClick={() => setRemoveOpen(true)}>
                         Remove from org
                       </Button>
+                      <Button variant="secondary" onClick={() => setTab("access")}>
+                        Business Profiles ({branches.length})
+                      </Button>
                     </div>
                   </div>
+
+                  {branches.length > 0 ? (
+                    <AdminSection
+                      title="Business Profile associations"
+                      description={
+                        selected.role === "owner" || selected.role === "admin"
+                          ? "Full reach by role"
+                          : branchMode === "all"
+                            ? "All org profiles"
+                            : `${branchIds.length} selected`
+                      }
+                    >
+                      <ul className="admin-cc-verify-list" aria-label="Associated Business Profiles">
+                        {branches.slice(0, 8).map((b) => (
+                          <li key={b.id}>
+                            <span>
+                              {b.businessName}
+                              {b.isDefault ? " (default)" : ""}
+                            </span>
+                            <Badge auto tone="emerald">
+                              {selected.role === "owner" || selected.role === "admin" ? "by role" : "linked"}
+                            </Badge>
+                          </li>
+                        ))}
+                      </ul>
+                      {branches.length > 8 ? (
+                        <p className="admin-cc-note-text">
+                          +{branches.length - 8} more — open the Business Profiles tab.
+                        </p>
+                      ) : null}
+                    </AdminSection>
+                  ) : null}
 
                   {others.length > 0 ? (
                     <div className="admin-cc-inline">
@@ -708,61 +768,78 @@ function AdminTeamInner() {
               {tab === "access" ? (
                 <div className="admin-cc-form">
                   <p className="admin-cc-note-text">
-                    Owners and admins always see every GST branch. Staff and viewers can be limited to selected
-                    branches.
+                    Business Profiles this person can open in Operator. Owners and org Admins always get every
+                    profile in their organization; Staff and Viewer can be limited to selected profiles.
                   </p>
                   {selected.role === "owner" || selected.role === "admin" ? (
-                    <Alert tone="blue" title="All Business Profiles">
-                      This role has access to all Business Profiles automatically.
+                    <Alert tone="blue" title="Full organization reach">
+                      {selected.role === "owner" ? "Owner" : "Org Admin"} role includes every Business Profile below
+                      automatically. Explicit grants are not required.
                     </Alert>
                   ) : (
-                    <>
-                      <FormGrid>
-                        <SelectField
-                          label="Branch access"
-                          value={branchMode}
-                          onChange={(e) => setBranchMode(e.target.value as AccessMode)}
-                        >
-                          <option value="all">All branches</option>
-                          <option value="selected">Selected branches only</option>
-                        </SelectField>
-                      </FormGrid>
-                      {branchMode === "selected" ? (
-                        branches.length === 0 ? (
-                          <AdminEmpty title="No Business Profiles yet" icon="layers">
-                            Add them under Access Fabric.
-                          </AdminEmpty>
-                        ) : (
-                          <div className="admin-cc-checklist" role="group" aria-label="Branches">
-                            {branches.map((b) => (
-                              <label key={b.id} className="admin-cc-check">
-                                <Checkbox
-                                  checked={branchIds.includes(b.id)}
-                                  onChange={() =>
-                                    setBranchIds((prev) =>
-                                      prev.includes(b.id) ? prev.filter((id) => id !== b.id) : [...prev, b.id],
-                                    )
-                                  }
-                                  aria-label={b.businessName}
-                                />
-                                {b.businessName}
-                              </label>
-                            ))}
+                    <FormGrid>
+                      <SelectField
+                        label="Access mode"
+                        value={branchMode}
+                        onChange={(e) => setBranchMode(e.target.value as AccessMode)}
+                      >
+                        <option value="all">All Business Profiles in org</option>
+                        <option value="selected">Selected Business Profiles only</option>
+                      </SelectField>
+                    </FormGrid>
+                  )}
+
+                  {branches.length === 0 ? (
+                    <AdminEmpty title="No Business Profiles in this organization" icon="layers">
+                      Create or approve profiles under{" "}
+                      <Link className="admin-cc-link" href={adminDeepLink.profiles()}>
+                        Business Profiles
+                      </Link>
+                      .
+                    </AdminEmpty>
+                  ) : selected.role === "owner" || selected.role === "admin" || branchMode === "all" ? (
+                    <ul className="admin-cc-verify-list" aria-label="Business Profile associations">
+                      {branches.map((b) => (
+                        <li key={b.id}>
+                          <div>
+                            <strong>{b.businessName}</strong>
+                            {b.isDefault ? (
+                              <span className="admin-cc-cell-sub"> · default</span>
+                            ) : null}
+                            {b.organizationName ? (
+                              <span className="admin-cc-cell-sub"> · {b.organizationName}</span>
+                            ) : null}
                           </div>
-                        )
-                      ) : (
-                        <ul className="admin-cc-verify-list">
-                          {branches.map((b) => (
-                            <li key={b.id}>
-                              <span>{b.businessName}</span>
-                              <Badge auto tone="emerald">
-                                included
-                              </Badge>
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </>
+                          <Badge auto tone="emerald">
+                            {selected.role === "owner" || selected.role === "admin"
+                              ? "by role"
+                              : b.explicitGrant
+                                ? "granted"
+                                : "included"}
+                          </Badge>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <div className="admin-cc-checklist" role="group" aria-label="Business Profiles">
+                      {branches.map((b) => (
+                        <label key={b.id} className="admin-cc-check">
+                          <Checkbox
+                            checked={branchIds.includes(b.id)}
+                            onChange={() =>
+                              setBranchIds((prev) =>
+                                prev.includes(b.id) ? prev.filter((id) => id !== b.id) : [...prev, b.id],
+                              )
+                            }
+                            aria-label={b.businessName}
+                          />
+                          <span>
+                            {b.businessName}
+                            {b.isDefault ? " (default)" : ""}
+                          </span>
+                        </label>
+                      ))}
+                    </div>
                   )}
                 </div>
               ) : null}

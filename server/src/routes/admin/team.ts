@@ -10,7 +10,12 @@ import { logAudit } from "../../lib/audit.js";
 import { getActiveOrgId, getActiveSessionId, getActiveUserId } from "../../lib/request-context.js";
 import { isPlatformAdmin, orgEqualsSql, orgScopeParams } from "../../lib/platform-admin.js";
 import { publishNotification } from "../../lib/notification-publish.js";
-import { assertOrgMember, requireAdminOrgId } from "../../lib/admin/tenant-guard.js";
+import { buildMemberProfileAssociations } from "../../lib/admin/member-profile-associations.js";
+import {
+  assertOrgMember,
+  listAdminBusinessProfiles,
+  requireAdminOrgId,
+} from "../../lib/admin/tenant-guard.js";
 
 const router = Router();
 const ROLES = new Set(["owner", "admin", "staff", "viewer"]);
@@ -220,7 +225,12 @@ router.get("/:userId", async (req, res) => {
     res.status(404).json({ error: "Member not found" });
     return;
   }
+  const member = mapMember(row as Record<string, unknown>);
   const branchIds = await listBranchAccessForUser(userId);
+  const orgProfiles =
+    member.organizationId != null
+      ? await listAdminBusinessProfiles(member.organizationId)
+      : [];
   const [sessionRows] = await pool.query(
     `SELECT COUNT(*) AS cnt, MAX(created_at) AS last_seen
      FROM sessions WHERE user_id = :userId AND expires_at > CURRENT_TIMESTAMP`,
@@ -228,9 +238,11 @@ router.get("/:userId", async (req, res) => {
   );
   const session = Array.isArray(sessionRows) ? (sessionRows[0] as { cnt: number; last_seen: Date | null }) : null;
   res.json({
-    member: mapMember(row as Record<string, unknown>),
+    member,
     branchIds,
     branchMode: branchIds.length ? "selected" : "all",
+    /** Org Business Profiles with effective association for this member (Admin Console). */
+    profiles: buildMemberProfileAssociations(orgProfiles, branchIds, member.role),
     sessions: {
       active: Number(session?.cnt ?? 0),
       lastSeenAt: session?.last_seen ? String(session.last_seen) : null,
