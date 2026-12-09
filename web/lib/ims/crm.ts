@@ -257,9 +257,12 @@ export type ActionDeskItem = {
   phone: string;
   module: ImsModuleKey;
   open: string;
+  /** Underlying entity id (enquiry/opp/invoice/…) for API actions. */
+  refId?: string;
   dueAt: string | null;
   tone: "coral" | "amber" | "blue" | "emerald";
   meta?: string;
+  balance?: number;
 };
 
 export type ActionDeskResponse = {
@@ -546,6 +549,7 @@ export const imsCrm = {
     title?: string;
     meta?: string;
     message?: string;
+    entityType?: "enquiry" | "opportunity" | "invoice" | "service" | "field" | "party";
     entityId?: string;
     refNo?: string;
   }) =>
@@ -558,7 +562,23 @@ export const imsCrm = {
       kind: string;
       error: string | null;
       hint: string | null;
+      audited?: boolean;
     }>("/crm/reminders/whatsapp", payload),
+  logCollectionPromise: (payload: {
+    invoiceId: string;
+    date: string;
+    amount?: number;
+    note?: string;
+    sendWhatsApp?: boolean;
+  }) =>
+    post<{
+      ok: true;
+      invoiceId: string;
+      invoiceNo: string;
+      promiseDate: string;
+      promiseAmount: number;
+      whatsapp: { delivered: boolean; via: string; link: string } | null;
+    }>("/crm/collections/promise", payload),
   serviceTickets: {
     list: (params?: { status?: string; partyId?: string; q?: string }) =>
       get<{ tickets: CrmServiceTicket[]; counts: Record<string, number> }>("/crm/service-tickets", params),

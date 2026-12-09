@@ -5,7 +5,7 @@ import { z } from "zod";
 import { signatureOf, signatureUpdateDecision } from "../lib/quotation-signature.js";
 import { draftInvoiceNo, insertImsInvoice, upsertParty } from "./connect.js";
 import { actorName, actorOf, isOwner, parse, qstr, recordEvent, requireAnyPerm, requirePerm, type ImsDeps } from "./context.js";
-import { syncOpportunityAfterBomConvert } from "./crm.js";
+import { syncOpportunityAfterBomConvert, syncOpportunityAfterQuoteApproved } from "./crm.js";
 import { exec, isoOf, json, money, one, rows, tsOf, tx, type Queryable } from "./db.js";
 import { badRequest, conflict, forbidden, normalizeImsWhatsAppPhone, notFound } from "./host.js";
 import { addDaysISO, computeTotals, isIntraState, nameKey, round2, round3, todayISO, type ImsLineInput, docSeriesCode } from "./logic.js";
@@ -1122,7 +1122,7 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
          WHERE q.tenant_id = :tenantId AND q.id = :id LIMIT 1`,
         { tenantId: actor.tenantId, id },
       );
-      return { isNew, row: fresh!, forcedSignature };
+      return { isNew, row: fresh!, forcedSignature, prevStatus: existing?.status ?? null };
     });
 
     const mapped = mapQuoteRow(saved.row);
@@ -1170,6 +1170,17 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
         mapped.id,
         `${mapped.quoteNo} (${mapped.customer.company || mapped.customer.name}) marked ${status}`,
       );
+    }
+
+    if (status === "approved" && saved.prevStatus !== "approved") {
+      await syncOpportunityAfterQuoteApproved(deps, {
+        tenantId: actor.tenantId,
+        actorUserId: actor.userId,
+        actorName: actorName(actor),
+        quotationId: mapped.id,
+        quoteNo: mapped.quoteNo,
+        partyId: mapped.partyId ?? null,
+      }).catch(() => undefined);
     }
 
     res.status(saved.isNew ? 201 : 200).json({ quotation: mapped });

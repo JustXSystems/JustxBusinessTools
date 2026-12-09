@@ -2,13 +2,14 @@
 
 import "./crm.css";
 import { useMemo, useState } from "react";
-import { Badge, Card, EmptyState, FilterChip, KpiCard } from "@/components/bos";
+import { Badge, Button, Card, Dialog, EmptyState, Field, FilterChip, Input, KpiCard } from "@/components/bos";
 import {
   ACTION_DESK_BUCKET_META,
   imsCrm,
   waReminderText,
   type ActionDeskBucket,
   type ActionDeskItem,
+  type ActionDeskKind,
 } from "@/lib/ims/crm";
 import { inr, timeAgo } from "@/lib/ims/format";
 import { Loaded, PageHeader, Stack, useIms, useImsAction, useImsData } from "../core";
@@ -26,15 +27,29 @@ function deskWaKind(bucket: ActionDeskBucket): "collections" | "close_due" | "fo
   return "followup";
 }
 
+function deskEntityType(kind: ActionDeskKind): "enquiry" | "opportunity" | "invoice" | "service" | "field" {
+  if (kind === "collections") return "invoice";
+  if (kind === "opportunity") return "opportunity";
+  if (kind === "service") return "service";
+  if (kind === "field") return "field";
+  return "enquiry";
+}
+
+function todayISO() {
+  return new Date().toISOString().slice(0, 10);
+}
+
 function DeskRow({
   item,
   onOpen,
   onCloudSend,
+  onPromise,
   cloudBusy,
 }: {
   item: ActionDeskItem;
   onOpen: () => void;
   onCloudSend: () => void;
+  onPromise: () => void;
   cloudBusy: boolean;
 }) {
   const kind = deskWaKind(item.bucket);
@@ -43,6 +58,7 @@ function DeskRow({
     title: item.title,
     meta: item.meta,
   });
+  const canPromise = item.kind === "collections" && Boolean(item.refId);
   return (
     <div className="ims-crm-desk-row">
       <div className="ims-between" style={{ gap: 8 }}>
@@ -73,6 +89,11 @@ function DeskRow({
             {cloudBusy ? "Sending…" : "Send WA"}
           </button>
         ) : null}
+        {canPromise ? (
+          <button type="button" className="bos-btn bos-btn-secondary bos-btn-sm" onClick={onPromise}>
+            Log promise
+          </button>
+        ) : null}
         {item.dueAt ? (
           <span className="ims-faint" style={{ fontSize: 11.5 }}>
             {timeAgo(item.dueAt)}
@@ -93,6 +114,11 @@ export function ActionDeskModule() {
   const { run, busy } = useImsAction();
   const [bucket, setBucket] = useState<ActionDeskBucket | "all">("all");
   const [sendingId, setSendingId] = useState<string | null>(null);
+  const [promiseItem, setPromiseItem] = useState<ActionDeskItem | null>(null);
+  const [promiseDate, setPromiseDate] = useState(todayISO());
+  const [promiseAmount, setPromiseAmount] = useState("");
+  const [promiseNote, setPromiseNote] = useState("");
+  const [promiseWa, setPromiseWa] = useState(true);
   const state = useImsData(
     () => imsCrm.actionDesk(bucket === "all" ? undefined : { bucket }),
     [bucket],
@@ -125,7 +151,8 @@ export function ActionDeskModule() {
           partyName: item.partyName,
           title: item.title,
           meta: item.meta,
-          entityId: item.id,
+          entityType: deskEntityType(item.kind),
+          entityId: item.refId || item.id,
           refNo: item.title,
         });
         if (!res.delivered && res.link) {
@@ -135,6 +162,38 @@ export function ActionDeskModule() {
       },
       { success: "WhatsApp reminder sent (Cloud or wa.me fallback)" },
     ).finally(() => setSendingId(null));
+  };
+
+  const openPromise = (item: ActionDeskItem) => {
+    setPromiseItem(item);
+    setPromiseDate(todayISO());
+    setPromiseAmount(item.balance != null && item.balance > 0 ? String(Math.round(item.balance)) : "");
+    setPromiseNote("");
+    setPromiseWa(Boolean(item.phone?.trim()));
+  };
+
+  const savePromise = () => {
+    if (!promiseItem?.refId) return;
+    const amount = Number(promiseAmount);
+    void run(
+      "promise",
+      async () => {
+        const res = await imsCrm.logCollectionPromise({
+          invoiceId: promiseItem.refId!,
+          date: promiseDate,
+          amount: Number.isFinite(amount) && amount > 0 ? amount : undefined,
+          note: promiseNote.trim() || undefined,
+          sendWhatsApp: promiseWa,
+        });
+        if (res.whatsapp && !res.whatsapp.delivered && res.whatsapp.link) {
+          window.open(res.whatsapp.link, "_blank", "noopener,noreferrer");
+        }
+        setPromiseItem(null);
+        state.reload();
+        return res;
+      },
+      { success: "Promise to pay logged" },
+    );
   };
 
   return (
@@ -243,6 +302,7 @@ export function ActionDeskModule() {
                                   item={item}
                                   onOpen={() => navigate(item.module, item.open)}
                                   onCloudSend={() => sendCloud(item)}
+                                  onPromise={() => openPromise(item)}
                                   cloudBusy={sendingId === item.id || busy === `wa-${item.id}`}
                                 />
                               ))}
@@ -262,6 +322,58 @@ export function ActionDeskModule() {
           );
         }}
       </Loaded>
+
+      <Dialog
+        open={Boolean(promiseItem)}
+        onClose={() => setPromiseItem(null)}
+        title="Log promise to pay"
+        description={
+          promiseItem
+            ? `${promiseItem.title}${promiseItem.partyName ? ` · ${promiseItem.partyName}` : ""}`
+            : undefined
+        }
+        actions={
+          <>
+            <Button variant="ghost" onClick={() => setPromiseItem(null)} disabled={busy === "promise"}>
+              Cancel
+            </Button>
+            <Button variant="primary" onClick={savePromise} disabled={busy === "promise" || !promiseDate}>
+              {busy === "promise" ? "Saving…" : promiseWa ? "Save + WhatsApp" : "Save promise"}
+            </Button>
+          </>
+        }
+      >
+        <div style={{ display: "grid", gap: 12 }}>
+          <Field label="Promise date *">
+            {({ id }) => <Input id={id} type="date" value={promiseDate} onChange={(e) => setPromiseDate(e.target.value)} />}
+          </Field>
+          <Field label="Amount (₹)">
+            {({ id }) => (
+              <Input
+                id={id}
+                type="number"
+                value={promiseAmount}
+                onChange={(e) => setPromiseAmount(e.target.value)}
+                placeholder={promiseItem?.balance != null ? String(Math.round(promiseItem.balance)) : "Balance"}
+              />
+            )}
+          </Field>
+          <Field label="Note">
+            {({ id }) => (
+              <Input id={id} value={promiseNote} onChange={(e) => setPromiseNote(e.target.value)} placeholder="Customer confirmed UPI by Friday…" />
+            )}
+          </Field>
+          <label className="ims-row" style={{ gap: 8, fontSize: 13 }}>
+            <input
+              type="checkbox"
+              checked={promiseWa}
+              disabled={!promiseItem?.phone?.trim()}
+              onChange={(e) => setPromiseWa(e.target.checked)}
+            />
+            Confirm on WhatsApp
+          </label>
+        </div>
+      </Dialog>
     </Stack>
   );
 }

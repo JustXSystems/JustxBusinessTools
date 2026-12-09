@@ -256,6 +256,35 @@ export function stageAfterLinkQuotation(stage: OpportunityStage): OpportunitySta
   return stage === "qualify" ? "propose" : stage;
 }
 
+/**
+ * Customer approved the quotation — push mid-funnel deals toward verbal commit.
+ * qualify→propose, propose→negotiate, negotiate→verbal_commit.
+ */
+export function nextOppStageAfterQuoteApproved(stage: OpportunityStage): OpportunityStage | null {
+  if (stage === "qualify") return "propose";
+  if (stage === "propose") return "negotiate";
+  if (stage === "negotiate") return "verbal_commit";
+  return null;
+}
+
+/** High-value deals prefer champion/economic buyer (nudge; not a hard block). */
+export function preferredWonDecisionRoles(): ReadonlySet<string> {
+  return new Set(["champion", "economic"]);
+}
+
+export function decisionRoleNudgeForWon(input: {
+  amount: number;
+  decisionRole?: string | null;
+  thresholdInr?: number;
+}): string | null {
+  const threshold = input.thresholdInr ?? HIGH_VALUE_WON_CONTACT_INR;
+  if (Math.max(0, Number(input.amount) || 0) < threshold) return null;
+  const role = String(input.decisionRole ?? "").trim().toLowerCase();
+  if (!role) return "Prefer linking a champion or economic buyer on high-value deals.";
+  if (preferredWonDecisionRoles().has(role)) return null;
+  return `Contact role is “${role}” — prefer champion or economic buyer for deals ≥ ₹${threshold.toLocaleString("en-IN")}.`;
+}
+
 /** Expected-close classifier for Action Desk (YYYY-MM-DD). */
 export function classifyExpectedClose(
   todayISO: string,

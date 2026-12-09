@@ -18,6 +18,8 @@ import {
   suggestLifecycleFromAr,
   validateOppStageTransition,
   HIGH_VALUE_WON_CONTACT_INR,
+  decisionRoleNudgeForWon,
+  nextOppStageAfterQuoteApproved,
   requirePrimaryContactForWon,
   waKindFromDeskBucket,
   waMeUrl,
@@ -364,5 +366,21 @@ describe("crm-logic — lifecycle from AR + WA + notice paths", () => {
       ["e1", "e2", "e3", "e4", "e5", "e6"].map((id) => pickRoundRobinOwner(pool, `r:${id}`)?.userId),
     );
     expect(spread.size).toBeGreaterThan(1);
+  });
+
+  it("advances opportunity stages when quotation is approved", () => {
+    expect(nextOppStageAfterQuoteApproved("qualify")).toBe("propose");
+    expect(nextOppStageAfterQuoteApproved("propose")).toBe("negotiate");
+    expect(nextOppStageAfterQuoteApproved("negotiate")).toBe("verbal_commit");
+    expect(nextOppStageAfterQuoteApproved("verbal_commit")).toBeNull();
+    expect(nextOppStageAfterQuoteApproved("won")).toBeNull();
+  });
+
+  it("nudges high-value deals toward champion/economic buyer roles", () => {
+    expect(decisionRoleNudgeForWon({ amount: 50_000, decisionRole: "user" })).toBeNull();
+    expect(decisionRoleNudgeForWon({ amount: 200_000, decisionRole: "champion" })).toBeNull();
+    expect(decisionRoleNudgeForWon({ amount: 200_000, decisionRole: "economic" })).toBeNull();
+    expect(decisionRoleNudgeForWon({ amount: 200_000, decisionRole: null })).toMatch(/champion/i);
+    expect(decisionRoleNudgeForWon({ amount: 200_000, decisionRole: "technical" })).toMatch(/prefer champion/i);
   });
 });

@@ -22,10 +22,19 @@ import {
   OPP_STAGE_META,
   imsCrm,
   requiresPrimaryContactForWon,
+  type CrmContact,
   type CrmOpportunity,
   type CrmOpportunityInput,
   type OpportunityStage,
 } from "@/lib/ims/crm";
+
+function decisionRoleNudge(amount: number, contact?: CrmContact | null): string | null {
+  if (amount < HIGH_VALUE_WON_CONTACT_INR) return null;
+  const role = String(contact?.decisionRole ?? "").toLowerCase();
+  if (!role) return "Prefer linking a champion or economic buyer on high-value deals.";
+  if (role === "champion" || role === "economic") return null;
+  return `Contact role is “${role}” — prefer champion or economic buyer for deals ≥ ₹${HIGH_VALUE_WON_CONTACT_INR.toLocaleString("en-IN")}.`;
+}
 import { inr } from "@/lib/ims/format";
 import { imsQuotations } from "@/lib/ims/quotations";
 import { Loaded, PageHeader, RequirePerm, Stack, SubTabs, useIms, useImsAction, useImsData } from "../core";
@@ -245,7 +254,17 @@ function OppDetail({
                     </Button>
                     {(() => {
                       const c = (contactsState.data?.contacts ?? []).find((x) => x.id === (pickedContactId || o.primaryContactId));
-                      return c ? <ContactQuickLinks phone={c.phone} name={c.name} /> : null;
+                      const nudge = decisionRoleNudge(o.amount, c);
+                      return (
+                        <>
+                          {c ? <ContactQuickLinks phone={c.phone} name={c.name} /> : null}
+                          {nudge ? (
+                            <span className="ims-faint" style={{ fontSize: 12, flexBasis: "100%" }}>
+                              {nudge}
+                            </span>
+                          ) : null}
+                        </>
+                      );
                     })()}
                   </div>
                 </Stack>

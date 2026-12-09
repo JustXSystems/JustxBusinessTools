@@ -32,6 +32,7 @@ import {
   classifyExpectedClose,
   crmNoticePath,
   nextOppStageAfterBom,
+  nextOppStageAfterQuoteApproved,
   normalizeAccountTier,
   normalizeDecisionRole,
   normalizeLifecycle,
@@ -404,6 +405,85 @@ export async function syncOpportunityAfterBomConvert(
         name: opts.actorName,
       },
     ).catch(() => undefined);
+  }
+}
+
+/**
+ * After quotation is approved by customer/finance: light stage push toward verbal_commit.
+ */
+export async function syncOpportunityAfterQuoteApproved(
+  deps: ImsDeps,
+  opts: {
+    tenantId: number;
+    actorUserId: number | null;
+    actorName: string;
+    quotationId: string;
+    quoteNo: string;
+    partyId: string | null;
+  },
+): Promise<void> {
+  const opps = await rows<Record<string, unknown>>(
+    deps.db,
+    `SELECT o.* FROM ims_crm_opportunities o
+     WHERE o.tenant_id = :tenantId
+       AND o.stage NOT IN ('won', 'lost')
+       AND (
+         o.primary_quotation_id = :qid
+         OR (o.party_id IS NOT NULL AND o.party_id = :partyId AND o.primary_quotation_id IS NULL)
+         OR EXISTS (
+           SELECT 1 FROM ims_enquiry_quotations eq
+           WHERE eq.tenant_id = o.tenant_id AND eq.enquiry_id = o.enquiry_id AND eq.quotation_id = :qid
+         )
+       )
+     ORDER BY o.updated_at DESC
+     LIMIT 20`,
+    { tenantId: opts.tenantId, qid: opts.quotationId, partyId: opts.partyId },
+  ).catch(() => [] as Record<string, unknown>[]);
+
+  for (const opp of opps) {
+    const stage = normalizeOppStage(opp.stage);
+    const next = nextOppStageAfterQuoteApproved(stage);
+    await exec(
+      deps.db,
+      `UPDATE ims_crm_opportunities SET
+         primary_quotation_id = COALESCE(primary_quotation_id, :qid),
+         primary_quote_no = COALESCE(NULLIF(primary_quote_no, ''), :qno),
+         stage = COALESCE(:nextStage, stage),
+         probability = CASE WHEN :nextStage IS NOT NULL THEN :probability ELSE probability END,
+         next_action = CASE
+           WHEN :nextStage IS NOT NULL THEN CONCAT('Quote ', :qno, ' approved — confirm order / SO')
+           ELSE next_action
+         END
+       WHERE tenant_id = :tenantId AND id = :id`,
+      {
+        qid: opts.quotationId,
+        qno: opts.quoteNo,
+        nextStage: next,
+        probability: next ? OPP_STAGE_PROBABILITY[next] : Number(opp.probability ?? 0),
+        tenantId: opts.tenantId,
+        id: opp.id,
+      },
+    );
+    await exec(
+      deps.db,
+      `INSERT INTO ims_crm_opportunity_activities (id, tenant_id, opportunity_id, kind, direction, summary, details, actor_user_id, actor_name)
+       VALUES (:id, :tenantId, :oppId, 'note', 'internal', :summary, :details, :uid, :name)`,
+      {
+        id: randomUUID(),
+        tenantId: opts.tenantId,
+        oppId: opp.id,
+        summary: `Quotation ${opts.quoteNo} approved`,
+        details: next ? `Stage advanced ${stage} → ${next}` : null,
+        uid: opts.actorUserId,
+        name: opts.actorName,
+      },
+    ).catch(() => undefined);
+    if (next) {
+      await fireAutomation(deps, opts.tenantId, "opportunity.stage_changed", "opportunity", String(opp.id), {
+        stage: next,
+        partyId: opp.party_id,
+      }).catch(() => undefined);
+    }
   }
 }
 
@@ -1884,8 +1964,12 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
     const promises = (
       await rows<Record<string, unknown>>(
         deps.db,
-        `SELECT id, amount, promise_date, note FROM ims_ar_promises
-         WHERE tenant_id = :tenantId AND party_id = :partyId AND status = 'open'
+        `SELECT id, promise_amount AS amount, promise_date, notes AS note
+         FROM ims_invoices
+         WHERE tenant_id = :tenantId AND party_id = :partyId
+           AND promise_date IS NOT NULL
+           AND status IN ('issued', 'partial')
+           AND (grand_total - COALESCE(amount_paid, 0)) > 0.005
          ORDER BY promise_date ASC LIMIT 20`,
         { tenantId: actor.tenantId, partyId },
       ).catch(() => [])
@@ -2048,9 +2132,11 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
       phone: string;
       module: string;
       open: string;
+      refId: string;
       dueAt: string | null;
       tone: "coral" | "amber" | "blue" | "emerald";
       meta?: string;
+      balance?: number;
     }> = [];
 
     const enqs = await rows<Record<string, unknown>>(
@@ -2077,6 +2163,7 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
         phone: String(e.customer_phone ?? ""),
         module: "enquiries",
         open: `open:${e.id}`,
+        refId: String(e.id),
       };
       if (ackPending && ackDue && Date.parse(ackDue) < Date.now()) {
         items.push({ ...base, bucket: "ack_breached", dueAt: ackDue, tone: "coral", meta: "Ack SLA" });
@@ -2119,6 +2206,7 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
         phone: party?.mobile ?? "",
         module: "opportunities",
         open: `open:${o.id}`,
+        refId: String(o.id),
       };
       if (hot) items.push({ ...base, bucket: "hot_deals", dueAt: fu, tone: "amber", meta: `₹${money(o.amount)}` });
       if (fu && fu.slice(0, 10) < today) {
@@ -2174,6 +2262,7 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
         phone: party?.mobile ?? "",
         module: "crmService",
         open: `open:${t.id}`,
+        refId: String(t.id),
         dueAt: tsOf(t.sla_due_at as string | null),
         tone: "coral",
         meta: "SLA breached",
@@ -2210,6 +2299,7 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
         phone: party?.mobile ?? "",
         module: "field",
         open: `open:${f.id}`,
+        refId: String(f.id),
         dueAt: tsOf(f.scheduled_at as string | null) ?? (f.due_on ? String(f.due_on).slice(0, 10) : null),
         tone: "emerald",
       });
@@ -2218,7 +2308,7 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
     const overdueInvoices = await rows<Record<string, unknown>>(
       deps.db,
       `SELECT i.id, i.invoice_no, i.party_id, i.customer_name, i.due_date, i.grand_total, i.amount_paid,
-              p.mobile AS party_mobile
+              i.promise_date, i.promise_amount, p.mobile AS party_mobile
        FROM ims_invoices i
        LEFT JOIN jbt_parties p ON p.tenant_id = i.tenant_id AND p.id = i.party_id
        WHERE i.tenant_id = :tenantId
@@ -2243,19 +2333,25 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
         phone: String(inv.party_mobile ?? ""),
         module: inv.party_id ? "customer360" : "receivables",
         open: inv.party_id ? `open:${inv.party_id}` : `open:${inv.id}`,
+        refId: String(inv.id),
         dueAt: inv.due_date ? String(inv.due_date).slice(0, 10) : null,
         tone: "coral",
         meta: `Overdue · ₹${balance.toLocaleString("en-IN")}`,
+        balance,
       });
     }
 
     const duePromises = await rows<Record<string, unknown>>(
       deps.db,
-      `SELECT pr.id, pr.amount, pr.promise_date, pr.note, pr.party_id, p.name AS party_name, p.mobile AS party_mobile
-       FROM ims_ar_promises pr
-       LEFT JOIN jbt_parties p ON p.tenant_id = pr.tenant_id AND p.id = pr.party_id
-       WHERE pr.tenant_id = :tenantId AND pr.status = 'open' AND pr.promise_date <= :today
-       ORDER BY pr.promise_date ASC LIMIT 30`,
+      `SELECT i.id, i.promise_amount AS amount, i.promise_date, i.notes AS note, i.party_id, i.invoice_no,
+              i.customer_name AS party_name, p.mobile AS party_mobile
+       FROM ims_invoices i
+       LEFT JOIN jbt_parties p ON p.tenant_id = i.tenant_id AND p.id = i.party_id
+       WHERE i.tenant_id = :tenantId
+         AND i.status IN ('issued', 'partial')
+         AND i.promise_date IS NOT NULL AND i.promise_date <= :today
+         AND (i.grand_total - COALESCE(i.amount_paid, 0)) > 0.005
+       ORDER BY i.promise_date ASC LIMIT 30`,
       { tenantId: actor.tenantId, today },
     ).catch(() => [] as Record<string, unknown>[]);
 
@@ -2265,16 +2361,18 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
         id: `ar-pr-${pr.id}`,
         kind: "collections",
         bucket: "collections",
-        title: broken ? "Broken promise" : "Promise due",
+        title: broken ? `Broken promise · ${pr.invoice_no}` : `Promise due · ${pr.invoice_no}`,
         subtitle: String(pr.note || pr.party_name || "Payment promise"),
         partyId: pr.party_id ? String(pr.party_id) : null,
         partyName: String(pr.party_name ?? ""),
         phone: String(pr.party_mobile ?? ""),
         module: pr.party_id ? "customer360" : "receivables",
         open: pr.party_id ? `open:${pr.party_id}` : `open:${pr.id}`,
+        refId: String(pr.id),
         dueAt: pr.promise_date ? String(pr.promise_date).slice(0, 10) : null,
         tone: broken ? "coral" : "amber",
         meta: `₹${money(pr.amount).toLocaleString("en-IN")}`,
+        balance: money(pr.amount),
       });
     }
 
@@ -2776,6 +2874,7 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
         title: optText(200),
         meta: optText(120),
         message: optText(1000),
+        entityType: z.enum(["enquiry", "opportunity", "invoice", "service", "field", "party"]).optional(),
         entityId: optText(64),
         refNo: optText(64),
       }),
@@ -2819,6 +2918,58 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
       error = sent.error;
       hint = sent.hint;
     }
+
+    const auditSummary = `WhatsApp ${delivered ? "sent" : "link"} (${via}) · ${kind}${body.title ? ` · ${body.title}` : ""}`;
+    const entityId = body.entityId?.trim() || "";
+    if (entityId && body.entityType === "opportunity") {
+      await exec(
+        deps.db,
+        `INSERT INTO ims_crm_opportunity_activities (id, tenant_id, opportunity_id, kind, direction, summary, details, actor_user_id, actor_name)
+         VALUES (:id, :tenantId, :oppId, 'whatsapp', 'outbound', :summary, :details, :actorId, :actorName)`,
+        {
+          id: randomUUID(),
+          tenantId: actor.tenantId,
+          oppId: entityId,
+          summary: auditSummary,
+          details: message.slice(0, 500),
+          actorId: actor.userId,
+          actorName: actorName(actor),
+        },
+      ).catch(() => undefined);
+    } else if (entityId && body.entityType === "enquiry") {
+      await exec(
+        deps.db,
+        `INSERT INTO ims_enquiry_activities
+           (id, tenant_id, enquiry_id, kind, direction, outcome, summary, details, actor_user_id, actor_name)
+         VALUES
+           (:id, :tenantId, :enquiryId, 'whatsapp', 'outbound', 'completed', :summary, :details, :actorUserId, :actorName)`,
+        {
+          id: randomUUID(),
+          tenantId: actor.tenantId,
+          enquiryId: entityId,
+          summary: auditSummary,
+          details: message.slice(0, 500),
+          actorUserId: actor.userId,
+          actorName: actorName(actor),
+        },
+      ).catch(() => undefined);
+    } else if (entityId && body.entityType === "invoice") {
+      await exec(
+        deps.db,
+        `INSERT INTO ims_ar_activity (id, tenant_id, party_id, party_name, invoice_id, kind, channel, message, status, created_by, created_by_name)
+         VALUES (:id, :tenantId, NULL, :partyName, :invoiceId, 'reminder', 'whatsapp', :message, 'sent', :userId, :userName)`,
+        {
+          id: randomUUID(),
+          tenantId: actor.tenantId,
+          partyName: body.partyName ?? null,
+          invoiceId: entityId,
+          message: auditSummary,
+          userId: actor.userId,
+          userName: actorName(actor),
+        },
+      ).catch(() => undefined);
+    }
+
     res.json({
       delivered,
       via,
@@ -2828,6 +2979,119 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
       kind,
       error: error ?? null,
       hint: hint ?? null,
+      audited: Boolean(entityId && body.entityType),
+    });
+  });
+
+  /* ---------- Action Desk: log AR promise on overdue invoice ---------- */
+  router.post("/crm/collections/promise", async (req, res) => {
+    requireAnyPerm(res, ["receivables", "sales", "crmAccounts"]);
+    const actor = actorOf(res);
+    const body = parse(
+      z.object({
+        invoiceId: z.string().min(8).max(64),
+        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        amount: z.coerce.number().min(0).max(1e12).optional(),
+        note: optText(500),
+        sendWhatsApp: z.boolean().optional(),
+      }),
+      req.body ?? {},
+    );
+    const inv = await one<{
+      id: string;
+      invoice_no: string;
+      status: string;
+      party_id: string | null;
+      customer_name: string | null;
+      grand_total: number;
+      amount_paid: number;
+      party_mobile: string | null;
+    }>(
+      deps.db,
+      `SELECT i.id, i.invoice_no, i.status, i.party_id, i.customer_name, i.grand_total, i.amount_paid, p.mobile AS party_mobile
+       FROM ims_invoices i
+       LEFT JOIN jbt_parties p ON p.tenant_id = i.tenant_id AND p.id = i.party_id
+       WHERE i.tenant_id = :tenantId AND i.id = :id LIMIT 1`,
+      { tenantId: actor.tenantId, id: body.invoiceId },
+    );
+    if (!inv) throw notFound("Invoice");
+    if (!["issued", "partial"].includes(String(inv.status))) {
+      throw badRequest("Promises can only be logged on issued or partial invoices");
+    }
+    const balance = Math.max(0, money(inv.grand_total) - money(inv.amount_paid));
+    const amount = Math.min(body.amount && body.amount > 0 ? body.amount : balance, balance);
+    await exec(
+      deps.db,
+      `UPDATE ims_ar_activity SET status = 'replaced'
+       WHERE tenant_id = :tenantId AND invoice_id = :id AND kind = 'promise' AND status = 'open'`,
+      { tenantId: actor.tenantId, id: inv.id },
+    ).catch(() => undefined);
+    await exec(
+      deps.db,
+      `UPDATE ims_invoices SET promise_date = :date, promise_amount = :amount WHERE tenant_id = :tenantId AND id = :id`,
+      { tenantId: actor.tenantId, id: inv.id, date: body.date, amount },
+    );
+    await exec(
+      deps.db,
+      `INSERT INTO ims_ar_activity (id, tenant_id, party_id, party_name, invoice_id, kind, message, promise_date, promise_amount, status, created_by, created_by_name)
+       VALUES (:id, :tenantId, :partyId, :partyName, :invoiceId, 'promise', :message, :promiseDate, :promiseAmount, 'open', :userId, :userName)`,
+      {
+        id: randomUUID(),
+        tenantId: actor.tenantId,
+        partyId: inv.party_id,
+        partyName: inv.customer_name,
+        invoiceId: inv.id,
+        message: body.note ?? null,
+        promiseDate: body.date,
+        promiseAmount: amount,
+        userId: actor.userId,
+        userName: actorName(actor),
+      },
+    ).catch(() => undefined);
+
+    let whatsapp: { delivered: boolean; via: string; link: string } | null = null;
+    if (body.sendWhatsApp && inv.party_mobile) {
+      const phone = normalizeImsWhatsAppPhone(String(inv.party_mobile));
+      const message = waReminderText("collections", {
+        partyName: inv.customer_name ?? undefined,
+        title: inv.invoice_no,
+        meta: `promise ₹${amount.toLocaleString("en-IN")} by ${body.date}`,
+      });
+      const link = waMeUrl(phone, message);
+      let delivered = false;
+      let via = "whatsapp_link";
+      if (phone.length >= 10 && typeof deps.host.sendWhatsApp === "function") {
+        const sent = await deps.host
+          .sendWhatsApp(actor, actor.tenantId, {
+            phones: [phone],
+            message,
+            kind: "ims.crm.collections.promise",
+            entityId: inv.id,
+            refNo: inv.invoice_no,
+          })
+          .catch(() => null);
+        if (sent?.delivered) {
+          delivered = true;
+          via = sent.via || "cloud";
+        }
+      }
+      whatsapp = { delivered, via, link };
+    }
+
+    await recordEvent(deps, actor, {
+      type: "ar.promise",
+      entityType: "invoice",
+      entityId: inv.id,
+      summary: `${inv.customer_name ?? "Customer"} promised ₹${amount.toLocaleString("en-IN")} by ${body.date} on ${inv.invoice_no}`,
+    }).catch(() => undefined);
+
+    res.json({
+      ok: true,
+      invoiceId: inv.id,
+      invoiceNo: inv.invoice_no,
+      promiseDate: body.date,
+      promiseAmount: amount,
+      whatsapp,
     });
   });
 
