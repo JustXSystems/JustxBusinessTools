@@ -35,6 +35,7 @@ import {
 } from "./ims-scenario.js";
 import { OWNER_PASSWORD } from "./scenario.js";
 import { seedImsModernModules } from "./ims-modern-seed.js";
+import { seedImsCrmModules } from "./ims-crm-seed.js";
 
 type Counts = Record<string, number>;
 
@@ -910,6 +911,9 @@ async function seedIms(
   // Deep seed for all modern IMS modules (Enquiries, Quotations, Sales Orders, SO DCs,
   // Item Serials, Recurring Invoices, Installment Plans, Dunning Runs & Corporate Invoice Varieties)
   await seedImsModernModules(conn, tenantId, userId, fieldStaff, counts);
+
+  // CRM suite: Accounts, Contacts, Opportunities, Service, Automation, enquiry won, Action Desk
+  await seedImsCrmModules(conn, tenantId, userId, fieldStaff, counts);
 
   return counts;
 }

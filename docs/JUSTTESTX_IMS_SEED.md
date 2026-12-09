@@ -20,8 +20,9 @@ Pairs with the BOS pack (`docs/JUSTTESTX_BOS_SEED.md`); same org/profile/login. 
 | **Ops** | Stock checks, expenses, daily closings, payment runs, field tasks/visits/check-ins, excise samples |
 | **Bank / audit** | Matched NEFT + unmatched + ignored, audit items, support tickets, sync log (success/partial/failed) |
 | **Reports** | Saved schedule for **every** runnable type (stock in/out, full stock, damage, PO, sales, AR/AP aging, margin, suppliers, onsite, low/dead stock) with custom full-window params; GST rate mix (5/12/18%), B2CL, AR 90+ / AP aging, damage density, dead-stock residuals, field GPS km |
+| **CRM** | Accounts (tiers A/B/C, lifecycle prospect/active/at_risk/churned, hierarchy + soft-dupe GSTIN), Contacts (buying committee roles + WA opt-in), Opportunities (all stages + hot/close-due/overdue follow-ups + quote/SO/invoice links), enquiry **`won`**, Customer Service tickets (channels + SLA breach/due), Automation rules (all triggers) + run audit, CRM Settings all-on |
 
-Scripts live under `server/scripts/justtestx/` (`seed-ims.ts`, `wipe-ims.ts`, `audit-ims.ts`, `ims-scenario.ts`).
+Scripts live under `server/scripts/justtestx/` (`seed-ims.ts`, `wipe-ims.ts`, `audit-ims.ts`, `ims-scenario.ts`, `ims-modern-seed.ts`, `ims-crm-seed.ts`).
 
 ## Safety
 
@@ -74,6 +75,7 @@ Expect **SCORE: 100/100** (stock vs last movement, GST totals, status mix, ≥2-
 2. Switch active branch to **JustTestX** (IMS is Live only on that org — other branches stay hidden)
 3. Soft-refresh, then open **IMS Dealer** (`/tools/imsdealer`)
 4. Walk Items, Parties, Purchases, Sales, Stock, Returns, Banking, Field, Audit — every module should have realistic rows
+5. Walk CRM: Action Desk, Accounts, Contacts, Enquiries (incl. **won**), Opportunities, Quotations, Customer 360, Service, Automation — buckets and Document Flow should light up
 
 ### “Isn’t enabled yet” banner
 

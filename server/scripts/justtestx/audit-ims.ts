@@ -87,11 +87,24 @@ async function main() {
     ["recurring_invoices", "ims_recurring_invoices"],
     ["installment_plans", "ims_installment_plans"],
     ["dunning_runs", "ims_dunning_runs"],
+    ["crm_accounts", "ims_crm_accounts"],
+    ["crm_contacts", "ims_crm_contacts"],
+    ["crm_opportunities", "ims_crm_opportunities"],
+    ["crm_opp_activities", "ims_crm_opportunity_activities"],
+    ["crm_automation_rules", "ims_crm_automation_rules"],
+    ["crm_automation_runs", "ims_crm_automation_runs"],
   ] as const) {
     coverage[k] = await count(`SELECT COUNT(*) AS n FROM ${table} WHERE tenant_id = :t`, { t });
     if (coverage[k]! <= 0) bad(`Empty: ${k}`);
     else pass(`${k}=${coverage[k]}`);
   }
+  const crmServiceTickets = await count(
+    `SELECT COUNT(*) AS n FROM ims_tickets WHERE tenant_id = :t AND ticket_kind = 'customer'`,
+    { t },
+  );
+  coverage.crm_service_tickets = crmServiceTickets;
+  if (crmServiceTickets <= 0) bad("Empty: crm_service_tickets");
+  else pass(`crm_service_tickets=${crmServiceTickets}`);
   const minInvoices = Number(process.env.JUSTTESTX_IMS_DAYS || process.env.JUSTTESTX_DAYS || 730) < 180 ? 80 : 400;
   if ((coverage.invoices ?? 0) < minInvoices) soft(`Invoice volume only ${coverage.invoices} (want ≥${minInvoices} for everyday high-volume)`);
   else pass(`High-volume invoices=${coverage.invoices}`);
@@ -120,6 +133,12 @@ async function main() {
     ["ims_item_serials", "status"],
     ["ims_recurring_invoices", "status"],
     ["ims_dunning_runs", "status"],
+    ["ims_crm_accounts", "lifecycle_stage"],
+    ["ims_crm_accounts", "account_tier"],
+    ["ims_crm_contacts", "decision_role"],
+    ["ims_crm_opportunities", "stage"],
+    ["ims_crm_automation_rules", "trigger_key"],
+    ["ims_crm_automation_runs", "status"],
   ] as const) {
     const d = await many<{ k: string; n: number }>(`SELECT ${col} AS k, COUNT(*) AS n FROM ${table} WHERE tenant_id = :t GROUP BY ${col}`, { t });
     console.log(`${table}.${col}:`, d.map((x) => `${x.k}=${x.n}`).join(", ") || "(none)");
@@ -210,11 +229,41 @@ async function main() {
     ["saved reports all types", `SELECT COUNT(DISTINCT report_type) AS n FROM ims_reports WHERE tenant_id = :t`],
     ["field checkins with GPS", `SELECT COUNT(*) AS n FROM ims_field_checkins WHERE tenant_id = :t AND lat IS NOT NULL`],
     ["B2C unregistered invoices", `SELECT COUNT(*) AS n FROM ims_invoices WHERE tenant_id = :t AND status = 'issued' AND (customer_gstin IS NULL OR customer_gstin = '')`],
+    ["CRM account tiers A/B/C", `SELECT COUNT(DISTINCT account_tier) AS n FROM ims_crm_accounts WHERE tenant_id = :t`],
+    ["CRM lifecycles", `SELECT COUNT(DISTINCT lifecycle_stage) AS n FROM ims_crm_accounts WHERE tenant_id = :t`],
+    ["CRM contacts primary", `SELECT COUNT(*) AS n FROM ims_crm_contacts WHERE tenant_id = :t AND is_primary = 1 AND active = 1`],
+    ["CRM decision roles", `SELECT COUNT(DISTINCT decision_role) AS n FROM ims_crm_contacts WHERE tenant_id = :t AND active = 1`],
+    ["CRM opp qualify", `SELECT COUNT(*) AS n FROM ims_crm_opportunities WHERE tenant_id = :t AND stage = 'qualify'`],
+    ["CRM opp propose", `SELECT COUNT(*) AS n FROM ims_crm_opportunities WHERE tenant_id = :t AND stage = 'propose'`],
+    ["CRM opp negotiate", `SELECT COUNT(*) AS n FROM ims_crm_opportunities WHERE tenant_id = :t AND stage = 'negotiate'`],
+    ["CRM opp verbal_commit", `SELECT COUNT(*) AS n FROM ims_crm_opportunities WHERE tenant_id = :t AND stage = 'verbal_commit'`],
+    ["CRM opp won", `SELECT COUNT(*) AS n FROM ims_crm_opportunities WHERE tenant_id = :t AND stage = 'won'`],
+    ["CRM opp lost", `SELECT COUNT(*) AS n FROM ims_crm_opportunities WHERE tenant_id = :t AND stage = 'lost'`],
+    ["CRM hot deals", `SELECT COUNT(*) AS n FROM ims_crm_opportunities WHERE tenant_id = :t AND stage NOT IN ('won','lost') AND amount >= 100000 AND probability >= 60`],
+    ["CRM close-date due", `SELECT COUNT(*) AS n FROM ims_crm_opportunities WHERE tenant_id = :t AND stage NOT IN ('won','lost') AND expected_close_date <= :today`],
+    ["CRM overdue follow-ups", `SELECT COUNT(*) AS n FROM ims_crm_opportunities WHERE tenant_id = :t AND stage NOT IN ('won','lost') AND next_follow_up_at < NOW()`],
+    ["enquiry won stage", `SELECT COUNT(*) AS n FROM ims_enquiries WHERE tenant_id = :t AND stage = 'won'`],
+    ["CRM service SLA open", `SELECT COUNT(*) AS n FROM ims_tickets WHERE tenant_id = :t AND ticket_kind = 'customer' AND status IN ('open','in_progress','waiting')`],
+    ["CRM service SLA breached", `SELECT COUNT(*) AS n FROM ims_tickets WHERE tenant_id = :t AND ticket_kind = 'customer' AND status NOT IN ('resolved','closed') AND sla_due_at < NOW()`],
+    ["CRM automation triggers", `SELECT COUNT(DISTINCT trigger_key) AS n FROM ims_crm_automation_rules WHERE tenant_id = :t`],
+    ["CRM automation runs ok", `SELECT COUNT(*) AS n FROM ims_crm_automation_runs WHERE tenant_id = :t AND status = 'ok'`],
+    ["CRM soft-duplicate GSTIN", `SELECT COUNT(*) AS n FROM (SELECT gstin FROM ims_parties WHERE tenant_id = :t AND kind IN ('customer','both') AND gstin IS NOT NULL AND gstin <> '' GROUP BY gstin HAVING COUNT(*) > 1) d`],
+    ["CRM account hierarchy", `SELECT COUNT(*) AS n FROM ims_crm_accounts WHERE tenant_id = :t AND parent_party_id IS NOT NULL`],
+    ["CRM settings enabled", `SELECT COUNT(*) AS n FROM ims_settings WHERE tenant_id = :t AND JSON_UNQUOTE(JSON_EXTRACT(module_configs_json, '$.crm.enabled')) = 'true'`],
   ];
   console.log("\n=== SCENARIOS ===");
   for (const [label, sql] of need) {
     const n = await count(sql, { t, today: TODAY });
-    if (n < 1) bad(`Missing: ${label}`);
+    // Distinct-count checks need ≥2 or ≥3 depending on label
+    const min =
+      label === "CRM account tiers A/B/C" || label === "CRM lifecycles"
+        ? 3
+        : label === "CRM decision roles"
+          ? 4
+          : label === "CRM automation triggers"
+            ? 5
+            : 1;
+    if (n < min) bad(`Missing: ${label} (got ${n}, want ≥${min})`);
     else pass(`${label}=${n}`);
   }
 
