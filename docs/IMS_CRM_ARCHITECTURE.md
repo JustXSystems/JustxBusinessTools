@@ -1,6 +1,6 @@
 # IMS CRM — Product Architecture & Implementation Blueprint
 
-**Status:** Shipped (W0–W13) · CRM Settings panel (#260)  
+**Status:** Shipped (W0–W13) · CRM Settings panel (#260) · Settings CRM UX (#261)  
 **Product stance:** CRM-enabled Dealer ERP — **not** a Salesforce clone.  
 **Differentiators:** WhatsApp-first Action Desk · GPS field · ERP document flow (Enquiry → Quote → BOM/SO → Invoice → Stock/AR) · India dealer language.
 
@@ -188,12 +188,13 @@ Existing `enquiries` / `quotations` / `field` / `receivables` / `sales` / `bom` 
 
 ## 10. CRM Settings (IMS Settings → CRM)
 
-Entire CRM suite is configurable via `moduleConfigs.crm` (Settings → **CRM** tab):
+Entire CRM suite is configurable via `moduleConfigs.crm` (Settings → **CRM** tab) — teal **control plane** UX (hero status, module mosaic tiles, Mark Won gate strip, threshold presets):
 
 - Master enable + per-screen visibility (Action Desk, Accounts, Contacts, Enquiries, Opportunities, Quotations, Customer 360, Service, Automation)
 - Mark Won gates (primary contact / buying-committee + ₹ threshold)
 - Hot-deal amount & probability, default Draft SO on win
 - AR `at_risk` overdue days, CRM service ticket SLA hours, digest push
+- Quick presets: All on · Dealer essentials · All off; ₹ / % / days / hours chips
 
 Nav modules honor these flags via `when` predicates. Runtime Mark Won, Action Desk hot deals, Customer 360 lifecycle, and service SLA read the same config.
 
@@ -208,4 +209,4 @@ Still open — stay explainable, WhatsApp/ERP-first:
 3. **Lost-reason analytics** panel on Action Desk / funnel (dealer coaching).
 4. **Service → Opportunity** upsell link when ticket resolves with commercial intent.
 
-**GitHub:** #260 CRM Settings UI · #259 W14 polish
+**GitHub:** #260 CRM Settings UI · #261 Settings CRM UX polish · #259 W14 polish
