@@ -130,39 +130,16 @@ export function AutomationModule() {
         <Loaded state={settingsState}>
           {(s) => (
             <Card interactive={false}>
-              <Stack gap={10}>
-                <div className="ims-strong">CRM gates</div>
-                <label className="ims-row" style={{ gap: 10, alignItems: "center" }}>
-                  <Switch
-                    checked={s.crm.requireBuyingCommitteeOnHighValue}
-                    aria-label="Require buying committee on high-value Mark Won"
-                    onChange={(on) =>
-                      void run(
-                        "gate",
-                        () => imsCrm.settings.update({ requireBuyingCommitteeOnHighValue: on }),
-                        { success: on ? "Hard role gate enabled" : "Hard role gate disabled" },
-                      ).then(() => settingsState.reload())
-                    }
-                  />
-                  <span style={{ fontSize: 13 }}>
-                    Require champion/economic buyer on deals ≥ ₹
-                    {s.crm.highValueWonContactInr.toLocaleString("en-IN")} before Mark Won
-                  </span>
-                </label>
-                <label className="ims-row" style={{ gap: 10, alignItems: "center" }}>
-                  <Switch
-                    checked={s.crm.digestPushEnabled}
-                    aria-label="Enable owner digest push"
-                    onChange={(on) =>
-                      void run(
-                        "digest-flag",
-                        () => imsCrm.settings.update({ digestPushEnabled: on }),
-                        { success: on ? "Digest push enabled" : "Digest push disabled" },
-                      ).then(() => settingsState.reload())
-                    }
-                  />
-                  <span style={{ fontSize: 13 }}>Allow Push digests (in-app morning desk per owner)</span>
-                </label>
+              <Stack gap={8}>
+                <div className="ims-strong">CRM settings snapshot</div>
+                <div className="ims-faint" style={{ fontSize: 12.5 }}>
+                  Suite {s.crm.enabled === false ? "off" : "on"}
+                  {" · "}
+                  high-value ₹{(s.crm.highValueWonContactInr ?? 100000).toLocaleString("en-IN")}
+                  {s.crm.requireBuyingCommitteeOnHighValue ? " · buying-committee gate on" : ""}
+                  {s.crm.digestPushEnabled === false ? " · digests off" : " · digests on"}
+                  . Change under Settings → CRM.
+                </div>
               </Stack>
             </Card>
           )}

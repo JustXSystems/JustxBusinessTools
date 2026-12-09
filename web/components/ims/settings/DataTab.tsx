@@ -167,6 +167,13 @@ const settingsSheet = (s: ImsSettings): SheetSpec => ({
     ["Field GPS (max acc m / min step m / max km/h)", `${s.moduleConfigs?.field?.maxAccuracyM ?? 250} / ${s.moduleConfigs?.field?.minStepM ?? 50} / ${s.moduleConfigs?.field?.maxSpeedKmh ?? 160}`],
     ["Field require GPS on check-in", s.moduleConfigs?.field?.requireGpsOnCheckin ? "Yes" : "No"],
     ["Help Desk SLA (hours)", s.moduleConfigs?.helpdesk?.slaHours ?? 24],
+    ["CRM suite enabled", s.moduleConfigs?.crm?.enabled === false ? "No" : "Yes"],
+    ["CRM high-value Mark Won (₹)", s.moduleConfigs?.crm?.highValueWonContactInr ?? 100000],
+    ["CRM require buying committee", s.moduleConfigs?.crm?.requireBuyingCommitteeOnHighValue ? "Yes" : "No"],
+    ["CRM hot deal amount / probability", `${s.moduleConfigs?.crm?.hotDealAmountInr ?? 100000} / ${s.moduleConfigs?.crm?.hotDealProbability ?? 60}%`],
+    ["CRM at_risk after overdue (days)", s.moduleConfigs?.crm?.atRiskAfterOverdueDays ?? 30],
+    ["CRM service SLA (hours)", s.moduleConfigs?.crm?.serviceSlaHours ?? 24],
+    ["CRM digest push", s.moduleConfigs?.crm?.digestPushEnabled === false ? "No" : "Yes"],
     ["Categories", s.taxonomy.categories.map((c) => c.name).join(", ")],
   ],
 });

@@ -144,10 +144,10 @@ function OppDetail({
   onClose: () => void;
   onChanged: () => void;
 }) {
-  const { navigate } = useIms();
+  const { navigate, session } = useIms();
   const { run, busy } = useImsAction();
   const [lostReason, setLostReason] = useState("");
-  const [createSo, setCreateSo] = useState(true);
+  const [createSo, setCreateSo] = useState(() => session.settings?.moduleConfigs?.crm?.defaultCreateSoOnWon !== false);
   const [nextAction, setNextAction] = useState("");
   const [nextFu, setNextFu] = useState("");
   const [note, setNote] = useState("");

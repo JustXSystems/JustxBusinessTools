@@ -627,26 +627,9 @@ export const imsCrm = {
   mergeAccounts: (payload: { keepPartyId: string; mergePartyId: string; note?: string }) =>
     post<{ ok: true; keep: CrmAccount; merged: CrmAccount }>("/crm/accounts/merge", payload),
   settings: {
-    get: () =>
-      get<{
-        crm: {
-          requireBuyingCommitteeOnHighValue: boolean;
-          highValueWonContactInr: number;
-          digestPushEnabled: boolean;
-        };
-      }>("/crm/settings"),
-    update: (payload: {
-      requireBuyingCommitteeOnHighValue?: boolean;
-      highValueWonContactInr?: number;
-      digestPushEnabled?: boolean;
-    }) =>
-      patch<{
-        crm: {
-          requireBuyingCommitteeOnHighValue: boolean;
-          highValueWonContactInr: number;
-          digestPushEnabled: boolean;
-        };
-      }>("/crm/settings", payload),
+    get: () => get<{ crm: import("./module-configs").ImsCrmModuleConfig }>("/crm/settings"),
+    update: (payload: Partial<import("./module-configs").ImsCrmModuleConfig>) =>
+      patch<{ crm: import("./module-configs").ImsCrmModuleConfig }>("/crm/settings", payload),
   },
   pushDigest: (payload?: { dryRun?: boolean }) =>
     post<{

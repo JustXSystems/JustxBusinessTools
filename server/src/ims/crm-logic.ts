@@ -286,23 +286,28 @@ export function decisionRoleNudgeForWon(input: {
 }
 
 /**
- * Hard Mark Won gate when CRM settings require buying-committee roles on high-value deals.
- * Always enforces primary contact first; then champion/economic when enabled.
+ * Mark Won gates driven by CRM Settings:
+ * - requirePrimaryContact (default true): any primary contact above threshold
+ * - requireBuyingCommittee: champion/economic buyer above threshold
  */
 export function requireBuyingCommitteeForWon(input: {
   amount: number;
   primaryContactId?: string | null;
   decisionRole?: string | null;
   enabled: boolean;
+  requirePrimaryContact?: boolean;
   thresholdInr?: number;
 }): { ok: true } | { ok: false; reason: string } {
   const threshold = input.thresholdInr ?? HIGH_VALUE_WON_CONTACT_INR;
-  const contactGate = requirePrimaryContactForWon({
-    amount: input.amount,
-    primaryContactId: input.primaryContactId,
-    thresholdInr: threshold,
-  });
-  if (!contactGate.ok) return contactGate;
+  const needContact = input.requirePrimaryContact !== false || input.enabled;
+  if (needContact) {
+    const contactGate = requirePrimaryContactForWon({
+      amount: input.amount,
+      primaryContactId: input.primaryContactId,
+      thresholdInr: threshold,
+    });
+    if (!contactGate.ok) return contactGate;
+  }
   if (!input.enabled) return { ok: true };
   if (Math.max(0, Number(input.amount) || 0) < threshold) return { ok: true };
   const role = String(input.decisionRole ?? "").trim().toLowerCase();

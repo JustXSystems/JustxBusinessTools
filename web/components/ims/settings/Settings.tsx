@@ -12,6 +12,7 @@ import { PREFIX_FIELDS, PREFIX_RE, diffSettings, isValidGstin, settingsApi, unkn
 import { Loaded, PageHeader, Stack, SubTabs, useIms, useImsAction, useImsData } from "../core";
 import { CatalogTab, PermissionsTab } from "./AccessTabs";
 import { BomSettingsTab } from "./BomSettingsTab";
+import { CrmSettingsTab } from "./CrmSettingsTab";
 import { DataTab } from "./DataTab";
 import { EnquiriesTab } from "./EnquiriesTab";
 import { BusinessTab, DocumentsTab } from "./GeneralTabs";
@@ -32,6 +33,7 @@ type Tab =
   | "inventory"
   | "bom"
   | "enquiries"
+  | "crm"
   | "operations"
   | "reminders"
   | "team"
@@ -50,6 +52,7 @@ const TABS: ReadonlyArray<{ value: Tab; label: string }> = [
   { value: "inventory", label: "Inventory & Purchasing" },
   { value: "bom", label: "BOM" },
   { value: "enquiries", label: "Enquiries" },
+  { value: "crm", label: "CRM" },
   { value: "operations", label: "Operations & Support" },
   { value: "reminders", label: "Reminders & Audit" },
   { value: "team", label: "Team & access" },
@@ -185,6 +188,11 @@ const ERROR_TAB: Record<string, Tab> = {
   fieldMinStepM: "operations",
   fieldMaxSpeedKmh: "operations",
   helpdeskSlaHours: "operations",
+  crmHighValue: "crm",
+  crmHotAmount: "crm",
+  crmHotProb: "crm",
+  crmAtRiskDays: "crm",
+  crmServiceSla: "crm",
   printPackMax: "documents",
   attachmentMaxBytes: "documents",
   agingBreaks: "reminders",
@@ -242,6 +250,13 @@ function validate(d: ImsSettings): SettingsErrors {
     if (!intIn(mc.field.minStepM, 5, 1000)) e.fieldMinStepM = "5–1000 meters";
     if (!intIn(mc.field.maxSpeedKmh, 20, 500)) e.fieldMaxSpeedKmh = "20–500 km/h";
     if (!intIn(mc.helpdesk.slaHours, 1, 720)) e.helpdeskSlaHours = "Whole hours, 1–720";
+    if (mc.crm) {
+      if (!Number.isFinite(mc.crm.highValueWonContactInr) || mc.crm.highValueWonContactInr < 10000) e.crmHighValue = "₹10,000 or more";
+      if (!Number.isFinite(mc.crm.hotDealAmountInr) || mc.crm.hotDealAmountInr < 0) e.crmHotAmount = "Enter 0 or more";
+      if (!intIn(mc.crm.hotDealProbability, 0, 100)) e.crmHotProb = "0–100";
+      if (!intIn(mc.crm.atRiskAfterOverdueDays, 1, 365)) e.crmAtRiskDays = "Whole days, 1–365";
+      if (!intIn(mc.crm.serviceSlaHours, 1, 720)) e.crmServiceSla = "Whole hours, 1–720";
+    }
   }
   if (d.quoteSettings?.salesEmail?.trim() && !EMAIL_RE.test(d.quoteSettings.salesEmail.trim())) {
     e.quoteSalesEmail = "Not a valid email";
@@ -401,6 +416,8 @@ function SettingsEditor({ meta, initialTab }: { meta: ImsSettingsMeta; initialTa
           <BomSettingsTab {...tabProps} />
         ) : tab === "enquiries" ? (
           <EnquiriesTab {...tabProps} />
+        ) : tab === "crm" ? (
+          <CrmSettingsTab {...tabProps} />
         ) : tab === "operations" ? (
           <OperationsSupportTab {...tabProps} />
         ) : tab === "team" ? (

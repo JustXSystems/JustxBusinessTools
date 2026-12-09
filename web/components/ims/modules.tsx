@@ -3,8 +3,17 @@
 import { lazy, type ComponentType, type LazyExoticComponent } from "react";
 import type { ImsModuleKey, ImsPermission, ImsSession } from "@/lib/ims/api";
 import { hasConnectedTools } from "@/lib/ims/connected";
+import { DEFAULT_IMS_MODULE_CONFIGS, type ImsCrmModuleConfig } from "@/lib/ims/module-configs";
 import StockInScreen from "./inventory/StockIn";
 import StockOutScreen from "./inventory/StockOut";
+
+/** CRM nav visibility from Settings → CRM (moduleConfigs.crm). */
+function crmModuleVisible(session: ImsSession, flag: keyof ImsCrmModuleConfig): boolean {
+  const crm = { ...DEFAULT_IMS_MODULE_CONFIGS.crm, ...(session.settings?.moduleConfigs?.crm ?? {}) };
+  if (!crm.enabled) return false;
+  const v = crm[flag];
+  return typeof v === "boolean" ? v : true;
+}
 
 /**
  * Module registry — the single source for the sidebar, the command palette,
@@ -118,16 +127,16 @@ export const IMS_MODULES: ReadonlyArray<ImsModuleDef> = [
   { key: "bomRateCards", label: "Rate Cards", icon: "₨", section: "Bill of Materials", desc: "Price books for package and customer BOM lines", keywords: "bom rate card price book sell cost", anyOf: ["bom", "bomPackages"], component: screen("bomRateCards", () => import("./bom/RateCards")) },
   { key: "bomCompare", label: "Compare", icon: "⇄", section: "Bill of Materials", desc: "Diff packages or customer BOMs line by line", keywords: "bom compare diff package variant", anyOf: ["bom", "bomPackages"], component: screen("bomCompare", () => import("./bom/Compare")) },
 
-  /* CRM — relationship & pre-cash pipeline */
-  { key: "crmActionDesk", label: "Action Desk", icon: "⚡", section: "CRM", desc: "Daily WhatsApp, call and SLA queue across enquiries, deals, service and field", keywords: "action desk queue ack followup whatsapp call sla hot", anyOf: ["enquiries", "crmOpportunities", "crmService", "field"], component: screen("crmActionDesk", () => import("./crm/ActionDesk")) },
-  { key: "accounts", label: "Accounts", icon: "🏢", section: "CRM", desc: "Customer companies — tier, lifecycle, owner and pipeline", keywords: "account customer company crm party tier lifecycle", anyOf: ["crmAccounts"], component: screen("accounts", () => import("./crm/AccountsModule")) },
-  { key: "contacts", label: "Contacts", icon: "👤", section: "CRM", desc: "Buying-committee people linked to accounts", keywords: "contact person champion economic buyer whatsapp", anyOf: ["crmAccounts"], component: screen("contacts", () => import("./crm/ContactsModule")) },
-  { key: "enquiries", label: "Enquiries", icon: "📩", section: "CRM", desc: "Omnichannel lead intake, smart acknowledgement, follow-ups, site visits & quote closure", keywords: "enquiry inquiry lead crm prospect website whatsapp phone campaign site visit quote", anyOf: ["enquiries", "quotations", "sales"], component: screen("enquiries", () => import("./enquiries/EnquiriesModule")) },
-  { key: "opportunities", label: "Opportunities", icon: "🎯", section: "CRM", desc: "Commercial deals from enquiry or direct — qualify to won", keywords: "opportunity deal pipeline kanban won lost negotiate", anyOf: ["crmOpportunities"], component: screen("opportunities", () => import("./crm/OpportunitiesModule")) },
-  { key: "quotations", label: "Quotations", icon: "📑", section: "CRM", desc: "Category-based quotes with GST, PDF, approval & 1-click convert to SO / Invoice / BOM", keywords: "quote quotation estimate proposal pdf whatsapp email buyback", anyOf: ["quotations", "sales"], component: screen("quotations", () => import("./quotations/QuotationsModule")) },
-  { key: "customer360", label: "Customer 360", icon: "◉", section: "CRM", desc: "Unified party workspace — quotes, SO, invoices, AR, field and tickets", keywords: "customer 360 account profile timeline document flow", anyOf: ["crmAccounts"], component: screen("customer360", () => import("./crm/Customer360")) },
-  { key: "crmService", label: "Service", icon: "🛠", section: "CRM", desc: "Customer tickets with SLA, WhatsApp and party link", keywords: "service ticket sla customer support whatsapp", anyOf: ["crmService"], component: screen("crmService", () => import("./crm/ServiceModule")) },
-  { key: "crmAutomation", label: "Automation", icon: "⟳", section: "CRM", desc: "Explainable rules for assign, remind, WhatsApp and stage moves", keywords: "automation rules triggers runs sla breach", anyOf: ["crmAutomation"], component: screen("crmAutomation", () => import("./crm/AutomationModule")) },
+  /* CRM — relationship & pre-cash pipeline (visibility from Settings → CRM) */
+  { key: "crmActionDesk", label: "Action Desk", icon: "⚡", section: "CRM", desc: "Daily WhatsApp, call and SLA queue across enquiries, deals, service and field", keywords: "action desk queue ack followup whatsapp call sla hot", anyOf: ["enquiries", "crmOpportunities", "crmService", "field"], when: (s) => crmModuleVisible(s, "showActionDesk"), component: screen("crmActionDesk", () => import("./crm/ActionDesk")) },
+  { key: "accounts", label: "Accounts", icon: "🏢", section: "CRM", desc: "Customer companies — tier, lifecycle, owner and pipeline", keywords: "account customer company crm party tier lifecycle", anyOf: ["crmAccounts"], when: (s) => crmModuleVisible(s, "showAccounts"), component: screen("accounts", () => import("./crm/AccountsModule")) },
+  { key: "contacts", label: "Contacts", icon: "👤", section: "CRM", desc: "Buying-committee people linked to accounts", keywords: "contact person champion economic buyer whatsapp", anyOf: ["crmAccounts"], when: (s) => crmModuleVisible(s, "showContacts"), component: screen("contacts", () => import("./crm/ContactsModule")) },
+  { key: "enquiries", label: "Enquiries", icon: "📩", section: "CRM", desc: "Omnichannel lead intake, smart acknowledgement, follow-ups, site visits & quote closure", keywords: "enquiry inquiry lead crm prospect website whatsapp phone campaign site visit quote", anyOf: ["enquiries", "quotations", "sales"], when: (s) => crmModuleVisible(s, "showEnquiries"), component: screen("enquiries", () => import("./enquiries/EnquiriesModule")) },
+  { key: "opportunities", label: "Opportunities", icon: "🎯", section: "CRM", desc: "Commercial deals from enquiry or direct — qualify to won", keywords: "opportunity deal pipeline kanban won lost negotiate", anyOf: ["crmOpportunities"], when: (s) => crmModuleVisible(s, "showOpportunities"), component: screen("opportunities", () => import("./crm/OpportunitiesModule")) },
+  { key: "quotations", label: "Quotations", icon: "📑", section: "CRM", desc: "Category-based quotes with GST, PDF, approval & 1-click convert to SO / Invoice / BOM", keywords: "quote quotation estimate proposal pdf whatsapp email buyback", anyOf: ["quotations", "sales"], when: (s) => crmModuleVisible(s, "showQuotations"), component: screen("quotations", () => import("./quotations/QuotationsModule")) },
+  { key: "customer360", label: "Customer 360", icon: "◉", section: "CRM", desc: "Unified party workspace — quotes, SO, invoices, AR, field and tickets", keywords: "customer 360 account profile timeline document flow", anyOf: ["crmAccounts"], when: (s) => crmModuleVisible(s, "showCustomer360"), component: screen("customer360", () => import("./crm/Customer360")) },
+  { key: "crmService", label: "Service", icon: "🛠", section: "CRM", desc: "Customer tickets with SLA, WhatsApp and party link", keywords: "service ticket sla customer support whatsapp", anyOf: ["crmService"], when: (s) => crmModuleVisible(s, "showService"), component: screen("crmService", () => import("./crm/ServiceModule")) },
+  { key: "crmAutomation", label: "Automation", icon: "⟳", section: "CRM", desc: "Explainable rules for assign, remind, WhatsApp and stage moves", keywords: "automation rules triggers runs sla breach", anyOf: ["crmAutomation"], when: (s) => crmModuleVisible(s, "showAutomation"), component: screen("crmAutomation", () => import("./crm/AutomationModule")) },
 
   /* Sales & finance — post-win cash */
   { key: "salesOrders", label: "Sales Orders", icon: "📝", section: "Sales & Finance", desc: "Customer orders, delivery challans and the SO → DC → invoice wizard", keywords: "so sales order customer order dc delivery challan dispatch invoice wizard", anyOf: ["sales"], component: screen("salesOrders", () => import("./finance/SalesOrders")) },

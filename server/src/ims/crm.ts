@@ -716,7 +716,7 @@ export async function fireAutomation(
             const settings = await getSettings(deps, tenantId);
             const ticketId = randomUUID();
             const ticketNo = await nextDocNo(deps.db, tenantId, "ticket", "TKT", todayISO(), docSeriesCode(settings));
-            const hours = Number(action.slaHours ?? 24);
+            const hours = Number(action.slaHours ?? settings.moduleConfigs.crm.serviceSlaHours ?? 24);
             await exec(
               deps.db,
               `INSERT INTO ims_tickets (
@@ -1723,12 +1723,14 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
       );
       decisionRole = contact?.decision_role ? String(contact.decision_role) : null;
     }
+    const crmCfg = settings.moduleConfigs.crm;
     const wonGate = requireBuyingCommitteeForWon({
       amount: money(existing.amount),
       primaryContactId: existing.primary_contact_id ? String(existing.primary_contact_id) : null,
       decisionRole,
-      enabled: !!settings.moduleConfigs.crm.requireBuyingCommitteeOnHighValue,
-      thresholdInr: settings.moduleConfigs.crm.highValueWonContactInr,
+      enabled: !!crmCfg.requireBuyingCommitteeOnHighValue,
+      requirePrimaryContact: crmCfg.requirePrimaryContactOnHighValue !== false,
+      thresholdInr: crmCfg.highValueWonContactInr,
     });
     if (!wonGate.ok) throw badRequest(wonGate.reason);
 
@@ -1996,10 +1998,12 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
       const days = Math.max(0, Math.floor((Date.parse(today) - Date.parse(i.dueDate!)) / 86_400_000));
       return Math.max(max, days);
     }, 0);
+    const crmCfg360 = (await getSettings(deps, actor.tenantId)).moduleConfigs.crm;
     const lifecycleHint = suggestLifecycleFromAr({
       current: account.lifecycleStage,
       overdueAmount: overdue,
       maxOverdueDays,
+      atRiskAfterDays: crmCfg360.atRiskAfterOverdueDays,
     });
     if (lifecycleHint) {
       await upsertCrmAccount(deps, actor.tenantId, partyId, { lifecycleStage: lifecycleHint }).catch(() => undefined);
@@ -2166,6 +2170,9 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
     const actor = actorOf(res);
     const bucketFilter = qstr(req.query.bucket, 32);
     const today = todayISO();
+    const crmCfg = (await getSettings(deps, actor.tenantId)).moduleConfigs.crm;
+    const hotAmount = crmCfg.hotDealAmountInr;
+    const hotProb = crmCfg.hotDealProbability;
     const items: Array<{
       id: string;
       kind: "enquiry" | "opportunity" | "service" | "field" | "collections";
@@ -2240,7 +2247,7 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
         : null;
       const fu = tsOf(o.next_follow_up_at as string | null);
       const closeClass = classifyExpectedClose(today, o.expected_close_date ? String(o.expected_close_date) : null, normalizeOppStage(o.stage));
-      const hot = Number(o.amount) >= 100000 || Number(o.probability) >= 60 || o.stage === "verbal_commit";
+      const hot = Number(o.amount) >= hotAmount || Number(o.probability) >= hotProb || o.stage === "verbal_commit";
       const base = {
         id: `opp-${o.id}`,
         kind: "opportunity" as const,
@@ -2529,6 +2536,7 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
       req.body,
     );
     const settings = await getSettings(deps, actor.tenantId);
+    const slaHours = settings.moduleConfigs.crm.serviceSlaHours || 24;
     const id = randomUUID();
     const ticketNo = await nextDocNo(deps.db, actor.tenantId, "ticket", "TKT", todayISO(), docSeriesCode(settings));
     await exec(
@@ -2539,7 +2547,7 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
         raised_by, raised_by_name, assigned_to
       ) VALUES (
         :id, :tenantId, :ticketNo, :subject, 'general', :priority, 'open', :desc,
-        :partyId, :contactId, :channel, 'customer', DATE_ADD(NOW(), INTERVAL 24 HOUR),
+        :partyId, :contactId, :channel, 'customer', DATE_ADD(NOW(), INTERVAL :slaHours HOUR),
         :raisedBy, :raisedName, :assigned
       )`,
       {
@@ -2552,6 +2560,7 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
         partyId: body.partyId ?? null,
         contactId: body.contactId ?? null,
         channel: body.channel ?? "portal",
+        slaHours,
         raisedBy: actor.userId,
         raisedName: actorName(actor),
         assigned: body.assignedToUserId ?? null,
@@ -3330,12 +3339,28 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
   });
 
   router.patch("/crm/settings", async (req, res) => {
-    requirePerm(res, "crmAutomation");
+    requireAnyPerm(res, ["crmAutomation", "crmAccounts"]);
     const actor = actorOf(res);
     const body = parse(
       z.object({
+        enabled: z.boolean().optional(),
+        showActionDesk: z.boolean().optional(),
+        showAccounts: z.boolean().optional(),
+        showContacts: z.boolean().optional(),
+        showEnquiries: z.boolean().optional(),
+        showOpportunities: z.boolean().optional(),
+        showQuotations: z.boolean().optional(),
+        showCustomer360: z.boolean().optional(),
+        showService: z.boolean().optional(),
+        showAutomation: z.boolean().optional(),
+        requirePrimaryContactOnHighValue: z.boolean().optional(),
         requireBuyingCommitteeOnHighValue: z.boolean().optional(),
         highValueWonContactInr: z.coerce.number().min(10_000).max(1e9).optional(),
+        hotDealAmountInr: z.coerce.number().min(0).max(1e9).optional(),
+        hotDealProbability: z.coerce.number().min(0).max(100).optional(),
+        atRiskAfterOverdueDays: z.coerce.number().min(1).max(365).optional(),
+        defaultCreateSoOnWon: z.boolean().optional(),
+        serviceSlaHours: z.coerce.number().min(1).max(720).optional(),
         digestPushEnabled: z.boolean().optional(),
       }),
       req.body ?? {},

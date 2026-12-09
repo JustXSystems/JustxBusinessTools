@@ -44,7 +44,7 @@ type Props = {
 };
 
 export function EnquiryDetailWorkspace({ enquiryId, meta, onBack, onEdit, onOpenOther, onChanged }: Props) {
-  const { navigate, can } = useIms();
+  const { navigate, can, session } = useIms();
   const toast = useToast();
 
   const [loading, setLoading] = useState(true);
@@ -81,7 +81,7 @@ export function EnquiryDetailWorkspace({ enquiryId, meta, onBack, onEdit, onOpen
   const [convertingParty, setConvertingParty] = useState(false);
   const [markingWon, setMarkingWon] = useState(false);
   const [wonDialogOpen, setWonDialogOpen] = useState(false);
-  const [wonCreateSo, setWonCreateSo] = useState(true);
+  const [wonCreateSo, setWonCreateSo] = useState(() => session.settings?.moduleConfigs?.crm?.defaultCreateSoOnWon !== false);
 
   useEffect(() => {
     let alive = true;

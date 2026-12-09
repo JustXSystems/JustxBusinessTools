@@ -48,11 +48,21 @@ describe("IMS module configs", () => {
     });
 
     const crmPatched = mergeModuleConfigs(second, {
-      crm: { requireBuyingCommitteeOnHighValue: true, highValueWonContactInr: 250_000 },
+      crm: {
+        requireBuyingCommitteeOnHighValue: true,
+        highValueWonContactInr: 250_000,
+        showAutomation: false,
+        hotDealProbability: 75,
+        atRiskAfterOverdueDays: 45,
+      },
     });
     expect(crmPatched.crm.requireBuyingCommitteeOnHighValue).toBe(true);
     expect(crmPatched.crm.highValueWonContactInr).toBe(250_000);
     expect(crmPatched.crm.digestPushEnabled).toBe(true);
+    expect(crmPatched.crm.enabled).toBe(true);
+    expect(crmPatched.crm.showAutomation).toBe(false);
+    expect(crmPatched.crm.hotDealProbability).toBe(75);
+    expect(crmPatched.crm.atRiskAfterOverdueDays).toBe(45);
   });
 
   it("validates and clamps bounds safely", () => {

@@ -85,10 +85,33 @@ export type ImsHelpdeskConfig = {
 
 /** CRM suite knobs (stored under module_configs_json.crm). */
 export type ImsCrmModuleConfig = {
+  /** Master switch — when false, CRM-native nav modules are hidden (enquiries/quotes still respect their own flags). */
+  enabled: boolean;
+  showActionDesk: boolean;
+  showAccounts: boolean;
+  showContacts: boolean;
+  showEnquiries: boolean;
+  showOpportunities: boolean;
+  showQuotations: boolean;
+  showCustomer360: boolean;
+  showService: boolean;
+  showAutomation: boolean;
+  /** Require any primary contact on deals ≥ highValueWonContactInr before Mark Won. */
+  requirePrimaryContactOnHighValue: boolean;
   /** When true, Mark Won on deals ≥ threshold requires champion/economic buyer contact. */
   requireBuyingCommitteeOnHighValue: boolean;
   /** INR threshold for high-value Won contact / role gates (default 1,00,000). */
   highValueWonContactInr: number;
+  /** Action Desk “hot deal” amount floor (₹). */
+  hotDealAmountInr: number;
+  /** Action Desk “hot deal” probability floor (0–100). */
+  hotDealProbability: number;
+  /** Customer 360 AR → at_risk after this many overdue days. */
+  atRiskAfterOverdueDays: number;
+  /** Default “Draft SO on win” checkbox. */
+  defaultCreateSoOnWon: boolean;
+  /** Default SLA hours for new CRM service tickets. */
+  serviceSlaHours: number;
   /** Allow POST /crm/digest/push to notify owners with non-empty desks. */
   digestPushEnabled: boolean;
 };
@@ -150,8 +173,24 @@ export const DEFAULT_IMS_MODULE_CONFIGS: ImsModuleConfigs = {
     defaultAssigneeUserId: null,
   },
   crm: {
+    enabled: true,
+    showActionDesk: true,
+    showAccounts: true,
+    showContacts: true,
+    showEnquiries: true,
+    showOpportunities: true,
+    showQuotations: true,
+    showCustomer360: true,
+    showService: true,
+    showAutomation: true,
+    requirePrimaryContactOnHighValue: true,
     requireBuyingCommitteeOnHighValue: false,
     highValueWonContactInr: 100_000,
+    hotDealAmountInr: 100_000,
+    hotDealProbability: 60,
+    atRiskAfterOverdueDays: 30,
+    defaultCreateSoOnWon: true,
+    serviceSlaHours: 24,
     digestPushEnabled: true,
   },
 };
@@ -173,8 +212,24 @@ export const ModuleConfigsInput = z.object({
     .optional(),
   crm: z
     .object({
+      enabled: z.boolean().optional(),
+      showActionDesk: z.boolean().optional(),
+      showAccounts: z.boolean().optional(),
+      showContacts: z.boolean().optional(),
+      showEnquiries: z.boolean().optional(),
+      showOpportunities: z.boolean().optional(),
+      showQuotations: z.boolean().optional(),
+      showCustomer360: z.boolean().optional(),
+      showService: z.boolean().optional(),
+      showAutomation: z.boolean().optional(),
+      requirePrimaryContactOnHighValue: z.boolean().optional(),
       requireBuyingCommitteeOnHighValue: z.boolean().optional(),
       highValueWonContactInr: z.coerce.number().min(10_000).max(1e9).optional(),
+      hotDealAmountInr: z.coerce.number().min(0).max(1e9).optional(),
+      hotDealProbability: z.coerce.number().min(0).max(100).optional(),
+      atRiskAfterOverdueDays: z.coerce.number().min(1).max(365).optional(),
+      defaultCreateSoOnWon: z.boolean().optional(),
+      serviceSlaHours: z.coerce.number().min(1).max(720).optional(),
       digestPushEnabled: z.boolean().optional(),
     })
     .optional(),
@@ -351,11 +406,30 @@ export function normalizeModuleConfigs(raw: unknown): ImsModuleConfigs {
       defaultAssigneeUserId,
     },
     crm: {
+      enabled: boolOr(crm.enabled, d.crm.enabled),
+      showActionDesk: boolOr(crm.showActionDesk, d.crm.showActionDesk),
+      showAccounts: boolOr(crm.showAccounts, d.crm.showAccounts),
+      showContacts: boolOr(crm.showContacts, d.crm.showContacts),
+      showEnquiries: boolOr(crm.showEnquiries, d.crm.showEnquiries),
+      showOpportunities: boolOr(crm.showOpportunities, d.crm.showOpportunities),
+      showQuotations: boolOr(crm.showQuotations, d.crm.showQuotations),
+      showCustomer360: boolOr(crm.showCustomer360, d.crm.showCustomer360),
+      showService: boolOr(crm.showService, d.crm.showService),
+      showAutomation: boolOr(crm.showAutomation, d.crm.showAutomation),
+      requirePrimaryContactOnHighValue: boolOr(
+        crm.requirePrimaryContactOnHighValue,
+        d.crm.requirePrimaryContactOnHighValue,
+      ),
       requireBuyingCommitteeOnHighValue: boolOr(
         crm.requireBuyingCommitteeOnHighValue,
         d.crm.requireBuyingCommitteeOnHighValue,
       ),
       highValueWonContactInr: numIn(crm.highValueWonContactInr, 10_000, 1e9, d.crm.highValueWonContactInr, true),
+      hotDealAmountInr: numIn(crm.hotDealAmountInr, 0, 1e9, d.crm.hotDealAmountInr, true),
+      hotDealProbability: numIn(crm.hotDealProbability, 0, 100, d.crm.hotDealProbability, true),
+      atRiskAfterOverdueDays: numIn(crm.atRiskAfterOverdueDays, 1, 365, d.crm.atRiskAfterOverdueDays, true),
+      defaultCreateSoOnWon: boolOr(crm.defaultCreateSoOnWon, d.crm.defaultCreateSoOnWon),
+      serviceSlaHours: numIn(crm.serviceSlaHours, 1, 720, d.crm.serviceSlaHours, true),
       digestPushEnabled: boolOr(crm.digestPushEnabled, d.crm.digestPushEnabled),
     },
   };

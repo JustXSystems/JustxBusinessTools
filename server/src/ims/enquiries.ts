@@ -2600,12 +2600,14 @@ export function registerEnquiries(router: Router, deps: ImsDeps): void {
       decisionRole = contact?.decision_role ? String(contact.decision_role) : null;
     }
     const settings = await getSettings(deps, actor.tenantId);
+    const crmCfg = settings.moduleConfigs.crm;
     const wonGate = requireBuyingCommitteeForWon({
       amount: dealAmount,
       primaryContactId,
       decisionRole,
-      enabled: !!settings.moduleConfigs.crm.requireBuyingCommitteeOnHighValue,
-      thresholdInr: settings.moduleConfigs.crm.highValueWonContactInr,
+      enabled: !!crmCfg.requireBuyingCommitteeOnHighValue,
+      requirePrimaryContact: crmCfg.requirePrimaryContactOnHighValue !== false,
+      thresholdInr: crmCfg.highValueWonContactInr,
     });
     if (!wonGate.ok) throw badRequest(wonGate.reason);
     const opp = await createOpportunityFromEnquiry(deps, {

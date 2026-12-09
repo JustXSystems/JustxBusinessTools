@@ -63,6 +63,28 @@ export type ImsHelpdeskConfig = {
   defaultAssigneeUserId: number | null;
 };
 
+export type ImsCrmModuleConfig = {
+  enabled: boolean;
+  showActionDesk: boolean;
+  showAccounts: boolean;
+  showContacts: boolean;
+  showEnquiries: boolean;
+  showOpportunities: boolean;
+  showQuotations: boolean;
+  showCustomer360: boolean;
+  showService: boolean;
+  showAutomation: boolean;
+  requirePrimaryContactOnHighValue: boolean;
+  requireBuyingCommitteeOnHighValue: boolean;
+  highValueWonContactInr: number;
+  hotDealAmountInr: number;
+  hotDealProbability: number;
+  atRiskAfterOverdueDays: number;
+  defaultCreateSoOnWon: boolean;
+  serviceSlaHours: number;
+  digestPushEnabled: boolean;
+};
+
 export type ImsModuleConfigs = {
   inventory: ImsInventoryConfig;
   purchasing: ImsPurchasingConfig;
@@ -71,6 +93,7 @@ export type ImsModuleConfigs = {
   closing: ImsClosingConfig;
   field: ImsFieldConfig;
   helpdesk: ImsHelpdeskConfig;
+  crm: ImsCrmModuleConfig;
 };
 
 export const DEFAULT_IMS_MODULE_CONFIGS: ImsModuleConfigs = {
@@ -118,6 +141,27 @@ export const DEFAULT_IMS_MODULE_CONFIGS: ImsModuleConfigs = {
     slaHours: 24,
     defaultAssigneeUserId: null,
   },
+  crm: {
+    enabled: true,
+    showActionDesk: true,
+    showAccounts: true,
+    showContacts: true,
+    showEnquiries: true,
+    showOpportunities: true,
+    showQuotations: true,
+    showCustomer360: true,
+    showService: true,
+    showAutomation: true,
+    requirePrimaryContactOnHighValue: true,
+    requireBuyingCommitteeOnHighValue: false,
+    highValueWonContactInr: 100_000,
+    hotDealAmountInr: 100_000,
+    hotDealProbability: 60,
+    atRiskAfterOverdueDays: 30,
+    defaultCreateSoOnWon: true,
+    serviceSlaHours: 24,
+    digestPushEnabled: true,
+  },
 };
 
 export function hydrateModuleConfigs(raw?: Partial<ImsModuleConfigs> | null): ImsModuleConfigs {
@@ -130,5 +174,6 @@ export function hydrateModuleConfigs(raw?: Partial<ImsModuleConfigs> | null): Im
     closing: { ...d.closing, ...(raw?.closing ?? {}) },
     field: { ...d.field, ...(raw?.field ?? {}) },
     helpdesk: { ...d.helpdesk, ...(raw?.helpdesk ?? {}) },
+    crm: { ...d.crm, ...(raw?.crm ?? {}) },
   };
 }
