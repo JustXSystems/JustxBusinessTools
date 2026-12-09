@@ -204,7 +204,7 @@ function OppDetail({
                 <span className="ims-faint">{o.probability}% · {o.ownerName || "Unassigned"}</span>
               </div>
               {o.nextAction ? (
-                <div className="ims-crm-desk-row" style={{ background: "color-mix(in srgb, #0d9488 8%, transparent)" }}>
+                <div className="ims-crm-desk-row ims-crm-nba">
                   <div className="ims-strong" style={{ fontSize: 13 }}>
                     Next: {o.nextAction}
                   </div>

@@ -23,7 +23,7 @@ const SECTION_TINT: Record<ImsSection, string> = {
   Inventory: "var(--bos-emerald-100, #E5F6EE)",
   Purchasing: "var(--bos-blue-100, #ECEEFE)",
   "Bill of Materials": "var(--bos-ims-lavender-100, #F1F3FC)",
-  CRM: "var(--bos-emerald-100, #D8F3E7)",
+  CRM: "var(--bos-blue-100, #ECEEFE)",
   "Sales & Finance": "var(--bos-ims-cyan-100, #E6F8FD)",
   Operations: "var(--bos-amber-100, #FBF0DD)",
   Insights: "var(--bos-ims-lavender-100, #F1F3FC)",

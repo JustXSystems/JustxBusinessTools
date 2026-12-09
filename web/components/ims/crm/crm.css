@@ -1,4 +1,18 @@
-/* IMS CRM — teal relationship suite; BOS tokens, no purple-glow SaaS clone */
+/* IMS CRM — accents follow active BOS/IMS theme skin (no hardcoded teal) */
+
+:where(
+  .ims-crm-flow,
+  .ims-crm-desk-row,
+  .ims-crm-desk-grid,
+  .ims-crm-360-hero,
+  .ims-crm-360-grid,
+  .ims-crm-nba,
+  .ims-crm-set
+) {
+  --crm-accent: var(--bos-blue, #4854eb);
+  --crm-accent-100: var(--bos-blue-100, #eaf0fe);
+  --crm-accent-600: var(--bos-blue-600, #3a46de);
+}
 
 .ims-crm-flow {
   display: flex;
@@ -39,25 +53,25 @@
 }
 
 .ims-crm-flow-node.is-linked {
-  background: color-mix(in srgb, #0d9488 12%, transparent);
-  border-color: color-mix(in srgb, #0d9488 38%, transparent);
-  color: #0f766e;
+  background: color-mix(in srgb, var(--crm-accent) 12%, transparent);
+  border-color: color-mix(in srgb, var(--crm-accent) 38%, transparent);
+  color: var(--crm-accent-600);
   cursor: pointer;
 }
 
 .ims-crm-flow-node.is-linked:hover {
   transform: translateY(-1px);
-  background: color-mix(in srgb, #0d9488 18%, transparent);
-  border-color: #0d9488;
-  color: #0f172a;
+  background: color-mix(in srgb, var(--crm-accent) 18%, transparent);
+  border-color: var(--crm-accent);
+  color: var(--bos-text, #0f172a);
   z-index: 1;
 }
 
 .ims-crm-flow-node.is-current {
-  background: #0d9488;
-  border-color: #0d9488;
+  background: var(--crm-accent);
+  border-color: var(--crm-accent);
   color: #fff;
-  box-shadow: 0 6px 16px color-mix(in srgb, #0d9488 28%, transparent);
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--crm-accent) 28%, transparent);
   z-index: 2;
 }
 
@@ -107,8 +121,8 @@
 }
 
 .ims-crm-desk-row:hover {
-  border-color: color-mix(in srgb, #0d9488 42%, transparent);
-  box-shadow: 0 10px 24px -18px #0d9488;
+  border-color: color-mix(in srgb, var(--crm-accent) 42%, transparent);
+  box-shadow: 0 10px 24px -18px var(--crm-accent);
 }
 
 .ims-crm-desk-actions {
@@ -138,10 +152,15 @@
   align-items: start;
   padding: 18px 20px;
   border-radius: 16px;
-  border: 1px solid color-mix(in srgb, #0d9488 22%, transparent);
+  border: 1px solid color-mix(in srgb, var(--crm-accent) 22%, transparent);
   background:
-    radial-gradient(420px 180px at 0% 0%, color-mix(in srgb, #0d9488 14%, transparent), transparent 70%),
-    var(--bos-surface, #fff);
+    radial-gradient(420px 180px at 0% 0%, color-mix(in srgb, var(--crm-accent) 14%, transparent), transparent 70%),
+    var(--ims-grad-soft, var(--bos-ims-grad-soft, linear-gradient(165deg, var(--crm-accent-100), var(--bos-surface, #fff))));
+}
+
+.ims-crm-nba {
+  background: color-mix(in srgb, var(--crm-accent) 8%, transparent);
+  border-color: color-mix(in srgb, var(--crm-accent) 22%, transparent);
 }
 
 .ims-crm-360-hero h2 {
@@ -181,13 +200,12 @@
   }
 }
 
-/* ── Settings → CRM control plane (active BOS/IMS theme skin tokens) ──────── */
+/* ── Settings → CRM control plane (same skin tokens as suite screens) ─────── */
 
 .ims-crm-set {
-  /* Follow selected skin (IMS blue→cyan / BOS blue) — no hardcoded teal. */
-  --crm-set-accent: var(--bos-blue, #4854eb);
-  --crm-set-accent-100: var(--bos-blue-100, #eaf0fe);
-  --crm-set-accent-600: var(--bos-blue-600, #3a46de);
+  --crm-set-accent: var(--crm-accent, var(--bos-blue, #4854eb));
+  --crm-set-accent-100: var(--crm-accent-100, var(--bos-blue-100, #eaf0fe));
+  --crm-set-accent-600: var(--crm-accent-600, var(--bos-blue-600, #3a46de));
   display: grid;
   gap: 0;
 }

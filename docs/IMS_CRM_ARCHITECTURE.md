@@ -107,7 +107,7 @@ This is the anti-Salesforce differentiator: CRM and cash/stock are one chain.
 ## 5. UI / UX principles
 
 - Reuse BOS/IMS design tokens (`ims-app.css`, Bos patterns). No purple-glow generic SaaS clone.
-- CRM section tone: teal/emerald (relationship), Sales & Finance stays cyan (money).
+- CRM section tone: follows active IMS/BOS theme skin (`--bos-blue`), Sales & Finance stays cyan (money).
 - Dense but calm: Action Desk first for field/phone users; analytics secondary.
 - Futuristic cues: lifecycle chevrons, Next-Best-Action cards, soft motion on stage change — already proven on Enquiries.
 - Mobile-friendly list → detail; 1-click Call / WhatsApp everywhere.
