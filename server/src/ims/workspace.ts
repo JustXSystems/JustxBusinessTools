@@ -21,8 +21,15 @@ export type ImsModuleKey =
   | "parties"
   | "purchase"
   | "approvals"
+  | "crmActionDesk"
+  | "accounts"
+  | "contacts"
   | "enquiries"
+  | "opportunities"
   | "quotations"
+  | "customer360"
+  | "crmService"
+  | "crmAutomation"
   | "salesOrders"
   | "sales"
   | "bom"
@@ -217,7 +224,7 @@ async function notifications(
     const pendingAck = await rows<{ id: string; enquiry_no: string; customer_name: string; subject: string; ack_sla_due_at: string | null; created_at: string }>(
       deps.db,
       `SELECT id, enquiry_no, customer_name, subject, ack_sla_due_at, created_at FROM ims_enquiries
-       WHERE tenant_id = :tenantId AND ack_status IN ('pending', 'failed') AND stage NOT IN ('quoted', 'lost', 'disqualified')
+       WHERE tenant_id = :tenantId AND ack_status IN ('pending', 'failed') AND stage NOT IN ('quoted', 'won', 'lost', 'disqualified')
        ORDER BY created_at ASC LIMIT 5`,
       { tenantId },
     ).catch(() => [] as Array<{ id: string; enquiry_no: string; customer_name: string; subject: string; ack_sla_due_at: string | null; created_at: string }>);
@@ -238,7 +245,7 @@ async function notifications(
     const overdueFu = await rows<{ id: string; enquiry_no: string; customer_name: string; subject: string; next_follow_up_at: string }>(
       deps.db,
       `SELECT id, enquiry_no, customer_name, subject, next_follow_up_at FROM ims_enquiries
-       WHERE tenant_id = :tenantId AND stage NOT IN ('quoted', 'lost', 'disqualified')
+       WHERE tenant_id = :tenantId AND stage NOT IN ('quoted', 'won', 'lost', 'disqualified')
          AND next_follow_up_at IS NOT NULL AND next_follow_up_at < NOW()
        ORDER BY next_follow_up_at ASC LIMIT 5`,
       { tenantId },

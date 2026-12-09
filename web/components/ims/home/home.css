@@ -212,6 +212,7 @@
 .bos .ims-lp-tile,
 .bos .ims-lp-section { --tone: var(--bos-blue); }
 .bos .ims-lp [data-tone="emerald"] { --tone: var(--bos-emerald); }
+.bos .ims-lp [data-tone="teal"] { --tone: #0d9488; }
 .bos .ims-lp [data-tone="amber"] { --tone: var(--bos-amber); }
 .bos .ims-lp [data-tone="rose"] { --tone: var(--bos-coral); }
 .bos .ims-lp [data-tone="lavender"] { --tone: var(--bos-ims-lavender, #8b7cf6); }

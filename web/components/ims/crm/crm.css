@@ -1,0 +1,182 @@
+/* IMS CRM — teal relationship suite; BOS tokens, no purple-glow SaaS clone */
+
+.ims-crm-flow {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  gap: 0;
+  padding: 6px 2px 10px;
+  scrollbar-width: thin;
+}
+
+.ims-crm-flow-node {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 88px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 8px;
+  border: 1px solid var(--bos-border, rgba(148, 163, 184, 0.28));
+  background: var(--bos-surface-2, rgba(148, 163, 184, 0.06));
+  color: var(--bos-muted, #64748b);
+  font: inherit;
+  cursor: default;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease, transform 120ms ease;
+}
+
+.ims-crm-flow-node:first-child {
+  border-radius: 12px 0 0 12px;
+}
+
+.ims-crm-flow-node:last-child {
+  border-radius: 0 12px 12px 0;
+}
+
+.ims-crm-flow-node + .ims-crm-flow-node {
+  margin-left: -1px;
+}
+
+.ims-crm-flow-node.is-linked {
+  background: color-mix(in srgb, #0d9488 12%, transparent);
+  border-color: color-mix(in srgb, #0d9488 38%, transparent);
+  color: #0f766e;
+  cursor: pointer;
+}
+
+.ims-crm-flow-node.is-linked:hover {
+  transform: translateY(-1px);
+  background: color-mix(in srgb, #0d9488 18%, transparent);
+  border-color: #0d9488;
+  color: #0f172a;
+  z-index: 1;
+}
+
+.ims-crm-flow-node.is-current {
+  background: #0d9488;
+  border-color: #0d9488;
+  color: #fff;
+  box-shadow: 0 6px 16px color-mix(in srgb, #0d9488 28%, transparent);
+  z-index: 2;
+}
+
+.ims-crm-flow-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.55;
+}
+
+.ims-crm-flow-node.is-linked .ims-crm-flow-dot,
+.ims-crm-flow-node.is-current .ims-crm-flow-dot {
+  opacity: 1;
+}
+
+.ims-crm-flow-label {
+  font-size: 11.5px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.ims-crm-flow-ref {
+  font-size: 10.5px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  opacity: 0.85;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ims-crm-desk-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 14px;
+}
+
+.ims-crm-desk-row {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--bos-border-soft, rgba(148, 163, 184, 0.22));
+  background: var(--bos-surface, #fff);
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.ims-crm-desk-row:hover {
+  border-color: color-mix(in srgb, #0d9488 42%, transparent);
+  box-shadow: 0 10px 24px -18px #0d9488;
+}
+
+.ims-crm-desk-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.ims-crm-360-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+.ims-crm-360-panel {
+  display: grid;
+  gap: 10px;
+  min-height: 120px;
+}
+
+.ims-crm-360-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: start;
+  padding: 18px 20px;
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, #0d9488 22%, transparent);
+  background:
+    radial-gradient(420px 180px at 0% 0%, color-mix(in srgb, #0d9488 14%, transparent), transparent 70%),
+    var(--bos-surface, #fff);
+}
+
+.ims-crm-360-hero h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+}
+
+.ims-crm-kanban-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  font-size: 11.5px;
+}
+
+.ims-crm-quick {
+  display: inline-flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ims-crm-list-row {
+  display: grid;
+  gap: 2px;
+}
+
+@media (max-width: 720px) {
+  .ims-crm-360-hero {
+    grid-template-columns: 1fr;
+  }
+
+  .ims-crm-flow-node {
+    min-width: 76px;
+    padding: 8px 6px;
+  }
+}

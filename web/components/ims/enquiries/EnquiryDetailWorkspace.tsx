@@ -77,6 +77,7 @@ export function EnquiryDetailWorkspace({ enquiryId, meta, onBack, onEdit, onOpen
   const [svRequired, setSvRequired] = useState(false);
   const [savingAnalysis, setSavingAnalysis] = useState(false);
   const [convertingParty, setConvertingParty] = useState(false);
+  const [markingWon, setMarkingWon] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -133,7 +134,7 @@ export function EnquiryDetailWorkspace({ enquiryId, meta, onBack, onEdit, onOpen
   const tempInfo = TEMP_META[enquiry.temperature];
   const ackInfo = ACK_STATUS_META[enquiry.ackStatus];
   const srcInfo = SOURCE_META[enquiry.source];
-  const isClosed = enquiry.stage === "quoted" || enquiry.stage === "lost" || enquiry.stage === "disqualified";
+  const isClosed = enquiry.stage === "quoted" || enquiry.stage === "won" || enquiry.stage === "lost" || enquiry.stage === "disqualified";
   const currentOrder = stageInfo.order;
   const primaryQuote = linkedQuotes.find((q) => q.isPrimary) ?? linkedQuotes[0] ?? null;
 
@@ -254,6 +255,26 @@ export function EnquiryDetailWorkspace({ enquiryId, meta, onBack, onEdit, onOpen
     }
   };
 
+  const handleMarkWon = async () => {
+    if (!enquiry || markingWon) return;
+    setMarkingWon(true);
+    try {
+      const res = await imsEnquiries.markWon(enquiry.id);
+      setEnquiry(res.enquiry);
+      toast.show({
+        tone: "emerald",
+        title: `Won deal — ${res.opportunityNo}`,
+        description: "Opportunity created. Opening deal workspace.",
+      });
+      reload();
+      navigate("opportunities", `open:${res.opportunityId}`);
+    } catch (err) {
+      toast.show({ tone: "coral", title: err instanceof Error ? err.message : "Could not mark won" });
+    } finally {
+      setMarkingWon(false);
+    }
+  };
+
   const enableSiteVisits = meta?.enquirySettings.enableSiteVisits ?? true;
   const visiblePathStages = enableSiteVisits
     ? PIPELINE_STAGES
@@ -301,6 +322,14 @@ export function EnquiryDetailWorkspace({ enquiryId, meta, onBack, onEdit, onOpen
               <Button size="sm" variant="primary" onClick={() => setQuoteModalOpen(true)}>
                 📑 Raise / Link Quotation
               </Button>
+              <Button
+                size="sm"
+                variant="success"
+                disabled={markingWon}
+                onClick={() => void handleMarkWon()}
+              >
+                {markingWon ? "Winning…" : "🏆 Mark Won"}
+              </Button>
               <Button size="sm" variant="ghost" onClick={() => setLostModalOpen(true)}>
                 Close Lost
               </Button>
@@ -314,9 +343,14 @@ export function EnquiryDetailWorkspace({ enquiryId, meta, onBack, onEdit, onOpen
             Edit
           </Button>
           {enquiry.partyId ? (
-            <Button size="sm" variant="ghost" onClick={() => navigate("parties", `open:${enquiry.partyId}`)}>
-              👤 Customer ↗
-            </Button>
+            <>
+              <Button size="sm" variant="ghost" onClick={() => navigate("customer360", `open:${enquiry.partyId}`)}>
+                ◉ Customer 360
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => navigate("parties", `open:${enquiry.partyId}`)}>
+                👤 Party ↗
+              </Button>
+            </>
           ) : (
             <Button size="sm" variant="ghost" disabled={convertingParty} onClick={() => void handleConvertParty()}>
               {convertingParty ? "Saving…" : "👤 Convert to Customer"}

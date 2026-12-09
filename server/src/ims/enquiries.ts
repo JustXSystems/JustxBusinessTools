@@ -3,6 +3,7 @@ import type { PoolConnection } from "mysql2/promise";
 import { randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { upsertParty } from "./connect.js";
+import { createOpportunityFromEnquiry } from "./crm.js";
 import { actorName, actorOf, isOwner, optText, parse, qstr, recordEvent, requireAnyPerm, type ImsDeps } from "./context.js";
 import { exec, isoOf, json, likeOf, money, one, rows, tsOf, tx, type Queryable } from "./db.js";
 import { badRequest, conflict, normalizeImsWhatsAppPhone, notFound, type ImsActor, type ImsHost } from "./host.js";
@@ -105,6 +106,8 @@ export type EnquiryRow = {
   site_visit_count: number;
   primary_quotation_id: string | null;
   primary_quote_no: string | null;
+  opportunity_id: string | null;
+  opportunity_no: string | null;
   closed_at: unknown;
   closed_by: string | null;
   lost_reason: string | null;
@@ -358,6 +361,8 @@ export function mapEnquiry(
     siteVisitCount: Number(r.site_visit_count ?? 0),
     primaryQuotationId: r.primary_quotation_id ?? null,
     primaryQuoteNo: r.primary_quote_no ?? null,
+    opportunityId: r.opportunity_id ?? null,
+    opportunityNo: r.opportunity_no ?? null,
     closedAt: tsOf(r.closed_at),
     closedBy: r.closed_by ?? "",
     lostReason: r.lost_reason ?? "",
@@ -2499,6 +2504,163 @@ export function registerEnquiries(router: Router, deps: ImsDeps): void {
     });
 
     res.json({ enquiry: mapEnquiry(fresh) });
+  });
+
+  /* ---------- Mark Won → Opportunity (CRM) ---------- */
+  router.post("/enquiries/:id/mark-won", async (req, res) => {
+    const actor = actorOf(res);
+    requireAnyPerm(res, ["enquiries", "quotations", "sales", "field", "crmOpportunities"]);
+    const input = parse(
+      z.object({
+        createSalesOrder: z.boolean().optional(),
+        opportunityName: optText(240),
+        amount: z.coerce.number().min(0).max(1e12).optional(),
+      }),
+      req.body,
+    );
+
+    const existing = await one<EnquiryRow>(
+      deps.db,
+      `SELECT * FROM ims_enquiries WHERE tenant_id = :tenantId AND id = :id LIMIT 1`,
+      { tenantId: actor.tenantId, id: req.params.id },
+    );
+    if (!existing) throw notFound("Enquiry");
+
+    // Ensure party exists (reuse convert-party logic via internal upsert)
+    let partyId = existing.party_id;
+    if (!partyId) {
+      const converted = await tx(deps.db, async (conn) => {
+        const partyName = clip(existing.customer_company || existing.customer_name, 200) || "Customer";
+        const partyIdNew = randomUUID();
+        await exec(
+          conn,
+          `INSERT INTO ims_parties (id, tenant_id, kind, name, contact_person, mobile, email, gstin, address, city, state, notes, created_by)
+           VALUES (:id, :tenantId, 'customer', :name, :contactPerson, :mobile, :email, :gstin, :address, :city, :state, :notes, :userId)`,
+          {
+            id: partyIdNew,
+            tenantId: actor.tenantId,
+            name: partyName,
+            contactPerson: clip(existing.customer_name, 120),
+            mobile: clip(existing.customer_phone, 40),
+            email: clip(existing.customer_email, 180),
+            gstin: clip(existing.customer_gstin, 20)?.toUpperCase() || null,
+            address: clip(existing.customer_address, 500),
+            city: clip(existing.customer_city, 80),
+            state: clip(existing.customer_state, 80),
+            notes: `Created from enquiry ${existing.enquiry_no}`,
+            userId: actor.userId,
+          },
+        );
+        await exec(conn, `UPDATE ims_enquiries SET party_id = :partyId WHERE tenant_id = :tenantId AND id = :id`, {
+          partyId: partyIdNew,
+          tenantId: actor.tenantId,
+          id: existing.id,
+        });
+        return partyIdNew;
+      });
+      partyId = converted;
+    }
+
+    const settings = await getSettings(deps, actor.tenantId);
+    const opp = await createOpportunityFromEnquiry(deps, {
+      tenantId: actor.tenantId,
+      enquiry: {
+        id: existing.id,
+        enquiry_no: existing.enquiry_no,
+        subject: input.opportunityName?.trim() || existing.subject,
+        party_id: partyId,
+        customer_name: existing.customer_name,
+        estimated_value: input.amount ?? money(existing.estimated_value),
+        expected_close_date: isoOf(existing.expected_close_date),
+        owner_user_id: existing.owner_user_id,
+        owner_name: existing.owner_name,
+        primary_quotation_id: existing.primary_quotation_id,
+        primary_quote_no: existing.primary_quote_no,
+        opportunity_id: existing.opportunity_id,
+      },
+      actorUserId: actor.userId,
+      actorName: actorName(actor),
+      companyCode: docSeriesCode(settings),
+    });
+
+    // Promote opportunity to won + enquiry stage won
+    await exec(
+      deps.db,
+      `UPDATE ims_crm_opportunities
+       SET stage = 'won', probability = 100, amount = COALESCE(:amount, amount),
+           name = COALESCE(:name, name),
+           won_at = COALESCE(won_at, NOW()), closed_at = COALESCE(closed_at, NOW()), party_id = :partyId
+       WHERE tenant_id = :tenantId AND id = :id`,
+      {
+        amount: input.amount ?? null,
+        name: input.opportunityName?.trim() || null,
+        partyId,
+        tenantId: actor.tenantId,
+        id: opp.id,
+      },
+    );
+
+    const fresh = await tx(deps.db, async (conn) => {
+      await exec(
+        conn,
+        `UPDATE ims_enquiries
+         SET stage = 'won',
+             party_id = :partyId,
+             opportunity_id = :oppId,
+             opportunity_no = :oppNo,
+             estimated_value = COALESCE(:amount, estimated_value),
+             closed_at = COALESCE(closed_at, CURRENT_TIMESTAMP),
+             closed_by = :closedBy,
+             activity_count = activity_count + 1
+         WHERE tenant_id = :tenantId AND id = :id`,
+        {
+          tenantId: actor.tenantId,
+          id: existing.id,
+          partyId,
+          oppId: opp.id,
+          oppNo: opp.oppNo,
+          amount: input.amount ?? null,
+          closedBy: actorName(actor),
+        },
+      );
+      await exec(
+        conn,
+        `INSERT INTO ims_enquiry_activities
+           (id, tenant_id, enquiry_id, kind, direction, outcome, summary, details, actor_user_id, actor_name)
+         VALUES
+           (:id, :tenantId, :enquiryId, 'stage_change', 'internal', 'completed', :summary, :details, :actorUserId, :actorName)`,
+        {
+          id: randomUUID(),
+          tenantId: actor.tenantId,
+          enquiryId: existing.id,
+          summary: `Marked won · Opportunity ${opp.oppNo}`,
+          details: input.createSalesOrder ? "Sales order handoff requested" : null,
+          actorUserId: actor.userId,
+          actorName: actorName(actor),
+        },
+      );
+      return (await one<EnquiryRow>(
+        conn,
+        `${SELECT_ENQUIRY_WITH_VISIT} WHERE e.tenant_id = :tenantId AND e.id = :id LIMIT 1`,
+        { tenantId: actor.tenantId, id: existing.id },
+      ))!;
+    });
+
+    await recordEvent(deps, actor, {
+      type: "enquiry.won",
+      entityType: "enquiry",
+      entityId: fresh.id,
+      summary: `Won enquiry ${fresh.enquiry_no} → ${opp.oppNo}`,
+      ip: req.ip,
+    });
+
+    res.json({
+      enquiry: mapEnquiry(fresh),
+      opportunityId: opp.id,
+      opportunityNo: opp.oppNo,
+      partyId: partyId!,
+      salesOrderId: null,
+    });
   });
 
   /* ---------- Reopen Closed Enquiry ---------- */

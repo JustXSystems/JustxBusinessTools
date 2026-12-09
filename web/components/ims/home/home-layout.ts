@@ -134,6 +134,13 @@ export const QUICK_ACTIONS: ReadonlyArray<QuickActionDef> = [
     anyOf: ["enquiries", "quotations", "sales"],
   },
   {
+    id: "actionDesk",
+    label: "Action Desk",
+    icon: "⚡",
+    module: "crmActionDesk",
+    anyOf: ["enquiries", "crmOpportunities", "crmService", "field"],
+  },
+  {
     id: "quotation",
     label: "Quotations",
     icon: "📑",

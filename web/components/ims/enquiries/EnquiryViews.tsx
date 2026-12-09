@@ -139,7 +139,7 @@ export function EnquiryActionDesk({
   onQuickAck: (enq: ImsEnquiry) => void;
   onQuickQuote: (enq: ImsEnquiry) => void;
 }) {
-  const openOnly = enquiries.filter((e) => !["quoted", "lost", "disqualified"].includes(e.stage));
+  const openOnly = enquiries.filter((e) => !["quoted", "won", "lost", "disqualified"].includes(e.stage));
   const needsAck = openOnly
     .filter((e) => e.ackStatus === "pending" || e.ackStatus === "failed")
     .sort((a, b) => (a.sla.ackMinutesRemaining ?? 9999) - (b.sla.ackMinutesRemaining ?? 9999));

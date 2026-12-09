@@ -100,7 +100,11 @@ export type ImsPermission =
   | "reports"
   | "integrations"
   | "audit"
-  | "settings";
+  | "settings"
+  | "crmAccounts"
+  | "crmOpportunities"
+  | "crmService"
+  | "crmAutomation";
 export type PermissionMatrix = Record<Exclude<ImsRole, "owner">, Record<ImsPermission, boolean>>;
 
 export type Period = "today" | "yesterday" | "7d" | "30d" | "mtd" | "lastmonth" | "qtd" | "fytd" | "custom";
@@ -431,8 +435,15 @@ export type ImsModuleKey =
   | "parties"
   | "purchase"
   | "approvals"
+  | "crmActionDesk"
+  | "accounts"
+  | "contacts"
   | "enquiries"
+  | "opportunities"
   | "quotations"
+  | "customer360"
+  | "crmService"
+  | "crmAutomation"
   | "salesOrders"
   | "sales"
   | "bom"

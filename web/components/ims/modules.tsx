@@ -17,6 +17,7 @@ export type ImsSection =
   | "Inventory"
   | "Purchasing"
   | "Bill of Materials"
+  | "CRM"
   | "Sales & Finance"
   | "Operations"
   | "Insights"
@@ -117,9 +118,18 @@ export const IMS_MODULES: ReadonlyArray<ImsModuleDef> = [
   { key: "bomRateCards", label: "Rate Cards", icon: "₨", section: "Bill of Materials", desc: "Price books for package and customer BOM lines", keywords: "bom rate card price book sell cost", anyOf: ["bom", "bomPackages"], component: screen("bomRateCards", () => import("./bom/RateCards")) },
   { key: "bomCompare", label: "Compare", icon: "⇄", section: "Bill of Materials", desc: "Diff packages or customer BOMs line by line", keywords: "bom compare diff package variant", anyOf: ["bom", "bomPackages"], component: screen("bomCompare", () => import("./bom/Compare")) },
 
-  /* Sales & finance */
-  { key: "enquiries", label: "Enquiries", icon: "📩", section: "Sales & Finance", desc: "Omnichannel lead intake, smart acknowledgement, follow-ups, site visits & quote closure", keywords: "enquiry inquiry lead crm prospect website whatsapp phone campaign site visit quote", anyOf: ["enquiries", "quotations", "sales"], component: screen("enquiries", () => import("./enquiries/EnquiriesModule")) },
-  { key: "quotations", label: "Quotations", icon: "📑", section: "Sales & Finance", desc: "Category-based quotes with GST, PDF, approval & 1-click convert to SO / Invoice / BOM", keywords: "quote quotation estimate proposal pdf whatsapp email buyback", anyOf: ["quotations", "sales"], component: screen("quotations", () => import("./quotations/QuotationsModule")) },
+  /* CRM — relationship & pre-cash pipeline */
+  { key: "crmActionDesk", label: "Action Desk", icon: "⚡", section: "CRM", desc: "Daily WhatsApp, call and SLA queue across enquiries, deals, service and field", keywords: "action desk queue ack followup whatsapp call sla hot", anyOf: ["enquiries", "crmOpportunities", "crmService", "field"], component: screen("crmActionDesk", () => import("./crm/ActionDesk")) },
+  { key: "accounts", label: "Accounts", icon: "🏢", section: "CRM", desc: "Customer companies — tier, lifecycle, owner and pipeline", keywords: "account customer company crm party tier lifecycle", anyOf: ["crmAccounts"], component: screen("accounts", () => import("./crm/AccountsModule")) },
+  { key: "contacts", label: "Contacts", icon: "👤", section: "CRM", desc: "Buying-committee people linked to accounts", keywords: "contact person champion economic buyer whatsapp", anyOf: ["crmAccounts"], component: screen("contacts", () => import("./crm/ContactsModule")) },
+  { key: "enquiries", label: "Enquiries", icon: "📩", section: "CRM", desc: "Omnichannel lead intake, smart acknowledgement, follow-ups, site visits & quote closure", keywords: "enquiry inquiry lead crm prospect website whatsapp phone campaign site visit quote", anyOf: ["enquiries", "quotations", "sales"], component: screen("enquiries", () => import("./enquiries/EnquiriesModule")) },
+  { key: "opportunities", label: "Opportunities", icon: "🎯", section: "CRM", desc: "Commercial deals from enquiry or direct — qualify to won", keywords: "opportunity deal pipeline kanban won lost negotiate", anyOf: ["crmOpportunities"], component: screen("opportunities", () => import("./crm/OpportunitiesModule")) },
+  { key: "quotations", label: "Quotations", icon: "📑", section: "CRM", desc: "Category-based quotes with GST, PDF, approval & 1-click convert to SO / Invoice / BOM", keywords: "quote quotation estimate proposal pdf whatsapp email buyback", anyOf: ["quotations", "sales"], component: screen("quotations", () => import("./quotations/QuotationsModule")) },
+  { key: "customer360", label: "Customer 360", icon: "◉", section: "CRM", desc: "Unified party workspace — quotes, SO, invoices, AR, field and tickets", keywords: "customer 360 account profile timeline document flow", anyOf: ["crmAccounts"], component: screen("customer360", () => import("./crm/Customer360")) },
+  { key: "crmService", label: "Service", icon: "🛠", section: "CRM", desc: "Customer tickets with SLA, WhatsApp and party link", keywords: "service ticket sla customer support whatsapp", anyOf: ["crmService"], component: screen("crmService", () => import("./crm/ServiceModule")) },
+  { key: "crmAutomation", label: "Automation", icon: "⟳", section: "CRM", desc: "Explainable rules for assign, remind, WhatsApp and stage moves", keywords: "automation rules triggers runs sla breach", anyOf: ["crmAutomation"], component: screen("crmAutomation", () => import("./crm/AutomationModule")) },
+
+  /* Sales & finance — post-win cash */
   { key: "salesOrders", label: "Sales Orders", icon: "📝", section: "Sales & Finance", desc: "Customer orders, delivery challans and the SO → DC → invoice wizard", keywords: "so sales order customer order dc delivery challan dispatch invoice wizard", anyOf: ["sales"], component: screen("salesOrders", () => import("./finance/SalesOrders")) },
   { key: "sales", label: "Invoices & Billing", icon: "🧾", section: "Sales & Finance", desc: "GST invoices, bills and POS counter", keywords: "invoice bill pos sale gst", anyOf: ["sales"], component: screen("sales", () => import("./finance/Sales")) },
   { key: "receivables", label: "Accounts Receivable", icon: "💰", section: "Sales & Finance", desc: "Collections, aging, reminders and promises", keywords: "ar collection outstanding dues reminder", anyOf: ["receivables"], component: screen("receivables", () => import("./finance/Receivables")) },

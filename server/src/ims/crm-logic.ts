@@ -1,0 +1,231 @@
+/**
+ * Pure CRM business logic (zero I/O) — dealer-native, ERP-document-flow oriented.
+ * Not a Salesforce clone: WhatsApp/field/cash conversion first.
+ */
+
+export const ACCOUNT_TIERS = ["A", "B", "C"] as const;
+export type AccountTier = (typeof ACCOUNT_TIERS)[number];
+
+export const ACCOUNT_LIFECYCLES = ["prospect", "active", "at_risk", "churned"] as const;
+export type AccountLifecycle = (typeof ACCOUNT_LIFECYCLES)[number];
+
+export const CONTACT_DECISION_ROLES = ["champion", "economic", "technical", "user", "gatekeeper"] as const;
+export type ContactDecisionRole = (typeof CONTACT_DECISION_ROLES)[number];
+
+export const OPPORTUNITY_STAGES = [
+  "qualify",
+  "propose",
+  "negotiate",
+  "verbal_commit",
+  "won",
+  "lost",
+] as const;
+export type OpportunityStage = (typeof OPPORTUNITY_STAGES)[number];
+
+export const OPEN_OPPORTUNITY_STAGES: ReadonlySet<OpportunityStage> = new Set([
+  "qualify",
+  "propose",
+  "negotiate",
+  "verbal_commit",
+]);
+
+export const CLOSED_OPPORTUNITY_STAGES: ReadonlySet<OpportunityStage> = new Set(["won", "lost"]);
+
+export const OPP_STAGE_PROBABILITY: Record<OpportunityStage, number> = {
+  qualify: 20,
+  propose: 40,
+  negotiate: 60,
+  verbal_commit: 80,
+  won: 100,
+  lost: 0,
+};
+
+export const AUTOMATION_TRIGGERS = [
+  "enquiry.created",
+  "ack.sla_breach",
+  "followup.overdue",
+  "opportunity.stage_changed",
+  "service.sla_breach",
+  "invoice.overdue",
+] as const;
+export type AutomationTrigger = (typeof AUTOMATION_TRIGGERS)[number];
+
+export const AUTOMATION_ACTION_KINDS = [
+  "assign_owner",
+  "notify_inapp",
+  "send_whatsapp_template",
+  "send_email_template",
+  "create_field_task",
+  "create_service_ticket",
+  "set_stage",
+] as const;
+export type AutomationActionKind = (typeof AUTOMATION_ACTION_KINDS)[number];
+
+export const SERVICE_CHANNELS = ["whatsapp", "phone", "email", "portal", "walk_in", "field"] as const;
+export type ServiceChannel = (typeof SERVICE_CHANNELS)[number];
+
+export type DocumentFlowNodeKey =
+  | "enquiry"
+  | "site_visit"
+  | "quotation"
+  | "opportunity"
+  | "sales_order"
+  | "delivery"
+  | "invoice"
+  | "payment";
+
+export type DocumentFlowNode = {
+  key: DocumentFlowNodeKey;
+  label: string;
+  status: "empty" | "active" | "done";
+  module?: string;
+  open?: string;
+  caption?: string | null;
+};
+
+export function normalizePhone(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const digits = String(raw).replace(/\D+/g, "");
+  if (digits.length < 8) return null;
+  return digits.length > 12 ? digits.slice(-12) : digits;
+}
+
+export function normalizeOppStage(raw: unknown): OpportunityStage {
+  const s = String(raw ?? "").trim();
+  return (OPPORTUNITY_STAGES as readonly string[]).includes(s) ? (s as OpportunityStage) : "qualify";
+}
+
+export function normalizeAccountTier(raw: unknown): AccountTier {
+  const s = String(raw ?? "B").trim().toUpperCase();
+  return (ACCOUNT_TIERS as readonly string[]).includes(s) ? (s as AccountTier) : "B";
+}
+
+export function normalizeLifecycle(raw: unknown): AccountLifecycle {
+  const s = String(raw ?? "prospect").trim();
+  return (ACCOUNT_LIFECYCLES as readonly string[]).includes(s) ? (s as AccountLifecycle) : "prospect";
+}
+
+export function normalizeDecisionRole(raw: unknown): ContactDecisionRole {
+  const s = String(raw ?? "user").trim();
+  return (CONTACT_DECISION_ROLES as readonly string[]).includes(s) ? (s as ContactDecisionRole) : "user";
+}
+
+export function validateOppStageTransition(
+  to: OpportunityStage,
+  ctx: { lostReason?: string | null },
+): { ok: true } | { ok: false; reason: string } {
+  if (to === "lost" && !String(ctx.lostReason ?? "").trim()) {
+    return { ok: false, reason: "Select a lost reason before closing the opportunity." };
+  }
+  return { ok: true };
+}
+
+export function weightedPipelineValue(amount: number, stage: OpportunityStage, probability?: number): number {
+  const p = typeof probability === "number" ? probability : OPP_STAGE_PROBABILITY[stage];
+  return Math.round((Math.max(0, amount) * Math.max(0, Math.min(100, p))) / 100);
+}
+
+/** Build ERP document-flow strip from whatever links exist on a CRM/ERP record. */
+export function buildDocumentFlow(input: {
+  enquiryId?: string | null;
+  enquiryNo?: string | null;
+  hasSiteVisit?: boolean;
+  siteVisitId?: string | null;
+  quotationId?: string | null;
+  quotationNo?: string | null;
+  opportunityId?: string | null;
+  opportunityNo?: string | null;
+  salesOrderId?: string | null;
+  salesOrderNo?: string | null;
+  deliveryId?: string | null;
+  deliveryNo?: string | null;
+  invoiceId?: string | null;
+  invoiceNo?: string | null;
+  paymentDone?: boolean;
+}): DocumentFlowNode[] {
+  const node = (
+    key: DocumentFlowNodeKey,
+    label: string,
+    id: string | null | undefined,
+    no: string | null | undefined,
+    module: string,
+    doneHint?: boolean,
+  ): DocumentFlowNode => {
+    if (id) {
+      return {
+        key,
+        label,
+        status: doneHint === false ? "active" : "done",
+        module,
+        open: id,
+        caption: no ?? null,
+      };
+    }
+    return { key, label, status: "empty", caption: null };
+  };
+
+  return [
+    node("enquiry", "Enquiry", input.enquiryId, input.enquiryNo, "enquiries"),
+    {
+      key: "site_visit",
+      label: "Site visit",
+      status: input.hasSiteVisit || input.siteVisitId ? "done" : "empty",
+      module: input.enquiryId ? "enquiries" : undefined,
+      open: input.enquiryId ?? undefined,
+      caption: input.siteVisitId ? "Logged" : null,
+    },
+    node("quotation", "Quotation", input.quotationId, input.quotationNo, "quotations"),
+    node("opportunity", "Opportunity", input.opportunityId, input.opportunityNo, "opportunities"),
+    node("sales_order", "Sales order", input.salesOrderId, input.salesOrderNo, "salesOrders"),
+    node("delivery", "Delivery", input.deliveryId, input.deliveryNo, "salesOrders"),
+    node("invoice", "Invoice", input.invoiceId, input.invoiceNo, "sales"),
+    {
+      key: "payment",
+      label: "Payment",
+      status: input.paymentDone ? "done" : input.invoiceId ? "active" : "empty",
+      module: input.invoiceId ? "receivables" : undefined,
+      open: input.invoiceId ?? undefined,
+      caption: input.paymentDone ? "Collected" : null,
+    },
+  ];
+}
+
+export function matchAutomationConditions(
+  conditions: Record<string, unknown> | null | undefined,
+  context: Record<string, unknown>,
+): boolean {
+  if (!conditions || typeof conditions !== "object") return true;
+  for (const [key, expected] of Object.entries(conditions)) {
+    if (expected == null) continue;
+    const actual = context[key];
+    if (Array.isArray(expected)) {
+      if (!expected.map(String).includes(String(actual ?? ""))) return false;
+    } else if (String(actual ?? "") !== String(expected)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export type AutomationAction = {
+  kind: AutomationActionKind;
+  [key: string]: unknown;
+};
+
+export function parseAutomationActions(raw: unknown): AutomationAction[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((a): a is AutomationAction => !!a && typeof a === "object" && typeof (a as AutomationAction).kind === "string")
+    .filter((a) => (AUTOMATION_ACTION_KINDS as readonly string[]).includes(a.kind));
+}
+
+export const DOCUMENT_FLOW_LABELS: Record<DocumentFlowNodeKey, string> = {
+  enquiry: "Enquiry",
+  site_visit: "Site visit",
+  quotation: "Quotation",
+  opportunity: "Opportunity",
+  sales_order: "Sales order",
+  delivery: "Delivery",
+  invoice: "Invoice",
+  payment: "Payment",
+};

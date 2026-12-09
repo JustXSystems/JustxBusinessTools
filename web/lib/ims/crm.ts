@@ -1,0 +1,505 @@
+/**
+ * Typed client & UI metadata for the IMS CRM suite (`/api/ims/crm/*`).
+ * Dealer ERP relationship layer — Accounts, Contacts, Opportunities, 360, Service, Automation, Action Desk.
+ */
+import type { BosBadgeTone } from "@/components/bos";
+import type { ImsModuleKey } from "./api";
+import { del, get, patch, post } from "./api";
+import { waHref } from "./enquiries";
+
+/* ---------- Vocabulary ---------- */
+
+export type AccountTier = "A" | "B" | "C";
+export type AccountLifecycle = "prospect" | "active" | "at_risk" | "churned";
+export type DecisionRole = "champion" | "economic" | "technical" | "user";
+export type OpportunityStage = "qualify" | "propose" | "negotiate" | "verbal_commit" | "won" | "lost";
+export type ServiceChannel = "whatsapp" | "phone" | "email" | "portal" | "walk_in";
+export type ServiceTicketStatus = "open" | "in_progress" | "waiting" | "resolved" | "closed";
+export type ServiceTicketPriority = "low" | "normal" | "high" | "urgent";
+export type AutomationTrigger =
+  | "enquiry.created"
+  | "ack.sla_breach"
+  | "followup.overdue"
+  | "opportunity.stage_changed"
+  | "service.sla_breach"
+  | "invoice.overdue";
+export type AutomationActionKind =
+  | "assign_owner"
+  | "set_stage"
+  | "notify_inapp"
+  | "send_whatsapp_template"
+  | "send_email_template"
+  | "create_task"
+  | "create_field_task"
+  | "create_service_ticket";
+export type ActionDeskBucket =
+  | "ack_breached"
+  | "needs_ack"
+  | "followup_overdue"
+  | "today"
+  | "hot_deals"
+  | "service_sla"
+  | "field_due";
+export type ActionDeskKind = "enquiry" | "opportunity" | "service" | "field";
+export type DocumentFlowNodeKey =
+  | "enquiry"
+  | "site_visit"
+  | "quotation"
+  | "opportunity"
+  | "sales_order"
+  | "delivery"
+  | "invoice"
+  | "payment";
+
+/* ---------- Entities ---------- */
+
+export type CrmAccount = {
+  partyId: string;
+  name: string;
+  kind: "customer" | "both";
+  contactPerson: string;
+  mobile: string;
+  email: string;
+  gstin: string;
+  city: string;
+  state: string;
+  industry: string;
+  website: string;
+  accountTier: AccountTier | null;
+  parentPartyId: string | null;
+  parentPartyName: string;
+  lifecycleStage: AccountLifecycle;
+  accountManagerId: number | null;
+  accountManagerName: string;
+  tags: string[];
+  openPipelineValue: number;
+  receivableDue: number;
+  openOpportunityCount: number;
+  openEnquiryCount: number;
+  active: boolean;
+  notes: string;
+  updatedAt: string | null;
+  createdAt: string | null;
+};
+
+export type CrmAccountInput = {
+  name?: string;
+  contactPerson?: string | null;
+  mobile?: string | null;
+  email?: string | null;
+  gstin?: string | null;
+  city?: string | null;
+  state?: string | null;
+  address?: string | null;
+  industry?: string | null;
+  website?: string | null;
+  accountTier?: AccountTier | null;
+  parentPartyId?: string | null;
+  lifecycleStage?: AccountLifecycle;
+  accountManagerId?: number | null;
+  tags?: string[];
+  notes?: string | null;
+  kind?: "customer" | "both";
+};
+
+export type CrmContact = {
+  id: string;
+  partyId: string;
+  partyName: string;
+  name: string;
+  phone: string;
+  email: string;
+  title: string;
+  decisionRole: DecisionRole | null;
+  isPrimary: boolean;
+  whatsappOptIn: boolean;
+  notes: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CrmContactInput = {
+  partyId: string;
+  name: string;
+  phone?: string | null;
+  email?: string | null;
+  title?: string | null;
+  decisionRole?: DecisionRole | null;
+  isPrimary?: boolean;
+  whatsappOptIn?: boolean;
+  notes?: string | null;
+};
+
+export type CrmOpportunity = {
+  id: string;
+  oppNo: string;
+  name: string;
+  partyId: string;
+  partyName: string;
+  primaryContactId: string | null;
+  primaryContactName: string;
+  enquiryId: string | null;
+  enquiryNo: string | null;
+  stage: OpportunityStage;
+  amount: number;
+  probability: number;
+  expectedClose: string | null;
+  ownerUserId: number | null;
+  ownerName: string;
+  lostReason: string;
+  wonAt: string | null;
+  quotationId: string | null;
+  quoteNo: string | null;
+  salesOrderId: string | null;
+  salesOrderNo: string | null;
+  invoiceId: string | null;
+  invoiceNo: string | null;
+  nextAction: string;
+  nextFollowUpAt: string | null;
+  activityCount: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CrmOpportunityInput = {
+  name: string;
+  partyId: string;
+  primaryContactId?: string | null;
+  enquiryId?: string | null;
+  stage?: OpportunityStage;
+  amount?: number;
+  probability?: number;
+  expectedClose?: string | null;
+  ownerUserId?: number | null;
+  nextAction?: string;
+  nextFollowUpAt?: string | null;
+};
+
+export type CrmOpportunityActivity = {
+  id: string;
+  opportunityId: string;
+  kind: string;
+  summary: string;
+  details: string;
+  actorName: string;
+  createdAt: string;
+};
+
+export type CrmServiceTicket = {
+  id: string;
+  ticketNo: string;
+  subject: string;
+  description: string;
+  status: ServiceTicketStatus;
+  priority: ServiceTicketPriority;
+  channel: ServiceChannel;
+  partyId: string | null;
+  partyName: string;
+  contactId: string | null;
+  contactName: string;
+  contactPhone: string;
+  slaDueAt: string | null;
+  slaBreached: boolean;
+  assignedToName: string;
+  raisedByName: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CrmServiceTicketInput = {
+  subject: string;
+  description?: string;
+  priority?: ServiceTicketPriority;
+  channel?: ServiceChannel;
+  partyId?: string | null;
+  contactId?: string | null;
+  assignedToUserId?: number | null;
+};
+
+export type CrmAutomationRule = {
+  id: string;
+  name: string;
+  trigger: AutomationTrigger;
+  conditionsJson: Record<string, unknown> | null;
+  actionsJson: Array<{ kind: AutomationActionKind; [k: string]: unknown }>;
+  active: boolean;
+  priority: number;
+  lastRunAt: string | null;
+  runCount: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CrmAutomationRun = {
+  id: string;
+  ruleId: string;
+  ruleName: string;
+  trigger: AutomationTrigger;
+  status: "success" | "skipped" | "failed";
+  summary: string;
+  entityType: string;
+  entityId: string;
+  createdAt: string;
+};
+
+export type ActionDeskItem = {
+  id: string;
+  kind: ActionDeskKind;
+  bucket: ActionDeskBucket;
+  title: string;
+  subtitle: string;
+  partyId: string | null;
+  partyName: string;
+  phone: string;
+  module: ImsModuleKey;
+  open: string;
+  dueAt: string | null;
+  tone: "coral" | "amber" | "blue" | "emerald";
+  meta?: string;
+};
+
+export type ActionDeskResponse = {
+  buckets: Array<{ key: ActionDeskBucket; label: string; count: number }>;
+  items: ActionDeskItem[];
+};
+
+export type DocumentFlowLink = {
+  node: DocumentFlowNodeKey;
+  id: string | null;
+  label: string;
+  module?: ImsModuleKey;
+  open?: string;
+  active?: boolean;
+};
+
+export type Customer360 = {
+  account: CrmAccount;
+  contacts: CrmContact[];
+  enquiries: Array<{
+    id: string;
+    enquiryNo: string;
+    subject: string;
+    stage: string;
+    estimatedValue: number;
+    ownerName: string;
+    updatedAt: string;
+  }>;
+  opportunities: CrmOpportunity[];
+  quotations: Array<{
+    id: string;
+    quoteNo: string;
+    status: string;
+    grandTotal: number;
+    date: string;
+  }>;
+  salesOrders: Array<{
+    id: string;
+    soNo: string;
+    status: string;
+    grandTotal: number;
+    orderDate: string;
+  }>;
+  invoices: Array<{
+    id: string;
+    invoiceNo: string;
+    status: string;
+    grandTotal: number;
+    amountPaid: number;
+    invoiceDate: string;
+    dueDate: string | null;
+  }>;
+  receivables: {
+    outstanding: number;
+    overdue: number;
+    promises: Array<{ id: string; amount: number; promiseDate: string; note: string }>;
+  };
+  field: Array<{
+    id: string;
+    title: string;
+    status: string;
+    scheduledAt: string | null;
+    assigneeName: string;
+  }>;
+  tickets: CrmServiceTicket[];
+  timeline: Array<{
+    id: string;
+    at: string;
+    kind: string;
+    title: string;
+    detail: string;
+    module?: ImsModuleKey;
+    open?: string;
+  }>;
+  documentFlow: DocumentFlowLink[];
+};
+
+/* ---------- UI metadata ---------- */
+
+export const ACCOUNT_TIER_META: Record<AccountTier, { label: string; tone: BosBadgeTone }> = {
+  A: { label: "Tier A", tone: "emerald" },
+  B: { label: "Tier B", tone: "blue" },
+  C: { label: "Tier C", tone: "neutral" },
+};
+
+export const LIFECYCLE_META: Record<AccountLifecycle, { label: string; tone: BosBadgeTone }> = {
+  prospect: { label: "Prospect", tone: "amber" },
+  active: { label: "Active", tone: "emerald" },
+  at_risk: { label: "At risk", tone: "coral" },
+  churned: { label: "Churned", tone: "neutral" },
+};
+
+export const DECISION_ROLE_META: Record<DecisionRole, { label: string; tone: BosBadgeTone }> = {
+  champion: { label: "Champion", tone: "emerald" },
+  economic: { label: "Economic buyer", tone: "amber" },
+  technical: { label: "Technical", tone: "blue" },
+  user: { label: "End user", tone: "neutral" },
+};
+
+export const OPP_STAGE_META: Record<OpportunityStage, { label: string; short: string; tone: BosBadgeTone; dot: string; order: number; probability: number }> = {
+  qualify: { label: "Qualify", short: "Qualify", tone: "amber", dot: "#f59e0b", order: 1, probability: 20 },
+  propose: { label: "Propose", short: "Propose", tone: "blue", dot: "#3b82f6", order: 2, probability: 40 },
+  negotiate: { label: "Negotiate", short: "Negotiate", tone: "blue", dot: "#0ea5e9", order: 3, probability: 60 },
+  verbal_commit: { label: "Verbal commit", short: "Verbal", tone: "emerald", dot: "#14b8a6", order: 4, probability: 80 },
+  won: { label: "Won", short: "Won", tone: "emerald", dot: "var(--bos-emerald)", order: 5, probability: 100 },
+  lost: { label: "Lost", short: "Lost", tone: "coral", dot: "var(--bos-coral)", order: 6, probability: 0 },
+};
+
+export const OPEN_OPP_STAGES: ReadonlyArray<OpportunityStage> = ["qualify", "propose", "negotiate", "verbal_commit"];
+
+export const SERVICE_CHANNEL_META: Record<ServiceChannel, { label: string; icon: string }> = {
+  whatsapp: { label: "WhatsApp", icon: "💬" },
+  phone: { label: "Phone", icon: "📞" },
+  email: { label: "Email", icon: "✉️" },
+  portal: { label: "Portal", icon: "🌐" },
+  walk_in: { label: "Walk-in", icon: "🏪" },
+};
+
+export const SERVICE_STATUS_META: Record<ServiceTicketStatus, { label: string; tone: BosBadgeTone }> = {
+  open: { label: "Open", tone: "amber" },
+  in_progress: { label: "In progress", tone: "blue" },
+  waiting: { label: "Waiting", tone: "neutral" },
+  resolved: { label: "Resolved", tone: "emerald" },
+  closed: { label: "Closed", tone: "neutral" },
+};
+
+export const SERVICE_PRIORITY_META: Record<ServiceTicketPriority, { label: string; tone: BosBadgeTone }> = {
+  low: { label: "Low", tone: "neutral" },
+  normal: { label: "Normal", tone: "blue" },
+  high: { label: "High", tone: "amber" },
+  urgent: { label: "Urgent", tone: "coral" },
+};
+
+export const AUTOMATION_TRIGGER_META: Record<AutomationTrigger, { label: string }> = {
+  "enquiry.created": { label: "Enquiry created" },
+  "ack.sla_breach": { label: "Ack SLA breach" },
+  "followup.overdue": { label: "Follow-up overdue" },
+  "opportunity.stage_changed": { label: "Opportunity stage changed" },
+  "service.sla_breach": { label: "Service SLA breach" },
+  "invoice.overdue": { label: "Invoice overdue" },
+};
+
+export const ACTION_DESK_BUCKET_META: Record<ActionDeskBucket, { label: string; tone: "coral" | "amber" | "blue" | "emerald"; order: number }> = {
+  ack_breached: { label: "Ack breached", tone: "coral", order: 1 },
+  needs_ack: { label: "Needs ack", tone: "amber", order: 2 },
+  followup_overdue: { label: "Overdue follow-ups", tone: "coral", order: 3 },
+  today: { label: "Today", tone: "blue", order: 4 },
+  hot_deals: { label: "Hot deals", tone: "amber", order: 5 },
+  service_sla: { label: "Service SLA", tone: "coral", order: 6 },
+  field_due: { label: "Field visits due", tone: "emerald", order: 7 },
+};
+
+export const DOCUMENT_FLOW_NODES: ReadonlyArray<{ key: DocumentFlowNodeKey; label: string; short: string }> = [
+  { key: "enquiry", label: "Enquiry", short: "ENQ" },
+  { key: "site_visit", label: "Site Visit", short: "Visit" },
+  { key: "quotation", label: "Quotation", short: "Quote" },
+  { key: "opportunity", label: "Opportunity", short: "Opp" },
+  { key: "sales_order", label: "Sales Order", short: "SO" },
+  { key: "delivery", label: "Delivery", short: "DC" },
+  { key: "invoice", label: "Invoice", short: "Inv" },
+  { key: "payment", label: "Payment", short: "Pay" },
+];
+
+export const DOCUMENT_FLOW_MODULE: Partial<Record<DocumentFlowNodeKey, ImsModuleKey>> = {
+  enquiry: "enquiries",
+  site_visit: "field",
+  quotation: "quotations",
+  opportunity: "opportunities",
+  sales_order: "salesOrders",
+  delivery: "salesOrders",
+  invoice: "sales",
+  payment: "receivables",
+};
+
+export { waHref };
+
+export function telHref(phone: string): string {
+  const digits = String(phone || "").replace(/[^\d+]/g, "");
+  return digits ? `tel:${digits}` : "";
+}
+
+/* ---------- API client ---------- */
+
+export const imsCrm = {
+  accounts: {
+    list: (params?: { q?: string; tier?: string; lifecycle?: string; ownerUserId?: string }) =>
+      get<{ accounts: CrmAccount[] }>("/crm/accounts", params),
+    get: (partyId: string) => get<{ account: CrmAccount }>(`/crm/accounts/${encodeURIComponent(partyId)}`),
+    create: (payload: CrmAccountInput) => post<{ account: CrmAccount }>("/crm/accounts", payload),
+    update: (partyId: string, payload: CrmAccountInput) =>
+      patch<{ account: CrmAccount }>(`/crm/accounts/${encodeURIComponent(partyId)}`, payload),
+  },
+  contacts: {
+    list: (params?: { partyId?: string; q?: string }) => get<{ contacts: CrmContact[] }>("/crm/contacts", params),
+    get: (id: string) => get<{ contact: CrmContact }>(`/crm/contacts/${encodeURIComponent(id)}`),
+    create: (payload: CrmContactInput) => post<{ contact: CrmContact }>("/crm/contacts", payload),
+    update: (id: string, payload: Partial<CrmContactInput>) =>
+      patch<{ contact: CrmContact }>(`/crm/contacts/${encodeURIComponent(id)}`, payload),
+    remove: (id: string) => del<void>(`/crm/contacts/${encodeURIComponent(id)}`),
+  },
+  opportunities: {
+    list: (params?: { stage?: string; partyId?: string; ownerUserId?: string; q?: string; openOnly?: boolean }) =>
+      get<{ opportunities: CrmOpportunity[] }>("/crm/opportunities", params),
+    get: (id: string) =>
+      get<{ opportunity: CrmOpportunity; activities: CrmOpportunityActivity[]; documentFlow: DocumentFlowLink[] }>(
+        `/crm/opportunities/${encodeURIComponent(id)}`,
+      ),
+    create: (payload: CrmOpportunityInput) => post<{ opportunity: CrmOpportunity }>("/crm/opportunities", payload),
+    update: (id: string, payload: Partial<CrmOpportunityInput> & { lostReason?: string }) =>
+      patch<{ opportunity: CrmOpportunity }>(`/crm/opportunities/${encodeURIComponent(id)}`, payload),
+    addActivity: (id: string, payload: { kind?: string; summary: string; details?: string }) =>
+      post<{ activity: CrmOpportunityActivity; opportunity: CrmOpportunity }>(
+        `/crm/opportunities/${encodeURIComponent(id)}/activities`,
+        payload,
+      ),
+    markWon: (id: string, payload?: { createSalesOrder?: boolean }) =>
+      post<{ opportunity: CrmOpportunity; salesOrderId?: string }>(
+        `/crm/opportunities/${encodeURIComponent(id)}/mark-won`,
+        payload ?? {},
+      ),
+    markLost: (id: string, payload: { lostReason: string }) =>
+      post<{ opportunity: CrmOpportunity }>(`/crm/opportunities/${encodeURIComponent(id)}/mark-lost`, payload),
+  },
+  customer360: (partyId: string) => get<Customer360>(`/crm/customer-360/${encodeURIComponent(partyId)}`),
+  actionDesk: (params?: { bucket?: ActionDeskBucket }) => get<ActionDeskResponse>("/crm/action-desk", params),
+  serviceTickets: {
+    list: (params?: { status?: string; partyId?: string; q?: string }) =>
+      get<{ tickets: CrmServiceTicket[]; counts: Record<string, number> }>("/crm/service-tickets", params),
+    get: (id: string) => get<{ ticket: CrmServiceTicket }>(`/crm/service-tickets/${encodeURIComponent(id)}`),
+    create: (payload: CrmServiceTicketInput) => post<{ ticket: CrmServiceTicket }>("/crm/service-tickets", payload),
+    update: (id: string, payload: Partial<CrmServiceTicketInput> & { status?: ServiceTicketStatus }) =>
+      patch<{ ticket: CrmServiceTicket }>(`/crm/service-tickets/${encodeURIComponent(id)}`, payload),
+  },
+  automation: {
+    rules: {
+      list: () => get<{ rules: CrmAutomationRule[] }>("/crm/automation/rules"),
+      create: (payload: Partial<CrmAutomationRule> & { name: string; trigger: AutomationTrigger }) =>
+        post<{ rule: CrmAutomationRule }>("/crm/automation/rules", payload),
+      update: (id: string, payload: Partial<CrmAutomationRule>) =>
+        patch<{ rule: CrmAutomationRule }>(`/crm/automation/rules/${encodeURIComponent(id)}`, payload),
+    },
+    runs: (params?: { ruleId?: string; limit?: number }) =>
+      get<{ runs: CrmAutomationRun[] }>("/crm/automation/runs", params),
+    runNow: (payload?: { ruleId?: string; dryRun?: boolean }) =>
+      post<{ runs: CrmAutomationRun[]; dryRun: boolean }>("/crm/automation/run-now", payload ?? {}),
+  },
+};

@@ -745,6 +745,10 @@ export const IMS_PERMISSIONS = [
   { key: "integrations", label: "Tally / POS integrations" },
   { key: "audit", label: "Auditor workspace" },
   { key: "settings", label: "Settings & team" },
+  { key: "crmAccounts", label: "CRM accounts & contacts" },
+  { key: "crmOpportunities", label: "CRM opportunities" },
+  { key: "crmService", label: "CRM customer service" },
+  { key: "crmAutomation", label: "CRM automation rules" },
 ] as const;
 export type ImsPermission = (typeof IMS_PERMISSIONS)[number]["key"];
 export type PermissionMatrix = Record<Exclude<ImsRole, "owner">, Record<ImsPermission, boolean>>;
@@ -756,11 +760,11 @@ const grant = (keys: ReadonlyArray<ImsPermission>): Record<ImsPermission, boolea
 export const DEFAULT_PERMISSIONS: PermissionMatrix = {
   // bomPackages stays owner-only by default (platform owners/admins are IMS owners).
   manager: grant(ALL_PERMS.filter((k) => k !== "settings" && k !== "integrations" && k !== "bomPackages")),
-  incharge: grant(["stockIn", "stockOut", "damage", "stockCheck", "po", "field", "bom"]),
-  staff: grant(["stockIn", "stockOut", "damage", "stockCheck", "po", "enquiries", "quotations", "sales", "bom"]),
-  accountant: grant(["enquiries", "quotations", "sales", "bom", "receivables", "payables", "closing", "reports", "suppliers"]),
+  incharge: grant(["stockIn", "stockOut", "damage", "stockCheck", "po", "field", "bom", "crmAccounts", "crmOpportunities", "crmService"]),
+  staff: grant(["stockIn", "stockOut", "damage", "stockCheck", "po", "enquiries", "quotations", "sales", "bom", "crmAccounts", "crmOpportunities", "crmService"]),
+  accountant: grant(["enquiries", "quotations", "sales", "bom", "receivables", "payables", "closing", "reports", "suppliers", "crmAccounts"]),
   auditor: grant(["reports", "audit"]),
-  field: grant(["field", "enquiries"]),
+  field: grant(["field", "enquiries", "crmAccounts", "crmOpportunities", "crmService"]),
   viewer: grant(["reports"]),
 };
 

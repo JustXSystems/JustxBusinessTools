@@ -20,6 +20,7 @@ export const ENQUIRY_STAGES = [
   "site_visit_scheduled",
   "site_visit_done",
   "quoted",
+  "won",
   "lost",
   "disqualified",
 ] as const;
@@ -36,6 +37,7 @@ export const OPEN_ENQUIRY_STAGES: ReadonlySet<EnquiryStage> = new Set([
 
 export const CLOSED_ENQUIRY_STAGES: ReadonlySet<EnquiryStage> = new Set([
   "quoted",
+  "won",
   "lost",
   "disqualified",
 ]);
@@ -675,10 +677,19 @@ export function computeNextBestAction(
     sla: SlaState;
   },
 ): NextBestAction {
+  if (input.stage === "won") {
+    return {
+      title: "Won deal",
+      detail: "Opportunity is linked. Continue on Sales Order / Invoice, or open Customer 360 for the full account.",
+      tone: "emerald",
+      cta: "open_quote",
+      ctaLabel: input.primaryQuoteNo ? "Open Quotation" : "View Account",
+    };
+  }
   if (input.stage === "quoted") {
     return {
-      title: input.primaryQuoteNo ? `Closed via quotation ${input.primaryQuoteNo}` : "Closed with quotation",
-      detail: "Track quotation approval and convert to Sales Order or Invoice when customer confirms.",
+      title: input.primaryQuoteNo ? `Quoted · ${input.primaryQuoteNo}` : "Quoted — awaiting commit",
+      detail: "When the customer confirms, Mark Won to open an Opportunity and continue ERP cash conversion.",
       tone: "emerald",
       cta: "open_quote",
       ctaLabel: "Open Quotation",

@@ -78,6 +78,18 @@ function DetailView({ d, onEdit, onClose }: { d: Detail; onEdit: (p: Party) => v
           ) : null}
         </div>
         <div className="ims-row" style={{ justifyContent: "flex-end" }}>
+          {isCustomer && can("crmAccounts") ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                onClose();
+                navigate("customer360", `open:${p.id}`);
+              }}
+            >
+              Customer 360
+            </Button>
+          ) : null}
           {can("suppliers") ? (
             <Button size="sm" icon="edit" onClick={() => onEdit(p)}>
               Edit

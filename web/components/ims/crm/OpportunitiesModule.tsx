@@ -1,0 +1,373 @@
+"use client";
+
+import "./crm.css";
+import { useMemo, useState } from "react";
+import {
+  Badge,
+  Button,
+  DataTable,
+  Dialog,
+  EmptyState,
+  Field,
+  FormGrid,
+  Input,
+  Kanban,
+  SearchInput,
+  type BosColumn,
+  type BosKanbanColumn,
+} from "@/components/bos";
+import {
+  OPEN_OPP_STAGES,
+  OPP_STAGE_META,
+  imsCrm,
+  type CrmOpportunity,
+  type CrmOpportunityInput,
+  type OpportunityStage,
+} from "@/lib/ims/crm";
+import { inr } from "@/lib/ims/format";
+import { Loaded, PageHeader, RequirePerm, Stack, SubTabs, useIms, useImsAction, useImsData, useOpenIntent } from "../core";
+import { DocumentFlow } from "./DocumentFlow";
+
+type Tab = "board" | "list";
+
+function OppFormDialog({
+  open,
+  onClose,
+  onSaved,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onSaved: (o: CrmOpportunity) => void;
+}) {
+  const { run, busy } = useImsAction();
+  const [form, setForm] = useState<CrmOpportunityInput>({
+    name: "",
+    partyId: "",
+    stage: "qualify",
+    amount: 0,
+    probability: 20,
+  });
+  const set = <K extends keyof CrmOpportunityInput>(k: K, v: CrmOpportunityInput[K]) => setForm((f) => ({ ...f, [k]: v }));
+
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      wide
+      title="New opportunity"
+      description="Commercial deal — link a customer account (party id)."
+      actions={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={Boolean(busy)}>
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            disabled={busy === "save" || !form.name.trim() || !form.partyId.trim()}
+            onClick={() =>
+              void run(
+                "save",
+                async () => {
+                  const res = await imsCrm.opportunities.create(form);
+                  onSaved(res.opportunity);
+                  onClose();
+                  return res;
+                },
+                { success: "Opportunity created" },
+              )
+            }
+          >
+            {busy === "save" ? "Saving…" : "Create"}
+          </Button>
+        </>
+      }
+    >
+      <FormGrid>
+        <Field label="Deal name *">
+          {({ id }) => <Input id={id} value={form.name} onChange={(e) => set("name", e.target.value)} autoFocus />}
+        </Field>
+        <Field label="Party id *">
+          {({ id }) => <Input id={id} value={form.partyId} onChange={(e) => set("partyId", e.target.value)} />}
+        </Field>
+        <Field label="Amount (₹)">
+          {({ id }) => (
+            <Input
+              id={id}
+              type="number"
+              value={form.amount ?? 0}
+              onChange={(e) => set("amount", Number(e.target.value) || 0)}
+            />
+          )}
+        </Field>
+        <Field label="Expected close">
+          {({ id }) => (
+            <Input id={id} type="date" value={form.expectedClose ?? ""} onChange={(e) => set("expectedClose", e.target.value || null)} />
+          )}
+        </Field>
+      </FormGrid>
+    </Dialog>
+  );
+}
+
+function OppDetail({
+  id,
+  onClose,
+  onChanged,
+}: {
+  id: string;
+  onClose: () => void;
+  onChanged: () => void;
+}) {
+  const { navigate } = useIms();
+  const { run, busy } = useImsAction();
+  const [lostReason, setLostReason] = useState("");
+  const state = useImsData(() => imsCrm.opportunities.get(id), [id]);
+
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      wide
+      title={state.data?.opportunity.oppNo ?? "Opportunity"}
+      description={state.data?.opportunity.name}
+      actions={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Close
+          </Button>
+          {state.data?.opportunity.partyId ? (
+            <Button variant="secondary" onClick={() => navigate("customer360", `open:${state.data!.opportunity.partyId}`)}>
+              Customer 360
+            </Button>
+          ) : null}
+        </>
+      }
+    >
+      <Loaded state={state}>
+        {(d) => {
+          const o = d.opportunity;
+          return (
+            <Stack gap={14}>
+              <DocumentFlow links={d.documentFlow} current="opportunity" />
+              <div className="ims-between" style={{ flexWrap: "wrap", gap: 8 }}>
+                <Badge tone={OPP_STAGE_META[o.stage].tone}>{OPP_STAGE_META[o.stage].label}</Badge>
+                <span className="ims-num ims-strong">{o.amount > 0 ? inr(o.amount) : "—"}</span>
+                <span className="ims-faint">{o.probability}% · {o.ownerName || "Unassigned"}</span>
+              </div>
+              <div className="ims-crm-desk-actions">
+                {OPEN_OPP_STAGES.includes(o.stage) ? (
+                  <>
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      disabled={busy === "won"}
+                      onClick={() =>
+                        void run("won", () => imsCrm.opportunities.markWon(o.id), { success: "Marked won" }).then(() => {
+                          onChanged();
+                          state.reload();
+                        })
+                      }
+                    >
+                      Mark won
+                    </Button>
+                    <Input
+                      placeholder="Lost reason"
+                      value={lostReason}
+                      onChange={(e) => setLostReason(e.target.value)}
+                      style={{ maxWidth: 200 }}
+                    />
+                    <Button
+                      size="sm"
+                      variant="destructive"
+                      disabled={busy === "lost" || !lostReason.trim()}
+                      onClick={() =>
+                        void run("lost", () => imsCrm.opportunities.markLost(o.id, { lostReason }), { success: "Marked lost" }).then(() => {
+                          onChanged();
+                          state.reload();
+                        })
+                      }
+                    >
+                      Mark lost
+                    </Button>
+                  </>
+                ) : null}
+              </div>
+              {d.activities.length ? (
+                <Stack gap={8}>
+                  <div className="ims-strong">Activity</div>
+                  {d.activities.map((a) => (
+                    <div key={a.id} className="ims-crm-desk-row">
+                      <div className="ims-strong" style={{ fontSize: 13 }}>
+                        {a.summary}
+                      </div>
+                      <div className="ims-faint" style={{ fontSize: 12 }}>
+                        {a.actorName} · {a.createdAt}
+                      </div>
+                    </div>
+                  ))}
+                </Stack>
+              ) : (
+                <EmptyState glyph="📝" title="No activity yet">
+                  Log calls and notes from the deal workspace once the API is live.
+                </EmptyState>
+              )}
+            </Stack>
+          );
+        }}
+      </Loaded>
+    </Dialog>
+  );
+}
+
+export function OpportunitiesModule() {
+  const openIntent = useOpenIntent("opportunities");
+  const [tab, setTab] = useState<Tab>("board");
+  const [q, setQ] = useState("");
+  const [creating, setCreating] = useState(openIntent === "new");
+  const [selectedId, setSelectedId] = useState<string | null>(openIntent?.startsWith("open:") ? openIntent.slice(5) : null);
+  const { run } = useImsAction();
+  const state = useImsData(() => imsCrm.opportunities.list({ q: q.trim() || undefined, openOnly: tab === "board" }), [q, tab]);
+
+  const byId = useMemo(() => new Map((state.data?.opportunities ?? []).map((o) => [o.id, o])), [state.data]);
+
+  const columns: BosColumn<CrmOpportunity>[] = [
+    {
+      key: "opp",
+      header: "Opportunity",
+      cell: (o) => (
+        <span className="ims-crm-list-row">
+          <span className="ims-mono" style={{ fontSize: 11 }}>
+            {o.oppNo}
+          </span>
+          <span className="ims-strong">{o.name}</span>
+        </span>
+      ),
+    },
+    { key: "party", header: "Account", cell: (o) => o.partyName || "—" },
+    {
+      key: "stage",
+      header: "Stage",
+      cell: (o) => <Badge tone={OPP_STAGE_META[o.stage].tone}>{OPP_STAGE_META[o.stage].short}</Badge>,
+    },
+    { key: "amount", header: "Amount", align: "right", cell: (o) => <span className="ims-num">{o.amount > 0 ? inr(o.amount) : "—"}</span> },
+    { key: "owner", header: "Owner", cell: (o) => <span className="ims-muted">{o.ownerName || "—"}</span> },
+  ];
+
+  const boardColumns: BosKanbanColumn[] = OPEN_OPP_STAGES.map((st) => {
+    const info = OPP_STAGE_META[st];
+    const list = (state.data?.opportunities ?? []).filter((o) => o.stage === st);
+    return {
+      id: st,
+      title: info.short,
+      dot: info.dot,
+      cards: list.map((o) => ({
+        id: o.id,
+        title: (
+          <button type="button" onClick={() => setSelectedId(o.id)} style={{ all: "unset", cursor: "pointer", display: "grid", gap: 3, width: "100%" }}>
+            <span className="ims-mono" style={{ fontSize: 11, color: "var(--bos-muted)" }}>
+              {o.oppNo}
+            </span>
+            <span style={{ fontWeight: 600, fontSize: 13 }}>{o.name}</span>
+            <span style={{ fontSize: 12, color: "var(--bos-muted)" }}>{o.partyName}</span>
+          </button>
+        ),
+        tag: <Badge tone={info.tone}>{o.probability}%</Badge>,
+        people: <span className="ims-faint" style={{ fontSize: 11.5 }}>{o.ownerName || "Unassigned"}</span>,
+        due: o.amount > 0 ? inr(o.amount) : undefined,
+      })),
+    };
+  });
+
+  return (
+    <RequirePerm perm="crmOpportunities" what="CRM opportunities">
+      <Stack>
+        <PageHeader
+          title="Opportunities"
+          sub="Dealer deals — qualify → propose → negotiate → verbal commit → won."
+          actions={
+            <Button variant="primary" icon="plus" onClick={() => setCreating(true)}>
+              New opportunity
+            </Button>
+          }
+        />
+        <SubTabs
+          label="Opportunities view"
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: "board", label: "Kanban" },
+            { value: "list", label: "List" },
+          ]}
+        />
+        <div className="ims-toolbar">
+          <SearchInput
+            wrapperClassName="ims-grow"
+            placeholder="Search deal, account, opp no…"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            aria-label="Search opportunities"
+          />
+        </div>
+        <Loaded state={state}>
+          {(d) =>
+            !d.opportunities.length ? (
+              <EmptyState
+                glyph="🎯"
+                title="No opportunities"
+                actions={
+                  <Button size="sm" variant="primary" onClick={() => setCreating(true)}>
+                    New opportunity
+                  </Button>
+                }
+              >
+                Mark an enquiry as Won Deal, or create a deal directly.
+              </EmptyState>
+            ) : tab === "board" ? (
+              <Kanban
+                columns={boardColumns}
+                aria-label="Opportunity pipeline"
+                onMove={(cardId, _from, toCol) => {
+                  const opp = byId.get(cardId);
+                  if (!opp || opp.stage === toCol) return;
+                  void run(
+                    "stage",
+                    () => imsCrm.opportunities.update(opp.id, { stage: toCol as OpportunityStage }),
+                    { success: `Moved to ${OPP_STAGE_META[toCol as OpportunityStage].label}` },
+                  ).then(() => state.reload());
+                }}
+              />
+            ) : (
+              <DataTable
+                columns={columns}
+                rows={d.opportunities}
+                rowKey={(o) => o.id}
+                onRowClick={(o) => setSelectedId(o.id)}
+                chevron
+                caption="Opportunities"
+              />
+            )
+          }
+        </Loaded>
+        {creating ? (
+          <OppFormDialog
+            open
+            onClose={() => setCreating(false)}
+            onSaved={(o) => {
+              state.reload();
+              setSelectedId(o.id);
+            }}
+          />
+        ) : null}
+        {selectedId ? (
+          <OppDetail
+            id={selectedId}
+            onClose={() => setSelectedId(null)}
+            onChanged={() => state.reload()}
+          />
+        ) : null}
+      </Stack>
+    </RequirePerm>
+  );
+}
+
+export default OpportunitiesModule;

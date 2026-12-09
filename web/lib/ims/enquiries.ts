@@ -12,6 +12,7 @@ export type EnquiryStage =
   | "site_visit_scheduled"
   | "site_visit_done"
   | "quoted"
+  | "won"
   | "lost"
   | "disqualified";
 
@@ -148,6 +149,8 @@ export type ImsEnquiry = {
   siteVisitCount: number;
   primaryQuotationId: string | null;
   primaryQuoteNo: string | null;
+  opportunityId?: string | null;
+  opportunityNo?: string | null;
   closedAt: string | null;
   closedBy: string;
   lostReason: string;
@@ -303,8 +306,9 @@ export const STAGE_META: Record<EnquiryStage, { label: string; short: string; to
   site_visit_scheduled: { label: "Site Visit Planned", short: "Visit Planned", tone: "amber", dot: "#f59e0b", order: 5 },
   site_visit_done: { label: "Site Visit Done", short: "Visit Done", tone: "emerald", dot: "#14b8a6", order: 6 },
   quoted: { label: "Closed — Quoted", short: "Quoted", tone: "emerald", dot: "var(--bos-emerald)", order: 7 },
-  lost: { label: "Closed — Lost", short: "Lost", tone: "coral", dot: "var(--bos-coral)", order: 8 },
-  disqualified: { label: "Disqualified", short: "Disqualified", tone: "neutral", dot: "var(--bos-muted)", order: 9 },
+  won: { label: "Won Deal", short: "Won", tone: "emerald", dot: "#059669", order: 8 },
+  lost: { label: "Closed — Lost", short: "Lost", tone: "coral", dot: "var(--bos-coral)", order: 9 },
+  disqualified: { label: "Disqualified", short: "Disqualified", tone: "neutral", dot: "var(--bos-muted)", order: 10 },
 };
 
 export const PIPELINE_STAGES: ReadonlyArray<EnquiryStage> = [
@@ -542,6 +546,17 @@ export const imsEnquiries = {
     ),
   closeLost: (id: string, payload: { stage?: "lost" | "disqualified"; lostReason: string; lostNotes?: string }) =>
     post<{ enquiry: ImsEnquiry }>(`/enquiries/${encodeURIComponent(id)}/close-lost`, payload),
+  markWon: (
+    id: string,
+    payload?: { createSalesOrder?: boolean; opportunityName?: string; amount?: number },
+  ) =>
+    post<{
+      enquiry: ImsEnquiry;
+      opportunityId: string;
+      opportunityNo: string;
+      partyId: string;
+      salesOrderId?: string | null;
+    }>(`/enquiries/${encodeURIComponent(id)}/mark-won`, payload ?? {}),
   reopen: (id: string) => post<{ enquiry: ImsEnquiry }>(`/enquiries/${encodeURIComponent(id)}/reopen`, {}),
   convertToParty: (id: string) =>
     post<{ partyId: string; partyName: string; created: boolean; enquiry: ImsEnquiry }>(
