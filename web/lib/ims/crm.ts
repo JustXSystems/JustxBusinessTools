@@ -39,8 +39,9 @@ export type ActionDeskBucket =
   | "today"
   | "hot_deals"
   | "service_sla"
-  | "field_due";
-export type ActionDeskKind = "enquiry" | "opportunity" | "service" | "field";
+  | "field_due"
+  | "collections";
+export type ActionDeskKind = "enquiry" | "opportunity" | "service" | "field" | "collections";
 export type DocumentFlowNodeKey =
   | "enquiry"
   | "site_visit"
@@ -424,6 +425,7 @@ export const ACTION_DESK_BUCKET_META: Record<ActionDeskBucket, { label: string; 
   hot_deals: { label: "Hot deals", tone: "amber", order: 5 },
   service_sla: { label: "Service SLA", tone: "coral", order: 6 },
   field_due: { label: "Field visits due", tone: "emerald", order: 7 },
+  collections: { label: "Collections", tone: "coral", order: 8 },
 };
 
 export const DOCUMENT_FLOW_NODES: ReadonlyArray<{ key: DocumentFlowNodeKey; label: string; short: string }> = [
@@ -494,7 +496,7 @@ export const imsCrm = {
         payload,
       ),
     markWon: (id: string, payload?: { createSalesOrder?: boolean }) =>
-      post<{ opportunity: CrmOpportunity; salesOrderId?: string }>(
+      post<{ opportunity: CrmOpportunity; salesOrderId?: string | null; salesOrderNo?: string | null }>(
         `/crm/opportunities/${encodeURIComponent(id)}/mark-won`,
         payload ?? {},
       ),

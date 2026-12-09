@@ -36,7 +36,15 @@ function DeskRow({ item, onOpen }: { item: ActionDeskItem; onOpen: () => void })
         <button type="button" className="bos-btn bos-btn-primary bos-btn-sm" onClick={onOpen}>
           Open
         </button>
-        <ContactQuickLinks phone={item.phone} name={item.partyName} waText={`Hello, following up on ${item.title}.`} />
+        <ContactQuickLinks
+          phone={item.phone}
+          name={item.partyName}
+          waText={
+            item.bucket === "collections"
+              ? `Hello${item.partyName ? ` ${item.partyName}` : ""}, gentle reminder on ${item.title}${item.meta ? ` (${item.meta})` : ""}. Please confirm payment status.`
+              : `Hello, following up on ${item.title}.`
+          }
+        />
         {item.dueAt ? (
           <span className="ims-faint" style={{ fontSize: 11.5 }}>
             {timeAgo(item.dueAt)}
@@ -77,7 +85,7 @@ export function ActionDeskModule() {
     <Stack>
       <PageHeader
         title="Action Desk"
-        sub="WhatsApp-first daily queue — acknowledgements, follow-ups, hot deals, service SLA and field visits."
+        sub="WhatsApp-first daily queue — acknowledgements, follow-ups, hot deals, service, field and collections."
       />
       <Loaded state={analytics}>
         {(a) => (

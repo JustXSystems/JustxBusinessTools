@@ -1,6 +1,6 @@
 # IMS CRM — Product Architecture & Implementation Blueprint
 
-**Status:** Shipped (W0–W6)  
+**Status:** Shipped (W0–W7)  
 **Product stance:** CRM-enabled Dealer ERP — **not** a Salesforce clone.  
 **Differentiators:** WhatsApp-first Action Desk · GPS field · ERP document flow (Enquiry → Quote → BOM/SO → Invoice → Stock/AR) · India dealer language.
 
@@ -20,7 +20,7 @@
 
 ```
 CRM
-├── Action Desk          Daily WhatsApp/call/SLA queue (enquiries + opps + service + field)
+├── Action Desk          Daily WhatsApp/call/SLA/collections queue (enquiries + opps + service + field + AR)
 ├── Accounts             Customer companies (CRM lens over jbt_parties)
 ├── Contacts             Buying-committee people linked to Accounts
 ├── Enquiries            Omnichannel leads (existing, deepened → Won Deal)
@@ -64,11 +64,12 @@ Purchasing **Suppliers & Customers** stays the operational party book for suppli
 - Stages (dealer-native, not SF jargon): `qualify` → `propose` → `negotiate` → `verbal_commit` → `won` / `lost`.
 - Links: quotations, sales orders, invoices (junction or FK columns).
 - Quote → BOM lightly advances early stages (`qualify`→`propose`, `propose`→`negotiate`) and logs an activity.
+- Deal workspace: next action + follow-up date + log call/note; **Mark Won → optional draft SO** (parity with Enquiry).
 
 ### 3.5 Customer 360
 - Workspace keyed by `party_id`.
-- Panels: Profile · Contacts · Open Enquiries · Opportunities · Quotations · BOMs · BOM DCs · Sales Orders · Invoices · AR aging/promises · Field visits/tasks · Service tickets · Timeline · Document Flow strip.
-- Primary entry: Accounts row / global search / deep link `?m=customer360&open=<partyId>`.
+- Panels: Profile · Contacts · Open Enquiries · Opportunities · Quotations · BOMs · BOM DCs · Sales Orders · Invoices · AR aging/**promises (WA collect)** · Field visits/tasks · Service tickets · Timeline · Document Flow strip.
+- Primary entry: Accounts row / **PartySelect** / global search / deep link `?m=customer360&open=<partyId>`.
 
 ### 3.6 Service
 - Extend `ims_tickets` with: `party_id`, `contact_id`, `channel` (whatsapp/phone/email/portal/walk_in), `sla_due_at`, `ticket_kind` (`internal` \| `customer`).
@@ -83,7 +84,7 @@ Purchasing **Suppliers & Customers** stays the operational party book for suppli
 
 ### 3.8 Action Desk
 - Unified daily queue across CRM objects with WhatsApp/`tel:` one-clicks and ERP deep links.
-- Buckets: Ack breached · Needs ack · Overdue follow-ups · Today · Hot deals · Service SLA · Field visits due.
+- Buckets: Ack breached · Needs ack · Overdue follow-ups · Today · Hot deals · Service SLA · Field visits due · **Collections** (overdue invoices + AR promises).
 
 ---
 
@@ -137,6 +138,7 @@ Existing `enquiries` / `quotations` / `field` / `receivables` / `sales` / `bom` 
 | **W4** | Action Desk unification · WhatsApp/field polish · analytics · tests | Advisory checklist green |
 | **W5** | Party pickers · global search CRM · Mark Won→draft SO · live automation triggers · funnel analytics · Document Flow on Enquiry | Hardening complete |
 | **W6** | Document Flow BOM + BOM DC · Customer 360 BOM/DC panels · Quote→BOM opportunity sync | Stock path lit in CRM |
+| **W7** | Collections Action Desk · Opp Mark Won→SO · deal follow-up/activity · 360 PartySelect+promises · SO Delivery node | Cash loop closed |
 
 ---
 
@@ -154,8 +156,9 @@ Existing `enquiries` / `quotations` / `field` / `receivables` / `sales` / `bom` 
 - [x] Tests + build + push
 - [x] W5: PartySelect (no raw UUID paste), CRM search, Mark Won→SO, automation seeds/triggers, Action Desk funnel
 - [x] W6: Document Flow BOM / BOM DC · Customer 360 BOM + DC panels · Quote→BOM opportunity stage sync
+- [x] W7: Collections desk · Opp Won→draft SO · deal next-action/activity · 360 PartySelect + AR promises · SO Delivery flow
 
-**GitHub:** Epic #245 · W1 #246 · W2 #247 · W3 #248 · W4 #249 · W5 #250 · W6 #251
+**GitHub:** Epic #245 · W1 #246 · W2 #247 · W3 #248 · W4 #249 · W5 #250 · W6 #251 · W7 #252
 
 ---
 

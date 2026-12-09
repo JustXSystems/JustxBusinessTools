@@ -1,7 +1,7 @@
 "use client";
 
 import "./crm.css";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Badge,
   Button,
@@ -134,7 +134,17 @@ function OppDetail({
   const { navigate } = useIms();
   const { run, busy } = useImsAction();
   const [lostReason, setLostReason] = useState("");
+  const [createSo, setCreateSo] = useState(true);
+  const [nextAction, setNextAction] = useState("");
+  const [nextFu, setNextFu] = useState("");
+  const [note, setNote] = useState("");
   const state = useImsData(() => imsCrm.opportunities.get(id), [id]);
+
+  useEffect(() => {
+    if (!state.data) return;
+    setNextAction(state.data.opportunity.nextAction || "");
+    setNextFu((state.data.opportunity.nextFollowUpAt || "").slice(0, 10));
+  }, [state.data?.opportunity.id, state.data?.opportunity.updatedAt]);
 
   return (
     <Dialog
@@ -167,6 +177,43 @@ function OppDetail({
                 <span className="ims-num ims-strong">{o.amount > 0 ? inr(o.amount) : "—"}</span>
                 <span className="ims-faint">{o.probability}% · {o.ownerName || "Unassigned"}</span>
               </div>
+
+              {OPEN_OPP_STAGES.includes(o.stage) ? (
+                <FormGrid>
+                  <Field label="Next action">
+                    {({ id: fid }) => (
+                      <Input id={fid} value={nextAction} onChange={(e) => setNextAction(e.target.value)} placeholder="Call buyer / send revised quote…" />
+                    )}
+                  </Field>
+                  <Field label="Follow-up date">
+                    {({ id: fid }) => <Input id={fid} type="date" value={nextFu} onChange={(e) => setNextFu(e.target.value)} />}
+                  </Field>
+                  <div style={{ gridColumn: "1 / -1" }}>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={busy === "followup"}
+                      onClick={() =>
+                        void run(
+                          "followup",
+                          () =>
+                            imsCrm.opportunities.update(o.id, {
+                              nextAction: nextAction.trim() || undefined,
+                              nextFollowUpAt: nextFu || null,
+                            }),
+                          { success: "Follow-up saved" },
+                        ).then(() => {
+                          onChanged();
+                          state.reload();
+                        })
+                      }
+                    >
+                      {busy === "followup" ? "Saving…" : "Save next action"}
+                    </Button>
+                  </div>
+                </FormGrid>
+              ) : null}
+
               <div className="ims-crm-desk-actions">
                 {o.enquiryId ? (
                   <Button size="sm" variant="ghost" onClick={() => navigate("enquiries", `open:${o.enquiryId}`)}>
@@ -186,10 +233,6 @@ function OppDetail({
                   <Button size="sm" variant="secondary" onClick={() => navigate("salesOrders", `open:${o.salesOrderId}`)}>
                     Sales order
                   </Button>
-                ) : o.stage === "won" ? (
-                  <Button size="sm" variant="secondary" onClick={() => navigate("salesOrders", "new")}>
-                    Create SO ↗
-                  </Button>
                 ) : null}
                 {o.partyId ? (
                   <Button
@@ -205,14 +248,23 @@ function OppDetail({
                 ) : null}
                 {OPEN_OPP_STAGES.includes(o.stage) ? (
                   <>
+                    <label className="ims-row" style={{ gap: 6, fontSize: 13 }}>
+                      <input type="checkbox" checked={createSo} onChange={(e) => setCreateSo(e.target.checked)} />
+                      Draft SO on win
+                    </label>
                     <Button
                       size="sm"
                       variant="primary"
                       disabled={busy === "won"}
                       onClick={() =>
-                        void run("won", () => imsCrm.opportunities.markWon(o.id), { success: "Marked won" }).then(() => {
+                        void run(
+                          "won",
+                          () => imsCrm.opportunities.markWon(o.id, { createSalesOrder: createSo }),
+                          { success: createSo ? "Won · draft SO created" : "Marked won" },
+                        ).then((res) => {
                           onChanged();
                           state.reload();
+                          if (res?.salesOrderId) navigate("salesOrders", `open:${res.salesOrderId}`);
                         })
                       }
                     >
@@ -240,25 +292,72 @@ function OppDetail({
                   </>
                 ) : null}
               </div>
-              {d.activities.length ? (
-                <Stack gap={8}>
-                  <div className="ims-strong">Activity</div>
-                  {d.activities.map((a) => (
+
+              <Stack gap={8}>
+                <div className="ims-strong">Log activity</div>
+                <div className="ims-toolbar" style={{ marginBottom: 0 }}>
+                  <Input
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                    placeholder="Call summary or note…"
+                    aria-label="Activity note"
+                    className="ims-grow"
+                  />
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={busy === "call" || !note.trim()}
+                    onClick={() =>
+                      void run(
+                        "call",
+                        () => imsCrm.opportunities.addActivity(o.id, { kind: "call", summary: note.trim() }),
+                        { success: "Call logged" },
+                      ).then(() => {
+                        setNote("");
+                        onChanged();
+                        state.reload();
+                      })
+                    }
+                  >
+                    Log call
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={busy === "note" || !note.trim()}
+                    onClick={() =>
+                      void run(
+                        "note",
+                        () => imsCrm.opportunities.addActivity(o.id, { kind: "note", summary: note.trim() }),
+                        { success: "Note logged" },
+                      ).then(() => {
+                        setNote("");
+                        onChanged();
+                        state.reload();
+                      })
+                    }
+                  >
+                    Note
+                  </Button>
+                </div>
+                {d.activities.length ? (
+                  d.activities.map((a) => (
                     <div key={a.id} className="ims-crm-desk-row">
                       <div className="ims-strong" style={{ fontSize: 13 }}>
+                        {a.kind !== "note" && a.kind !== "stage_change" ? `${a.kind} · ` : ""}
                         {a.summary}
                       </div>
                       <div className="ims-faint" style={{ fontSize: 12 }}>
                         {a.actorName} · {a.createdAt}
                       </div>
                     </div>
-                  ))}
-                </Stack>
-              ) : (
-                <EmptyState glyph="📝" title="No activity yet">
-                  Log calls and notes from the deal workspace once the API is live.
-                </EmptyState>
-              )}
+                  ))
+                ) : (
+                  <EmptyState glyph="📝" title="No activity yet">
+                    Log a call or note — overdue follow-ups feed the Action Desk.
+                  </EmptyState>
+                )}
+              </Stack>
             </Stack>
           );
         }}

@@ -7,8 +7,6 @@ import {
   Button,
   Card,
   EmptyState,
-  Input,
-  SearchInput,
   WidgetCard,
 } from "@/components/bos";
 import {
@@ -22,6 +20,7 @@ import {
 } from "@/lib/ims/crm";
 import { inr, timeAgo } from "@/lib/ims/format";
 import { ErrorBlock, LoadingBlock, PageHeader, RequirePerm, Stack, useIms, useImsData, useOpenIntent } from "../core";
+import { PartySelect } from "../shared/pickers";
 import { DocumentFlow } from "./DocumentFlow";
 import { ContactQuickLinks } from "./shared";
 
@@ -33,7 +32,10 @@ function PanelList({ empty, children }: { empty: string; children: ReactNode }) 
 
 function Customer360Body({ data, onSwitch }: { data: Customer360; onSwitch: (partyId: string) => void }) {
   const { navigate } = useIms();
-  const [lookup, setLookup] = useState(data.account.partyId);
+  const [switchParty, setSwitchParty] = useState<{ id: string | null; name: string }>({
+    id: data.account.partyId,
+    name: data.account.name,
+  });
   const a = data.account;
 
   return (
@@ -85,9 +87,39 @@ function Customer360Body({ data, onSwitch }: { data: Customer360; onSwitch: (par
             Overdue {inr(data.receivables.overdue)}
           </div>
         </WidgetCard>
+        <WidgetCard title="Promises" note={String(data.receivables.promises.length)}>
+          <div className="ims-faint">Open payment promises</div>
+        </WidgetCard>
       </div>
 
       <div className="ims-crm-360-grid">
+        <Card interactive={false} className="ims-crm-360-panel">
+          <div className="ims-strong">AR promises</div>
+          <PanelList empty="No open promises">
+            {data.receivables.promises.map((p) => (
+              <div key={p.id} className="ims-crm-desk-row">
+                <div className="ims-between">
+                  <span className="ims-strong">{inr(p.amount)}</span>
+                  <span className="ims-faint" style={{ fontSize: 12 }}>
+                    {p.promiseDate}
+                  </span>
+                </div>
+                {p.note ? <div className="ims-faint" style={{ fontSize: 12.5 }}>{p.note}</div> : null}
+                <ContactQuickLinks
+                  phone={a.mobile}
+                  name={a.contactPerson || a.name}
+                  waText={`Hello${a.name ? ` ${a.name}` : ""}, following up on your payment promise of ${inr(p.amount)} due ${p.promiseDate}. Please confirm.`}
+                />
+              </div>
+            ))}
+          </PanelList>
+          {data.receivables.outstanding > 0 ? (
+            <Button size="sm" variant="secondary" onClick={() => navigate("receivables")}>
+              Open receivables
+            </Button>
+          ) : null}
+        </Card>
+
         <Card interactive={false} className="ims-crm-360-panel">
           <div className="ims-strong">Contacts</div>
           <PanelList empty="No contacts">
@@ -323,14 +355,20 @@ function Customer360Body({ data, onSwitch }: { data: Customer360; onSwitch: (par
       </Card>
 
       <div className="ims-toolbar">
-        <Input
-          value={lookup}
-          onChange={(e) => setLookup(e.target.value)}
-          placeholder="Switch party id…"
-          aria-label="Switch party"
-          style={{ maxWidth: 280 }}
-        />
-        <Button variant="secondary" disabled={!lookup.trim() || lookup.trim() === a.partyId} onClick={() => onSwitch(lookup.trim())}>
+        <div style={{ flex: 1, minWidth: 220, maxWidth: 360 }}>
+          <PartySelect
+            kind="customer"
+            allowFreeText={false}
+            value={switchParty}
+            onChange={(v) => setSwitchParty({ id: v.id, name: v.name })}
+            placeholder="Switch customer…"
+          />
+        </div>
+        <Button
+          variant="secondary"
+          disabled={!switchParty.id || switchParty.id === a.partyId}
+          onClick={() => switchParty.id && onSwitch(switchParty.id)}
+        >
           Switch
         </Button>
       </div>
@@ -350,7 +388,7 @@ export function Customer360Module() {
   const openIntent = useOpenIntent("customer360");
   const initialId = openIntent?.startsWith("open:") ? openIntent.slice(5) : openIntent && openIntent !== "new" ? openIntent : "";
   const [partyId, setPartyId] = useState(initialId);
-  const [lookup, setLookup] = useState(initialId);
+  const [picker, setPicker] = useState<{ id: string | null; name: string }>({ id: initialId || null, name: "" });
 
   return (
     <RequirePerm perm="crmAccounts" what="Customer 360">
@@ -371,20 +409,19 @@ export function Customer360Module() {
           <Card interactive={false}>
             <Stack gap={12}>
               <EmptyState glyph="◉" title="Open a customer">
-                Enter a party id, or open from Accounts / Contacts / Opportunities.
+                Search an account, or open from Accounts / Contacts / Opportunities / Action Desk.
               </EmptyState>
               <div className="ims-toolbar" style={{ marginBottom: 0 }}>
-                <SearchInput
-                  wrapperClassName="ims-grow"
-                  placeholder="Party id…"
-                  value={lookup}
-                  onChange={(e) => setLookup(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && lookup.trim()) setPartyId(lookup.trim());
-                  }}
-                  aria-label="Party id"
-                />
-                <Button variant="primary" disabled={!lookup.trim()} onClick={() => setPartyId(lookup.trim())}>
+                <div className="ims-grow" style={{ minWidth: 240 }}>
+                  <PartySelect
+                    kind="customer"
+                    allowFreeText={false}
+                    value={picker}
+                    onChange={(v) => setPicker({ id: v.id, name: v.name })}
+                    placeholder="Search customer account…"
+                  />
+                </div>
+                <Button variant="primary" disabled={!picker.id} onClick={() => picker.id && setPartyId(picker.id)}>
                   Open 360
                 </Button>
               </div>

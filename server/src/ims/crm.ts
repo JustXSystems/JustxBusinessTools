@@ -42,7 +42,15 @@ import {
 } from "./crm-logic.js";
 import { exec, json, likeOf, money, one, rows, tsOf, tx } from "./db.js";
 import { ImsError, notFound } from "./host.js";
-import { TICKET_PRIORITIES, TICKET_STATUSES, docSeriesCode, todayISO } from "./logic.js";
+import {
+  TICKET_PRIORITIES,
+  TICKET_STATUSES,
+  computeTotals,
+  docSeriesCode,
+  gstStateName,
+  intraStateFor,
+  todayISO,
+} from "./logic.js";
 import { syncBosPartyProjection } from "../parties/index.js";
 import { getSettings } from "./settings.js";
 import { nextDocNo } from "./stock.js";
@@ -292,6 +300,23 @@ async function resolveBomFlowFromQuote(
     bomDcId: dc?.id ?? null,
     bomDcNo: dc?.doc_no ?? null,
   };
+}
+
+/** Latest SO delivery challan for the order path. */
+async function resolveSoDelivery(
+  deps: ImsDeps,
+  tenantId: number,
+  salesOrderId: string | null | undefined,
+): Promise<{ deliveryId: string | null; deliveryNo: string | null }> {
+  if (!salesOrderId) return { deliveryId: null, deliveryNo: null };
+  const dc = await one<{ id: string; doc_no: string }>(
+    deps.db,
+    `SELECT id, doc_no FROM ims_so_dcs
+     WHERE tenant_id = :tenantId AND sales_order_id = :soId
+     ORDER BY updated_at DESC LIMIT 1`,
+    { tenantId, soId: salesOrderId },
+  ).catch(() => null);
+  return { deliveryId: dc?.id ?? null, deliveryNo: dc?.doc_no ?? null };
 }
 
 /**
@@ -1130,6 +1155,7 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
         )
       : 0;
     const bomFlow = await resolveBomFlowFromQuote(deps, actor.tenantId, opportunity.quotationId);
+    const soDelivery = await resolveSoDelivery(deps, actor.tenantId, opportunity.salesOrderId);
     const documentFlow = toFlowLinks(
       buildDocumentFlow({
         enquiryId: opportunity.enquiryId,
@@ -1145,6 +1171,8 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
         bomDcNo: bomFlow.bomDcNo,
         salesOrderId: opportunity.salesOrderId,
         salesOrderNo: opportunity.salesOrderNo,
+        deliveryId: soDelivery.deliveryId,
+        deliveryNo: soDelivery.deliveryNo,
         invoiceId: opportunity.invoiceId,
         invoiceNo: opportunity.invoiceNo,
       }),
@@ -1353,16 +1381,78 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
     requirePerm(res, "crmOpportunities");
     const actor = actorOf(res);
     const id = String(req.params.id);
+    const body = parse(z.object({ createSalesOrder: z.boolean().optional() }), req.body ?? {});
     const existing = await one<Record<string, unknown>>(deps.db, `SELECT * FROM ims_crm_opportunities WHERE tenant_id = :tenantId AND id = :id`, {
       tenantId: actor.tenantId,
       id,
     });
     if (!existing) throw notFound("Opportunity");
+
+    let salesOrderId: string | null = existing.sales_order_id ? String(existing.sales_order_id) : null;
+    let salesOrderNo: string | null = null;
+
+    if (body.createSalesOrder && !salesOrderId && existing.party_id) {
+      const settings = await getSettings(deps, actor.tenantId);
+      const party = await one<{
+        id: string;
+        name: string;
+        gstin: string | null;
+        email: string | null;
+        mobile: string | null;
+        address: string | null;
+        city: string | null;
+        state: string | null;
+      }>(deps.db, `SELECT id, name, gstin, email, mobile, address, city, state FROM jbt_parties WHERE tenant_id = :tenantId AND id = :id`, {
+        tenantId: actor.tenantId,
+        id: existing.party_id,
+      });
+      if (party) {
+        const lineName = String(existing.name || existing.opp_no || "Deal").slice(0, 200);
+        const rate = Math.max(0, money(existing.amount));
+        const totals = computeTotals(
+          [{ name: lineName, qty: 1, rate, gstRate: 18, unit: "NOS" }],
+          intraStateFor(settings, party.state || gstStateName(party.gstin) || settings.state || null),
+        );
+        salesOrderId = randomUUID();
+        salesOrderNo = await nextDocNo(deps.db, actor.tenantId, "sales_order", settings.soPrefix || "SO", todayISO(), docSeriesCode(settings));
+        await exec(
+          deps.db,
+          `INSERT INTO ims_sales_orders
+             (id, tenant_id, so_no, status, customer_id, customer_name, customer_gstin, customer_email, customer_mobile, bill_to_address,
+              order_date, \`lines\`, subtotal, tax_total, grand_total, notes, created_by, created_by_name)
+           VALUES
+             (:id, :tenantId, :soNo, 'draft', :customerId, :customerName, :gstin, :email, :mobile, :billTo,
+              :orderDate, :lines, :subtotal, :taxTotal, :grandTotal, :notes, :userId, :userName)`,
+          {
+            id: salesOrderId,
+            tenantId: actor.tenantId,
+            soNo: salesOrderNo,
+            customerId: party.id,
+            customerName: party.name,
+            gstin: party.gstin,
+            email: party.email,
+            mobile: party.mobile,
+            billTo: [party.address, party.city].filter(Boolean).join(", ") || null,
+            orderDate: todayISO(),
+            lines: JSON.stringify(totals.lines),
+            subtotal: totals.subtotal,
+            taxTotal: totals.taxTotal,
+            grandTotal: totals.grandTotal,
+            notes: `Created from won opportunity ${existing.opp_no}`,
+            userId: actor.userId,
+            userName: actorName(actor),
+          },
+        );
+      }
+    }
+
     await exec(
       deps.db,
-      `UPDATE ims_crm_opportunities SET stage = 'won', probability = 100, won_at = COALESCE(won_at, NOW()), closed_at = COALESCE(closed_at, NOW())
+      `UPDATE ims_crm_opportunities SET stage = 'won', probability = 100,
+         won_at = COALESCE(won_at, NOW()), closed_at = COALESCE(closed_at, NOW()),
+         sales_order_id = COALESCE(:soId, sales_order_id)
        WHERE tenant_id = :tenantId AND id = :id`,
-      { tenantId: actor.tenantId, id },
+      { tenantId: actor.tenantId, id, soId: salesOrderId },
     );
     if (existing.enquiry_id) {
       await exec(
@@ -1384,11 +1474,26 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
     await exec(
       deps.db,
       `INSERT INTO ims_crm_opportunity_activities (id, tenant_id, opportunity_id, kind, direction, summary, actor_user_id, actor_name)
-       VALUES (:id, :tenantId, :oppId, 'stage_change', 'internal', 'Marked won', :actorId, :actorName)`,
-      { id: randomUUID(), tenantId: actor.tenantId, oppId: id, actorId: actor.userId, actorName: actorName(actor) },
+       VALUES (:id, :tenantId, :oppId, 'stage_change', 'internal', :summary, :actorId, :actorName)`,
+      {
+        id: randomUUID(),
+        tenantId: actor.tenantId,
+        oppId: id,
+        summary: salesOrderNo ? `Marked won · draft SO ${salesOrderNo}` : "Marked won",
+        actorId: actor.userId,
+        actorName: actorName(actor),
+      },
     );
+    await fireAutomation(deps, actor.tenantId, "opportunity.stage_changed", "opportunity", id, {
+      stage: "won",
+      partyId: existing.party_id,
+    }).catch(() => undefined);
     const row = await one<Record<string, unknown>>(deps.db, `SELECT * FROM ims_crm_opportunities WHERE id = :id`, { id });
-    res.json({ opportunity: await enrichOpp(deps, actor.tenantId, row!) });
+    res.json({
+      opportunity: await enrichOpp(deps, actor.tenantId, row!),
+      salesOrderId,
+      salesOrderNo,
+    });
   });
 
   router.post("/crm/opportunities/:id/mark-lost", async (req, res) => {
@@ -1652,6 +1757,8 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
     const primaryInv = invoices[0];
     const quoteIdForBom = primaryQuote?.id ?? primaryOpp?.quotationId;
     const bomFromQuote = quoteIdForBom ? await resolveBomFlowFromQuote(deps, actor.tenantId, quoteIdForBom) : null;
+    const soIdForDelivery = primarySo?.id ?? primaryOpp?.salesOrderId;
+    const soDelivery = await resolveSoDelivery(deps, actor.tenantId, soIdForDelivery);
     const documentFlow = toFlowLinks(
       buildDocumentFlow({
         enquiryId: primaryEnq?.id,
@@ -1665,8 +1772,10 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
         bomNo: primaryBom?.docNo ?? bomFromQuote?.bomNo,
         bomDcId: primaryBomDc?.id ?? bomFromQuote?.bomDcId,
         bomDcNo: primaryBomDc?.docNo ?? bomFromQuote?.bomDcNo,
-        salesOrderId: primarySo?.id ?? primaryOpp?.salesOrderId,
+        salesOrderId: soIdForDelivery,
         salesOrderNo: primarySo?.soNo ?? primaryOpp?.salesOrderNo,
+        deliveryId: soDelivery.deliveryId,
+        deliveryNo: soDelivery.deliveryNo,
         invoiceId: primaryInv?.id ?? primaryOpp?.invoiceId,
         invoiceNo: primaryInv?.invoiceNo ?? primaryOpp?.invoiceNo,
         paymentDone: outstanding <= 0 && invoices.some((i) => i.status === "paid" || i.amountPaid >= i.grandTotal),
@@ -1693,13 +1802,13 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
 
   /* ---------- Action Desk ---------- */
   router.get("/crm/action-desk", async (req, res) => {
-    requireAnyPerm(res, ["enquiries", "crmOpportunities", "crmService", "field", "crmAccounts"]);
+    requireAnyPerm(res, ["enquiries", "crmOpportunities", "crmService", "field", "crmAccounts", "receivables", "sales"]);
     const actor = actorOf(res);
     const bucketFilter = qstr(req.query.bucket, 32);
     const today = todayISO();
     const items: Array<{
       id: string;
-      kind: "enquiry" | "opportunity" | "service" | "field";
+      kind: "enquiry" | "opportunity" | "service" | "field" | "collections";
       bucket: string;
       title: string;
       subtitle: string;
@@ -1852,8 +1961,71 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
       });
     }
 
+    const overdueInvoices = await rows<Record<string, unknown>>(
+      deps.db,
+      `SELECT i.id, i.invoice_no, i.party_id, i.customer_name, i.due_date, i.grand_total, i.amount_paid,
+              p.mobile AS party_mobile
+       FROM ims_invoices i
+       LEFT JOIN jbt_parties p ON p.tenant_id = i.tenant_id AND p.id = i.party_id
+       WHERE i.tenant_id = :tenantId
+         AND i.status IN ('issued', 'partial')
+         AND COALESCE(i.doc_kind, 'tax_invoice') IN ('tax_invoice', 'debit_note')
+         AND i.due_date IS NOT NULL AND i.due_date < :today
+         AND (i.grand_total - COALESCE(i.amount_paid, 0)) > 0.005
+       ORDER BY i.due_date ASC LIMIT 40`,
+      { tenantId: actor.tenantId, today },
+    ).catch(() => [] as Record<string, unknown>[]);
+
+    for (const inv of overdueInvoices) {
+      const balance = Math.max(0, money(inv.grand_total) - money(inv.amount_paid));
+      items.push({
+        id: `ar-inv-${inv.id}`,
+        kind: "collections",
+        bucket: "collections",
+        title: String(inv.invoice_no),
+        subtitle: String(inv.customer_name ?? ""),
+        partyId: inv.party_id ? String(inv.party_id) : null,
+        partyName: String(inv.customer_name ?? ""),
+        phone: String(inv.party_mobile ?? ""),
+        module: inv.party_id ? "customer360" : "receivables",
+        open: inv.party_id ? `open:${inv.party_id}` : `open:${inv.id}`,
+        dueAt: inv.due_date ? String(inv.due_date).slice(0, 10) : null,
+        tone: "coral",
+        meta: `Overdue · ₹${balance.toLocaleString("en-IN")}`,
+      });
+    }
+
+    const duePromises = await rows<Record<string, unknown>>(
+      deps.db,
+      `SELECT pr.id, pr.amount, pr.promise_date, pr.note, pr.party_id, p.name AS party_name, p.mobile AS party_mobile
+       FROM ims_ar_promises pr
+       LEFT JOIN jbt_parties p ON p.tenant_id = pr.tenant_id AND p.id = pr.party_id
+       WHERE pr.tenant_id = :tenantId AND pr.status = 'open' AND pr.promise_date <= :today
+       ORDER BY pr.promise_date ASC LIMIT 30`,
+      { tenantId: actor.tenantId, today },
+    ).catch(() => [] as Record<string, unknown>[]);
+
+    for (const pr of duePromises) {
+      const broken = String(pr.promise_date ?? "").slice(0, 10) < today;
+      items.push({
+        id: `ar-pr-${pr.id}`,
+        kind: "collections",
+        bucket: "collections",
+        title: broken ? "Broken promise" : "Promise due",
+        subtitle: String(pr.note || pr.party_name || "Payment promise"),
+        partyId: pr.party_id ? String(pr.party_id) : null,
+        partyName: String(pr.party_name ?? ""),
+        phone: String(pr.party_mobile ?? ""),
+        module: pr.party_id ? "customer360" : "receivables",
+        open: pr.party_id ? `open:${pr.party_id}` : `open:${pr.id}`,
+        dueAt: pr.promise_date ? String(pr.promise_date).slice(0, 10) : null,
+        tone: broken ? "coral" : "amber",
+        meta: `₹${money(pr.amount).toLocaleString("en-IN")}`,
+      });
+    }
+
     const filtered = bucketFilter ? items.filter((i) => i.bucket === bucketFilter) : items;
-    const bucketKeys = ["ack_breached", "needs_ack", "followup_overdue", "today", "hot_deals", "service_sla", "field_due"] as const;
+    const bucketKeys = ["ack_breached", "needs_ack", "followup_overdue", "today", "hot_deals", "service_sla", "field_due", "collections"] as const;
     const labels: Record<(typeof bucketKeys)[number], string> = {
       ack_breached: "Ack breached",
       needs_ack: "Needs ack",
@@ -1862,6 +2034,7 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
       hot_deals: "Hot deals",
       service_sla: "Service SLA",
       field_due: "Field visits due",
+      collections: "Collections",
     };
     res.json({
       buckets: bucketKeys.map((key) => ({ key, label: labels[key], count: items.filter((i) => i.bucket === key).length })),
