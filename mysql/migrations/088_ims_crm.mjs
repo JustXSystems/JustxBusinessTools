@@ -1,26 +1,34 @@
 /**
  * IMS CRM Suite — accounts enrichment, contacts, opportunities, service ticket CRM fields,
  * automation rules. Enquiry `won` is a VARCHAR stage vocabulary extension.
+ *
+ * @param {import("mysql2/promise").PoolConnection} conn
  */
-export async function up(db) {
-  const q = (sql, params) => db.query(sql, params);
+export default async function migrate(conn) {
+  function q(sql, values = []) {
+    return conn.query({ sql, values, namedPlaceholders: false });
+  }
 
   async function hasColumn(table, column) {
+    const [dbRows] = await q(`SELECT DATABASE() AS db`);
+    const db = String(/** @type {{ db: string }[]} */ (dbRows)[0]?.db || "").trim();
     const [rows] = await q(
-      `SELECT COUNT(*) AS n FROM INFORMATION_SCHEMA.COLUMNS
-       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?`,
-      [table, column],
+      `SELECT COUNT(*) AS n FROM information_schema.COLUMNS
+       WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND COLUMN_NAME = ?`,
+      [db, table, column],
     );
-    return Number(rows?.[0]?.n) > 0;
+    return Number(/** @type {{ n: number }[]} */ (rows)[0]?.n) > 0;
   }
 
   async function hasIndex(table, indexName) {
+    const [dbRows] = await q(`SELECT DATABASE() AS db`);
+    const db = String(/** @type {{ db: string }[]} */ (dbRows)[0]?.db || "").trim();
     const [rows] = await q(
-      `SELECT COUNT(*) AS n FROM INFORMATION_SCHEMA.STATISTICS
-       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ?`,
-      [table, indexName],
+      `SELECT COUNT(*) AS n FROM information_schema.STATISTICS
+       WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND INDEX_NAME = ?`,
+      [db, table, indexName],
     );
-    return Number(rows?.[0]?.n) > 0;
+    return Number(/** @type {{ n: number }[]} */ (rows)[0]?.n) > 0;
   }
 
   await q(`
