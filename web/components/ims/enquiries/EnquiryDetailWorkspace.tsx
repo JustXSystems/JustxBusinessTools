@@ -25,7 +25,7 @@ import {
   type ImsEnquiryMeta,
   type ImsEnquirySiteVisit,
 } from "@/lib/ims/enquiries";
-import { DOCUMENT_FLOW_NODES, type DocumentFlowLink } from "@/lib/ims/crm";
+import { DOCUMENT_FLOW_NODES, HIGH_VALUE_WON_CONTACT_INR, type DocumentFlowLink } from "@/lib/ims/crm";
 import { inr, timeAgo } from "@/lib/ims/format";
 import { SubTabs, useIms } from "../core";
 import { DocumentFlow } from "../crm/DocumentFlow";
@@ -1228,6 +1228,12 @@ export function EnquiryDetailWorkspace({ enquiryId, meta, onBack, onEdit, onOpen
             </div>
           </span>
         </label>
+        {enquiry && (enquiry.estimatedValue ?? 0) >= HIGH_VALUE_WON_CONTACT_INR ? (
+          <Alert tone="amber" title="High-value deal">
+            Deals ≥ ₹{HIGH_VALUE_WON_CONTACT_INR.toLocaleString("en-IN")} need a CRM contact on the account (or opportunity)
+            before Mark Won. Add one under Contacts / Customer 360 if this fails.
+          </Alert>
+        ) : null}
       </Dialog>
     </div>
   );

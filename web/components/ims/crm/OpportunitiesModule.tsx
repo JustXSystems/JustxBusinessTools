@@ -17,9 +17,11 @@ import {
   type BosKanbanColumn,
 } from "@/components/bos";
 import {
+  HIGH_VALUE_WON_CONTACT_INR,
   OPEN_OPP_STAGES,
   OPP_STAGE_META,
   imsCrm,
+  requiresPrimaryContactForWon,
   type CrmOpportunity,
   type CrmOpportunityInput,
   type OpportunityStage,
@@ -323,14 +325,27 @@ function OppDetail({
                       <input type="checkbox" checked={createSo} onChange={(e) => setCreateSo(e.target.checked)} />
                       Draft SO on win
                     </label>
+                    {requiresPrimaryContactForWon(o.amount, pickedContactId || o.primaryContactId) ? (
+                      <span className="ims-faint" style={{ fontSize: 12 }}>
+                        Deals ≥ ₹{HIGH_VALUE_WON_CONTACT_INR.toLocaleString("en-IN")} need a primary contact before Mark Won.
+                      </span>
+                    ) : null}
                     <Button
                       size="sm"
                       variant="primary"
-                      disabled={busy === "won"}
+                      disabled={
+                        busy === "won" || requiresPrimaryContactForWon(o.amount, pickedContactId || o.primaryContactId)
+                      }
                       onClick={() =>
                         void run(
                           "won",
-                          () => imsCrm.opportunities.markWon(o.id, { createSalesOrder: createSo }),
+                          async () => {
+                            const contactId = pickedContactId || o.primaryContactId;
+                            if (contactId && contactId !== (o.primaryContactId || "")) {
+                              await imsCrm.opportunities.update(o.id, { primaryContactId: contactId });
+                            }
+                            return imsCrm.opportunities.markWon(o.id, { createSalesOrder: createSo });
+                          },
                           { success: createSo ? "Won · draft SO created" : "Marked won" },
                         ).then((res) => {
                           onChanged();

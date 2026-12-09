@@ -463,6 +463,13 @@ export function telHref(phone: string): string {
   return digits ? `tel:${digits}` : "";
 }
 
+/** Deals at/above this amount need a primary contact before Mark Won — keep in sync with server. */
+export const HIGH_VALUE_WON_CONTACT_INR = 100_000;
+
+export function requiresPrimaryContactForWon(amount: number, primaryContactId?: string | null): boolean {
+  return Math.max(0, Number(amount) || 0) >= HIGH_VALUE_WON_CONTACT_INR && !String(primaryContactId ?? "").trim();
+}
+
 /** Dealer WA reminder copy — keep in sync with server `waReminderText`. */
 export function waReminderText(
   kind: "collections" | "close_due" | "followup" | "ack" | "service",
@@ -531,6 +538,27 @@ export const imsCrm = {
   },
   customer360: (partyId: string) => get<Customer360>(`/crm/customer-360/${encodeURIComponent(partyId)}`),
   actionDesk: (params?: { bucket?: ActionDeskBucket }) => get<ActionDeskResponse>("/crm/action-desk", params),
+  sendWhatsAppReminder: (payload: {
+    phone: string;
+    kind?: "collections" | "close_due" | "followup" | "ack" | "service";
+    bucket?: ActionDeskBucket | string;
+    partyName?: string;
+    title?: string;
+    meta?: string;
+    message?: string;
+    entityId?: string;
+    refNo?: string;
+  }) =>
+    post<{
+      delivered: boolean;
+      via: string;
+      link: string;
+      phone: string;
+      message: string;
+      kind: string;
+      error: string | null;
+      hint: string | null;
+    }>("/crm/reminders/whatsapp", payload),
   serviceTickets: {
     list: (params?: { status?: string; partyId?: string; q?: string }) =>
       get<{ tickets: CrmServiceTicket[]; counts: Record<string, number> }>("/crm/service-tickets", params),

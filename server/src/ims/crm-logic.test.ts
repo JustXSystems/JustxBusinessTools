@@ -17,6 +17,10 @@ import {
   stageAfterLinkQuotation,
   suggestLifecycleFromAr,
   validateOppStageTransition,
+  HIGH_VALUE_WON_CONTACT_INR,
+  requirePrimaryContactForWon,
+  waKindFromDeskBucket,
+  waMeUrl,
   waReminderText,
   weightedPipelineValue,
   type OpportunityStage,
@@ -315,5 +319,50 @@ describe("crm-logic — lifecycle from AR + WA + notice paths", () => {
     expect(crmNoticePath("party", "p1")).toContain("customer360");
     expect(crmNoticePath("invoice", "i1")).toContain("actionDesk");
     expect(crmNoticePath("unknown", "x")).toContain("actionDesk");
+  });
+
+  it("gates high-value Mark Won without primary contact", () => {
+    expect(requirePrimaryContactForWon({ amount: 50_000, primaryContactId: null }).ok).toBe(true);
+    expect(requirePrimaryContactForWon({ amount: HIGH_VALUE_WON_CONTACT_INR - 1 }).ok).toBe(true);
+    expect(requirePrimaryContactForWon({ amount: HIGH_VALUE_WON_CONTACT_INR, primaryContactId: null }).ok).toBe(false);
+    expect(requirePrimaryContactForWon({ amount: 250_000, primaryContactId: "" }).ok).toBe(false);
+    expect(
+      requirePrimaryContactForWon({ amount: 250_000, primaryContactId: "c-1" }).ok,
+    ).toBe(true);
+    expect(
+      requirePrimaryContactForWon({ amount: 10_000, primaryContactId: null, thresholdInr: 5_000 }).ok,
+    ).toBe(false);
+    const blocked = requirePrimaryContactForWon({ amount: 100_000, primaryContactId: null });
+    expect(blocked.ok).toBe(false);
+    if (!blocked.ok) expect(blocked.reason).toMatch(/primary contact/i);
+  });
+
+  it("maps Action Desk buckets to WA kinds and builds wa.me URLs", () => {
+    expect(waKindFromDeskBucket("collections")).toBe("collections");
+    expect(waKindFromDeskBucket("close_due")).toBe("close_due");
+    expect(waKindFromDeskBucket("ack_breached")).toBe("ack");
+    expect(waKindFromDeskBucket("needs_ack")).toBe("ack");
+    expect(waKindFromDeskBucket("service_sla")).toBe("service");
+    expect(waKindFromDeskBucket("followup_overdue")).toBe("followup");
+    expect(waMeUrl("9876543210", "Hello")).toBe("https://wa.me/9876543210?text=Hello");
+    expect(waMeUrl("+91 98765-43210", "Hi there")).toContain("919876543210");
+    expect(waMeUrl("", "x")).toBe("");
+    expect(waMeUrl("91 98765 43210", "")).toBe("https://wa.me/919876543210");
+  });
+
+  it("keeps round-robin owner pick stable across identical seeds", () => {
+    const pool = [
+      { userId: 11, name: "Asha" },
+      { userId: 22, name: "Bala" },
+      { userId: 33, name: "Chetan" },
+    ];
+    const a = pickRoundRobinOwner(pool, "rule-x:entity-1");
+    const b = pickRoundRobinOwner(pool, "rule-x:entity-1");
+    expect(a?.userId).toBe(b?.userId);
+    expect(pickRoundRobinOwner(pool, "rule-x:entity-2")?.userId).not.toBeUndefined();
+    const spread = new Set(
+      ["e1", "e2", "e3", "e4", "e5", "e6"].map((id) => pickRoundRobinOwner(pool, `r:${id}`)?.userId),
+    );
+    expect(spread.size).toBeGreaterThan(1);
   });
 });

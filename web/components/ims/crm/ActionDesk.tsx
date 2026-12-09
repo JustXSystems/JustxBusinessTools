@@ -11,14 +11,38 @@ import {
   type ActionDeskItem,
 } from "@/lib/ims/crm";
 import { inr, timeAgo } from "@/lib/ims/format";
-import { Loaded, PageHeader, Stack, useIms, useImsData } from "../core";
+import { Loaded, PageHeader, Stack, useIms, useImsAction, useImsData } from "../core";
 import { ContactQuickLinks } from "./shared";
 
 const BUCKETS = (Object.keys(ACTION_DESK_BUCKET_META) as ActionDeskBucket[]).sort(
   (a, b) => ACTION_DESK_BUCKET_META[a].order - ACTION_DESK_BUCKET_META[b].order,
 );
 
-function DeskRow({ item, onOpen }: { item: ActionDeskItem; onOpen: () => void }) {
+function deskWaKind(bucket: ActionDeskBucket): "collections" | "close_due" | "followup" | "ack" | "service" {
+  if (bucket === "collections") return "collections";
+  if (bucket === "close_due") return "close_due";
+  if (bucket === "ack_breached" || bucket === "needs_ack") return "ack";
+  if (bucket === "service_sla") return "service";
+  return "followup";
+}
+
+function DeskRow({
+  item,
+  onOpen,
+  onCloudSend,
+  cloudBusy,
+}: {
+  item: ActionDeskItem;
+  onOpen: () => void;
+  onCloudSend: () => void;
+  cloudBusy: boolean;
+}) {
+  const kind = deskWaKind(item.bucket);
+  const waText = waReminderText(kind, {
+    partyName: item.partyName,
+    title: item.title,
+    meta: item.meta,
+  });
   return (
     <div className="ims-crm-desk-row">
       <div className="ims-between" style={{ gap: 8 }}>
@@ -37,22 +61,18 @@ function DeskRow({ item, onOpen }: { item: ActionDeskItem; onOpen: () => void })
         <button type="button" className="bos-btn bos-btn-primary bos-btn-sm" onClick={onOpen}>
           Open
         </button>
-        <ContactQuickLinks
-          phone={item.phone}
-          name={item.partyName}
-          waText={waReminderText(
-            item.bucket === "collections"
-              ? "collections"
-              : item.bucket === "close_due"
-                ? "close_due"
-                : item.bucket === "ack_breached" || item.bucket === "needs_ack"
-                  ? "ack"
-                  : item.bucket === "service_sla"
-                    ? "service"
-                    : "followup",
-            { partyName: item.partyName, title: item.title, meta: item.meta },
-          )}
-        />
+        <ContactQuickLinks phone={item.phone} name={item.partyName} waText={waText} />
+        {item.phone?.trim() ? (
+          <button
+            type="button"
+            className="bos-btn bos-btn-secondary bos-btn-sm"
+            disabled={cloudBusy}
+            onClick={onCloudSend}
+            title="Send via WhatsApp Cloud when configured; otherwise opens wa.me"
+          >
+            {cloudBusy ? "Sending…" : "Send WA"}
+          </button>
+        ) : null}
         {item.dueAt ? (
           <span className="ims-faint" style={{ fontSize: 11.5 }}>
             {timeAgo(item.dueAt)}
@@ -70,7 +90,9 @@ function DeskRow({ item, onOpen }: { item: ActionDeskItem; onOpen: () => void })
 
 export function ActionDeskModule() {
   const { navigate } = useIms();
+  const { run, busy } = useImsAction();
   const [bucket, setBucket] = useState<ActionDeskBucket | "all">("all");
+  const [sendingId, setSendingId] = useState<string | null>(null);
   const state = useImsData(
     () => imsCrm.actionDesk(bucket === "all" ? undefined : { bucket }),
     [bucket],
@@ -88,6 +110,32 @@ export function ActionDeskModule() {
     }
     return map;
   }, [state.data]);
+
+  const sendCloud = (item: ActionDeskItem) => {
+    if (!item.phone?.trim()) return;
+    const kind = deskWaKind(item.bucket);
+    setSendingId(item.id);
+    void run(
+      `wa-${item.id}`,
+      async () => {
+        const res = await imsCrm.sendWhatsAppReminder({
+          phone: item.phone,
+          kind,
+          bucket: item.bucket,
+          partyName: item.partyName,
+          title: item.title,
+          meta: item.meta,
+          entityId: item.id,
+          refNo: item.title,
+        });
+        if (!res.delivered && res.link) {
+          window.open(res.link, "_blank", "noopener,noreferrer");
+        }
+        return res;
+      },
+      { success: "WhatsApp reminder sent (Cloud or wa.me fallback)" },
+    ).finally(() => setSendingId(null));
+  };
 
   return (
     <Stack>
@@ -194,6 +242,8 @@ export function ActionDeskModule() {
                                   key={`${item.kind}-${item.id}`}
                                   item={item}
                                   onOpen={() => navigate(item.module, item.open)}
+                                  onCloudSend={() => sendCloud(item)}
+                                  cloudBusy={sendingId === item.id || busy === `wa-${item.id}`}
                                 />
                               ))}
                             </Stack>

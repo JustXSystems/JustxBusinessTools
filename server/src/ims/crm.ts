@@ -39,14 +39,19 @@ import {
   normalizePhone,
   parseAutomationActions,
   pickRoundRobinOwner,
+  requirePrimaryContactForWon,
   stageAfterLinkQuotation,
   suggestLifecycleFromAr,
   validateOppStageTransition,
+  waKindFromDeskBucket,
+  waMeUrl,
+  waReminderText,
   type AutomationTrigger,
+  type CrmWaReminderKind,
   type DocumentFlowNode,
 } from "./crm-logic.js";
 import { exec, json, likeOf, money, one, rows, tsOf, tx } from "./db.js";
-import { ImsError, notFound } from "./host.js";
+import { ImsError, badRequest, normalizeImsWhatsAppPhone, notFound } from "./host.js";
 import {
   TICKET_PRIORITIES,
   TICKET_STATUSES,
@@ -694,8 +699,48 @@ export async function fireAutomation(
             } else {
               summaries.push("assign_owner skipped (no owner)");
             }
-          } else if (action.kind === "send_whatsapp_template" || action.kind === "send_email_template") {
-            summaries.push(`${action.kind} queued (template)`);
+          } else if (action.kind === "send_whatsapp_template") {
+            const rawPhone = String(action.phone ?? context.phone ?? context.mobile ?? "").trim();
+            const phone = normalizeImsWhatsAppPhone(rawPhone);
+            const kind = (String(action.reminderKind ?? "followup") as CrmWaReminderKind) || "followup";
+            const message = String(
+              action.message ??
+                action.body ??
+                waReminderText(kind, {
+                  partyName: String(context.partyName ?? ""),
+                  title: String(context.title ?? context.invoiceNo ?? context.oppNo ?? entityId),
+                  meta: String(context.meta ?? ""),
+                }),
+            ).trim();
+            if (!phone || phone.length < 10) {
+              summaries.push("whatsapp skipped (no phone)");
+            } else if (!deps.host.sendWhatsApp) {
+              summaries.push(`whatsapp link ${waMeUrl(phone, message).slice(0, 48)}`);
+            } else {
+              const sent = await deps.host
+                .sendWhatsApp(null, tenantId, {
+                  phones: [phone],
+                  message,
+                  kind: String(action.templateKey ?? "ims.crm.reminder"),
+                  entityId,
+                  refNo: String(context.refNo ?? context.invoiceNo ?? context.oppNo ?? ""),
+                })
+                .catch((err) => ({
+                  delivered: false,
+                  via: "whatsapp_link",
+                  sent: [] as string[],
+                  errors: [] as Array<{ phone?: string; error: string }>,
+                  error: err instanceof Error ? err.message : "send failed",
+                  hint: undefined as string | undefined,
+                }));
+              summaries.push(
+                sent.delivered
+                  ? `whatsapp ${sent.via}`
+                  : `whatsapp fallback (${sent.error ?? sent.hint ?? "link"})`,
+              );
+            }
+          } else if (action.kind === "send_email_template") {
+            summaries.push("send_email_template queued (template)");
           } else if (action.kind === "create_field_task") {
             const partyId = context.partyId ? String(context.partyId) : null;
             if (partyId) {
@@ -836,6 +881,29 @@ const OppInput = z.object({
 });
 
 /** Idempotent starter rules for a tenant (WhatsApp/field/ERP CRM, not a Salesforce clone). */
+async function loadOwnerPool(
+  deps: ImsDeps,
+  tenantId: number,
+  actor?: { userId: number | null; name: string | null },
+): Promise<Array<{ userId: number; name: string }>> {
+  if (!actor?.userId || typeof deps.host.users !== "function") return [];
+  try {
+    const users = await deps.host.users({
+      tenantId,
+      userId: actor.userId,
+      role: "staff",
+      name: actor.name ?? null,
+      email: null,
+    });
+    return users
+      .filter((u) => u.userId > 0 && u.role !== "viewer")
+      .map((u) => ({ userId: u.userId, name: u.name || u.email || `User ${u.userId}` }))
+      .slice(0, 24);
+  } catch {
+    return [];
+  }
+}
+
 export async function ensureDefaultAutomationRules(
   deps: ImsDeps,
   tenantId: number,
@@ -846,7 +914,40 @@ export async function ensureDefaultAutomationRules(
     `SELECT COUNT(*) AS n FROM ims_crm_automation_rules WHERE tenant_id = :tenantId`,
     { tenantId },
   );
-  if (Number(existing?.n ?? 0) > 0) return 0;
+  const ownerPool = await loadOwnerPool(deps, tenantId, actor);
+
+  if (Number(existing?.n ?? 0) > 0) {
+    // Idempotent: ensure at least one assign_owner round-robin seed exists for mature tenants.
+    const hasAssign = await one<{ n: number }>(
+      deps.db,
+      `SELECT COUNT(*) AS n FROM ims_crm_automation_rules
+       WHERE tenant_id = :tenantId AND actions_json LIKE '%assign_owner%'`,
+      { tenantId },
+    ).catch(() => ({ n: 0 }));
+    if (Number(hasAssign?.n ?? 0) === 0 && ownerPool.length) {
+      await exec(
+        deps.db,
+        `INSERT INTO ims_crm_automation_rules (
+          id, tenant_id, name, trigger_key, conditions_json, actions_json, active, priority, created_by_user_id, created_by_name
+        ) VALUES (
+          :id, :tenantId, :name, :trigger, :conditions, :actions, 1, :priority, :actorId, :actorName
+        )`,
+        {
+          id: randomUUID(),
+          tenantId,
+          name: "Round-robin new enquiry owner",
+          trigger: "enquiry.created",
+          conditions: JSON.stringify(null),
+          actions: JSON.stringify([{ kind: "assign_owner", ownerPool }, { kind: "notify_inapp", title: "New enquiry assigned" }]),
+          priority: 15,
+          actorId: actor?.userId ?? null,
+          actorName: actor?.name ?? "System",
+        },
+      );
+      return 1;
+    }
+    return 0;
+  }
 
   const seeds: Array<{
     name: string;
@@ -859,7 +960,10 @@ export async function ensureDefaultAutomationRules(
       name: "Notify on new enquiry",
       trigger: "enquiry.created",
       conditions: null,
-      actions: [{ kind: "notify_inapp", title: "New enquiry", body: "A new lead landed in IMS CRM." }],
+      actions: [
+        ...(ownerPool.length ? [{ kind: "assign_owner", ownerPool }] : []),
+        { kind: "notify_inapp", title: "New enquiry", body: "A new lead landed in IMS CRM." },
+      ],
       priority: 10,
     },
     {
@@ -870,10 +974,13 @@ export async function ensureDefaultAutomationRules(
       priority: 20,
     },
     {
-      name: "Overdue follow-up → in-app alert",
+      name: "Overdue follow-up → WhatsApp + alert",
       trigger: "followup.overdue",
       conditions: null,
-      actions: [{ kind: "notify_inapp", title: "Follow-up overdue", body: "Call or WhatsApp the prospect today." }],
+      actions: [
+        { kind: "notify_inapp", title: "Follow-up overdue", body: "Call or WhatsApp the prospect today." },
+        { kind: "send_whatsapp_template", reminderKind: "followup", templateKey: "ims.crm.followup" },
+      ],
       priority: 30,
     },
     {
@@ -890,6 +997,7 @@ export async function ensureDefaultAutomationRules(
       actions: [
         { kind: "notify_inapp", title: "Invoice overdue", body: "Collect payment or log an AR promise." },
         { kind: "create_field_task", title: "Collections visit / call", body: "Overdue invoice — confirm payment plan." },
+        { kind: "send_whatsapp_template", reminderKind: "collections", templateKey: "ims.crm.collections" },
       ],
       priority: 50,
     },
@@ -1491,6 +1599,12 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
       id,
     });
     if (!existing) throw notFound("Opportunity");
+
+    const wonGate = requirePrimaryContactForWon({
+      amount: money(existing.amount),
+      primaryContactId: existing.primary_contact_id ? String(existing.primary_contact_id) : null,
+    });
+    if (!wonGate.ok) throw badRequest(wonGate.reason);
 
     let salesOrderId: string | null = existing.sales_order_id ? String(existing.sales_order_id) : null;
     let salesOrderNo: string | null = null;
@@ -2543,15 +2657,178 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
     );
     const dryRun = !!body.dryRun;
     await ensureDefaultAutomationRules(deps, actor.tenantId, { userId: actor.userId, name: actorName(actor) });
-    // Sweep overdue follow-ups + service SLA as sample triggers
-    const runs = [
-      ...(await fireAutomation(deps, actor.tenantId, "followup.overdue", "sweep", "followup", { dry: true }, dryRun)),
+    const today = todayISO();
+    const runs: Awaited<ReturnType<typeof fireAutomation>> = [];
+
+    const overdueFollowups = await rows<{
+      id: string;
+      enquiry_no: string;
+      subject: string;
+      customer_name: string | null;
+      customer_phone: string | null;
+      party_id: string | null;
+      owner_user_id: number | null;
+    }>(
+      deps.db,
+      `SELECT id, enquiry_no, subject, customer_name, customer_phone, party_id, owner_user_id
+       FROM ims_enquiries
+       WHERE tenant_id = :tenantId
+         AND stage NOT IN ('quoted','won','lost','disqualified')
+         AND next_follow_up_at IS NOT NULL AND DATE(next_follow_up_at) < :today
+       ORDER BY next_follow_up_at ASC LIMIT 25`,
+      { tenantId: actor.tenantId, today },
+    ).catch(() => []);
+    for (const e of overdueFollowups) {
+      runs.push(
+        ...(await fireAutomation(
+          deps,
+          actor.tenantId,
+          "followup.overdue",
+          "enquiry",
+          String(e.id),
+          {
+            partyId: e.party_id,
+            partyName: e.customer_name,
+            phone: e.customer_phone,
+            title: e.enquiry_no,
+            oppNo: e.enquiry_no,
+            ownerUserId: e.owner_user_id,
+          },
+          dryRun,
+        )),
+      );
+    }
+
+    const overdueInvoices = await rows<{
+      id: string;
+      invoice_no: string;
+      party_id: string | null;
+      customer_name: string | null;
+      party_mobile: string | null;
+      grand_total: number;
+      amount_paid: number;
+    }>(
+      deps.db,
+      `SELECT i.id, i.invoice_no, i.party_id, i.customer_name, p.mobile AS party_mobile, i.grand_total, i.amount_paid
+       FROM ims_invoices i
+       LEFT JOIN jbt_parties p ON p.tenant_id = i.tenant_id AND p.id = i.party_id
+       WHERE i.tenant_id = :tenantId
+         AND i.status IN ('issued', 'partial')
+         AND COALESCE(i.doc_kind, 'tax_invoice') IN ('tax_invoice', 'debit_note')
+         AND i.due_date IS NOT NULL AND i.due_date < :today
+         AND (i.grand_total - COALESCE(i.amount_paid, 0)) > 0.005
+       ORDER BY i.due_date ASC LIMIT 25`,
+      { tenantId: actor.tenantId, today },
+    ).catch(() => []);
+    for (const inv of overdueInvoices) {
+      const balance = Math.max(0, money(inv.grand_total) - money(inv.amount_paid));
+      runs.push(
+        ...(await fireAutomation(
+          deps,
+          actor.tenantId,
+          "invoice.overdue",
+          "invoice",
+          String(inv.id),
+          {
+            partyId: inv.party_id,
+            partyName: inv.customer_name,
+            phone: inv.party_mobile,
+            invoiceNo: inv.invoice_no,
+            title: inv.invoice_no,
+            meta: `₹${balance.toLocaleString("en-IN")}`,
+            refNo: inv.invoice_no,
+          },
+          dryRun,
+        )),
+      );
+    }
+
+    // Keep lightweight sweep hooks so rules still fire when queues are empty (dry probes).
+    runs.push(
       ...(await fireAutomation(deps, actor.tenantId, "service.sla_breach", "sweep", "service", { dry: true }, dryRun)),
       ...(await fireAutomation(deps, actor.tenantId, "ack.sla_breach", "sweep", "ack", { dry: true }, dryRun)),
-      ...(await fireAutomation(deps, actor.tenantId, "invoice.overdue", "sweep", "invoice", { dry: true }, dryRun)),
-    ];
+    );
+    if (!overdueFollowups.length) {
+      runs.push(
+        ...(await fireAutomation(deps, actor.tenantId, "followup.overdue", "sweep", "followup", { dry: true }, dryRun)),
+      );
+    }
+    if (!overdueInvoices.length) {
+      runs.push(
+        ...(await fireAutomation(deps, actor.tenantId, "invoice.overdue", "sweep", "invoice", { dry: true }, dryRun)),
+      );
+    }
+
     const filtered = body.ruleId ? runs.filter((r) => r.ruleId === body.ruleId) : runs;
     res.json({ runs: filtered, dryRun });
+  });
+
+  /* ---------- Cloud / link WhatsApp reminders (Action Desk) ---------- */
+  router.post("/crm/reminders/whatsapp", async (req, res) => {
+    requireAnyPerm(res, ["enquiries", "crmOpportunities", "crmService", "crmAccounts", "receivables", "sales", "field"]);
+    const actor = actorOf(res);
+    const body = parse(
+      z.object({
+        phone: z.string().min(8).max(40),
+        kind: z.enum(["collections", "close_due", "followup", "ack", "service"]).optional(),
+        bucket: optText(40),
+        partyName: optText(200),
+        title: optText(200),
+        meta: optText(120),
+        message: optText(1000),
+        entityId: optText(64),
+        refNo: optText(64),
+      }),
+      req.body ?? {},
+    );
+    const kind: CrmWaReminderKind = body.kind ?? waKindFromDeskBucket(body.bucket ?? "followup");
+    const phone = normalizeImsWhatsAppPhone(body.phone);
+    if (!phone || phone.length < 10) throw badRequest("Valid mobile number required for WhatsApp");
+    const message = (
+      body.message?.trim() ||
+      waReminderText(kind, {
+        partyName: body.partyName ?? undefined,
+        title: body.title ?? undefined,
+        meta: body.meta ?? undefined,
+      })
+    ).trim();
+    const link = waMeUrl(phone, message);
+    let delivered = false;
+    let via = "whatsapp_link";
+    let error: string | undefined;
+    let hint: string | undefined;
+    if (typeof deps.host.sendWhatsApp === "function") {
+      const sent = await deps.host
+        .sendWhatsApp(actor, actor.tenantId, {
+          phones: [phone],
+          message,
+          kind: `ims.crm.${kind}`,
+          entityId: body.entityId ?? null,
+          refNo: body.refNo ?? body.title ?? null,
+        })
+        .catch((err) => ({
+          delivered: false,
+          via: "whatsapp_link",
+          sent: [] as string[],
+          errors: [] as Array<{ phone?: string; error: string }>,
+          error: err instanceof Error ? err.message : "send failed",
+          hint: undefined as string | undefined,
+        }));
+      delivered = !!sent.delivered;
+      via = sent.via || (delivered ? "cloud" : "whatsapp_link");
+      error = sent.error;
+      hint = sent.hint;
+    }
+    res.json({
+      delivered,
+      via,
+      link,
+      phone,
+      message,
+      kind,
+      error: error ?? null,
+      hint: hint ?? null,
+    });
   });
 
   /* ---------- CRM Analytics (funnel) ---------- */

@@ -1,6 +1,6 @@
 # IMS CRM — Product Architecture & Implementation Blueprint
 
-**Status:** Shipped (W0–W9)  
+**Status:** Shipped (W0–W10)  
 **Product stance:** CRM-enabled Dealer ERP — **not** a Salesforce clone.  
 **Differentiators:** WhatsApp-first Action Desk · GPS field · ERP document flow (Enquiry → Quote → BOM/SO → Invoice → Stock/AR) · India dealer language.
 
@@ -143,6 +143,7 @@ Existing `enquiries` / `quotations` / `field` / `receivables` / `sales` / `bom` 
 | **W7** | Collections Action Desk · Opp Mark Won→SO · deal follow-up/activity · 360 PartySelect+promises · SO Delivery node | Cash loop closed |
 | **W8** | In-opp link quotation · automation assign/field/invoice.overdue · close_due desk · deep scenario tests · open: deep links | Flow hardened |
 | **W9** | Real notify_inapp · opp contact picker · AR→at_risk · owner drill-down · WA helpers + deeper tests | Relationship polish |
+| **W10** | Cloud WA reminders API · automation send_whatsapp + phone sweeps · ownerPool seed · high-value Mark Won contact gate | WhatsApp + ownership realism |
 
 ---
 
@@ -163,8 +164,9 @@ Existing `enquiries` / `quotations` / `field` / `receivables` / `sales` / `bom` 
 - [x] W7: Collections desk · Opp Won→draft SO · deal next-action/activity · 360 PartySelect + AR promises · SO Delivery flow
 - [x] W8: Link quotation · assign_owner/field_task/invoice.overdue · close_due desk · deep CRM scenario tests
 - [x] W9: notify_inapp inbox · primary contact on opp · AR at_risk · owner analytics drill-down
+- [x] W10: Cloud/link WA reminders · automation WA + ownerPool · high-value Won contact gate
 
-**GitHub:** Epic #245 · W1 #246 · W2 #247 · W3 #248 · W4 #249 · W5 #250 · W6 #251 · W7 #252 · W8 #253 · W9 #254
+**GitHub:** Epic #245 · W1 #246 · W2 #247 · W3 #248 · W4 #249 · W5 #250 · W6 #251 · W7 #252 · W8 #253 · W9 #254 · W10 #255 · W11 #256
 
 ---
 
@@ -175,3 +177,17 @@ Existing `enquiries` / `quotations` / `field` / `receivables` / `sales` / `bom` 
 - Separate CRM cloud product SKU (this ships inside IMS)
 - Full CTI dialer / email sync inbox (phase later)
 - Rewriting BOM/DC/Invoice converters (CRM only lights links + light stage sync)
+
+---
+
+## 10. Deferred / next CRM enhancements (track as W11+)
+
+Dealer-ERP CRM polish still worth shipping after W10 — stay explainable, WhatsApp/ERP-first:
+
+1. **Action Desk → log AR promise** one-click from collections rows (amount + date + WA confirm).
+2. **Quote accepted → opportunity stage** light sync to `verbal_commit` / `negotiate` when customer accepts.
+3. **Owner daily digest** (in-app / email): overdue follow-ups + close-due + collections for assigned owner.
+4. **Contact decision-role nudge** on high-value deals (champion / economic buyer required, not only any contact).
+5. **Duplicate account soft-merge** suggestions from phone/GSTIN/email (manual confirm).
+6. **Automation `send_email_template`** real SMTP path (parity with WA Cloud).
+7. **WA send audit** on opportunity/enquiry timeline when Cloud/link reminder fires.

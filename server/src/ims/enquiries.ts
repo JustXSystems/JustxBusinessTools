@@ -4,6 +4,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { upsertParty } from "./connect.js";
 import { createOpportunityFromEnquiry, fireAutomation } from "./crm.js";
+import { requirePrimaryContactForWon } from "./crm-logic.js";
 import { actorName, actorOf, isOwner, optText, parse, qstr, recordEvent, requireAnyPerm, type ImsDeps } from "./context.js";
 import { exec, isoOf, json, likeOf, money, one, rows, tsOf, tx, type Queryable } from "./db.js";
 import { badRequest, conflict, normalizeImsWhatsAppPhone, notFound, type ImsActor, type ImsHost } from "./host.js";
@@ -2569,6 +2570,29 @@ export function registerEnquiries(router: Router, deps: ImsDeps): void {
       partyId = converted;
     }
 
+    const dealAmount = input.amount ?? money(existing.estimated_value);
+    let primaryContactId: string | null = null;
+    if (existing.opportunity_id) {
+      const linkedOpp = await one<{ primary_contact_id: string | null }>(
+        deps.db,
+        `SELECT primary_contact_id FROM ims_crm_opportunities WHERE tenant_id = :tenantId AND id = :id LIMIT 1`,
+        { tenantId: actor.tenantId, id: existing.opportunity_id },
+      );
+      primaryContactId = linkedOpp?.primary_contact_id ? String(linkedOpp.primary_contact_id) : null;
+    }
+    if (!primaryContactId && partyId) {
+      const partyContact = await one<{ id: string }>(
+        deps.db,
+        `SELECT id FROM ims_crm_contacts
+         WHERE tenant_id = :tenantId AND party_id = :partyId AND active = 1
+         ORDER BY is_primary DESC, created_at ASC LIMIT 1`,
+        { tenantId: actor.tenantId, partyId },
+      ).catch(() => null);
+      primaryContactId = partyContact?.id ?? null;
+    }
+    const wonGate = requirePrimaryContactForWon({ amount: dealAmount, primaryContactId });
+    if (!wonGate.ok) throw badRequest(wonGate.reason);
+
     const settings = await getSettings(deps, actor.tenantId);
     const opp = await createOpportunityFromEnquiry(deps, {
       tenantId: actor.tenantId,
@@ -2578,7 +2602,7 @@ export function registerEnquiries(router: Router, deps: ImsDeps): void {
         subject: input.opportunityName?.trim() || existing.subject,
         party_id: partyId,
         customer_name: existing.customer_name,
-        estimated_value: input.amount ?? money(existing.estimated_value),
+        estimated_value: dealAmount,
         expected_close_date: isoOf(existing.expected_close_date),
         owner_user_id: existing.owner_user_id,
         owner_name: existing.owner_name,
@@ -2591,7 +2615,14 @@ export function registerEnquiries(router: Router, deps: ImsDeps): void {
       companyCode: docSeriesCode(settings),
     });
 
-    const dealAmount = input.amount ?? money(existing.estimated_value);
+    if (primaryContactId) {
+      await exec(
+        deps.db,
+        `UPDATE ims_crm_opportunities SET primary_contact_id = COALESCE(primary_contact_id, :contactId)
+         WHERE tenant_id = :tenantId AND id = :id`,
+        { contactId: primaryContactId, tenantId: actor.tenantId, id: opp.id },
+      ).catch(() => undefined);
+    }
     let salesOrderId: string | null = null;
     let salesOrderNo: string | null = null;
 

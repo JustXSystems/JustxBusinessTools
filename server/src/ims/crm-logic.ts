@@ -405,3 +405,40 @@ export function crmNoticePath(entityType: string, entityId: string): string {
       return `?m=actionDesk`;
   }
 }
+
+/** Deals at/above this amount require a primary contact before Mark Won. */
+export const HIGH_VALUE_WON_CONTACT_INR = 100_000;
+
+/** Gate Mark Won when high-value deal lacks buying-committee contact. */
+export function requirePrimaryContactForWon(input: {
+  amount: number;
+  primaryContactId?: string | null;
+  thresholdInr?: number;
+}): { ok: true } | { ok: false; reason: string } {
+  const threshold = input.thresholdInr ?? HIGH_VALUE_WON_CONTACT_INR;
+  const amount = Math.max(0, Number(input.amount) || 0);
+  if (amount < threshold) return { ok: true };
+  if (String(input.primaryContactId ?? "").trim()) return { ok: true };
+  return {
+    ok: false,
+    reason: `Deals ≥ ₹${threshold.toLocaleString("en-IN")} need a primary contact before Mark Won.`,
+  };
+}
+
+export type CrmWaReminderKind = "collections" | "close_due" | "followup" | "ack" | "service";
+
+/** Map Action Desk bucket → WA reminder kind. */
+export function waKindFromDeskBucket(bucket: string): CrmWaReminderKind {
+  if (bucket === "collections") return "collections";
+  if (bucket === "close_due") return "close_due";
+  if (bucket === "ack_breached" || bucket === "needs_ack") return "ack";
+  if (bucket === "service_sla") return "service";
+  return "followup";
+}
+
+/** Build wa.me URL from digits + message (India-friendly; pure helper). */
+export function waMeUrl(phoneDigits: string, message: string): string {
+  const digits = String(phoneDigits || "").replace(/\D/g, "");
+  if (!digits) return "";
+  return `https://wa.me/${digits}${message ? `?text=${encodeURIComponent(message)}` : ""}`;
+}
