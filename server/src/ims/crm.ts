@@ -29,6 +29,7 @@ import {
   SERVICE_CHANNELS,
   buildDocumentFlow,
   matchAutomationConditions,
+  classifyExpectedClose,
   nextOppStageAfterBom,
   normalizeAccountTier,
   normalizeDecisionRole,
@@ -36,6 +37,8 @@ import {
   normalizeOppStage,
   normalizePhone,
   parseAutomationActions,
+  pickRoundRobinOwner,
+  stageAfterLinkQuotation,
   validateOppStageTransition,
   type AutomationTrigger,
   type DocumentFlowNode,
@@ -621,12 +624,72 @@ export async function fireAutomation(
               id: entityId,
             });
             summaries.push(`stage → ${stage}`);
-          } else if (action.kind === "assign_owner" && action.ownerUserId) {
-            summaries.push(`assign owner ${action.ownerUserId}`);
+          } else if (action.kind === "assign_owner") {
+            let ownerId = action.ownerUserId != null ? Number(action.ownerUserId) : NaN;
+            let ownerName = String(action.ownerName ?? "").trim();
+            if (!Number.isFinite(ownerId) || ownerId <= 0) {
+              const poolRaw = Array.isArray(action.ownerPool) ? action.ownerPool : [];
+              const pool = poolRaw
+                .map((p) => {
+                  if (!p || typeof p !== "object") return null;
+                  const uid = Number((p as { userId?: unknown }).userId);
+                  const name = String((p as { name?: unknown }).name ?? "").trim();
+                  return Number.isFinite(uid) && uid > 0 ? { userId: uid, name: name || `User ${uid}` } : null;
+                })
+                .filter((p): p is { userId: number; name: string } => !!p);
+              const picked = pickRoundRobinOwner(pool, `${rule.id}:${entityId}`);
+              if (picked) {
+                ownerId = picked.userId;
+                ownerName = picked.name;
+              }
+            }
+            if (Number.isFinite(ownerId) && ownerId > 0) {
+              if (entityType === "opportunity") {
+                await exec(
+                  deps.db,
+                  `UPDATE ims_crm_opportunities SET owner_user_id = :ownerId, owner_name = COALESCE(NULLIF(:ownerName, ''), owner_name)
+                   WHERE tenant_id = :tenantId AND id = :id`,
+                  { ownerId, ownerName, tenantId, id: entityId },
+                );
+              } else if (entityType === "enquiry") {
+                await exec(
+                  deps.db,
+                  `UPDATE ims_enquiries SET owner_user_id = :ownerId, owner_name = COALESCE(NULLIF(:ownerName, ''), owner_name)
+                   WHERE tenant_id = :tenantId AND id = :id`,
+                  { ownerId, ownerName, tenantId, id: entityId },
+                ).catch(() => undefined);
+              }
+              summaries.push(`assign owner ${ownerId}${ownerName ? ` (${ownerName})` : ""}`);
+            } else {
+              summaries.push("assign_owner skipped (no owner)");
+            }
           } else if (action.kind === "send_whatsapp_template" || action.kind === "send_email_template") {
             summaries.push(`${action.kind} queued (template)`);
           } else if (action.kind === "create_field_task") {
-            summaries.push("field task action recorded");
+            const partyId = context.partyId ? String(context.partyId) : null;
+            if (partyId) {
+              const taskId = randomUUID();
+              const title = String(action.title ?? `CRM follow-up · ${rule.name}`).slice(0, 200);
+              await exec(
+                deps.db,
+                `INSERT INTO ims_field_tasks (
+                   id, tenant_id, title, task_type, status, priority, party_id, party_name, due_on, notes, created_by_name
+                 ) VALUES (
+                   :id, :tenantId, :title, 'follow_up', 'open', 'normal', :partyId, :partyName, CURDATE(), :notes, 'CRM Automation'
+                 )`,
+                {
+                  id: taskId,
+                  tenantId,
+                  title,
+                  partyId,
+                  partyName: String(context.partyName ?? "").slice(0, 200) || null,
+                  notes: String(action.body ?? `Triggered by ${trigger}`).slice(0, 2000),
+                },
+              ).catch(() => undefined);
+              summaries.push(`field task ${taskId.slice(0, 8)}`);
+            } else {
+              summaries.push("field task skipped (no party)");
+            }
           } else {
             summaries.push(action.kind);
           }
@@ -788,6 +851,16 @@ export async function ensureDefaultAutomationRules(
       conditions: null,
       actions: [{ kind: "notify_inapp", title: "Service SLA breached", body: "Customer ticket needs attention." }],
       priority: 40,
+    },
+    {
+      name: "Invoice overdue → collections nudge",
+      trigger: "invoice.overdue",
+      conditions: null,
+      actions: [
+        { kind: "notify_inapp", title: "Invoice overdue", body: "Collect payment or log an AR promise." },
+        { kind: "create_field_task", title: "Collections visit / call", body: "Overdue invoice — confirm payment plan." },
+      ],
+      priority: 50,
     },
   ];
 
@@ -1845,7 +1918,7 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
         partyName: String(e.customer_name ?? ""),
         phone: String(e.customer_phone ?? ""),
         module: "enquiries",
-        open: String(e.id),
+        open: `open:${e.id}`,
       };
       if (ackPending && ackDue && Date.parse(ackDue) < Date.now()) {
         items.push({ ...base, bucket: "ack_breached", dueAt: ackDue, tone: "coral", meta: "Ack SLA" });
@@ -1861,7 +1934,7 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
 
     const opps = await rows<Record<string, unknown>>(
       deps.db,
-      `SELECT id, opp_no, name, stage, amount, next_follow_up_at, party_id, probability
+      `SELECT id, opp_no, name, stage, amount, next_follow_up_at, expected_close_date, party_id, probability
        FROM ims_crm_opportunities
        WHERE tenant_id = :tenantId AND stage IN ('qualify','propose','negotiate','verbal_commit')
        ORDER BY amount DESC LIMIT 100`,
@@ -1876,7 +1949,8 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
           })
         : null;
       const fu = tsOf(o.next_follow_up_at as string | null);
-      const hot = Number(o.amount) >= 100000 || Number(o.probability) >= 60;
+      const closeClass = classifyExpectedClose(today, o.expected_close_date ? String(o.expected_close_date) : null, normalizeOppStage(o.stage));
+      const hot = Number(o.amount) >= 100000 || Number(o.probability) >= 60 || o.stage === "verbal_commit";
       const base = {
         id: `opp-${o.id}`,
         kind: "opportunity" as const,
@@ -1886,13 +1960,32 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
         partyName: party?.name ?? "",
         phone: party?.mobile ?? "",
         module: "opportunities",
-        open: String(o.id),
+        open: `open:${o.id}`,
       };
       if (hot) items.push({ ...base, bucket: "hot_deals", dueAt: fu, tone: "amber", meta: `₹${money(o.amount)}` });
       if (fu && fu.slice(0, 10) < today) {
         items.push({ ...base, id: `opp-fu-${o.id}`, bucket: "followup_overdue", dueAt: fu, tone: "coral" });
       } else if (fu && fu.slice(0, 10) === today) {
         items.push({ ...base, id: `opp-today-${o.id}`, bucket: "today", dueAt: fu, tone: "blue" });
+      }
+      if (closeClass === "overdue") {
+        items.push({
+          ...base,
+          id: `opp-close-${o.id}`,
+          bucket: "close_due",
+          dueAt: String(o.expected_close_date).slice(0, 10),
+          tone: "coral",
+          meta: "Expected close overdue",
+        });
+      } else if (closeClass === "today") {
+        items.push({
+          ...base,
+          id: `opp-close-${o.id}`,
+          bucket: "close_due",
+          dueAt: String(o.expected_close_date).slice(0, 10),
+          tone: "amber",
+          meta: "Expected close today",
+        });
       }
     }
 
@@ -1922,7 +2015,7 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
         partyName: party?.name ?? "",
         phone: party?.mobile ?? "",
         module: "crmService",
-        open: String(t.id),
+        open: `open:${t.id}`,
         dueAt: tsOf(t.sla_due_at as string | null),
         tone: "coral",
         meta: "SLA breached",
@@ -1931,10 +2024,13 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
 
     const fieldTasks = await rows<Record<string, unknown>>(
       deps.db,
-      `SELECT id, title, status, scheduled_at, party_id, assignee_name FROM ims_field_tasks
+      `SELECT id, title, status, scheduled_at, due_on, party_id, assignee_name FROM ims_field_tasks
        WHERE tenant_id = :tenantId AND status IN ('open','assigned','in_progress')
-         AND scheduled_at IS NOT NULL AND DATE(scheduled_at) <= :today
-       ORDER BY scheduled_at ASC LIMIT 50`,
+         AND (
+           (scheduled_at IS NOT NULL AND DATE(scheduled_at) <= :today)
+           OR (due_on IS NOT NULL AND due_on <= :today)
+         )
+       ORDER BY COALESCE(scheduled_at, due_on) ASC LIMIT 50`,
       { tenantId: actor.tenantId, today },
     ).catch(() => [] as Record<string, unknown>[]);
 
@@ -1955,8 +2051,8 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
         partyName: party?.name ?? "",
         phone: party?.mobile ?? "",
         module: "field",
-        open: String(f.id),
-        dueAt: tsOf(f.scheduled_at as string | null),
+        open: `open:${f.id}`,
+        dueAt: tsOf(f.scheduled_at as string | null) ?? (f.due_on ? String(f.due_on).slice(0, 10) : null),
         tone: "emerald",
       });
     }
@@ -2025,12 +2121,23 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
     }
 
     const filtered = bucketFilter ? items.filter((i) => i.bucket === bucketFilter) : items;
-    const bucketKeys = ["ack_breached", "needs_ack", "followup_overdue", "today", "hot_deals", "service_sla", "field_due", "collections"] as const;
+    const bucketKeys = [
+      "ack_breached",
+      "needs_ack",
+      "followup_overdue",
+      "today",
+      "close_due",
+      "hot_deals",
+      "service_sla",
+      "field_due",
+      "collections",
+    ] as const;
     const labels: Record<(typeof bucketKeys)[number], string> = {
       ack_breached: "Ack breached",
       needs_ack: "Needs ack",
       followup_overdue: "Overdue follow-ups",
       today: "Today",
+      close_due: "Close date due",
       hot_deals: "Hot deals",
       service_sla: "Service SLA",
       field_due: "Field visits due",
@@ -2397,6 +2504,7 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
       ...(await fireAutomation(deps, actor.tenantId, "followup.overdue", "sweep", "followup", { dry: true }, dryRun)),
       ...(await fireAutomation(deps, actor.tenantId, "service.sla_breach", "sweep", "service", { dry: true }, dryRun)),
       ...(await fireAutomation(deps, actor.tenantId, "ack.sla_breach", "sweep", "ack", { dry: true }, dryRun)),
+      ...(await fireAutomation(deps, actor.tenantId, "invoice.overdue", "sweep", "invoice", { dry: true }, dryRun)),
     ];
     const filtered = body.ruleId ? runs.filter((r) => r.ruleId === body.ruleId) : runs;
     res.json({ runs: filtered, dryRun });
@@ -2487,13 +2595,34 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
       { tenantId: actor.tenantId, qid: body.quotationId },
     );
     if (!quote) throw notFound("Quotation");
+    const nextStage = stageAfterLinkQuotation(normalizeOppStage(existing.stage));
     await exec(
       deps.db,
       `UPDATE ims_crm_opportunities SET primary_quotation_id = :qid, primary_quote_no = :qno,
-          stage = CASE WHEN stage IN ('qualify') THEN 'propose' ELSE stage END,
-          probability = CASE WHEN stage IN ('qualify') THEN 40 ELSE probability END
+          stage = :stage,
+          probability = CASE WHEN :stage <> stage THEN :prob ELSE probability END
        WHERE tenant_id = :tenantId AND id = :id`,
-      { qid: quote.id, qno: quote.quote_no, tenantId: actor.tenantId, id },
+      {
+        qid: quote.id,
+        qno: quote.quote_no,
+        stage: nextStage,
+        prob: OPP_STAGE_PROBABILITY[nextStage],
+        tenantId: actor.tenantId,
+        id,
+      },
+    );
+    await exec(
+      deps.db,
+      `INSERT INTO ims_crm_opportunity_activities (id, tenant_id, opportunity_id, kind, direction, summary, actor_user_id, actor_name)
+       VALUES (:id, :tenantId, :oppId, 'note', 'internal', :summary, :actorId, :actorName)`,
+      {
+        id: randomUUID(),
+        tenantId: actor.tenantId,
+        oppId: id,
+        summary: `Linked quotation ${quote.quote_no}${nextStage !== existing.stage ? ` · stage ${existing.stage} → ${nextStage}` : ""}`,
+        actorId: actor.userId,
+        actorName: actorName(actor),
+      },
     );
     const row = await one<Record<string, unknown>>(deps.db, `SELECT * FROM ims_crm_opportunities WHERE id = :id`, { id });
     res.json({ opportunity: await enrichOpp(deps, actor.tenantId, row!) });

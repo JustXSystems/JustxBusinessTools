@@ -25,6 +25,7 @@ import {
   type OpportunityStage,
 } from "@/lib/ims/crm";
 import { inr } from "@/lib/ims/format";
+import { imsQuotations } from "@/lib/ims/quotations";
 import { Loaded, PageHeader, RequirePerm, Stack, SubTabs, useIms, useImsAction, useImsData, useOpenIntent } from "../core";
 import { PartySelect } from "../shared/pickers";
 import { DocumentFlow } from "./DocumentFlow";
@@ -138,7 +139,13 @@ function OppDetail({
   const [nextAction, setNextAction] = useState("");
   const [nextFu, setNextFu] = useState("");
   const [note, setNote] = useState("");
+  const [linkingQuote, setLinkingQuote] = useState(false);
+  const [pickedQuoteId, setPickedQuoteId] = useState("");
   const state = useImsData(() => imsCrm.opportunities.get(id), [id]);
+  const quotesState = useImsData(
+    () => (linkingQuote ? imsQuotations.list() : Promise.resolve({ quotations: [] })),
+    [linkingQuote, id],
+  );
 
   useEffect(() => {
     if (!state.data) return;
@@ -177,6 +184,18 @@ function OppDetail({
                 <span className="ims-num ims-strong">{o.amount > 0 ? inr(o.amount) : "—"}</span>
                 <span className="ims-faint">{o.probability}% · {o.ownerName || "Unassigned"}</span>
               </div>
+              {o.nextAction ? (
+                <div className="ims-crm-desk-row" style={{ background: "color-mix(in srgb, #0d9488 8%, transparent)" }}>
+                  <div className="ims-strong" style={{ fontSize: 13 }}>
+                    Next: {o.nextAction}
+                  </div>
+                  {o.nextFollowUpAt ? (
+                    <div className="ims-faint" style={{ fontSize: 12 }}>
+                      Follow-up {o.nextFollowUpAt.slice(0, 10)}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
 
               {OPEN_OPP_STAGES.includes(o.stage) ? (
                 <FormGrid>
@@ -222,11 +241,11 @@ function OppDetail({
                 ) : null}
                 {o.quotationId ? (
                   <Button size="sm" variant="ghost" onClick={() => navigate("quotations", `open:${o.quotationId}`)}>
-                    Quotation
+                    Quotation {o.quoteNo || ""}
                   </Button>
                 ) : (
-                  <Button size="sm" variant="ghost" onClick={() => navigate("quotations")}>
-                    Link quote ↗
+                  <Button size="sm" variant="ghost" onClick={() => setLinkingQuote((v) => !v)}>
+                    {linkingQuote ? "Cancel link" : "Link quotation"}
                   </Button>
                 )}
                 {o.salesOrderId ? (
@@ -292,6 +311,50 @@ function OppDetail({
                   </>
                 ) : null}
               </div>
+
+              {linkingQuote && !o.quotationId ? (
+                <Stack gap={8}>
+                  <div className="ims-strong">Link quotation</div>
+                  <div className="ims-faint" style={{ fontSize: 12.5 }}>
+                    Pick a quote for this account — qualify advances to propose.
+                  </div>
+                  <select
+                    value={pickedQuoteId}
+                    onChange={(e) => setPickedQuoteId(e.target.value)}
+                    aria-label="Quotation"
+                    style={{ maxWidth: 420, padding: "8px 10px", borderRadius: 8, border: "1px solid var(--bos-border)" }}
+                  >
+                    <option value="">Select quotation…</option>
+                    {(quotesState.data?.quotations ?? [])
+                      .filter((q) => !o.partyId || !q.partyId || q.partyId === o.partyId)
+                      .slice(0, 80)
+                      .map((q) => (
+                        <option key={q.id} value={q.id}>
+                          {q.quoteNo} · {q.status} · {typeof q._grandTotal === "number" ? inr(q._grandTotal) : ""}
+                        </option>
+                      ))}
+                  </select>
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    disabled={busy === "linkq" || !pickedQuoteId}
+                    onClick={() =>
+                      void run(
+                        "linkq",
+                        () => imsCrm.linkQuotation(o.id, pickedQuoteId),
+                        { success: "Quotation linked" },
+                      ).then(() => {
+                        setLinkingQuote(false);
+                        setPickedQuoteId("");
+                        onChanged();
+                        state.reload();
+                      })
+                    }
+                  >
+                    {busy === "linkq" ? "Linking…" : "Link to opportunity"}
+                  </Button>
+                </Stack>
+              ) : null}
 
               <Stack gap={8}>
                 <div className="ims-strong">Log activity</div>

@@ -37,6 +37,7 @@ export type ActionDeskBucket =
   | "needs_ack"
   | "followup_overdue"
   | "today"
+  | "close_due"
   | "hot_deals"
   | "service_sla"
   | "field_due"
@@ -422,10 +423,11 @@ export const ACTION_DESK_BUCKET_META: Record<ActionDeskBucket, { label: string; 
   needs_ack: { label: "Needs ack", tone: "amber", order: 2 },
   followup_overdue: { label: "Overdue follow-ups", tone: "coral", order: 3 },
   today: { label: "Today", tone: "blue", order: 4 },
-  hot_deals: { label: "Hot deals", tone: "amber", order: 5 },
-  service_sla: { label: "Service SLA", tone: "coral", order: 6 },
-  field_due: { label: "Field visits due", tone: "emerald", order: 7 },
-  collections: { label: "Collections", tone: "coral", order: 8 },
+  close_due: { label: "Close date due", tone: "coral", order: 5 },
+  hot_deals: { label: "Hot deals", tone: "amber", order: 6 },
+  service_sla: { label: "Service SLA", tone: "coral", order: 7 },
+  field_due: { label: "Field visits due", tone: "emerald", order: 8 },
+  collections: { label: "Collections", tone: "coral", order: 9 },
 };
 
 export const DOCUMENT_FLOW_NODES: ReadonlyArray<{ key: DocumentFlowNodeKey; label: string; short: string }> = [

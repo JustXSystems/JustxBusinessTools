@@ -42,7 +42,9 @@ function DeskRow({ item, onOpen }: { item: ActionDeskItem; onOpen: () => void })
           waText={
             item.bucket === "collections"
               ? `Hello${item.partyName ? ` ${item.partyName}` : ""}, gentle reminder on ${item.title}${item.meta ? ` (${item.meta})` : ""}. Please confirm payment status.`
-              : `Hello, following up on ${item.title}.`
+              : item.bucket === "close_due"
+                ? `Hello${item.partyName ? ` ${item.partyName}` : ""}, checking in on ${item.title} — expected close is due. Shall we confirm the order?`
+                : `Hello, following up on ${item.title}.`
           }
         />
         {item.dueAt ? (
@@ -85,7 +87,7 @@ export function ActionDeskModule() {
     <Stack>
       <PageHeader
         title="Action Desk"
-        sub="WhatsApp-first daily queue — acknowledgements, follow-ups, hot deals, service, field and collections."
+        sub="WhatsApp-first daily queue — acknowledgements, follow-ups, close dates, hot deals, service, field and collections."
       />
       <Loaded state={analytics}>
         {(a) => (

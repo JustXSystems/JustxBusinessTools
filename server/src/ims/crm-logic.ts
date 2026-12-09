@@ -250,3 +250,93 @@ export function nextOppStageAfterBom(stage: OpportunityStage): OpportunityStage 
   if (stage === "propose") return "negotiate";
   return null;
 }
+
+/** Linking a quotation advances qualify → propose (ERP chain start). */
+export function stageAfterLinkQuotation(stage: OpportunityStage): OpportunityStage {
+  return stage === "qualify" ? "propose" : stage;
+}
+
+/** Expected-close classifier for Action Desk (YYYY-MM-DD). */
+export function classifyExpectedClose(
+  todayISO: string,
+  expectedClose: string | null | undefined,
+  stage: OpportunityStage,
+): "overdue" | "today" | null {
+  if (!OPEN_OPPORTUNITY_STAGES.has(stage)) return null;
+  const d = String(expectedClose ?? "").slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return null;
+  if (d < todayISO) return "overdue";
+  if (d === todayISO) return "today";
+  return null;
+}
+
+/** Stable round-robin over owner candidates (empty → null). */
+export function pickRoundRobinOwner(
+  candidates: ReadonlyArray<{ userId: number; name: string }>,
+  seed: string | number,
+): { userId: number; name: string } | null {
+  if (!candidates.length) return null;
+  const n = typeof seed === "number" ? seed : Math.abs(hashString(String(seed)));
+  return candidates[n % candidates.length] ?? null;
+}
+
+function hashString(s: string): number {
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
+  return h;
+}
+
+/** Dealer-native next-best-action hint from deal state (explainable, not opaque AI). */
+export function computeNextBestAction(input: {
+  stage: OpportunityStage;
+  quotationId?: string | null;
+  salesOrderId?: string | null;
+  bomId?: string | null;
+  nextFollowUpAt?: string | null;
+  expectedClose?: string | null;
+  todayISO: string;
+  amount?: number;
+}): { action: string; reason: string } {
+  const stage = normalizeOppStage(input.stage);
+  if (stage === "won") {
+    if (!input.salesOrderId && !input.bomId) {
+      return { action: "Create draft SO or BOM", reason: "Deal won — convert to ERP document." };
+    }
+    return { action: "Track delivery / invoice", reason: "Won deal — push cash & stock chain." };
+  }
+  if (stage === "lost") return { action: "Archive / learn", reason: "Closed lost." };
+
+  const close = classifyExpectedClose(input.todayISO, input.expectedClose, stage);
+  if (close === "overdue") {
+    return { action: "Chase expected close", reason: "Close date slipped — call or WhatsApp today." };
+  }
+  if (close === "today") {
+    return { action: "Close or re-date", reason: "Expected close is today." };
+  }
+
+  const fu = String(input.nextFollowUpAt ?? "").slice(0, 10);
+  if (fu && fu < input.todayISO) {
+    return { action: "Complete overdue follow-up", reason: "Follow-up date passed." };
+  }
+
+  if (!input.quotationId && (stage === "qualify" || stage === "propose")) {
+    return { action: "Link or create quotation", reason: "No commercial proposal on the deal yet." };
+  }
+  if (stage === "propose" || stage === "negotiate") {
+    return { action: "Follow up on quote", reason: "Keep pressure on the buying committee." };
+  }
+  if (stage === "verbal_commit") {
+    return { action: "Mark won → draft SO", reason: "Verbal commit — convert to cash path." };
+  }
+  return { action: "Qualify buying committee", reason: "Confirm need, budget, and decision role." };
+}
+
+/** Count lit vs empty document-flow nodes (coverage helper for tests/analytics). */
+export function documentFlowCoverage(nodes: ReadonlyArray<DocumentFlowNode>): {
+  total: number;
+  lit: number;
+  keysLit: DocumentFlowNodeKey[];
+} {
+  const lit = nodes.filter((n) => n.status === "done" || n.status === "active");
+  return { total: nodes.length, lit: lit.length, keysLit: lit.map((n) => n.key) };
+}
