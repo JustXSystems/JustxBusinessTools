@@ -172,7 +172,7 @@ Existing `enquiries` / `quotations` / `field` / `receivables` / `sales` / `bom` 
 - [x] W12: Owner digest · soft duplicate suggestions · automation email via host.sendEmail
 - [x] W13: Hard role gate (settings) · confirmed account merge · digest push notify
 
-**GitHub:** Epic #245 · W1–W12 #246–#257 · W13 #258
+**GitHub:** Epic #245 · W1–W12 #246–#257 · W13 #258 · W14 #259
 
 ---
 
