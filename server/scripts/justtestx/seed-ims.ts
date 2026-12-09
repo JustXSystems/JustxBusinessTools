@@ -949,7 +949,7 @@ export async function assessJustTestXImsCoverage(tenantId: number): Promise<{
   );
   const hasSettings = Boolean(settings[0]);
   const complete =
-    hasSettings && invoices >= 80 && crmAccounts >= 8 && crmOpportunities >= 10 && crmContacts >= 10;
+    hasSettings && invoices >= 80 && crmAccounts >= 40 && crmOpportunities >= 80 && crmContacts >= 80;
   return { hasSettings, invoices, crmAccounts, crmOpportunities, crmContacts, complete };
 }
 

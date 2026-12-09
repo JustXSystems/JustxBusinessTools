@@ -1,12 +1,11 @@
 /**
- * JustTestX IMS CRM suite seeder — Accounts, Contacts, Opportunities, Service,
- * Automation, enquiry `won`, Document Flow links, Action Desk scenario coverage.
- *
- * Runs after the 2-year ERP world + modern commercial overlay so every CRM screen
- * has realistic rows across stages, tiers, lifecycles, SLA states, and ERP links.
+ * JustTestX IMS CRM suite seeder — high-volume, scenario-dense pack so every CRM
+ * screen (Accounts, Contacts, Opportunities, Action Desk, Service, Automation,
+ * Customer 360, Enquiries won) looks like a busy dealer pipeline.
  */
 import type { PoolConnection } from "mysql2/promise";
 import { normalizePhone } from "../../src/ims/crm-logic.js";
+import { computeTotals } from "../../src/ims/logic.js";
 import { DEFAULT_IMS_MODULE_CONFIGS } from "../../src/ims/module-configs.js";
 import { addDays, exec, formatDocNo, q, tid } from "./lib.js";
 import {
@@ -17,6 +16,7 @@ import {
   OWNER_NAME,
   partyId,
   type FieldStaff,
+  type ImsParty,
 } from "./ims-scenario.js";
 
 type Counts = Record<string, number>;
@@ -44,10 +44,106 @@ const INDUSTRIES = [
   "IT Services",
   "Government",
   "Hospitality",
+  "Real Estate",
+  "Pharma",
+  "Automotive",
 ] as const;
 
-/** Soft-duplicate of Cascade for Accounts → Duplicates UI (same GSTIN). */
+const CITIES: Array<{ city: string; state: string; stateCode: string }> = [
+  { city: "Bengaluru", state: "Karnataka", stateCode: "29" },
+  { city: "Mysuru", state: "Karnataka", stateCode: "29" },
+  { city: "Hubballi", state: "Karnataka", stateCode: "29" },
+  { city: "Mangaluru", state: "Karnataka", stateCode: "29" },
+  { city: "Mumbai", state: "Maharashtra", stateCode: "27" },
+  { city: "Pune", state: "Maharashtra", stateCode: "27" },
+  { city: "Chennai", state: "Tamil Nadu", stateCode: "33" },
+  { city: "Coimbatore", state: "Tamil Nadu", stateCode: "33" },
+  { city: "Hyderabad", state: "Telangana", stateCode: "36" },
+  { city: "Ahmedabad", state: "Gujarat", stateCode: "24" },
+  { city: "New Delhi", state: "Delhi", stateCode: "07" },
+  { city: "Jaipur", state: "Rajasthan", stateCode: "08" },
+];
+
+const FIRST = ["Ananya", "Vikram", "Neha", "Rahul", "Priya", "Sanjay", "Meera", "Arjun", "Kavita", "Imran", "Suresh", "Deepa", "Harish", "Nidhi", "Karthik", "Asha", "Ramesh", "Latha", "Omar", "Sister"];
+const LAST = ["Rao", "Sethi", "Iyer", "Menon", "Desai", "Kapoor", "Joshi", "Patel", "Nair", "Qureshi", "Balan", "Rajan", "Shah", "Site", "Pixel", "Bright", "Krishnan", "Farooq", "Thomas", "Kumar"];
+const ROLES = ["champion", "economic", "technical", "user", "gatekeeper"] as const;
+const STAGES = ["qualify", "propose", "negotiate", "verbal_commit", "won", "lost"] as const;
+const CHANNELS = ["whatsapp", "phone", "email", "portal", "walk_in", "field"] as const;
+const TICKET_STATUSES = ["open", "in_progress", "waiting", "resolved", "closed"] as const;
+const PRIORITIES = ["low", "normal", "high", "urgent"] as const;
+const SOURCES = ["whatsapp", "phone", "website", "email", "referral", "campaign", "partner", "walk_in", "marketplace", "social", "other"] as const;
+const LOST_REASONS = ["Price / budget mismatch", "Went with competitor", "Project deferred", "No budget this FY", "Scope changed", "Unresponsive"];
+
 const SOFT_DUP_KEY = "cascade_dup";
+
+/** Extra mid-market + enterprise customers for a dense Accounts book. */
+function buildExtraCustomers(): ImsParty[] {
+  const names = [
+    "Aether Solar EPC",
+    "Beacon Hospitals Group",
+    "Cedar Malls Pvt Ltd",
+    "Delta Warehousing Co",
+    "Evergreen Schools Trust",
+    "Falcon Auto Components",
+    "Glacier Cold Chain",
+    "Horizon Hotels India",
+    "Indigo Pharma Labs",
+    "Jade Realty Developers",
+    "Kite Digital Parks",
+    "Lotus Co-working Spaces",
+    "Maple Textile Mills",
+    "Nimbus Cloud DC",
+    "Orbit Metro Rail Stores",
+    "Prism Glass Works",
+    "Quartz Minerals Ltd",
+    "Riverfront Convention",
+    "Summit Ski Resorts",
+    "Tide Marine Services",
+    "Umbra Security Systems",
+    "Vortex Wind Energy",
+    "Willow Senior Care",
+    "Xylon Furniture Mart",
+    "Yellow Cab Fleet Ops",
+    "Zephyr Airport Retail",
+    "Acme Switchgear Traders",
+    "Bolt Electricals Hubli",
+    "Circuit Bazaar Online",
+    "Dynasty Lighting Gallery",
+    "Ember Kitchen Equipment",
+    "Forge Industrial Park",
+    "Granite Data Centers",
+    "Helix Biotech Campus",
+    "Ivory Banquet Halls",
+    "Juniper Agro Mandi",
+    "Karma Yoga Retreats",
+    "Lumen Smart Cities",
+    "Monarch Multiplexes",
+    "Nova Battery Recycling",
+  ];
+  return names.map((name, i) => {
+    const loc = CITIES[i % CITIES.length]!;
+    const key = `xcust${String(i + 1).padStart(2, "0")}`;
+    const gstin =
+      i % 7 === 0
+        ? null
+        : `${loc.stateCode}${name.replace(/[^A-Z]/gi, "").slice(0, 5).toUpperCase().padEnd(5, "X")}${String(1000 + i)}F1Z${i % 9}`;
+    return {
+      key,
+      kind: "customer" as const,
+      name,
+      contact: `${FIRST[i % FIRST.length]} ${LAST[i % LAST.length]}`,
+      mobile: `+91 98${String(40000000 + i * 137).slice(0, 8)}`,
+      email: `crm.${key}@justtestx.example`,
+      gstin,
+      city: loc.city,
+      state: loc.state,
+      stateCode: loc.stateCode,
+      creditLimit: 50_000 + (i % 10) * 75_000,
+      terms: [7, 15, 21, 30, 45, 60][i % 6]!,
+      tags: i % 5 === 0 ? "enterprise,ams" : i % 3 === 0 ? "dealer" : "commercial",
+    };
+  });
+}
 
 export async function seedImsCrmModules(
   conn: PoolConnection,
@@ -62,8 +158,10 @@ export async function seedImsCrmModules(
   const t = tenantId;
   const biz = IMS_SETTINGS.businessName;
   const ownerPool = fieldStaff.map((s) => s.userId);
+  const extraCustomers = buildExtraCustomers();
+  const allCustomers: ImsParty[] = [...IMS_CUSTOMERS, ...extraCustomers];
 
-  // ── CRM Settings (all modules on, dealer gates enabled) ───────────────────
+  // ── CRM Settings (all modules on) ─────────────────────────────────────────
   const crmCfg = {
     ...DEFAULT_IMS_MODULE_CONFIGS.crm,
     enabled: true,
@@ -89,7 +187,7 @@ export async function seedImsCrmModules(
   );
   bump("crm_settings");
 
-  // ── Soft-duplicate party (Accounts merge / duplicates screen) ─────────────
+  // Soft-duplicate Cascade for merge UI
   const cascade = IMS_CUSTOMERS.find((c) => c.key === "cascade")!;
   await exec(
     conn,
@@ -120,95 +218,55 @@ export async function seedImsCrmModules(
   );
   bump("crm_soft_dup_party");
 
-  // Overdue AR parties → at_risk; others get lifecycle mix
-  const overdueParties = await q(
-    conn,
-    `SELECT DISTINCT customer_id AS id
-     FROM ims_invoices
-     WHERE tenant_id = :t AND status = 'issued'
-       AND grand_total - amount_paid > 0.005
-       AND due_date < DATE_SUB(:today, INTERVAL 30 DAY)
-       AND customer_id IS NOT NULL
-     LIMIT 40`,
-    { t, today: IMS_TODAY },
-  );
-  const overdueSet = new Set(overdueParties.map((r) => String(r.id)));
+  // Extra customer parties
+  for (const p of extraCustomers) {
+    await exec(
+      conn,
+      `INSERT INTO ims_parties
+        (id, tenant_id, kind, name, contact_person, mobile, email, gstin, address, city, state, state_code,
+         payment_terms_days, credit_limit, opening_balance, tags, notes, active, created_by)
+       VALUES
+        (:id, :t, :kind, :name, :contact, :mobile, :email, :gstin, :address, :city, :state, :stateCode,
+         :terms, :creditLimit, 0, :tags, 'JustTestX CRM high-volume account', 1, :userId)
+       ON DUPLICATE KEY UPDATE name = VALUES(name), mobile = VALUES(mobile), email = VALUES(email), active = 1`,
+      {
+        id: partyId(p.key),
+        t,
+        kind: p.kind,
+        name: p.name,
+        contact: p.contact,
+        mobile: p.mobile,
+        email: p.email,
+        gstin: p.gstin,
+        address: `${p.city}, ${p.state}`,
+        city: p.city,
+        state: p.state,
+        stateCode: p.stateCode,
+        terms: p.terms,
+        creditLimit: p.creditLimit,
+        tags: p.tags,
+        userId: ownerUserId,
+      },
+    );
+    bump("crm_extra_parties");
+  }
 
-  const lifecycleByKey: Record<string, "prospect" | "active" | "at_risk" | "churned"> = {
-    pixel: "prospect",
-    cashmh: "prospect",
-    cascade: "active",
-    meridian: "active",
-    bluepeak: "active",
-    northwind: "active",
-    oriole: "active",
-    harbor: "active",
-    zenith: "at_risk",
-    bright: "active",
-    spark: "active",
-    netzone: "active",
-    govt: "active",
-    [SOFT_DUP_KEY]: "prospect",
-  };
-  // Force one churned account with no recent commercial intent
-  lifecycleByKey.cashmh = "churned";
-
-  const tierByKey: Record<string, "A" | "B" | "C"> = {
-    cascade: "A",
-    meridian: "A",
-    bluepeak: "A",
-    northwind: "A",
-    govt: "A",
-    oriole: "B",
-    harbor: "B",
-    zenith: "B",
-    bright: "B",
-    spark: "B",
-    netzone: "C",
-    pixel: "C",
-    cashmh: "C",
-    [SOFT_DUP_KEY]: "C",
-  };
-
-  const allCustomers = [
-    ...IMS_CUSTOMERS,
-    {
-      key: SOFT_DUP_KEY,
-      kind: "customer" as const,
-      name: "Cascade Fintech Private Limited",
-      contact: cascade.contact,
-      mobile: cascade.mobile,
-      email: cascade.email,
-      gstin: cascade.gstin,
-      city: cascade.city,
-      state: cascade.state,
-      stateCode: cascade.stateCode,
-      creditLimit: 50_000,
-      terms: 30,
-      tags: "duplicate,crm",
-    },
-  ];
-
-  // Cascade Mysuru branch as child of Cascade HQ (hierarchy)
+  const forceAtRiskKeys = new Set(["zenith", "netzone", "spark", "xcust05", "xcust12", "xcust21"]);
+  const forceChurned = new Set(["cashmh", "xcust28"]);
+  const forceProspect = new Set(["pixel", "xcust01", "xcust02", "xcust03", SOFT_DUP_KEY]);
   const parentCascadeId = partyId("cascade");
 
-  // Only a subset become at_risk from AR (keep healthy `active` accounts for Accounts filters).
-  const forceAtRiskKeys = new Set(["zenith", "netzone", "spark"]);
-  for (let i = 0; i < allCustomers.length; i++) {
-    const c = allCustomers[i]!;
-    const pid = partyId(c.key);
-    let lifecycle = lifecycleByKey[c.key] ?? "active";
-    if (
-      (forceAtRiskKeys.has(c.key) || overdueSet.has(pid)) &&
-      (lifecycleByKey[c.key] === "at_risk" || forceAtRiskKeys.has(c.key)) &&
-      lifecycle !== "churned" &&
-      lifecycle !== "prospect"
-    ) {
-      lifecycle = "at_risk";
-    }
-    const tier = tierByKey[c.key] ?? (i % 3 === 0 ? "A" : i % 3 === 1 ? "B" : "C");
-    const industry = INDUSTRIES[i % INDUSTRIES.length]!;
-    const parentId = c.key === SOFT_DUP_KEY ? parentCascadeId : null;
+  const accountKeys = [...allCustomers.map((c) => c.key), SOFT_DUP_KEY];
+  for (let i = 0; i < accountKeys.length; i++) {
+    const key = accountKeys[i]!;
+    const c = key === SOFT_DUP_KEY
+      ? { ...cascade, key: SOFT_DUP_KEY, name: "Cascade Fintech Private Limited" }
+      : allCustomers.find((x) => x.key === key)!;
+    let lifecycle: "prospect" | "active" | "at_risk" | "churned" = "active";
+    if (forceChurned.has(key)) lifecycle = "churned";
+    else if (forceProspect.has(key)) lifecycle = "prospect";
+    else if (forceAtRiskKeys.has(key)) lifecycle = "at_risk";
+    const tier: "A" | "B" | "C" = i % 5 === 0 ? "A" : i % 3 === 0 ? "C" : "B";
     await exec(
       conn,
       `INSERT INTO ims_crm_accounts
@@ -221,215 +279,352 @@ export async function seedImsCrmModules(
          parent_party_id = VALUES(parent_party_id), lifecycle_stage = VALUES(lifecycle_stage),
          annual_revenue = VALUES(annual_revenue), employee_band = VALUES(employee_band), notes = VALUES(notes)`,
       {
-        partyId: pid,
+        partyId: partyId(key),
         t,
-        industry,
-        website: `https://${c.key.replace(/_/g, "")}.example`,
+        industry: INDUSTRIES[i % INDUSTRIES.length],
+        website: `https://${key.replace(/_/g, "")}.example`,
         tier,
-        parentId,
+        parentId: key === SOFT_DUP_KEY || key === "xcust01" ? parentCascadeId : null,
         lifecycle,
-        revenue: tier === "A" ? 5_00_00_000 + i * 10_00_000 : tier === "B" ? 80_00_000 + i * 2_00_000 : 12_00_000,
-        band: tier === "A" ? "200-500" : tier === "B" ? "50-200" : "1-50",
-        notes: `JustTestX CRM account · ${lifecycle} · tier ${tier}`,
+        revenue: tier === "A" ? 8_00_00_000 + i * 5_00_000 : tier === "B" ? 1_20_00_000 + i * 2_00_000 : 25_00_000 + i * 50_000,
+        band: tier === "A" ? "500+" : tier === "B" ? "50-200" : "1-50",
+        notes: `JustTestX CRM · ${lifecycle} · tier ${tier}`,
       },
     );
     bump("crm_accounts");
   }
 
-  // ── Contacts (buying committee per major account) ─────────────────────────
-  type ContactDef = {
-    key: string;
-    partyKey: string;
-    name: string;
-    title: string;
-    role: "champion" | "economic" | "technical" | "user" | "gatekeeper";
-    phone: string;
-    email: string;
-    primary?: boolean;
-    wa?: boolean;
-    active?: boolean;
-  };
-
-  const contactDefs: ContactDef[] = [
-    // Cascade — full committee (Mark Won hard gate)
-    { key: "ct-cascade-champ", partyKey: "cascade", name: "Ananya Rao", title: "Head of Facilities", role: "champion", phone: "+91 98450 88001", email: "ananya.rao@cascadefintech.example", primary: true },
-    { key: "ct-cascade-econ", partyKey: "cascade", name: "Vikram Sethi", title: "CFO", role: "economic", phone: "+91 98450 88002", email: "vikram.sethi@cascadefintech.example" },
-    { key: "ct-cascade-tech", partyKey: "cascade", name: "Neha Iyer", title: "IT Architect", role: "technical", phone: "+91 98450 88003", email: "neha.iyer@cascadefintech.example" },
-    { key: "ct-cascade-user", partyKey: "cascade", name: "Rahul Menon", title: "Site Engineer", role: "user", phone: "+91 98450 88004", email: "rahul.menon@cascadefintech.example", wa: false },
-    { key: "ct-cascade-gate", partyKey: "cascade", name: "Priya Desai", title: "EA to CFO", role: "gatekeeper", phone: "+91 98450 88005", email: "priya.desai@cascadefintech.example" },
-    // Meridian
-    { key: "ct-meridian-champ", partyKey: "meridian", name: "Sanjay Kapoor", title: "Store Ops Lead", role: "champion", phone: "+91 98450 88101", email: "sanjay@meridianretail.example", primary: true },
-    { key: "ct-meridian-econ", partyKey: "meridian", name: "Latha Krishnan", title: "Purchase Head", role: "economic", phone: "+91 98450 88102", email: "latha@meridianretail.example" },
-    { key: "ct-meridian-tech", partyKey: "meridian", name: "Omar Farooq", title: "Network Admin", role: "technical", phone: "+91 98450 88103", email: "omar@meridianretail.example" },
-    // BluePeak (IGST)
-    { key: "ct-bluepeak-champ", partyKey: "bluepeak", name: "Meera Joshi", title: "Projects Director", role: "champion", phone: "+91 98200 88201", email: "meera@bluepeak.example", primary: true },
-    { key: "ct-bluepeak-econ", partyKey: "bluepeak", name: "Arjun Patel", title: "Finance Controller", role: "economic", phone: "+91 98200 88202", email: "arjun@bluepeak.example" },
-    // Northwind
-    { key: "ct-northwind-champ", partyKey: "northwind", name: "Dr. Kavita Nair", title: "Facilities CIO", role: "champion", phone: "+91 98100 88301", email: "kavita@northwind.example", primary: true },
-    { key: "ct-northwind-tech", partyKey: "northwind", name: "Imran Qureshi", title: "Biomedical Engg", role: "technical", phone: "+91 98100 88302", email: "imran@northwind.example" },
-    // Oriole
-    { key: "ct-oriole-champ", partyKey: "oriole", name: "Suresh Balan", title: "Plant IT Head", role: "champion", phone: "+91 98400 88401", email: "suresh@oriole.example", primary: true },
-    { key: "ct-oriole-econ", partyKey: "oriole", name: "Deepa Rajan", title: "Commercial Manager", role: "economic", phone: "+91 98400 88402", email: "deepa@oriole.example" },
-    // Harbor
-    { key: "ct-harbor-champ", partyKey: "harbor", name: "Sister Mary Thomas", title: "Admin Trustee", role: "champion", phone: "+91 98450 88501", email: "admin@harboredu.example", primary: true },
-    // Zenith (at_risk)
-    { key: "ct-zenith-champ", partyKey: "zenith", name: "Harish Patel", title: "Ops Manager", role: "champion", phone: "+91 98250 88601", email: "harish@zenithagri.example", primary: true },
-    { key: "ct-zenith-econ", partyKey: "zenith", name: "Nidhi Shah", title: "Accounts", role: "economic", phone: "+91 98250 88602", email: "nidhi@zenithagri.example" },
-    // Bright / Spark / Netzone / Pixel / Govt
-    { key: "ct-bright-owner", partyKey: "bright", name: "Ramesh Bright", title: "Owner", role: "economic", phone: "+91 98450 20001", email: "orders@brighthomes.example", primary: true },
-    { key: "ct-spark-lead", partyKey: "spark", name: "Karthik Site", title: "Site Lead", role: "champion", phone: "+91 98450 20002", email: "po@sparkline.example", primary: true },
-    { key: "ct-netzone-buy", partyKey: "netzone", name: "Purchase Desk", title: "Buyer", role: "user", phone: "+91 98450 20003", email: "buy@netzone.example", primary: true },
-    { key: "ct-pixel-studio", partyKey: "pixel", name: "Asha Pixel", title: "Studio Lead", role: "champion", phone: "+91 98450 88701", email: "asha@pixelforge.example", primary: true },
-    { key: "ct-govt-indent", partyKey: "govt", name: "Indent Officer", title: "Stores Officer", role: "gatekeeper", phone: "+91 80 2222 3000", email: "stores@pwd.example", primary: true },
-    { key: "ct-govt-eng", partyKey: "govt", name: "EE Electrical", title: "Executive Engineer", role: "economic", phone: "+91 98450 88801", email: "ee.electrical@pwd.example" },
-    // Inactive contact (soft-deleted)
-    { key: "ct-cascade-old", partyKey: "cascade", name: "Legacy Contact", title: "Ex-AP", role: "user", phone: "+91 98450 88999", email: "legacy@cascadefintech.example", active: false },
-  ];
-
+  // ── Contacts — buying committee for every account ─────────────────────────
   const contactIds = new Map<string, string>();
-  for (const cd of contactDefs) {
-    const id = tid(`ims:crm:contact:${cd.key}`);
-    contactIds.set(cd.key, id);
-    await exec(
-      conn,
-      `INSERT INTO ims_crm_contacts
-        (id, tenant_id, party_id, full_name, title, decision_role, phone, phone_norm, email,
-         whatsapp_opt_in, is_primary, active, notes, created_by_user_id, created_by_name)
-       VALUES
-        (:id, :t, :partyId, :name, :title, :role, :phone, :phoneNorm, :email,
-         :wa, :primary, :active, :notes, :uid, :uname)
-       ON DUPLICATE KEY UPDATE
-         full_name = VALUES(full_name), decision_role = VALUES(decision_role),
-         is_primary = VALUES(is_primary), active = VALUES(active), whatsapp_opt_in = VALUES(whatsapp_opt_in)`,
-      {
-        id,
-        t,
-        partyId: partyId(cd.partyKey),
-        name: cd.name,
-        title: cd.title,
-        role: cd.role,
-        phone: cd.phone,
-        phoneNorm: normalizePhone(cd.phone),
-        email: cd.email,
-        wa: cd.wa === false ? 0 : 1,
-        primary: cd.primary ? 1 : 0,
-        active: cd.active === false ? 0 : 1,
-        notes: "JustTestX CRM contact",
-        uid: ownerUserId,
-        uname: OWNER_NAME,
-      },
-    );
-    bump("crm_contacts");
+  const primaryByParty = new Map<string, string>();
+  for (let pi = 0; pi < accountKeys.length; pi++) {
+    const pKey = accountKeys[pi]!;
+    const committeeCount = pKey === "cascade" || pKey === "meridian" || pKey === "govt" ? 5 : 2 + (pi % 3);
+    for (let ci = 0; ci < committeeCount; ci++) {
+      const role = ROLES[ci % ROLES.length]!;
+      const cKey = `ct-${pKey}-${role}-${ci}`;
+      const id = tid(`ims:crm:contact:${cKey}`);
+      contactIds.set(cKey, id);
+      const isPrimary = ci === 0;
+      if (isPrimary) primaryByParty.set(pKey, id);
+      const phone = `+91 9${String(800000000 + pi * 17 + ci * 3).slice(0, 9)}`;
+      await exec(
+        conn,
+        `INSERT INTO ims_crm_contacts
+          (id, tenant_id, party_id, full_name, title, decision_role, phone, phone_norm, email,
+           whatsapp_opt_in, is_primary, active, notes, created_by_user_id, created_by_name)
+         VALUES
+          (:id, :t, :partyId, :name, :title, :role, :phone, :phoneNorm, :email,
+           :wa, :primary, :active, :notes, :uid, :uname)
+         ON DUPLICATE KEY UPDATE
+           full_name = VALUES(full_name), decision_role = VALUES(decision_role),
+           is_primary = VALUES(is_primary), active = VALUES(active)`,
+        {
+          id,
+          t,
+          partyId: partyId(pKey),
+          name: `${FIRST[(pi + ci) % FIRST.length]} ${LAST[(pi * 3 + ci) % LAST.length]}`,
+          title:
+            role === "economic"
+              ? "CFO / Purchase Head"
+              : role === "champion"
+                ? "Facilities / Ops Lead"
+                : role === "technical"
+                  ? "IT / Plant Engineer"
+                  : role === "gatekeeper"
+                    ? "EA / Indent Desk"
+                    : "End User",
+          role,
+          phone,
+          phoneNorm: normalizePhone(phone),
+          email: `${role}.${pKey}.${ci}@justtestx.example`,
+          wa: ci === 3 ? 0 : 1,
+          primary: isPrimary ? 1 : 0,
+          active: pKey === "cascade" && ci === 4 ? 0 : 1,
+          notes: "JustTestX CRM contact",
+          uid: ownerUserId,
+          uname: OWNER_NAME,
+        },
+      );
+      bump("crm_contacts");
+    }
   }
 
-  // ── Pull existing ERP docs for Document Flow links ────────────────────────
+  // ── ERP docs for Document Flow links ──────────────────────────────────────
+  const items = await q(
+    conn,
+    `SELECT id, sku, name, unit, hsn, selling_price AS sell_price, gst_rate FROM ims_items WHERE tenant_id = :t AND active = 1 ORDER BY sku LIMIT 24`,
+    { t },
+  );
   const quotes = await q(
     conn,
     `SELECT id, quote_no AS doc_no, party_id, status, grand_total, quote_date
-     FROM ims_quotations WHERE tenant_id = :t ORDER BY quote_date DESC LIMIT 40`,
+     FROM ims_quotations WHERE tenant_id = :t ORDER BY quote_date DESC LIMIT 80`,
     { t },
   );
   const sos = await q(
     conn,
     `SELECT id, so_no AS doc_no, customer_id, status, grand_total, order_date
-     FROM ims_sales_orders WHERE tenant_id = :t ORDER BY order_date DESC LIMIT 20`,
+     FROM ims_sales_orders WHERE tenant_id = :t ORDER BY order_date DESC LIMIT 40`,
     { t },
   );
   const invoices = await q(
     conn,
     `SELECT id, invoice_no AS doc_no, customer_id, status, grand_total, invoice_date, amount_paid
-     FROM ims_invoices WHERE tenant_id = :t AND status = 'issued' ORDER BY invoice_date DESC LIMIT 40`,
+     FROM ims_invoices WHERE tenant_id = :t AND status = 'issued' ORDER BY invoice_date DESC LIMIT 120`,
     { t },
   );
-  const enquiries = await q(
+  let enquiries = await q(
     conn,
     `SELECT id, enquiry_no, stage, party_id, subject, estimated_value, owner_user_id, owner_name,
             primary_quotation_id, primary_quote_no, customer_company
-     FROM ims_enquiries WHERE tenant_id = :t ORDER BY created_at DESC LIMIT 40`,
+     FROM ims_enquiries WHERE tenant_id = :t ORDER BY created_at DESC LIMIT 120`,
     { t },
   );
 
-  // ── Opportunities across all stages + Action Desk buckets ─────────────────
-  type OppDef = {
-    key: string;
-    partyKey: string;
-    contactKey?: string;
-    stage: "qualify" | "propose" | "negotiate" | "verbal_commit" | "won" | "lost";
-    name: string;
-    amount: number;
-    daysAgo: number;
-    closeOffset: number;
-    enquiryIdx?: number;
-    quoteIdx?: number;
-    soIdx?: number;
-    invIdx?: number;
-    followUpOffset?: number;
-    nextAction?: string;
-    lostReason?: string;
-    hot?: boolean;
-  };
+  // ── Bulk quotations (Quotations CRM tab density) ──────────────────────────
+  const quoteStatuses = ["draft", "sent", "approved", "rejected", "sent", "approved"] as const;
+  for (let i = 0; i < 48; i++) {
+    const cust = allCustomers[i % allCustomers.length]!;
+    const daysAgo = 3 + (i % 400);
+    const qDate = addDays(IMS_TODAY, -daysAgo);
+    const qId = tid(`ims:crm:quote:bulk:${i}`);
+    const quoteNo = formatDocNo(biz, "QT", qDate, 100 + i);
+    const it1 = items[i % Math.max(1, items.length)];
+    const it2 = items[(i + 5) % Math.max(1, items.length)];
+    const lines = [
+      {
+        itemId: it1?.id ?? null,
+        sku: String(it1?.sku ?? "SKU"),
+        name: String(it1?.name ?? "LED Panel"),
+        hsn: String(it1?.hsn ?? "9405"),
+        unit: String(it1?.unit ?? "pcs"),
+        qty: 8 + (i % 20),
+        rate: Number(it1?.sell_price ?? 2500),
+        discountPct: i % 4 === 0 ? 5 : 0,
+        gstRate: Number(it1?.gst_rate ?? 18),
+      },
+      {
+        itemId: it2?.id ?? null,
+        sku: String(it2?.sku ?? "SKU2"),
+        name: String(it2?.name ?? "Cable"),
+        hsn: String(it2?.hsn ?? "8544"),
+        unit: String(it2?.unit ?? "coil"),
+        qty: 2 + (i % 8),
+        rate: Number(it2?.sell_price ?? 4800),
+        discountPct: 0,
+        gstRate: Number(it2?.gst_rate ?? 18),
+      },
+    ];
+    const intra = cust.stateCode === "29";
+    const totals = computeTotals(lines, intra, true);
+    const status = quoteStatuses[i % quoteStatuses.length]!;
+    await exec(
+      conn,
+      `INSERT INTO ims_quotations
+        (id, tenant_id, quote_no, revision, parent_quote_id, category, engagement, status,
+         quote_date, valid_until, follow_up_date, party_id, customer_name, customer_company,
+         customer_city, customer_state, customer_gstin, customer_phone, customer_email, customer_address,
+         subtotal, discount_total, taxable, cgst, sgst, igst, total_gst, buyback_less, round_off, grand_total,
+         lines_json, extra_charge_json, display_json, notes, history_json,
+         prepared_by, prepared_by_phone, prepared_by_email, created_by_user_id, approval_token,
+         finance_sent, approved_at, approved_by, rejected_at, rejected_by)
+       VALUES
+        (:id, :t, :quoteNo, 1, NULL, :cat, :eng, :status,
+         :qDate, :validUntil, :followUp, :partyId, :cName, :cCompany,
+         :cCity, :cState, :cGstin, :cPhone, :cEmail, :cAddr,
+         :subtotal, :disc, :taxable, :cgst, :sgst, :igst, :totalGst, 0, :roundOff, :grandTotal,
+         :linesJson, '[]', '{}', :notes, '[]',
+         :prepBy, :prepPhone, :prepEmail, :uid, :token,
+         0, :appAt, :appBy, :rejAt, :rejBy)
+       ON DUPLICATE KEY UPDATE status = VALUES(status), grand_total = VALUES(grand_total)`,
+      {
+        id: qId,
+        t,
+        quoteNo,
+        cat: ["solar", "ups", "lighting", "networking", "switchgear"][i % 5],
+        eng: i % 3 === 0 ? "epc" : "sale",
+        status,
+        qDate,
+        validUntil: addDays(qDate, 15),
+        followUp: status === "sent" ? addDays(IMS_TODAY, i % 2 === 0 ? -1 : 2) : null,
+        partyId: partyId(cust.key),
+        cName: cust.contact,
+        cCompany: cust.name,
+        cCity: cust.city,
+        cState: cust.state,
+        cGstin: cust.gstin,
+        cPhone: cust.mobile,
+        cEmail: cust.email,
+        cAddr: `${cust.city}, ${cust.state}`,
+        subtotal: totals.subtotal,
+        disc: totals.discountTotal,
+        taxable: totals.taxable,
+        cgst: totals.cgst,
+        sgst: totals.sgst,
+        igst: totals.igst,
+        totalGst: totals.taxTotal,
+        roundOff: totals.roundOff,
+        grandTotal: totals.grandTotal,
+        linesJson: JSON.stringify(lines),
+        notes: "JustTestX CRM bulk quotation",
+        prepBy: OWNER_NAME,
+        prepPhone: IMS_SETTINGS.phone,
+        prepEmail: IMS_SETTINGS.email,
+        uid: ownerUserId,
+        token: tid(`ims:crm:qtoken:${i}`).replace(/-/g, "").slice(0, 32),
+        appAt: status === "approved" ? mysqlDt(addDays(qDate, 2), 14, 0) : null,
+        appBy: status === "approved" ? OWNER_NAME : null,
+        rejAt: status === "rejected" ? mysqlDt(addDays(qDate, 3), 11, 0) : null,
+        rejBy: status === "rejected" ? "Customer" : null,
+      },
+    );
+    bump("crm_quotations");
+    quotes.push({ id: qId, doc_no: quoteNo, party_id: partyId(cust.key), status, grand_total: totals.grandTotal, quote_date: qDate });
+  }
 
-  const oppDefs: OppDef[] = [
-    // Open pipeline
-    { key: "opp-qualify-1", partyKey: "pixel", contactKey: "ct-pixel-studio", stage: "qualify", name: "PixelForge studio UPS refresh", amount: 85_000, daysAgo: 12, closeOffset: 25, followUpOffset: -2, nextAction: "Qualify budget with champion" },
-    { key: "opp-qualify-2", partyKey: "netzone", contactKey: "ct-netzone-buy", stage: "qualify", name: "NetZone Hubballi switch stack", amount: 1_45_000, daysAgo: 8, closeOffset: 40, followUpOffset: 1, nextAction: "Send catalogue pack" },
-    { key: "opp-propose-1", partyKey: "harbor", contactKey: "ct-harbor-champ", stage: "propose", name: "Harbor campus LED retrofit", amount: 3_20_000, daysAgo: 28, closeOffset: 14, quoteIdx: 2, followUpOffset: 0, nextAction: "Walk proposal with trustee" },
-    { key: "opp-propose-2", partyKey: "bright", contactKey: "ct-bright-owner", stage: "propose", name: "Bright Homes dealer stock fill", amount: 1_10_000, daysAgo: 18, closeOffset: 10, followUpOffset: -1, nextAction: "Follow up quote review" },
-    { key: "opp-negotiate-1", partyKey: "oriole", contactKey: "ct-oriole-champ", stage: "negotiate", name: "Oriole plant network core", amount: 6_50_000, daysAgo: 45, closeOffset: 7, quoteIdx: 0, hot: true, followUpOffset: 2, nextAction: "Negotiate payment milestones" },
-    { key: "opp-negotiate-2", partyKey: "spark", contactKey: "ct-spark-lead", stage: "negotiate", name: "Sparkline site MCB + cable package", amount: 2_40_000, daysAgo: 22, closeOffset: 5, followUpOffset: -3, nextAction: "Counter on discount" },
-    { key: "opp-verbal-1", partyKey: "meridian", contactKey: "ct-meridian-champ", stage: "verbal_commit", name: "Meridian warehouse solar EPC", amount: 7_80_000, daysAgo: 35, closeOffset: 3, quoteIdx: 1, hot: true, followUpOffset: 0, nextAction: "Collect PO / Mark Won" },
-    { key: "opp-verbal-2", partyKey: "bluepeak", contactKey: "ct-bluepeak-champ", stage: "verbal_commit", name: "BluePeak Mumbai hub UPS", amount: 4_90_000, daysAgo: 40, closeOffset: 1, hot: true, followUpOffset: -1, nextAction: "Confirm delivery window" },
-    { key: "opp-close-due", partyKey: "northwind", contactKey: "ct-northwind-champ", stage: "negotiate", name: "Northwind OT wing lighting", amount: 5_20_000, daysAgo: 50, closeOffset: 0, hot: true, followUpOffset: 0, nextAction: "Close before month-end" },
-    // Won deals with ERP links
-    { key: "opp-won-1", partyKey: "cascade", contactKey: "ct-cascade-champ", stage: "won", name: "Cascade lithium battery rack", amount: 5_20_000, daysAgo: 90, closeOffset: -60, enquiryIdx: 0, quoteIdx: 3, soIdx: 0, invIdx: 0 },
-    { key: "opp-won-2", partyKey: "meridian", contactKey: "ct-meridian-econ", stage: "won", name: "Meridian POS networking kit", amount: 2_10_000, daysAgo: 120, closeOffset: -90, soIdx: 1, invIdx: 1 },
-    { key: "opp-won-3", partyKey: "govt", contactKey: "ct-govt-eng", stage: "won", name: "PWD stores annual indent — switchgear", amount: 9_50_000, daysAgo: 200, closeOffset: -150, invIdx: 2 },
-    { key: "opp-won-old", partyKey: "oriole", contactKey: "ct-oriole-econ", stage: "won", name: "Oriole FY24 cabling project", amount: 3_80_000, daysAgo: 400, closeOffset: -360, invIdx: 5 },
-    // Lost
-    { key: "opp-lost-1", partyKey: "zenith", contactKey: "ct-zenith-champ", stage: "lost", name: "Zenith agri cold-storage solar", amount: 11_00_000, daysAgo: 70, closeOffset: -40, lostReason: "Price / budget mismatch" },
-    { key: "opp-lost-2", partyKey: "pixel", contactKey: "ct-pixel-studio", stage: "lost", name: "PixelForge full UPS takeover", amount: 1_80_000, daysAgo: 55, closeOffset: -30, lostReason: "Went with competitor" },
-    { key: "opp-lost-3", partyKey: "harbor", contactKey: "ct-harbor-champ", stage: "lost", name: "Harbor hostel Wi-Fi mesh", amount: 2_60_000, daysAgo: 160, closeOffset: -120, lostReason: "Project deferred" },
-    // High-value open without economic (gate testing — primary champion only)
-    { key: "opp-gate-hv", partyKey: "cascade", contactKey: "ct-cascade-champ", stage: "verbal_commit", name: "Cascade HQ DC UPS upgrade (HV gate)", amount: 12_50_000, daysAgo: 15, closeOffset: 8, hot: true, followUpOffset: 1, nextAction: "Need economic buyer on deal before Won" },
-  ];
-
-  const seededOpps: Array<{ id: string; key: string; oppNo: string; stage: string; partyId: string }> = [];
-
-  for (let i = 0; i < oppDefs.length; i++) {
-    const d = oppDefs[i]!;
-    const id = tid(`ims:crm:opp:${d.key}`);
-    const created = addDays(IMS_TODAY, -d.daysAgo);
-    const closeDate = addDays(IMS_TODAY, d.closeOffset);
-    const oppNo = formatDocNo(biz, "OPP", created, i + 1);
+  // ── Action Desk open enquiries (ack / follow-up / today) ──────────────────
+  for (let i = 0; i < 36; i++) {
+    const cust = allCustomers[i % allCustomers.length]!;
+    const daysAgo = i < 8 ? i : 4 + (i % 60);
+    const created = addDays(IMS_TODAY, -daysAgo);
+    const enqId = tid(`ims:crm:enq:desk:${i}`);
+    const enqNo = formatDocNo(biz, "ENQ", created, 200 + i);
+    const stage =
+      i < 6 ? "new" : i < 12 ? "acknowledged" : i < 18 ? "followup" : i < 24 ? "analyzing" : i < 30 ? "site_visit_scheduled" : "quoted";
+    const ackStatus = i < 4 ? "pending" : i === 5 ? "failed" : "sent";
+    const ackSla =
+      i < 3 ? offsetMinutesFromNow(-45 - i * 10) : i < 6 ? offsetMinutesFromNow(20 + i) : mysqlDt(created, 12, 0);
+    const followUp =
+      stage === "quoted"
+        ? null
+        : i % 3 === 0
+          ? mysqlDt(addDays(IMS_TODAY, -1 - (i % 4)), 11, 0)
+          : i % 3 === 1
+            ? mysqlDt(IMS_TODAY, 15, 0)
+            : mysqlDt(addDays(IMS_TODAY, 2 + (i % 5)), 11, 0);
     const owner = fieldStaff[i % fieldStaff.length]!;
-    const enq = d.enquiryIdx !== undefined ? enquiries[d.enquiryIdx % Math.max(1, enquiries.length)] : null;
-    const quote = d.quoteIdx !== undefined ? quotes[d.quoteIdx % Math.max(1, quotes.length)] : null;
-    const so = d.soIdx !== undefined ? sos[d.soIdx % Math.max(1, sos.length)] : null;
-    const inv = d.invIdx !== undefined ? invoices[d.invIdx % Math.max(1, invoices.length)] : null;
-    const contactId = d.contactKey ? contactIds.get(d.contactKey) ?? null : null;
+    await exec(
+      conn,
+      `INSERT INTO ims_enquiries
+        (id, tenant_id, enquiry_no, stage, priority, temperature, lead_score,
+         source, sub_source, ack_status, ack_channel, ack_at, ack_sla_due_at,
+         party_id, customer_name, customer_company, customer_phone, customer_phone_norm, customer_email,
+         customer_city, customer_state, subject, category, engagement, requirements, estimated_value,
+         site_visit_required, owner_user_id, owner_name, next_follow_up_at, next_action,
+         activity_count, site_visit_count, created_by_user_id, created_by_name, created_at)
+       VALUES
+        (:id, :t, :enqNo, :stage, :prio, :temp, :score,
+         :source, :sub, :ackStatus, :ackChannel, :ackAt, :ackSla,
+         :partyId, :cName, :cCompany, :cPhone, :cPhoneNorm, :cEmail,
+         :cCity, :cState, :subject, :cat, :eng, :req, :estVal,
+         :svReq, :ownerId, :ownerName, :nextFu, :nextAct,
+         :actCount, 0, :uid, :uname, :createdAt)
+       ON DUPLICATE KEY UPDATE stage = VALUES(stage), ack_status = VALUES(ack_status), next_follow_up_at = VALUES(next_follow_up_at)`,
+      {
+        id: enqId,
+        t,
+        enqNo,
+        stage,
+        prio: PRIORITIES[i % PRIORITIES.length],
+        temp: i % 4 === 0 ? "hot" : i % 3 === 0 ? "warm" : "cold",
+        score: 35 + (i % 55),
+        source: SOURCES[i % SOURCES.length],
+        sub: "JustTestX CRM desk seed",
+        ackStatus,
+        ackChannel: CHANNELS[i % CHANNELS.length],
+        ackAt: ackStatus === "sent" ? mysqlDt(created, 10, 20) : null,
+        ackSla,
+        partyId: partyId(cust.key),
+        cName: cust.contact,
+        cCompany: cust.name,
+        cPhone: cust.mobile,
+        cPhoneNorm: normalizePhone(cust.mobile),
+        cEmail: cust.email,
+        cCity: cust.city,
+        cState: cust.state,
+        subject: `${cust.name.split(" ")[0]} — ${["Solar EPC", "UPS refresh", "LED retrofit", "Network core", "Switchgear indent"][i % 5]}`,
+        cat: ["solar", "ups", "lighting", "networking", "switchgear"][i % 5],
+        eng: i % 2 === 0 ? "epc" : "sale",
+        req: "High-volume CRM seed enquiry for Action Desk coverage",
+        estVal: 75_000 + (i % 20) * 85_000,
+        svReq: i % 4 === 0 ? 1 : 0,
+        ownerId: owner.userId,
+        ownerName: owner.name,
+        nextFu: followUp,
+        nextAct: ackStatus === "pending" ? "Send acknowledgement" : "Advance stage / book visit",
+        actCount: 1 + (i % 5),
+        uid: ownerUserId,
+        uname: OWNER_NAME,
+        createdAt: mysqlDt(created, 9, 10 + (i % 40)),
+      },
+    );
+    bump("crm_enquiries");
+  }
+  enquiries = await q(
+    conn,
+    `SELECT id, enquiry_no, stage, party_id, subject, estimated_value, owner_user_id, owner_name,
+            primary_quotation_id, primary_quote_no, customer_company
+     FROM ims_enquiries WHERE tenant_id = :t ORDER BY created_at DESC LIMIT 200`,
+    { t },
+  );
 
+  // ── Opportunities — dense 2-year pipeline (~120) ──────────────────────────
+  const seededOpps: Array<{ id: string; key: string; oppNo: string; stage: string; partyId: string }> = [];
+  const OPP_COUNT = 120;
+  for (let i = 0; i < OPP_COUNT; i++) {
+    const cust = allCustomers[i % allCustomers.length]!;
+    const stage = STAGES[i % STAGES.length]!;
+    // Bias open pipeline heavier for Action Desk
+    const stageFinal =
+      i < 20
+        ? (["qualify", "propose", "negotiate", "verbal_commit"] as const)[i % 4]!
+        : i < 35
+          ? "verbal_commit"
+          : stage;
+    const daysAgo = stageFinal === "won" || stageFinal === "lost" ? 40 + (i % 650) : 1 + (i % 90);
+    const created = addDays(IMS_TODAY, -daysAgo);
+    const closeOffset =
+      stageFinal === "won" || stageFinal === "lost"
+        ? -(10 + (i % 40))
+        : i % 7 === 0
+          ? 0
+          : i % 5 === 0
+            ? -2
+            : 3 + (i % 25);
+    const amount = 55_000 + (i % 40) * 42_500 + (stageFinal === "verbal_commit" ? 2_00_000 : 0);
+    const key = `opp-bulk-${i}`;
+    const id = tid(`ims:crm:opp:${key}`);
+    const oppNo = formatDocNo(biz, "OPP", created, 50 + i);
+    const owner = fieldStaff[i % fieldStaff.length]!;
+    const contactId = primaryByParty.get(cust.key) ?? null;
+    const quote = quotes[i % Math.max(1, quotes.length)];
+    const so = stageFinal === "won" ? sos[i % Math.max(1, sos.length)] : null;
+    const inv = stageFinal === "won" ? invoices[i % Math.max(1, invoices.length)] : null;
+    const enq = enquiries[i % Math.max(1, enquiries.length)];
     const probability =
-      d.stage === "qualify"
+      stageFinal === "qualify"
         ? 20
-        : d.stage === "propose"
+        : stageFinal === "propose"
           ? 40
-          : d.stage === "negotiate"
-            ? d.hot
-              ? 65
-              : 60
-            : d.stage === "verbal_commit"
-              ? 85
-              : d.stage === "won"
+          : stageFinal === "negotiate"
+            ? 60 + (i % 2) * 5
+            : stageFinal === "verbal_commit"
+              ? 80 + (i % 3) * 5
+              : stageFinal === "won"
                 ? 100
                 : 0;
-
-    const wonAt = d.stage === "won" ? mysqlDt(closeDate, 16, 0) : null;
-    const closedAt = d.stage === "won" || d.stage === "lost" ? mysqlDt(closeDate, 16, 5) : null;
+    const followUpOffset =
+      stageFinal === "won" || stageFinal === "lost"
+        ? undefined
+        : i % 4 === 0
+          ? -1 - (i % 5)
+          : i % 4 === 1
+            ? 0
+            : 1 + (i % 6);
     const nextFu =
-      d.followUpOffset !== undefined && d.stage !== "won" && d.stage !== "lost"
-        ? mysqlDt(addDays(IMS_TODAY, d.followUpOffset), 11, 0)
-        : null;
-
+      followUpOffset !== undefined ? mysqlDt(addDays(IMS_TODAY, followUpOffset), 10 + (i % 6), 15) : null;
+    const closeDate = addDays(IMS_TODAY, closeOffset);
     await exec(
       conn,
       `INSERT INTO ims_crm_opportunities
@@ -451,52 +646,52 @@ export async function seedImsCrmModules(
         id,
         t,
         oppNo,
-        name: d.name,
-        stage: d.stage,
-        partyId: partyId(d.partyKey),
+        name: `${cust.name.split(" ")[0]} — ${["Solar", "UPS", "LED", "LAN", "MCB", "Battery", "EPC"][i % 7]} deal #${i + 1}`,
+        stage: stageFinal,
+        partyId: partyId(cust.key),
         contactId,
-        enqId: enq ? String(enq.id) : null,
-        enqNo: enq ? String(enq.enquiry_no) : null,
-        amount: d.amount,
+        enqId: stageFinal !== "qualify" ? String(enq?.id ?? null) : null,
+        enqNo: stageFinal !== "qualify" ? String(enq?.enquiry_no ?? null) : null,
+        amount,
         prob: probability,
         closeDate,
         ownerId: owner.userId,
         ownerName: owner.name,
-        quoteId: quote ? String(quote.id) : null,
-        quoteNo: quote ? String(quote.doc_no) : null,
+        quoteId: stageFinal !== "qualify" && quote ? String(quote.id) : null,
+        quoteNo: stageFinal !== "qualify" && quote ? String(quote.doc_no) : null,
         soId: so ? String(so.id) : null,
         invId: inv ? String(inv.id) : null,
         nextFu,
-        nextAction: d.nextAction ?? null,
-        lostReason: d.lostReason ?? null,
-        wonAt,
-        closedAt,
-        tags: JSON.stringify(d.hot ? ["hot", "JustTestX"] : ["JustTestX"]),
+        nextAction:
+          stageFinal === "verbal_commit"
+            ? "Collect PO / Mark Won"
+            : stageFinal === "negotiate"
+              ? "Counter commercial terms"
+              : stageFinal === "propose"
+                ? "Walk proposal with champion"
+                : stageFinal === "qualify"
+                  ? "Confirm budget & authority"
+                  : null,
+        lostReason: stageFinal === "lost" ? LOST_REASONS[i % LOST_REASONS.length] : null,
+        wonAt: stageFinal === "won" ? mysqlDt(closeDate, 16, 0) : null,
+        closedAt: stageFinal === "won" || stageFinal === "lost" ? mysqlDt(closeDate, 16, 5) : null,
+        tags: JSON.stringify(
+          amount >= 100_000 && probability >= 60 && stageFinal !== "won" && stageFinal !== "lost"
+            ? ["hot", "JustTestX"]
+            : ["JustTestX"],
+        ),
         uid: ownerUserId,
         uname: OWNER_NAME,
         createdAt: mysqlDt(created, 9, 15),
-        updatedAt: mysqlDt(addDays(created, Math.min(5, d.daysAgo)), 14, 20),
+        updatedAt: mysqlDt(addDays(created, Math.min(8, daysAgo)), 14, 20),
       },
     );
     bump("crm_opportunities");
-    seededOpps.push({ id, key: d.key, oppNo, stage: d.stage, partyId: partyId(d.partyKey) });
+    seededOpps.push({ id, key, oppNo, stage: stageFinal, partyId: partyId(cust.key) });
 
-    // Activities
-    const acts: Array<{ kind: string; summary: string; daysBefore: number }> = [
-      { kind: "note", summary: "Deal created from JustTestX CRM seed", daysBefore: d.daysAgo },
-      { kind: "call", summary: "Discovery call — requirements captured", daysBefore: Math.max(1, d.daysAgo - 2) },
-    ];
-    if (d.stage !== "qualify") {
-      acts.push({ kind: "whatsapp", summary: "Shared proposal summary on WhatsApp", daysBefore: Math.max(1, d.daysAgo - 5) });
-    }
-    if (d.stage === "won") {
-      acts.push({ kind: "stage", summary: "Marked Won — customer committed", daysBefore: Math.max(0, -d.closeOffset) });
-    }
-    if (d.stage === "lost") {
-      acts.push({ kind: "stage", summary: `Marked Lost — ${d.lostReason}`, daysBefore: Math.max(0, -d.closeOffset) });
-    }
-    for (let ai = 0; ai < acts.length; ai++) {
-      const a = acts[ai]!;
+    const actCount = stageFinal === "qualify" ? 2 : 3 + (i % 3);
+    for (let ai = 0; ai < actCount; ai++) {
+      const kinds = ["note", "call", "whatsapp", "email", "stage"] as const;
       await exec(
         conn,
         `INSERT INTO ims_crm_opportunity_activities
@@ -504,88 +699,62 @@ export async function seedImsCrmModules(
          VALUES
           (:id, :t, :oppId, :kind, 'outbound', :summary, :details, :uid, :uname, :createdAt)`,
         {
-          id: tid(`ims:crm:oppact:${d.key}:${ai}`),
+          id: tid(`ims:crm:oppact:${key}:${ai}`),
           t,
           oppId: id,
-          kind: a.kind,
-          summary: a.summary,
-          details: "JustTestX CRM activity seed",
+          kind: kinds[ai % kinds.length],
+          summary: `CRM activity ${ai + 1} · ${stageFinal}`,
+          details: "JustTestX high-volume CRM activity",
           uid: owner.userId,
           uname: owner.name,
-          createdAt: mysqlDt(addDays(IMS_TODAY, -a.daysBefore), 10 + ai, 15),
+          createdAt: mysqlDt(addDays(IMS_TODAY, -Math.max(0, daysAgo - ai)), 10 + ai, 15),
         },
       );
       bump("crm_opp_activities");
     }
   }
 
-  // ── Promote 2 quoted enquiries → won + link opportunities ─────────────────
-  const quotedEnqs = enquiries.filter((e) => String(e.stage) === "quoted").slice(0, 2);
-  for (let i = 0; i < quotedEnqs.length; i++) {
+  // Promote several quoted enquiries → won
+  const quotedEnqs = enquiries.filter((e) => String(e.stage) === "quoted").slice(0, 8);
+  const wonOpps = seededOpps.filter((o) => o.stage === "won");
+  for (let i = 0; i < Math.min(quotedEnqs.length, wonOpps.length); i++) {
     const enq = quotedEnqs[i]!;
-    const wonOpp = seededOpps.filter((o) => o.stage === "won")[i];
-    if (!wonOpp) break;
+    const wonOpp = wonOpps[i]!;
     await exec(
       conn,
       `UPDATE ims_enquiries
-       SET stage = 'won',
-           opportunity_id = :oppId,
-           opportunity_no = :oppNo,
-           closed_at = COALESCE(closed_at, :closedAt),
-           closed_by = COALESCE(closed_by, :closedBy),
-           next_follow_up_at = NULL,
-           next_action = 'Won deal — see linked opportunity'
+       SET stage = 'won', opportunity_id = :oppId, opportunity_no = :oppNo,
+           closed_at = COALESCE(closed_at, :closedAt), closed_by = COALESCE(closed_by, :closedBy),
+           next_follow_up_at = NULL, next_action = 'Won deal — see linked opportunity'
        WHERE tenant_id = :t AND id = :id`,
       {
         t,
         id: enq.id,
         oppId: wonOpp.id,
         oppNo: wonOpp.oppNo,
-        closedAt: mysqlDt(addDays(IMS_TODAY, -5 - i * 3), 15, 0),
+        closedAt: mysqlDt(addDays(IMS_TODAY, -2 - i), 15, 0),
         closedBy: OWNER_NAME,
       },
-    );
-    await exec(
-      conn,
-      `UPDATE ims_crm_opportunities
-       SET enquiry_id = :enqId, enquiry_no = :enqNo
-       WHERE tenant_id = :t AND id = :oppId`,
-      { t, oppId: wonOpp.id, enqId: enq.id, enqNo: enq.enquiry_no },
     );
     bump("crm_enquiry_won");
   }
 
-  // ── Customer Service tickets (SLA / channels / statuses) ──────────────────
-  const serviceDefs: Array<{
-    key: string;
-    partyKey: string;
-    contactKey?: string;
-    channel: string;
-    status: string;
-    priority: string;
-    subject: string;
-    slaOffsetMin: number;
-    daysAgo: number;
-  }> = [
-    { key: "svc-1", partyKey: "cascade", contactKey: "ct-cascade-user", channel: "whatsapp", status: "open", priority: "high", subject: "Cascade — inverter fault alarm", slaOffsetMin: -90, daysAgo: 1 },
-    { key: "svc-2", partyKey: "meridian", contactKey: "ct-meridian-tech", channel: "phone", status: "in_progress", priority: "normal", subject: "Meridian — AP offline in warehouse", slaOffsetMin: 180, daysAgo: 2 },
-    { key: "svc-3", partyKey: "bluepeak", contactKey: "ct-bluepeak-champ", channel: "email", status: "waiting", priority: "normal", subject: "BluePeak — UPS battery health report", slaOffsetMin: 600, daysAgo: 4 },
-    { key: "svc-4", partyKey: "northwind", contactKey: "ct-northwind-champ", channel: "portal", status: "open", priority: "urgent", subject: "Northwind — OT lighting flicker", slaOffsetMin: -30, daysAgo: 0 },
-    { key: "svc-5", partyKey: "oriole", contactKey: "ct-oriole-champ", channel: "field", status: "resolved", priority: "normal", subject: "Oriole — switch replacement completed", slaOffsetMin: -1440, daysAgo: 12 },
-    { key: "svc-6", partyKey: "harbor", contactKey: "ct-harbor-champ", channel: "walk_in", status: "closed", priority: "low", subject: "Harbor — spare LED panels query", slaOffsetMin: -2880, daysAgo: 20 },
-    { key: "svc-7", partyKey: "zenith", contactKey: "ct-zenith-champ", channel: "whatsapp", status: "open", priority: "high", subject: "Zenith — payment dispute / collections", slaOffsetMin: -200, daysAgo: 3 },
-    { key: "svc-8", partyKey: "govt", contactKey: "ct-govt-indent", channel: "email", status: "in_progress", priority: "high", subject: "PWD — indent clarification on MCB ratings", slaOffsetMin: 40, daysAgo: 1 },
-    { key: "svc-9", partyKey: "spark", contactKey: "ct-spark-lead", channel: "phone", status: "open", priority: "normal", subject: "Sparkline — delivery delay complaint", slaOffsetMin: -15, daysAgo: 0 },
-    { key: "svc-10", partyKey: "bright", contactKey: "ct-bright-owner", channel: "whatsapp", status: "waiting", priority: "low", subject: "Bright Homes — warranty claim form", slaOffsetMin: 1200, daysAgo: 6 },
-  ];
-
-  for (let i = 0; i < serviceDefs.length; i++) {
-    const s = serviceDefs[i]!;
-    const id = tid(`ims:crm:ticket:${s.key}`);
-    const created = addDays(IMS_TODAY, -s.daysAgo);
-    const ticketNo = formatDocNo(biz, "TKC", created, i + 1);
+  // ── Service tickets (~48) ─────────────────────────────────────────────────
+  for (let i = 0; i < 48; i++) {
+    const cust = allCustomers[i % allCustomers.length]!;
+    const status = TICKET_STATUSES[i % TICKET_STATUSES.length]!;
+    const daysAgo = i % 25;
+    const created = addDays(IMS_TODAY, -daysAgo);
+    const slaOffset =
+      status === "resolved" || status === "closed"
+        ? -1440
+        : i % 5 === 0
+          ? -60 - i * 3
+          : i % 5 === 1
+            ? 30
+            : 180 + i * 10;
     const assignee = fieldStaff[(i + 1) % fieldStaff.length]!;
-    const resolved = s.status === "resolved" || s.status === "closed";
+    const resolved = status === "resolved" || status === "closed";
     await exec(
       conn,
       `INSERT INTO ims_tickets
@@ -596,41 +765,38 @@ export async function seedImsCrmModules(
         (:id, :t, :ticketNo, :subject, 'customer_service', :priority, :status, :description, :thread,
          :uid, :uname, :assigneeId, :assigneeName, :resolvedAt,
          :partyId, :contactId, :channel, 'customer', :slaDue)
-       ON DUPLICATE KEY UPDATE
-         status = VALUES(status), sla_due_at = VALUES(sla_due_at), ticket_kind = 'customer'`,
+       ON DUPLICATE KEY UPDATE status = VALUES(status), sla_due_at = VALUES(sla_due_at), ticket_kind = 'customer'`,
       {
-        id,
+        id: tid(`ims:crm:ticket:bulk:${i}`),
         t,
-        ticketNo,
-        subject: s.subject,
-        priority: s.priority,
-        status: s.status,
-        description: `${s.subject} — JustTestX CRM service seed`,
+        ticketNo: formatDocNo(biz, "TKC", created, 20 + i),
+        subject: `${cust.name.split(" ")[0]} — ${["inverter alarm", "AP offline", "UPS health", "lighting flicker", "delivery delay", "warranty claim", "billing dispute", "spare request"][i % 8]}`,
+        priority: PRIORITIES[i % PRIORITIES.length],
+        status,
+        description: "JustTestX CRM service seed — high volume",
         thread: JSON.stringify([
+          { at: mysqlDt(created, 10, 0), by: OWNER_NAME, text: "Ticket logged" },
           {
-            at: mysqlDt(created, 10, 0),
-            by: OWNER_NAME,
-            text: "Ticket logged from CRM Action Desk seed",
+            at: mysqlDt(created, 11, 0),
+            by: assignee.name,
+            text: resolved ? "Resolved with customer" : "Engineer assigned",
           },
-          ...(resolved
-            ? [{ at: mysqlDt(addDays(created, 1), 16, 0), by: assignee.name, text: "Resolved — verified with customer" }]
-            : [{ at: mysqlDt(created, 11, 0), by: assignee.name, text: "Acknowledged — engineer assigned" }]),
         ]),
         uid: ownerUserId,
         uname: OWNER_NAME,
         assigneeId: assignee.userId,
         assigneeName: assignee.name,
         resolvedAt: resolved ? mysqlDt(addDays(created, 1), 16, 30) : null,
-        partyId: partyId(s.partyKey),
-        contactId: s.contactKey ? contactIds.get(s.contactKey) ?? null : null,
-        channel: s.channel,
-        slaDue: offsetMinutesFromNow(s.slaOffsetMin),
+        partyId: partyId(cust.key),
+        contactId: primaryByParty.get(cust.key) ?? null,
+        channel: CHANNELS[i % CHANNELS.length],
+        slaDue: offsetMinutesFromNow(slaOffset),
       },
     );
     bump("crm_service_tickets");
   }
 
-  // ── Automation rules (all triggers) + sample runs ─────────────────────────
+  // ── Automation rules + dense run history ──────────────────────────────────
   const ruleDefs: Array<{
     key: string;
     name: string;
@@ -735,20 +901,10 @@ export async function seedImsCrmModules(
     bump("crm_automation_rules");
   }
 
-  const runSamples: Array<{ ruleKey: string; entityType: string; entityId: string; status: string; detail: string; daysAgo: number }> = [
-    { ruleKey: "rule-enq-created", entityType: "enquiry", entityId: String(enquiries[0]?.id ?? tid("ims:crm:run:enq")), status: "ok", detail: "Assigned owner via round-robin; in-app notify queued", daysAgo: 6 },
-    { ruleKey: "rule-ack-sla", entityType: "enquiry", entityId: String(enquiries[1]?.id ?? tid("ims:crm:run:ack")), status: "ok", detail: "Ack SLA breach alerted owner", daysAgo: 3 },
-    { ruleKey: "rule-followup", entityType: "enquiry", entityId: String(enquiries[2]?.id ?? tid("ims:crm:run:fu")), status: "ok", detail: "WhatsApp follow-up template prepared", daysAgo: 2 },
-    { ruleKey: "rule-opp-stage", entityType: "opportunity", entityId: seededOpps[6]?.id ?? tid("ims:crm:run:opp"), status: "ok", detail: "Stage → verbal_commit notify + email", daysAgo: 1 },
-    { ruleKey: "rule-svc-sla", entityType: "ticket", entityId: tid("ims:crm:ticket:svc-1"), status: "ok", detail: "Service SLA breach notified", daysAgo: 0 },
-    { ruleKey: "rule-inv-overdue", entityType: "invoice", entityId: String(invoices[0]?.id ?? tid("ims:crm:run:inv")), status: "ok", detail: "Collections field task + WA nudge", daysAgo: 4 },
-    { ruleKey: "rule-inv-overdue", entityType: "invoice", entityId: String(invoices[1]?.id ?? tid("ims:crm:run:inv2")), status: "error", detail: "WhatsApp channel not configured — in-app still sent", daysAgo: 1 },
-  ];
-
-  for (let i = 0; i < runSamples.length; i++) {
-    const run = runSamples[i]!;
-    const ruleId = ruleIds.get(run.ruleKey)!;
-    const rule = ruleDefs.find((x) => x.key === run.ruleKey)!;
+  const activeRules = ruleDefs.filter((r) => r.active !== false);
+  for (let i = 0; i < 60; i++) {
+    const rule = activeRules[i % activeRules.length]!;
+    const ruleId = ruleIds.get(rule.key)!;
     await exec(
       conn,
       `INSERT INTO ims_crm_automation_runs
@@ -756,24 +912,36 @@ export async function seedImsCrmModules(
        VALUES
         (:id, :t, :ruleId, :ruleName, :trigger, :entityType, :entityId, :status, :detail, :actions, :createdAt)`,
       {
-        id: tid(`ims:crm:run:${run.ruleKey}:${i}`),
+        id: tid(`ims:crm:run:bulk:${i}`),
         t,
         ruleId,
         ruleName: rule.name,
         trigger: rule.trigger,
-        entityType: run.entityType,
-        entityId: run.entityId,
-        status: run.status,
-        detail: run.detail,
+        entityType: rule.trigger.startsWith("invoice")
+          ? "invoice"
+          : rule.trigger.startsWith("service")
+            ? "ticket"
+            : rule.trigger.startsWith("opportunity")
+              ? "opportunity"
+              : "enquiry",
+        entityId: String(
+          rule.trigger.startsWith("invoice")
+            ? invoices[i % Math.max(1, invoices.length)]?.id
+            : rule.trigger.startsWith("opportunity")
+              ? seededOpps[i % seededOpps.length]?.id
+              : enquiries[i % Math.max(1, enquiries.length)]?.id ?? tid(`ims:crm:runent:${i}`),
+        ),
+        status: i % 11 === 0 ? "error" : "ok",
+        detail: i % 11 === 0 ? "Channel unavailable — in-app still sent" : `Automation run #${i + 1} · ${rule.trigger}`,
         actions: JSON.stringify(rule.actions),
-        createdAt: mysqlDt(addDays(IMS_TODAY, -run.daysAgo), 13, 10 + i),
+        createdAt: mysqlDt(addDays(IMS_TODAY, -(i % 45)), 13, i % 50),
       },
     );
     bump("crm_automation_runs");
   }
 
-  // Timeline breadcrumb events for Customer 360
-  for (const [i, opp] of seededOpps.slice(0, 5).entries()) {
+  // Timeline events for Customer 360
+  for (const [i, opp] of seededOpps.slice(0, 40).entries()) {
     await exec(
       conn,
       `INSERT INTO ims_events
@@ -787,7 +955,7 @@ export async function seedImsCrmModules(
         entityId: opp.id,
         summary: `CRM seed opportunity ${opp.oppNo} (${opp.stage})`,
         payload: JSON.stringify({ key: opp.key, windowStart: IMS_WINDOW_START }),
-        createdAt: mysqlDt(addDays(IMS_TODAY, -(i + 1)), 12, 0),
+        createdAt: mysqlDt(addDays(IMS_TODAY, -(i % 90)), 12, 0),
       },
     );
     bump("crm_events");

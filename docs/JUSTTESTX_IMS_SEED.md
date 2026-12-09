@@ -20,7 +20,7 @@ Pairs with the BOS pack (`docs/JUSTTESTX_BOS_SEED.md`); same org/profile/login. 
 | **Ops** | Stock checks, expenses, daily closings, payment runs, field tasks/visits/check-ins, excise samples |
 | **Bank / audit** | Matched NEFT + unmatched + ignored, audit items, support tickets, sync log (success/partial/failed) |
 | **Reports** | Saved schedule for **every** runnable type (stock in/out, full stock, damage, PO, sales, AR/AP aging, margin, suppliers, onsite, low/dead stock) with custom full-window params; GST rate mix (5/12/18%), B2CL, AR 90+ / AP aging, damage density, dead-stock residuals, field GPS km |
-| **CRM** | Accounts (tiers A/B/C, lifecycle prospect/active/at_risk/churned, hierarchy + soft-dupe GSTIN), Contacts (buying committee roles + WA opt-in), Opportunities (all stages + hot/close-due/overdue follow-ups + quote/SO/invoice links), enquiry **`won`**, Customer Service tickets (channels + SLA breach/due), Automation rules (all triggers) + run audit, CRM Settings all-on |
+| **CRM** | High-volume pack: **40+** accounts (tiers/lifecycle/hierarchy/soft-dupe), **80+** contacts (buying committee), **120** opportunities across 2 years, **48** CRM quotations, **36** Action Desk enquiries, **8** enquiry **`won`**, **48** customer service tickets, **60** automation runs — every CRM screen dense |
 
 Scripts live under `server/scripts/justtestx/` (`seed-ims.ts`, `wipe-ims.ts`, `audit-ims.ts`, `ims-scenario.ts`, `ims-modern-seed.ts`, `ims-crm-seed.ts`).
 

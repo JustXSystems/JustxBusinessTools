@@ -250,11 +250,17 @@ async function main() {
     ["CRM soft-duplicate GSTIN", `SELECT COUNT(*) AS n FROM (SELECT gstin FROM ims_parties WHERE tenant_id = :t AND kind IN ('customer','both') AND gstin IS NOT NULL AND gstin <> '' GROUP BY gstin HAVING COUNT(*) > 1) d`],
     ["CRM account hierarchy", `SELECT COUNT(*) AS n FROM ims_crm_accounts WHERE tenant_id = :t AND parent_party_id IS NOT NULL`],
     ["CRM settings enabled", `SELECT COUNT(*) AS n FROM ims_settings WHERE tenant_id = :t AND JSON_UNQUOTE(JSON_EXTRACT(module_configs_json, '$.crm.enabled')) = 'true'`],
+    ["CRM accounts volume", `SELECT COUNT(*) AS n FROM ims_crm_accounts WHERE tenant_id = :t`],
+    ["CRM contacts volume", `SELECT COUNT(*) AS n FROM ims_crm_contacts WHERE tenant_id = :t AND active = 1`],
+    ["CRM opportunities volume", `SELECT COUNT(*) AS n FROM ims_crm_opportunities WHERE tenant_id = :t`],
+    ["CRM service volume", `SELECT COUNT(*) AS n FROM ims_tickets WHERE tenant_id = :t AND ticket_kind = 'customer'`],
+    ["CRM quotes volume", `SELECT COUNT(*) AS n FROM ims_quotations WHERE tenant_id = :t`],
+    ["CRM open enquiries desk", `SELECT COUNT(*) AS n FROM ims_enquiries WHERE tenant_id = :t AND stage NOT IN ('quoted','won','lost','disqualified')`],
+    ["CRM automation runs volume", `SELECT COUNT(*) AS n FROM ims_crm_automation_runs WHERE tenant_id = :t`],
   ];
   console.log("\n=== SCENARIOS ===");
   for (const [label, sql] of need) {
     const n = await count(sql, { t, today: TODAY });
-    // Distinct-count checks need ≥2 or ≥3 depending on label
     const min =
       label === "CRM account tiers A/B/C" || label === "CRM lifecycles"
         ? 3
@@ -262,7 +268,21 @@ async function main() {
           ? 4
           : label === "CRM automation triggers"
             ? 5
-            : 1;
+            : label === "CRM accounts volume"
+              ? 40
+              : label === "CRM contacts volume"
+                ? 80
+                : label === "CRM opportunities volume"
+                  ? 80
+                  : label === "CRM service volume"
+                    ? 30
+                    : label === "CRM quotes volume"
+                      ? 40
+                      : label === "CRM open enquiries desk"
+                        ? 20
+                        : label === "CRM automation runs volume"
+                          ? 40
+                          : 1;
     if (n < min) bad(`Missing: ${label} (got ${n}, want ≥${min})`);
     else pass(`${label}=${n}`);
   }
