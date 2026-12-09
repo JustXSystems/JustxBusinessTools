@@ -29,6 +29,7 @@ import {
 } from "@/lib/ims/crm";
 import { timeAgo } from "@/lib/ims/format";
 import { Loaded, PageHeader, RequirePerm, Stack, useIms, useImsAction, useImsData, useOpenIntent } from "../core";
+import { PartySelect } from "../shared/pickers";
 import { ContactQuickLinks } from "./shared";
 
 const STATUSES: ServiceTicketStatus[] = ["open", "in_progress", "waiting", "resolved", "closed"];
@@ -54,6 +55,7 @@ function TicketDialog({
     channel: "whatsapp",
     partyId: defaultPartyId ?? null,
   });
+  const [partyName, setPartyName] = useState("");
   const set = <K extends keyof CrmServiceTicketInput>(k: K, v: CrmServiceTicketInput[K]) => setForm((f) => ({ ...f, [k]: v }));
 
   return (
@@ -93,9 +95,18 @@ function TicketDialog({
         <Field label="Subject *" full>
           {({ id }) => <Input id={id} value={form.subject} onChange={(e) => set("subject", e.target.value)} autoFocus />}
         </Field>
-        <Field label="Party id">
+        <Field label="Customer account">
           {({ id }) => (
-            <Input id={id} value={form.partyId ?? ""} onChange={(e) => set("partyId", e.target.value || null)} />
+            <PartySelect
+              id={id}
+              kind="customer"
+              allowFreeText={false}
+              value={{ id: form.partyId ?? null, name: partyName, party: null }}
+              onChange={(v) => {
+                setPartyName(v.name);
+                set("partyId", v.id);
+              }}
+            />
           )}
         </Field>
         <Field label="Channel">
@@ -133,11 +144,15 @@ function TicketDialog({
 export function ServiceModule() {
   const { navigate } = useIms();
   const openIntent = useOpenIntent("crmService");
-  const partyFromIntent = openIntent?.startsWith("party:") ? openIntent.slice(6) : "";
+  const partyFromIntent = openIntent?.startsWith("party:")
+    ? openIntent.slice(6)
+    : openIntent?.startsWith("new:")
+      ? openIntent.slice(4)
+      : "";
   const [status, setStatus] = useState("");
   const [q, setQ] = useState("");
   const [partyId] = useState(partyFromIntent);
-  const [creating, setCreating] = useState(openIntent === "new");
+  const [creating, setCreating] = useState(openIntent === "new" || Boolean(openIntent?.startsWith("new:")));
   const [openId, setOpenId] = useState<string | null>(openIntent?.startsWith("open:") ? openIntent.slice(5) : null);
   const { run, busy } = useImsAction();
   const state = useImsData(

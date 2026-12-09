@@ -9,7 +9,7 @@ import {
   type ActionDeskBucket,
   type ActionDeskItem,
 } from "@/lib/ims/crm";
-import { timeAgo } from "@/lib/ims/format";
+import { inr, timeAgo } from "@/lib/ims/format";
 import { Loaded, PageHeader, Stack, useIms, useImsData } from "../core";
 import { ContactQuickLinks } from "./shared";
 
@@ -59,6 +59,7 @@ export function ActionDeskModule() {
     () => imsCrm.actionDesk(bucket === "all" ? undefined : { bucket }),
     [bucket],
   );
+  const analytics = useImsData(() => imsCrm.analytics(), []);
 
   const grouped = useMemo(() => {
     const items = state.data?.items ?? [];
@@ -78,6 +79,22 @@ export function ActionDeskModule() {
         title="Action Desk"
         sub="WhatsApp-first daily queue — acknowledgements, follow-ups, hot deals, service SLA and field visits."
       />
+      <Loaded state={analytics}>
+        {(a) => (
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 10 }}>
+            {a.funnel.map((f) => (
+              <KpiCard
+                key={f.key}
+                interactive={false}
+                label={f.value > 0 ? `${f.label} · ${inr(f.value)}` : f.label}
+                value={f.count}
+                valueTone={f.key === "won" ? "emerald" : undefined}
+              />
+            ))}
+            <KpiCard interactive={false} label="Open pipeline" value={inr(a.openPipelineValue)} valueTone="amber" />
+          </div>
+        )}
+      </Loaded>
       <Loaded state={state}>
         {(d) => {
           const counts = new Map(d.buckets.map((b) => [b.key, b.count]));

@@ -568,7 +568,7 @@ export function registerWorkspace(router: Router, deps: ImsDeps): void {
       return;
     }
     const params = { tenantId: actor.tenantId, q: likeOf(q), exact: q };
-    const [items, parties, invoices, pos, bills, boms, packages, dcs, returns, quotes, enquiries] = await Promise.all([
+    const [items, parties, invoices, pos, bills, boms, packages, dcs, returns, quotes, enquiries, opportunities, contacts] = await Promise.all([
       rows<{ id: string; name: string; sku: string | null; current_stock: string; unit: string }>(
         deps.db,
         `SELECT id, name, sku, current_stock, unit FROM ims_items
@@ -644,11 +644,35 @@ export function registerWorkspace(router: Router, deps: ImsDeps): void {
          ORDER BY updated_at DESC LIMIT 6`,
         params,
       ).catch(() => [] as Array<{ id: string; enquiry_no: string; customer_name: string; customer_company: string | null; subject: string; stage: string; source: string }>),
+      rows<{ id: string; opp_no: string; name: string; stage: string; amount: string }>(
+        deps.db,
+        `SELECT id, opp_no, name, stage, amount FROM ims_crm_opportunities
+         WHERE tenant_id = :tenantId AND (opp_no LIKE :q OR name LIKE :q)
+         ORDER BY updated_at DESC LIMIT 5`,
+        params,
+      ).catch(() => [] as Array<{ id: string; opp_no: string; name: string; stage: string; amount: string }>),
+      rows<{ id: string; full_name: string; phone: string | null; email: string | null; party_id: string; party_name: string | null }>(
+        deps.db,
+        `SELECT c.id, c.full_name, c.phone, c.email, c.party_id, p.name AS party_name
+         FROM ims_crm_contacts c
+         LEFT JOIN jbt_parties p ON p.id = c.party_id AND p.tenant_id = c.tenant_id
+         WHERE c.tenant_id = :tenantId AND c.active = 1
+           AND (c.full_name LIKE :q OR IFNULL(c.phone,'') LIKE :q OR IFNULL(c.email,'') LIKE :q)
+         ORDER BY c.full_name LIMIT 5`,
+        params,
+      ).catch(() => [] as Array<{ id: string; full_name: string; phone: string | null; email: string | null; party_id: string; party_name: string | null }>),
     ]);
     res.json({
       results: [
         ...items.map((i) => ({ kind: "item", id: i.id, title: i.name, sub: `${i.sku ? `${i.sku} · ` : ""}${round3(money(i.current_stock))} ${i.unit} in stock`, module: "items", open: i.id })),
-        ...parties.map((p) => ({ kind: "party", id: p.id, title: p.name, sub: `${p.kind}${p.mobile ? ` · ${p.mobile}` : ""}`, module: "parties", open: p.id })),
+        ...parties.map((p) => ({
+          kind: "party",
+          id: p.id,
+          title: p.name,
+          sub: `${p.kind}${p.mobile ? ` · ${p.mobile}` : ""}`,
+          module: p.kind === "supplier" ? "parties" : "customer360",
+          open: p.id,
+        })),
         ...invoices.map((i) => ({ kind: "invoice", id: i.id, title: i.invoice_no, sub: `${i.customer_name} · ₹${round2(money(i.grand_total)).toLocaleString("en-IN")}`, module: "sales", open: i.id })),
         ...pos.map((p) => ({ kind: "po", id: p.id, title: p.po_no, sub: `${p.supplier_name} · ${p.status.replace(/_/g, " ")}`, module: "purchase", open: p.id })),
         ...bills.map((b) => ({ kind: "bill", id: b.id, title: b.bill_no, sub: b.supplier_name, module: "payables", open: b.id })),
@@ -699,6 +723,22 @@ export function registerWorkspace(router: Router, deps: ImsDeps): void {
           sub: `${e.customer_company || e.customer_name} · ${e.subject} · ${e.stage.replace(/_/g, " ")}`,
           module: "enquiries" as const,
           open: e.id,
+        })),
+        ...opportunities.map((o) => ({
+          kind: "opportunity",
+          id: o.id,
+          title: o.opp_no,
+          sub: `${o.name} · ${o.stage.replace(/_/g, " ")} · ₹${round2(money(o.amount)).toLocaleString("en-IN")}`,
+          module: "opportunities" as const,
+          open: o.id,
+        })),
+        ...contacts.map((c) => ({
+          kind: "contact",
+          id: c.id,
+          title: c.full_name,
+          sub: [c.party_name, c.phone, c.email].filter(Boolean).join(" · "),
+          module: "contacts" as const,
+          open: c.id,
         })),
       ],
     });

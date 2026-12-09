@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Alert, Badge, Button, Card, EmptyState, Field, FormGrid, Input, Select, Textarea, WidgetCard, useToast } from "@/components/bos";
+import { Alert, Badge, Button, Card, Dialog, EmptyState, Field, FormGrid, Input, Select, Textarea, WidgetCard, useToast } from "@/components/bos";
 import {
   ACK_STATUS_META,
   ACTIVITY_KIND_META,
@@ -25,8 +25,10 @@ import {
   type ImsEnquiryMeta,
   type ImsEnquirySiteVisit,
 } from "@/lib/ims/enquiries";
+import { DOCUMENT_FLOW_NODES, type DocumentFlowLink } from "@/lib/ims/crm";
 import { inr, timeAgo } from "@/lib/ims/format";
 import { SubTabs, useIms } from "../core";
+import { DocumentFlow } from "../crm/DocumentFlow";
 import { EntityAttachments } from "../shared/EntityAttachments";
 import { AcknowledgeModal, CloseLostModal, LinkQuotationModal, SiteVisitModal } from "./EnquiryModals";
 
@@ -78,6 +80,8 @@ export function EnquiryDetailWorkspace({ enquiryId, meta, onBack, onEdit, onOpen
   const [savingAnalysis, setSavingAnalysis] = useState(false);
   const [convertingParty, setConvertingParty] = useState(false);
   const [markingWon, setMarkingWon] = useState(false);
+  const [wonDialogOpen, setWonDialogOpen] = useState(false);
+  const [wonCreateSo, setWonCreateSo] = useState(true);
 
   useEffect(() => {
     let alive = true;
@@ -259,21 +263,44 @@ export function EnquiryDetailWorkspace({ enquiryId, meta, onBack, onEdit, onOpen
     if (!enquiry || markingWon) return;
     setMarkingWon(true);
     try {
-      const res = await imsEnquiries.markWon(enquiry.id);
+      const res = await imsEnquiries.markWon(enquiry.id, { createSalesOrder: wonCreateSo });
       setEnquiry(res.enquiry);
+      setWonDialogOpen(false);
       toast.show({
         tone: "emerald",
         title: `Won deal — ${res.opportunityNo}`,
-        description: "Opportunity created. Opening deal workspace.",
+        description: res.salesOrderId
+          ? "Opportunity + draft sales order created."
+          : "Opportunity created. Opening deal workspace.",
       });
       reload();
-      navigate("opportunities", `open:${res.opportunityId}`);
+      if (res.salesOrderId) navigate("salesOrders", `open:${res.salesOrderId}`);
+      else navigate("opportunities", `open:${res.opportunityId}`);
     } catch (err) {
       toast.show({ tone: "coral", title: err instanceof Error ? err.message : "Could not mark won" });
     } finally {
       setMarkingWon(false);
     }
   };
+
+  const erpFlowLinks: DocumentFlowLink[] = enquiry
+    ? DOCUMENT_FLOW_NODES.map((n) => {
+        if (n.key === "enquiry") {
+          return { node: n.key, id: enquiry.id, label: enquiry.enquiryNo, module: "enquiries", open: `open:${enquiry.id}`, active: true };
+        }
+        if (n.key === "site_visit") {
+          const has = siteVisits.length > 0;
+          return { node: n.key, id: has ? enquiry.id : null, label: has ? `${siteVisits.length} visit(s)` : n.label, module: "enquiries", open: has ? `open:${enquiry.id}` : undefined, active: has };
+        }
+        if (n.key === "quotation" && enquiry.primaryQuotationId) {
+          return { node: n.key, id: enquiry.primaryQuotationId, label: enquiry.primaryQuoteNo || n.label, module: "quotations", open: `open:${enquiry.primaryQuotationId}`, active: true };
+        }
+        if (n.key === "opportunity" && enquiry.opportunityId) {
+          return { node: n.key, id: enquiry.opportunityId, label: enquiry.opportunityNo || n.label, module: "opportunities", open: `open:${enquiry.opportunityId}`, active: true };
+        }
+        return { node: n.key, id: null, label: n.label, active: false };
+      })
+    : [];
 
   const enableSiteVisits = meta?.enquirySettings.enableSiteVisits ?? true;
   const visiblePathStages = enableSiteVisits
@@ -322,12 +349,7 @@ export function EnquiryDetailWorkspace({ enquiryId, meta, onBack, onEdit, onOpen
               <Button size="sm" variant="primary" onClick={() => setQuoteModalOpen(true)}>
                 📑 Raise / Link Quotation
               </Button>
-              <Button
-                size="sm"
-                variant="success"
-                disabled={markingWon}
-                onClick={() => void handleMarkWon()}
-              >
+              <Button size="sm" variant="success" disabled={markingWon} onClick={() => setWonDialogOpen(true)}>
                 {markingWon ? "Winning…" : "🏆 Mark Won"}
               </Button>
               <Button size="sm" variant="ghost" onClick={() => setLostModalOpen(true)}>
@@ -380,8 +402,8 @@ export function EnquiryDetailWorkspace({ enquiryId, meta, onBack, onEdit, onOpen
             <button
               key={st}
               type="button"
-              className={`ims-enq-step${isActive ? " is-active" : ""}${isDone ? " is-done" : ""}${st === "quoted" ? " is-quoted" : ""}`}
-              onClick={() => void moveStage(st)}
+              className={`ims-enq-step${isActive ? " is-active" : ""}${isDone ? " is-done" : ""}${st === "quoted" || st === "won" ? " is-quoted" : ""}`}
+              onClick={() => (st === "won" ? setWonDialogOpen(true) : void moveStage(st))}
               title={`Move to ${info.label}`}
             >
               <span>{isDone ? "✓" : isActive ? "●" : "○"}</span>
@@ -390,6 +412,8 @@ export function EnquiryDetailWorkspace({ enquiryId, meta, onBack, onEdit, onOpen
           );
         })}
       </div>
+
+      <DocumentFlow links={erpFlowLinks} current={enquiry.opportunityId ? "opportunity" : enquiry.primaryQuotationId ? "quotation" : "enquiry"} />
 
       {/* Next Best Action Advisor Banner */}
       <Alert tone={enquiry.nextBestAction.tone} title={enquiry.nextBestAction.title}>
@@ -1147,6 +1171,33 @@ export function EnquiryDetailWorkspace({ enquiryId, meta, onBack, onEdit, onOpen
           reload();
         }}
       />
+
+      <Dialog
+        open={wonDialogOpen}
+        onClose={() => setWonDialogOpen(false)}
+        title="Mark enquiry as Won Deal"
+        description="Creates a CRM Opportunity (and optionally a draft Sales Order) so cash conversion continues in ERP."
+        actions={
+          <>
+            <Button variant="ghost" onClick={() => setWonDialogOpen(false)} disabled={markingWon}>
+              Cancel
+            </Button>
+            <Button variant="primary" disabled={markingWon} onClick={() => void handleMarkWon()}>
+              {markingWon ? "Winning…" : wonCreateSo ? "Win + draft SO" : "Win deal"}
+            </Button>
+          </>
+        }
+      >
+        <label className="ims-row" style={{ gap: 8, alignItems: "flex-start" }}>
+          <input type="checkbox" checked={wonCreateSo} onChange={(e) => setWonCreateSo(e.target.checked)} />
+          <span>
+            <strong>Create draft Sales Order</strong>
+            <div className="ims-faint" style={{ fontSize: 12.5 }}>
+              One service line for the estimated deal value — edit lines in Sales Orders before confirming.
+            </div>
+          </span>
+        </label>
+      </Dialog>
     </div>
   );
 }

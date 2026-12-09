@@ -400,7 +400,7 @@ export async function createOpportunityFromEnquiry(
   return { id, oppNo };
 }
 
-async function fireAutomation(
+export async function fireAutomation(
   deps: ImsDeps,
   tenantId: number,
   trigger: AutomationTrigger,
@@ -603,6 +603,80 @@ const OppInput = z.object({
   nextFollowUpAt: z.string().datetime({ offset: true }).nullable().optional().or(z.string().max(40).nullable().optional()),
   lostReason: optText(160),
 });
+
+/** Idempotent starter rules for a tenant (WhatsApp/field/ERP CRM, not a Salesforce clone). */
+export async function ensureDefaultAutomationRules(
+  deps: ImsDeps,
+  tenantId: number,
+  actor?: { userId: number | null; name: string | null },
+): Promise<number> {
+  const existing = await one<{ n: number }>(
+    deps.db,
+    `SELECT COUNT(*) AS n FROM ims_crm_automation_rules WHERE tenant_id = :tenantId`,
+    { tenantId },
+  );
+  if (Number(existing?.n ?? 0) > 0) return 0;
+
+  const seeds: Array<{
+    name: string;
+    trigger: AutomationTrigger;
+    conditions: Record<string, unknown> | null;
+    actions: Array<Record<string, unknown>>;
+    priority: number;
+  }> = [
+    {
+      name: "Notify on new enquiry",
+      trigger: "enquiry.created",
+      conditions: null,
+      actions: [{ kind: "notify_inapp", title: "New enquiry", body: "A new lead landed in IMS CRM." }],
+      priority: 10,
+    },
+    {
+      name: "Ack SLA breach → in-app alert",
+      trigger: "ack.sla_breach",
+      conditions: null,
+      actions: [{ kind: "notify_inapp", title: "Ack SLA breached", body: "Acknowledge the enquiry now." }],
+      priority: 20,
+    },
+    {
+      name: "Overdue follow-up → in-app alert",
+      trigger: "followup.overdue",
+      conditions: null,
+      actions: [{ kind: "notify_inapp", title: "Follow-up overdue", body: "Call or WhatsApp the prospect today." }],
+      priority: 30,
+    },
+    {
+      name: "Service SLA breach → ticket note",
+      trigger: "service.sla_breach",
+      conditions: null,
+      actions: [{ kind: "notify_inapp", title: "Service SLA breached", body: "Customer ticket needs attention." }],
+      priority: 40,
+    },
+  ];
+
+  for (const seed of seeds) {
+    await exec(
+      deps.db,
+      `INSERT INTO ims_crm_automation_rules (
+        id, tenant_id, name, trigger_key, conditions_json, actions_json, active, priority, created_by_user_id, created_by_name
+      ) VALUES (
+        :id, :tenantId, :name, :trigger, :conditions, :actions, 1, :priority, :actorId, :actorName
+      )`,
+      {
+        id: randomUUID(),
+        tenantId,
+        name: seed.name,
+        trigger: seed.trigger,
+        conditions: JSON.stringify(seed.conditions),
+        actions: JSON.stringify(seed.actions),
+        priority: seed.priority,
+        actorId: actor?.userId ?? null,
+        actorName: actor?.name ?? "System",
+      },
+    );
+  }
+  return seeds.length;
+}
 
 export function registerCrm(router: Router, deps: ImsDeps): void {
   /* ---------- Accounts ---------- */
@@ -1781,6 +1855,7 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
   router.get("/crm/automation/rules", async (_req, res) => {
     requirePerm(res, "crmAutomation");
     const actor = actorOf(res);
+    await ensureDefaultAutomationRules(deps, actor.tenantId, { userId: actor.userId, name: actorName(actor) });
     const list = await rows<Record<string, unknown>>(
       deps.db,
       `SELECT r.*,
@@ -1962,6 +2037,7 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
       req.body,
     );
     const dryRun = !!body.dryRun;
+    await ensureDefaultAutomationRules(deps, actor.tenantId, { userId: actor.userId, name: actorName(actor) });
     // Sweep overdue follow-ups + service SLA as sample triggers
     const runs = [
       ...(await fireAutomation(deps, actor.tenantId, "followup.overdue", "sweep", "followup", { dry: true }, dryRun)),
@@ -1970,5 +2046,102 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
     ];
     const filtered = body.ruleId ? runs.filter((r) => r.ruleId === body.ruleId) : runs;
     res.json({ runs: filtered, dryRun });
+  });
+
+  /* ---------- CRM Analytics (funnel) ---------- */
+  router.get("/crm/analytics", async (_req, res) => {
+    requireAnyPerm(res, ["crmAccounts", "crmOpportunities", "enquiries", "sales", "reports"]);
+    const actor = actorOf(res);
+    const tenantId = actor.tenantId;
+
+    const enqStages = await rows<{ stage: string; cnt: number; value: number }>(
+      deps.db,
+      `SELECT stage, COUNT(*) AS cnt, COALESCE(SUM(estimated_value),0) AS value
+       FROM ims_enquiries WHERE tenant_id = :tenantId GROUP BY stage`,
+      { tenantId },
+    ).catch(() => [] as Array<{ stage: string; cnt: number; value: number }>);
+
+    const oppStages = await rows<{ stage: string; cnt: number; value: number }>(
+      deps.db,
+      `SELECT stage, COUNT(*) AS cnt, COALESCE(SUM(amount),0) AS value
+       FROM ims_crm_opportunities WHERE tenant_id = :tenantId GROUP BY stage`,
+      { tenantId },
+    ).catch(() => [] as Array<{ stage: string; cnt: number; value: number }>);
+
+    const enqTotal = enqStages.reduce((s, r) => s + Number(r.cnt), 0);
+    const quoted = enqStages.filter((r) => r.stage === "quoted" || r.stage === "won").reduce((s, r) => s + Number(r.cnt), 0);
+    const wonEnq = enqStages.filter((r) => r.stage === "won").reduce((s, r) => s + Number(r.cnt), 0);
+    const wonOpp = oppStages.filter((r) => r.stage === "won").reduce((s, r) => s + Number(r.cnt), 0);
+    const wonValue = oppStages.filter((r) => r.stage === "won").reduce((s, r) => s + money(r.value), 0);
+    const openPipe = oppStages
+      .filter((r) => ["qualify", "propose", "negotiate", "verbal_commit"].includes(r.stage))
+      .reduce((s, r) => s + money(r.value), 0);
+
+    const invoiced = await one<{ cnt: number; value: number }>(
+      deps.db,
+      `SELECT COUNT(*) AS cnt, COALESCE(SUM(grand_total),0) AS value
+       FROM ims_invoices WHERE tenant_id = :tenantId AND status IN ('issued','partial','paid')
+         AND invoice_date >= DATE_SUB(CURDATE(), INTERVAL 90 DAY)`,
+      { tenantId },
+    ).catch(() => ({ cnt: 0, value: 0 }));
+
+    const owners = await rows<{ owner: string; openDeals: number; pipeline: number; won: number }>(
+      deps.db,
+      `SELECT COALESCE(owner_name, 'Unassigned') AS owner,
+              SUM(CASE WHEN stage IN ('qualify','propose','negotiate','verbal_commit') THEN 1 ELSE 0 END) AS openDeals,
+              COALESCE(SUM(CASE WHEN stage IN ('qualify','propose','negotiate','verbal_commit') THEN amount ELSE 0 END),0) AS pipeline,
+              SUM(CASE WHEN stage = 'won' THEN 1 ELSE 0 END) AS won
+       FROM ims_crm_opportunities WHERE tenant_id = :tenantId
+       GROUP BY COALESCE(owner_name, 'Unassigned')
+       ORDER BY pipeline DESC LIMIT 12`,
+      { tenantId },
+    ).catch(() => [] as Array<{ owner: string; openDeals: number; pipeline: number; won: number }>);
+
+    res.json({
+      funnel: [
+        { key: "enquiries", label: "Enquiries", count: enqTotal, value: enqStages.reduce((s, r) => s + money(r.value), 0) },
+        { key: "quoted", label: "Quoted+", count: quoted, value: 0 },
+        { key: "won", label: "Won deals", count: Math.max(wonEnq, wonOpp), value: wonValue },
+        { key: "invoiced_90d", label: "Invoiced (90d)", count: Number(invoiced?.cnt ?? 0), value: money(invoiced?.value) },
+      ],
+      openPipelineValue: openPipe,
+      byEnquiryStage: enqStages.map((r) => ({ stage: r.stage, count: Number(r.cnt), value: money(r.value) })),
+      byOpportunityStage: oppStages.map((r) => ({ stage: r.stage, count: Number(r.cnt), value: money(r.value) })),
+      owners: owners.map((o) => ({
+        owner: o.owner,
+        openDeals: Number(o.openDeals),
+        pipeline: money(o.pipeline),
+        won: Number(o.won),
+      })),
+    });
+  });
+
+  /* Link quotation onto opportunity */
+  router.post("/crm/opportunities/:id/link-quotation", async (req, res) => {
+    requirePerm(res, "crmOpportunities");
+    const actor = actorOf(res);
+    const id = String(req.params.id);
+    const body = parse(z.object({ quotationId: z.string().min(8).max(64) }), req.body);
+    const existing = await one<Record<string, unknown>>(deps.db, `SELECT * FROM ims_crm_opportunities WHERE tenant_id = :tenantId AND id = :id`, {
+      tenantId: actor.tenantId,
+      id,
+    });
+    if (!existing) throw notFound("Opportunity");
+    const quote = await one<{ id: string; quote_no: string }>(
+      deps.db,
+      `SELECT id, quote_no FROM ims_quotations WHERE tenant_id = :tenantId AND id = :qid LIMIT 1`,
+      { tenantId: actor.tenantId, qid: body.quotationId },
+    );
+    if (!quote) throw notFound("Quotation");
+    await exec(
+      deps.db,
+      `UPDATE ims_crm_opportunities SET primary_quotation_id = :qid, primary_quote_no = :qno,
+          stage = CASE WHEN stage IN ('qualify') THEN 'propose' ELSE stage END,
+          probability = CASE WHEN stage IN ('qualify') THEN 40 ELSE probability END
+       WHERE tenant_id = :tenantId AND id = :id`,
+      { qid: quote.id, qno: quote.quote_no, tenantId: actor.tenantId, id },
+    );
+    const row = await one<Record<string, unknown>>(deps.db, `SELECT * FROM ims_crm_opportunities WHERE id = :id`, { id });
+    res.json({ opportunity: await enrichOpp(deps, actor.tenantId, row!) });
   });
 }

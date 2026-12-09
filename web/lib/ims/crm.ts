@@ -502,4 +502,16 @@ export const imsCrm = {
     runNow: (payload?: { ruleId?: string; dryRun?: boolean }) =>
       post<{ runs: CrmAutomationRun[]; dryRun: boolean }>("/crm/automation/run-now", payload ?? {}),
   },
+  analytics: () =>
+    get<{
+      funnel: Array<{ key: string; label: string; count: number; value: number }>;
+      openPipelineValue: number;
+      byEnquiryStage: Array<{ stage: string; count: number; value: number }>;
+      byOpportunityStage: Array<{ stage: string; count: number; value: number }>;
+      owners: Array<{ owner: string; openDeals: number; pipeline: number; won: number }>;
+    }>("/crm/analytics"),
+  linkQuotation: (opportunityId: string, quotationId: string) =>
+    post<{ opportunity: CrmOpportunity }>(`/crm/opportunities/${encodeURIComponent(opportunityId)}/link-quotation`, {
+      quotationId,
+    }),
 };

@@ -1,6 +1,6 @@
 # IMS CRM — Product Architecture & Implementation Blueprint
 
-**Status:** Active build  
+**Status:** Shipped (W0–W5)  
 **Product stance:** CRM-enabled Dealer ERP — **not** a Salesforce clone.  
 **Differentiators:** WhatsApp-first Action Desk · GPS field · ERP document flow (Enquiry → Quote → SO → Invoice → Stock/AR) · India dealer language.
 
@@ -129,6 +129,7 @@ Existing `enquiries` / `quotations` / `field` / `receivables` / `sales` remain. 
 | **W2** | Customer 360 · Document Flow component · deep links | 360 loads all panels |
 | **W3** | Service CRM · Automation engine + settings UI | Rules fire in tests |
 | **W4** | Action Desk unification · WhatsApp/field polish · analytics · tests | Advisory checklist green |
+| **W5** | Party pickers · global search CRM · Mark Won→draft SO · live automation triggers · funnel analytics · Document Flow on Enquiry | Hardening complete |
 
 ---
 
@@ -144,8 +145,9 @@ Existing `enquiries` / `quotations` / `field` / `receivables` / `sales` remain. 
 - [x] WhatsApp + field + ERP document flow as lead UX
 - [x] Interlinks: Enquiry↔Opp↔Quote↔SO↔Invoice↔360↔Service↔Field
 - [x] Tests + build + push
+- [x] W5: PartySelect (no raw UUID paste), CRM search, Mark Won→SO, automation seeds/triggers, Action Desk funnel
 
-**GitHub:** Epic #245 · W1 #246 · W2 #247 · W3 #248 · W4 #249
+**GitHub:** Epic #245 · W1 #246 · W2 #247 · W3 #248 · W4 #249 · W5 #250
 
 ---
 

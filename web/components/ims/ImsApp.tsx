@@ -185,11 +185,13 @@ function SearchDialog({ open, onClose, onPick }: { open: boolean; onClose: () =>
     bom_package: "⧉",
     bom_dc: "◫",
     bom_dc_return: "↺",
+    opportunity: "🎯",
+    contact: "👤",
   };
   const shown = q.trim().length >= 2 ? results : null;
 
   return (
-    <Dialog open={open} onClose={close} title="Search IMS" description="Items, SKUs, barcodes, parties, enquiries, quotations, invoices, POs, bills and BOMs." initialFocus={inputRef}>
+    <Dialog open={open} onClose={close} title="Search IMS" description="Items, parties, CRM contacts & deals, enquiries, quotations, invoices, POs, bills and BOMs." initialFocus={inputRef}>
       <Input ref={inputRef} placeholder="Type at least 2 characters…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search" />
       <div className="ims-pick" style={{ marginTop: 12 }}>
         {shown === null ? null : shown.length ? (

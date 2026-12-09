@@ -520,7 +520,7 @@ export type ImsDashboard = {
 export type ImsEvent = { id: number; actorName: string | null; type: string; entityType: string | null; entityId: string | null; summary: string; createdAt: string | null };
 
 export type ImsSearchResult = {
-  kind: "item" | "party" | "enquiry" | "quotation" | "invoice" | "po" | "bill" | "bom" | "bom_package" | "bom_dc" | "bom_dc_return";
+  kind: "item" | "party" | "enquiry" | "quotation" | "invoice" | "po" | "bill" | "bom" | "bom_package" | "bom_dc" | "bom_dc_return" | "opportunity" | "contact";
   id: string;
   title: string;
   sub: string;

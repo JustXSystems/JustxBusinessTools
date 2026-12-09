@@ -26,6 +26,7 @@ import {
 } from "@/lib/ims/crm";
 import { inr } from "@/lib/ims/format";
 import { Loaded, PageHeader, RequirePerm, Stack, SubTabs, useIms, useImsAction, useImsData, useOpenIntent } from "../core";
+import { PartySelect } from "../shared/pickers";
 import { DocumentFlow } from "./DocumentFlow";
 
 type Tab = "board" | "list";
@@ -47,6 +48,7 @@ function OppFormDialog({
     amount: 0,
     probability: 20,
   });
+  const [partyName, setPartyName] = useState("");
   const set = <K extends keyof CrmOpportunityInput>(k: K, v: CrmOpportunityInput[K]) => setForm((f) => ({ ...f, [k]: v }));
 
   return (
@@ -55,7 +57,7 @@ function OppFormDialog({
       onClose={onClose}
       wide
       title="New opportunity"
-      description="Commercial deal — link a customer account (party id)."
+      description="Commercial deal linked to a customer account — convert to SO/Invoice from ERP document flow."
       actions={
         <>
           <Button variant="ghost" onClick={onClose} disabled={Boolean(busy)}>
@@ -86,8 +88,19 @@ function OppFormDialog({
         <Field label="Deal name *">
           {({ id }) => <Input id={id} value={form.name} onChange={(e) => set("name", e.target.value)} autoFocus />}
         </Field>
-        <Field label="Party id *">
-          {({ id }) => <Input id={id} value={form.partyId} onChange={(e) => set("partyId", e.target.value)} />}
+        <Field label="Customer account *">
+          {({ id }) => (
+            <PartySelect
+              id={id}
+              kind="customer"
+              allowFreeText={false}
+              value={{ id: form.partyId || null, name: partyName, party: null }}
+              onChange={(v) => {
+                setPartyName(v.name);
+                set("partyId", v.id ?? "");
+              }}
+            />
+          )}
         </Field>
         <Field label="Amount (₹)">
           {({ id }) => (
@@ -155,6 +168,41 @@ function OppDetail({
                 <span className="ims-faint">{o.probability}% · {o.ownerName || "Unassigned"}</span>
               </div>
               <div className="ims-crm-desk-actions">
+                {o.enquiryId ? (
+                  <Button size="sm" variant="ghost" onClick={() => navigate("enquiries", `open:${o.enquiryId}`)}>
+                    Enquiry
+                  </Button>
+                ) : null}
+                {o.quotationId ? (
+                  <Button size="sm" variant="ghost" onClick={() => navigate("quotations", `open:${o.quotationId}`)}>
+                    Quotation
+                  </Button>
+                ) : (
+                  <Button size="sm" variant="ghost" onClick={() => navigate("quotations")}>
+                    Link quote ↗
+                  </Button>
+                )}
+                {o.salesOrderId ? (
+                  <Button size="sm" variant="secondary" onClick={() => navigate("salesOrders", `open:${o.salesOrderId}`)}>
+                    Sales order
+                  </Button>
+                ) : o.stage === "won" ? (
+                  <Button size="sm" variant="secondary" onClick={() => navigate("salesOrders", "new")}>
+                    Create SO ↗
+                  </Button>
+                ) : null}
+                {o.partyId ? (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => {
+                      onClose();
+                      navigate("crmService", `new:${o.partyId}`);
+                    }}
+                  >
+                    Service ticket
+                  </Button>
+                ) : null}
                 {OPEN_OPP_STAGES.includes(o.stage) ? (
                   <>
                     <Button

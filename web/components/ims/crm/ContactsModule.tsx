@@ -24,6 +24,7 @@ import {
   type DecisionRole,
 } from "@/lib/ims/crm";
 import { Loaded, PageHeader, RequirePerm, Stack, useIms, useImsAction, useImsData, useOpenIntent } from "../core";
+import { PartySelect } from "../shared/pickers";
 import { ContactQuickLinks } from "./shared";
 
 const ROLES: DecisionRole[] = ["champion", "economic", "technical", "user"];
@@ -62,6 +63,7 @@ function ContactDialog({
           whatsappOptIn: true,
         },
   );
+  const [partyName, setPartyName] = useState(initial?.partyName ?? "");
   const set = <K extends keyof CrmContactInput>(k: K, v: CrmContactInput[K]) => setForm((f) => ({ ...f, [k]: v }));
 
   return (
@@ -98,16 +100,23 @@ function ContactDialog({
       }
     >
       <FormGrid>
-        <Field label="Account party id *" hint="Paste party id, or open from Accounts / Customer 360">
-          {({ id, describedBy }) => (
-            <Input
-              id={id}
-              aria-describedby={describedBy}
-              value={form.partyId}
-              onChange={(e) => set("partyId", e.target.value)}
-              disabled={Boolean(initial)}
-            />
-          )}
+        <Field label="Account *" hint="Search customer accounts from the party book">
+          {({ id }) =>
+            initial ? (
+              <Input id={id} value={initial.partyName || initial.partyId} disabled />
+            ) : (
+              <PartySelect
+                id={id}
+                kind="customer"
+                allowFreeText={false}
+                value={{ id: form.partyId || null, name: partyName, party: null }}
+                onChange={(v) => {
+                  setPartyName(v.name);
+                  set("partyId", v.id ?? "");
+                }}
+              />
+            )
+          }
         </Field>
         <Field label="Name *">
           {({ id }) => <Input id={id} value={form.name} onChange={(e) => set("name", e.target.value)} autoFocus />}

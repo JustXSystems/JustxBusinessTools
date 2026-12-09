@@ -3,11 +3,11 @@ import type { PoolConnection } from "mysql2/promise";
 import { randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { upsertParty } from "./connect.js";
-import { createOpportunityFromEnquiry } from "./crm.js";
+import { createOpportunityFromEnquiry, fireAutomation } from "./crm.js";
 import { actorName, actorOf, isOwner, optText, parse, qstr, recordEvent, requireAnyPerm, type ImsDeps } from "./context.js";
 import { exec, isoOf, json, likeOf, money, one, rows, tsOf, tx, type Queryable } from "./db.js";
 import { badRequest, conflict, normalizeImsWhatsAppPhone, notFound, type ImsActor, type ImsHost } from "./host.js";
-import { addDaysISO, round2, todayISO, docSeriesCode } from "./logic.js";
+import { addDaysISO, computeTotals, docSeriesCode, gstStateName, intraStateFor, round2, todayISO } from "./logic.js";
 import {
   ACK_CHANNELS,
   ACTIVITY_DIRECTIONS,
@@ -1450,6 +1450,14 @@ export function registerEnquiries(router: Router, deps: ImsDeps): void {
       }
     }
 
+    if (!created.deduplicated) {
+      await fireAutomation(deps, actor.tenantId, "enquiry.created", "enquiry", finalRow.id, {
+        stage: finalRow.stage,
+        source: finalRow.source,
+        partyId: finalRow.party_id,
+      }).catch(() => undefined);
+    }
+
     const mapped = mapEnquiry(finalRow, Date.now(), todayISO(), eqSettings);
     const duplicates = await findDuplicates(deps.db, actor.tenantId, {
       phone: finalRow.customer_phone,
@@ -2583,17 +2591,78 @@ export function registerEnquiries(router: Router, deps: ImsDeps): void {
       companyCode: docSeriesCode(settings),
     });
 
+    const dealAmount = input.amount ?? money(existing.estimated_value);
+    let salesOrderId: string | null = null;
+    let salesOrderNo: string | null = null;
+
+    if (input.createSalesOrder && partyId) {
+      const party = await one<{
+        id: string;
+        name: string;
+        gstin: string | null;
+        email: string | null;
+        mobile: string | null;
+        address: string | null;
+        city: string | null;
+        state: string | null;
+      }>(deps.db, `SELECT id, name, gstin, email, mobile, address, city, state FROM jbt_parties WHERE tenant_id = :tenantId AND id = :id`, {
+        tenantId: actor.tenantId,
+        id: partyId,
+      });
+      if (party) {
+        const lineName = clip(input.opportunityName || existing.subject, 200) || `Deal ${existing.enquiry_no}`;
+        const rate = Math.max(0, dealAmount);
+        const gstRate = 18;
+        const totals = computeTotals(
+          [{ name: lineName, qty: 1, rate, gstRate, unit: "NOS" }],
+          intraStateFor(settings, party.state || gstStateName(party.gstin) || settings.state || null),
+        );
+        salesOrderId = randomUUID();
+        salesOrderNo = await nextDocNo(deps.db, actor.tenantId, "sales_order", settings.soPrefix, todayISO(), docSeriesCode(settings));
+        await exec(
+          deps.db,
+          `INSERT INTO ims_sales_orders
+             (id, tenant_id, so_no, status, customer_id, customer_name, customer_gstin, customer_email, customer_mobile, bill_to_address,
+              order_date, \`lines\`, subtotal, tax_total, grand_total, notes, created_by, created_by_name)
+           VALUES
+             (:id, :tenantId, :soNo, 'draft', :customerId, :customerName, :gstin, :email, :mobile, :billTo,
+              :orderDate, :lines, :subtotal, :taxTotal, :grandTotal, :notes, :userId, :userName)`,
+          {
+            id: salesOrderId,
+            tenantId: actor.tenantId,
+            soNo: salesOrderNo,
+            customerId: party.id,
+            customerName: party.name,
+            gstin: party.gstin,
+            email: party.email,
+            mobile: party.mobile,
+            billTo: [party.address, party.city].filter(Boolean).join(", ") || null,
+            orderDate: todayISO(),
+            lines: JSON.stringify(totals.lines),
+            subtotal: totals.subtotal,
+            taxTotal: totals.taxTotal,
+            grandTotal: totals.grandTotal,
+            notes: `Created from won enquiry ${existing.enquiry_no} / ${opp.oppNo}`,
+            userId: actor.userId,
+            userName: actorName(actor),
+          },
+        );
+      }
+    }
+
     // Promote opportunity to won + enquiry stage won
     await exec(
       deps.db,
       `UPDATE ims_crm_opportunities
        SET stage = 'won', probability = 100, amount = COALESCE(:amount, amount),
            name = COALESCE(:name, name),
+           sales_order_id = COALESCE(:soId, sales_order_id),
            won_at = COALESCE(won_at, NOW()), closed_at = COALESCE(closed_at, NOW()), party_id = :partyId
        WHERE tenant_id = :tenantId AND id = :id`,
       {
         amount: input.amount ?? null,
         name: input.opportunityName?.trim() || null,
+        soId: salesOrderId,
         partyId,
         tenantId: actor.tenantId,
         id: opp.id,
@@ -2633,8 +2702,8 @@ export function registerEnquiries(router: Router, deps: ImsDeps): void {
           id: randomUUID(),
           tenantId: actor.tenantId,
           enquiryId: existing.id,
-          summary: `Marked won · Opportunity ${opp.oppNo}`,
-          details: input.createSalesOrder ? "Sales order handoff requested" : null,
+          summary: `Marked won · Opportunity ${opp.oppNo}${salesOrderNo ? ` · SO ${salesOrderNo}` : ""}`,
+          details: salesOrderId ? `Draft sales order ${salesOrderNo}` : null,
           actorUserId: actor.userId,
           actorName: actorName(actor),
         },
@@ -2646,11 +2715,16 @@ export function registerEnquiries(router: Router, deps: ImsDeps): void {
       ))!;
     });
 
+    await fireAutomation(deps, actor.tenantId, "opportunity.stage_changed", "opportunity", opp.id, {
+      stage: "won",
+      partyId,
+    }).catch(() => undefined);
+
     await recordEvent(deps, actor, {
       type: "enquiry.won",
       entityType: "enquiry",
       entityId: fresh.id,
-      summary: `Won enquiry ${fresh.enquiry_no} → ${opp.oppNo}`,
+      summary: `Won enquiry ${fresh.enquiry_no} → ${opp.oppNo}${salesOrderNo ? ` → ${salesOrderNo}` : ""}`,
       ip: req.ip,
     });
 
@@ -2659,7 +2733,7 @@ export function registerEnquiries(router: Router, deps: ImsDeps): void {
       opportunityId: opp.id,
       opportunityNo: opp.oppNo,
       partyId: partyId!,
-      salesOrderId: null,
+      salesOrderId,
     });
   });
 

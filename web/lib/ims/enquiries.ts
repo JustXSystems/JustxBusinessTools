@@ -319,6 +319,7 @@ export const PIPELINE_STAGES: ReadonlyArray<EnquiryStage> = [
   "site_visit_scheduled",
   "site_visit_done",
   "quoted",
+  "won",
 ];
 
 export const SOURCE_META: Record<EnquirySource, { label: string; icon: string }> = {
