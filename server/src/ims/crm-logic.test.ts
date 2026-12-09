@@ -18,9 +18,11 @@ import {
   suggestLifecycleFromAr,
   validateOppStageTransition,
   HIGH_VALUE_WON_CONTACT_INR,
+  buildOwnerDigestSummary,
   decisionRoleNudgeForWon,
   nextOppStageAfterQuoteApproved,
   requirePrimaryContactForWon,
+  scoreAccountDuplicatePair,
   waKindFromDeskBucket,
   waMeUrl,
   waReminderText,
@@ -382,5 +384,28 @@ describe("crm-logic — lifecycle from AR + WA + notice paths", () => {
     expect(decisionRoleNudgeForWon({ amount: 200_000, decisionRole: "economic" })).toBeNull();
     expect(decisionRoleNudgeForWon({ amount: 200_000, decisionRole: null })).toMatch(/champion/i);
     expect(decisionRoleNudgeForWon({ amount: 200_000, decisionRole: "technical" })).toMatch(/prefer champion/i);
+  });
+
+  it("scores account duplicate pairs for soft-merge suggestions", () => {
+    expect(
+      scoreAccountDuplicatePair(
+        { name: "Acme Pvt", mobile: "9876543210", gstin: "27AAAAA0000A1Z5" },
+        { name: "Other", mobile: "9999999999", gstin: "27AAAAA0000A1Z5" },
+      ).score,
+    ).toBeGreaterThanOrEqual(100);
+    expect(
+      scoreAccountDuplicatePair(
+        { name: "Acme", mobile: "98765 43210", email: "a@x.com" },
+        { name: "Acme", mobile: "9876543210", email: "a@x.com" },
+      ).reasons,
+    ).toEqual(expect.arrayContaining(["same mobile", "same email", "same name"]));
+    expect(scoreAccountDuplicatePair({ name: "A" }, { name: "B" }).score).toBe(0);
+  });
+
+  it("builds owner digest summary copy", () => {
+    expect(buildOwnerDigestSummary({ followupOverdue: 0, closeDue: 0, collections: 0, hotDeals: 0 })).toMatch(/clear/i);
+    expect(
+      buildOwnerDigestSummary({ followupOverdue: 2, closeDue: 1, collections: 3, hotDeals: 0 }),
+    ).toMatch(/2 overdue follow-ups/);
   });
 });

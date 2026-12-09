@@ -1,6 +1,6 @@
 # IMS CRM — Product Architecture & Implementation Blueprint
 
-**Status:** Shipped (W0–W11 partial)  
+**Status:** Shipped (W0–W12)  
 **Product stance:** CRM-enabled Dealer ERP — **not** a Salesforce clone.  
 **Differentiators:** WhatsApp-first Action Desk · GPS field · ERP document flow (Enquiry → Quote → BOM/SO → Invoice → Stock/AR) · India dealer language.
 
@@ -145,6 +145,7 @@ Existing `enquiries` / `quotations` / `field` / `receivables` / `sales` / `bom` 
 | **W9** | Real notify_inapp · opp contact picker · AR→at_risk · owner drill-down · WA helpers + deeper tests | Relationship polish |
 | **W10** | Cloud WA reminders API · automation send_whatsapp + phone sweeps · ownerPool seed · high-value Mark Won contact gate | WhatsApp + ownership realism |
 | **W11** | Action Desk AR promise + WA confirm · quote approved→opp stage · WA send audit · decision-role nudge · promises from invoices | Collections + commercial sync |
+| **W12** | Owner digest · soft duplicate account suggestions · automation send_email via host SMTP | Owner ops + data hygiene |
 
 ---
 
@@ -167,8 +168,9 @@ Existing `enquiries` / `quotations` / `field` / `receivables` / `sales` / `bom` 
 - [x] W9: notify_inapp inbox · primary contact on opp · AR at_risk · owner analytics drill-down
 - [x] W10: Cloud/link WA reminders · automation WA + ownerPool · high-value Won contact gate
 - [x] W11 (partial): Action Desk AR promise + WA · quote approved→opp stage · WA audit · decision-role nudge · invoice-backed promises
+- [x] W12: Owner digest · soft duplicate suggestions · automation email via host.sendEmail
 
-**GitHub:** Epic #245 · W1 #246 · W2 #247 · W3 #248 · W4 #249 · W5 #250 · W6 #251 · W7 #252 · W8 #253 · W9 #254 · W10 #255 · W11 #256
+**GitHub:** Epic #245 · W1 #246 · W2 #247 · W3 #248 · W4 #249 · W5 #250 · W6 #251 · W7 #252 · W8 #253 · W9 #254 · W10 #255 · W11 #256 · W12 #257
 
 ---
 
@@ -182,11 +184,10 @@ Existing `enquiries` / `quotations` / `field` / `receivables` / `sales` / `bom` 
 
 ---
 
-## 10. Deferred / next CRM enhancements (W12+)
+## 10. Deferred / next CRM enhancements (W13+)
 
-Still open after W11 partial — stay explainable, WhatsApp/ERP-first:
+Still open — stay explainable, WhatsApp/ERP-first:
 
-1. **Owner daily digest** (in-app): overdue follow-ups + close-due + collections for assigned owner.
-2. **Duplicate account soft-merge** suggestions from phone/GSTIN/email (manual confirm).
-3. **Automation `send_email_template`** real SMTP path (parity with WA Cloud).
-4. **Hard decision-role gate** option (settings) for deals above threshold.
+1. **Hard decision-role gate** option (settings) for deals above threshold.
+2. **Confirmed account merge** action (parent_party_id / redirect docs) after soft suggestions.
+3. **Scheduled owner digest push** (notify_inapp morning batch).

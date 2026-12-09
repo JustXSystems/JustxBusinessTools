@@ -124,6 +124,7 @@ export function ActionDeskModule() {
     [bucket],
   );
   const analytics = useImsData(() => imsCrm.analytics(), []);
+  const digest = useImsData(() => imsCrm.digest(), []);
 
   const grouped = useMemo(() => {
     const items = state.data?.items ?? [];
@@ -202,6 +203,36 @@ export function ActionDeskModule() {
         title="Action Desk"
         sub="WhatsApp-first daily queue — acknowledgements, follow-ups, close dates, hot deals, service, field and collections."
       />
+      <Loaded state={digest}>
+        {(d) => (
+          <Card interactive={false}>
+            <div className="ims-between" style={{ gap: 8, flexWrap: "wrap" }}>
+              <div>
+                <div className="ims-strong" style={{ fontSize: 13 }}>
+                  My digest
+                </div>
+                <div className="ims-faint" style={{ fontSize: 12.5 }}>
+                  {d.summary}
+                </div>
+              </div>
+              <div className="ims-row" style={{ gap: 6, flexWrap: "wrap" }}>
+                <FilterChip active={bucket === "followup_overdue"} onClick={() => setBucket("followup_overdue")}>
+                  Follow-ups ({d.counts.followupOverdue})
+                </FilterChip>
+                <FilterChip active={bucket === "close_due"} onClick={() => setBucket("close_due")}>
+                  Close due ({d.counts.closeDue})
+                </FilterChip>
+                <FilterChip active={bucket === "collections"} onClick={() => setBucket("collections")}>
+                  Collections ({d.counts.collections})
+                </FilterChip>
+                <FilterChip active={bucket === "hot_deals"} onClick={() => setBucket("hot_deals")}>
+                  Hot ({d.counts.hotDeals})
+                </FilterChip>
+              </div>
+            </div>
+          </Card>
+        )}
+      </Loaded>
       <Loaded state={analytics}>
         {(a) => (
           <Stack gap={12}>

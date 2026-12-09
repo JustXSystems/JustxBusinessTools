@@ -285,6 +285,63 @@ export function decisionRoleNudgeForWon(input: {
   return `Contact role is “${role}” — prefer champion or economic buyer for deals ≥ ₹${threshold.toLocaleString("en-IN")}.`;
 }
 
+/** Soft duplicate score for customer accounts (manual merge confirm only). */
+export function scoreAccountDuplicatePair(
+  a: { name?: string | null; mobile?: string | null; email?: string | null; gstin?: string | null },
+  b: { name?: string | null; mobile?: string | null; email?: string | null; gstin?: string | null },
+): { score: number; reasons: string[] } {
+  const reasons: string[] = [];
+  let score = 0;
+  const gstA = String(a.gstin ?? "").trim().toUpperCase();
+  const gstB = String(b.gstin ?? "").trim().toUpperCase();
+  if (gstA && gstB && gstA === gstB) {
+    score += 100;
+    reasons.push("same GSTIN");
+  }
+  const phoneA = normalizePhone(a.mobile);
+  const phoneB = normalizePhone(b.mobile);
+  if (phoneA && phoneB && phoneA === phoneB) {
+    score += 70;
+    reasons.push("same mobile");
+  }
+  const emailA = String(a.email ?? "").trim().toLowerCase();
+  const emailB = String(b.email ?? "").trim().toLowerCase();
+  if (emailA && emailB && emailA === emailB) {
+    score += 60;
+    reasons.push("same email");
+  }
+  const nameA = String(a.name ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+  const nameB = String(b.name ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+  if (nameA && nameB && nameA === nameB) {
+    score += 40;
+    reasons.push("same name");
+  }
+  return { score, reasons };
+}
+
+/** Build owner digest summary lines (pure; for tests + API). */
+export function buildOwnerDigestSummary(input: {
+  followupOverdue: number;
+  closeDue: number;
+  collections: number;
+  hotDeals: number;
+}): string {
+  const parts: string[] = [];
+  if (input.followupOverdue) parts.push(`${input.followupOverdue} overdue follow-up${input.followupOverdue === 1 ? "" : "s"}`);
+  if (input.closeDue) parts.push(`${input.closeDue} close date due`);
+  if (input.collections) parts.push(`${input.collections} collection${input.collections === 1 ? "" : "s"}`);
+  if (input.hotDeals) parts.push(`${input.hotDeals} hot deal${input.hotDeals === 1 ? "" : "s"}`);
+  return parts.length ? `Your CRM desk: ${parts.join(" · ")}` : "Your CRM desk is clear.";
+}
+
 /** Expected-close classifier for Action Desk (YYYY-MM-DD). */
 export function classifyExpectedClose(
   todayISO: string,

@@ -40,7 +40,9 @@ import {
   normalizePhone,
   parseAutomationActions,
   pickRoundRobinOwner,
+  buildOwnerDigestSummary,
   requirePrimaryContactForWon,
+  scoreAccountDuplicatePair,
   stageAfterLinkQuotation,
   suggestLifecycleFromAr,
   validateOppStageTransition,
@@ -820,7 +822,34 @@ export async function fireAutomation(
               );
             }
           } else if (action.kind === "send_email_template") {
-            summaries.push("send_email_template queued (template)");
+            const to = String(action.to ?? context.email ?? "").trim();
+            const subject = String(action.subject ?? action.title ?? `CRM · ${trigger}`).slice(0, 200);
+            const body = String(
+              action.body ?? action.message ?? `Automation “${rule.name}” fired for ${entityType} ${entityId}.`,
+            ).slice(0, 4000);
+            if (!to || !to.includes("@")) {
+              summaries.push("email skipped (no address)");
+            } else if (typeof deps.host.sendEmail !== "function") {
+              summaries.push("email queued (no host.sendEmail)");
+            } else {
+              const sent = await deps.host
+                .sendEmail(null, tenantId, {
+                  entityType: `crm.${entityType}`,
+                  entityId,
+                  refNo: String(context.refNo ?? context.invoiceNo ?? context.oppNo ?? ""),
+                  to,
+                  subject,
+                  body,
+                  kind: String(action.templateKey ?? "ims.crm.email"),
+                  meta: { source: "ims_crm_automation", ruleId: rule.id, trigger },
+                })
+                .catch((err) => ({
+                  delivered: false,
+                  via: "failed",
+                  error: err instanceof Error ? err.message : "send failed",
+                }));
+              summaries.push(sent.delivered ? `email ${sent.via}` : `email failed (${sent.error ?? "undelivered"})`);
+            }
           } else if (action.kind === "create_field_task") {
             const partyId = context.partyId ? String(context.partyId) : null;
             if (partyId) {
@@ -3093,6 +3122,111 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
       promiseAmount: amount,
       whatsapp,
     });
+  });
+
+  /* ---------- Owner digest (Action Desk personal queue) ---------- */
+  router.get("/crm/digest", async (req, res) => {
+    requireAnyPerm(res, ["enquiries", "crmOpportunities", "crmAccounts", "receivables", "sales"]);
+    const actor = actorOf(res);
+    const ownerUserId = qint(req.query.ownerUserId, actor.userId ?? 0) || actor.userId || 0;
+    const today = todayISO();
+    const ownerFilter = ownerUserId > 0;
+
+    const followupOverdue = await one<{ n: number }>(
+      deps.db,
+      `SELECT COUNT(*) AS n FROM ims_enquiries
+       WHERE tenant_id = :tenantId
+         AND stage NOT IN ('quoted','won','lost','disqualified')
+         AND next_follow_up_at IS NOT NULL AND DATE(next_follow_up_at) < :today
+         ${ownerFilter ? "AND owner_user_id = :ownerUserId" : ""}`,
+      { tenantId: actor.tenantId, today, ownerUserId },
+    ).catch(() => ({ n: 0 }));
+
+    const closeDue = await one<{ n: number }>(
+      deps.db,
+      `SELECT COUNT(*) AS n FROM ims_crm_opportunities
+       WHERE tenant_id = :tenantId
+         AND stage IN ('qualify','propose','negotiate','verbal_commit')
+         AND expected_close_date IS NOT NULL AND expected_close_date <= :today
+         ${ownerFilter ? "AND owner_user_id = :ownerUserId" : ""}`,
+      { tenantId: actor.tenantId, today, ownerUserId },
+    ).catch(() => ({ n: 0 }));
+
+    const hotDeals = await one<{ n: number }>(
+      deps.db,
+      `SELECT COUNT(*) AS n FROM ims_crm_opportunities
+       WHERE tenant_id = :tenantId
+         AND stage IN ('qualify','propose','negotiate','verbal_commit')
+         AND (amount >= 100000 OR probability >= 60 OR stage = 'verbal_commit')
+         ${ownerFilter ? "AND owner_user_id = :ownerUserId" : ""}`,
+      { tenantId: actor.tenantId, ownerUserId },
+    ).catch(() => ({ n: 0 }));
+
+    const collections = await one<{ n: number }>(
+      deps.db,
+      `SELECT COUNT(*) AS n FROM ims_invoices
+       WHERE tenant_id = :tenantId
+         AND status IN ('issued', 'partial')
+         AND COALESCE(doc_kind, 'tax_invoice') IN ('tax_invoice', 'debit_note')
+         AND due_date IS NOT NULL AND due_date < :today
+         AND (grand_total - COALESCE(amount_paid, 0)) > 0.005`,
+      { tenantId: actor.tenantId, today },
+    ).catch(() => ({ n: 0 }));
+
+    const counts = {
+      followupOverdue: Number(followupOverdue?.n ?? 0),
+      closeDue: Number(closeDue?.n ?? 0),
+      collections: Number(collections?.n ?? 0),
+      hotDeals: Number(hotDeals?.n ?? 0),
+    };
+    res.json({
+      ownerUserId: ownerFilter ? ownerUserId : null,
+      counts,
+      summary: buildOwnerDigestSummary(counts),
+      generatedAt: new Date().toISOString(),
+    });
+  });
+
+  /* ---------- Soft duplicate account suggestions (manual confirm) ---------- */
+  router.get("/crm/accounts/duplicates", async (_req, res) => {
+    requirePerm(res, "crmAccounts");
+    const actor = actorOf(res);
+    const parties = await rows<{
+      id: string;
+      name: string;
+      mobile: string | null;
+      email: string | null;
+      gstin: string | null;
+    }>(
+      deps.db,
+      `SELECT id, name, mobile, email, gstin FROM jbt_parties
+       WHERE tenant_id = :tenantId AND kind IN ('customer','both') AND active = 1
+       ORDER BY name ASC LIMIT 400`,
+      { tenantId: actor.tenantId },
+    ).catch(() => []);
+
+    const suggestions: Array<{
+      a: { id: string; name: string };
+      b: { id: string; name: string };
+      score: number;
+      reasons: string[];
+    }> = [];
+    for (let i = 0; i < parties.length; i++) {
+      for (let j = i + 1; j < parties.length; j++) {
+        const scored = scoreAccountDuplicatePair(parties[i]!, parties[j]!);
+        if (scored.score < 70) continue;
+        suggestions.push({
+          a: { id: parties[i]!.id, name: parties[i]!.name },
+          b: { id: parties[j]!.id, name: parties[j]!.name },
+          score: scored.score,
+          reasons: scored.reasons,
+        });
+        if (suggestions.length >= 40) break;
+      }
+      if (suggestions.length >= 40) break;
+    }
+    suggestions.sort((x, y) => y.score - x.score);
+    res.json({ suggestions });
   });
 
   /* ---------- CRM Analytics (funnel) ---------- */

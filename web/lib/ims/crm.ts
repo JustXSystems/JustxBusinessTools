@@ -608,6 +608,22 @@ export const imsCrm = {
       byOpportunityStage: Array<{ stage: string; count: number; value: number }>;
       owners: Array<{ owner: string; openDeals: number; pipeline: number; won: number }>;
     }>("/crm/analytics"),
+  digest: (params?: { ownerUserId?: number }) =>
+    get<{
+      ownerUserId: number | null;
+      counts: { followupOverdue: number; closeDue: number; collections: number; hotDeals: number };
+      summary: string;
+      generatedAt: string;
+    }>("/crm/digest", params),
+  accountDuplicates: () =>
+    get<{
+      suggestions: Array<{
+        a: { id: string; name: string };
+        b: { id: string; name: string };
+        score: number;
+        reasons: string[];
+      }>;
+    }>("/crm/accounts/duplicates"),
   linkQuotation: (opportunityId: string, quotationId: string) =>
     post<{ opportunity: CrmOpportunity }>(`/crm/opportunities/${encodeURIComponent(opportunityId)}/link-quotation`, {
       quotationId,

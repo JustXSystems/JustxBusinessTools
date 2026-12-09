@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import {
   Badge,
   Button,
+  Card,
   DataTable,
   Dialog,
   EmptyState,
@@ -286,6 +287,7 @@ export function AccountsModule() {
             )
           }
         </Loaded>
+        <DuplicateHints />
         {editing ? (
           <AccountDialog
             key={editing === "new" ? "new" : editing.partyId}
@@ -297,6 +299,53 @@ export function AccountsModule() {
         ) : null}
       </Stack>
     </RequirePerm>
+  );
+}
+
+function DuplicateHints() {
+  const { navigate } = useIms();
+  const dups = useImsData(() => imsCrm.accountDuplicates(), []);
+  return (
+    <Loaded state={dups}>
+      {(d) =>
+        d.suggestions.length ? (
+          <Card interactive={false}>
+            <Stack gap={10}>
+              <div>
+                <div className="ims-strong">Possible duplicates</div>
+                <div className="ims-faint" style={{ fontSize: 12.5 }}>
+                  Soft suggestions from GSTIN / mobile / email / name — open both accounts and merge manually if needed.
+                </div>
+              </div>
+              <Stack gap={8}>
+                {d.suggestions.slice(0, 8).map((s) => (
+                  <div key={`${s.a.id}-${s.b.id}`} className="ims-crm-desk-row">
+                    <div className="ims-between" style={{ gap: 8, flexWrap: "wrap" }}>
+                      <div style={{ minWidth: 0 }}>
+                        <div className="ims-strong" style={{ fontSize: 13 }}>
+                          {s.a.name} ↔ {s.b.name}
+                        </div>
+                        <div className="ims-faint" style={{ fontSize: 12 }}>
+                          Score {s.score} · {s.reasons.join(", ")}
+                        </div>
+                      </div>
+                      <span className="ims-row" style={{ gap: 6 }}>
+                        <Button size="sm" variant="ghost" onClick={() => navigate("customer360", `open:${s.a.id}`)}>
+                          Open A
+                        </Button>
+                        <Button size="sm" variant="ghost" onClick={() => navigate("customer360", `open:${s.b.id}`)}>
+                          Open B
+                        </Button>
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </Stack>
+            </Stack>
+          </Card>
+        ) : null
+      }
+    </Loaded>
   );
 }
 
