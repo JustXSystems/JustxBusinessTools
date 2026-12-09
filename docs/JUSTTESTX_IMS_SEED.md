@@ -32,6 +32,18 @@ Scripts live under `server/scripts/justtestx/` (`seed-ims.ts`, `wipe-ims.ts`, `a
 - Does **not** change an existing user’s password unless you pass `--set-password`
 - Does **not** wipe BOS data (and BOS wipe does not touch IMS)
 
+## Auto-load on API startup (local / non-prod)
+
+When the API boots and `NODE_ENV` is **not** `production`, it **ensures** the JustTestX IMS+CRM pack is present (idempotent: skips when coverage is complete; wipe+reseeds if CRM/ERP is missing or thin).
+
+| Env | Effect |
+|-----|--------|
+| unset | Auto-seed **on** in non-production; **off** in production |
+| `JUSTTESTX_AUTO_SEED=YES` | Force on (production also requires `JUSTTESTX_CONFIRM=YES`) |
+| `JUSTTESTX_AUTO_SEED=0` | Force off |
+
+After restart, sign in as `admin@justx.local`, act-as JustTestX owner, open IMS Dealer — CRM and ERP screens should already have rows.
+
 ## Load on production
 
 Ensure IMS migrations are applied (`028`–`032` / `npm run db:migrate -w server`), then:

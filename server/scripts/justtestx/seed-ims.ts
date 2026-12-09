@@ -918,6 +918,108 @@ async function seedIms(
   return counts;
 }
 
+export type JustTestXImsLoadResult = {
+  status: "seeded" | "ready" | "missing_profile" | "missing_owner";
+  profileId?: number;
+  counts?: Counts;
+  reason?: string;
+};
+
+/** Completeness thresholds for idempotent auto-seed / CLI ensure. */
+export async function assessJustTestXImsCoverage(tenantId: number): Promise<{
+  hasSettings: boolean;
+  invoices: number;
+  crmAccounts: number;
+  crmOpportunities: number;
+  crmContacts: number;
+  complete: boolean;
+}> {
+  const settings = await q(pool, `SELECT tenant_id FROM ims_settings WHERE tenant_id = :t LIMIT 1`, { t: tenantId });
+  const invoices = Number(
+    (await q(pool, `SELECT COUNT(*) AS n FROM ims_invoices WHERE tenant_id = :t`, { t: tenantId }))[0]?.n ?? 0,
+  );
+  const crmAccounts = Number(
+    (await q(pool, `SELECT COUNT(*) AS n FROM ims_crm_accounts WHERE tenant_id = :t`, { t: tenantId }).catch(() => []))[0]?.n ?? 0,
+  );
+  const crmOpportunities = Number(
+    (await q(pool, `SELECT COUNT(*) AS n FROM ims_crm_opportunities WHERE tenant_id = :t`, { t: tenantId }).catch(() => []))[0]?.n ?? 0,
+  );
+  const crmContacts = Number(
+    (await q(pool, `SELECT COUNT(*) AS n FROM ims_crm_contacts WHERE tenant_id = :t`, { t: tenantId }).catch(() => []))[0]?.n ?? 0,
+  );
+  const hasSettings = Boolean(settings[0]);
+  const complete =
+    hasSettings && invoices >= 80 && crmAccounts >= 8 && crmOpportunities >= 10 && crmContacts >= 10;
+  return { hasSettings, invoices, crmAccounts, crmOpportunities, crmContacts, complete };
+}
+
+/**
+ * Load JustTestX IMS (+ CRM) into the DB. Safe to call from API startup (does not end the pool).
+ * When `reset` is false and data already looks complete, only ensures IMS is Live.
+ */
+export async function loadJustTestXImsSeed(opts?: {
+  reset?: boolean;
+  skipConfirm?: boolean;
+  /** Re-seed when CRM/ERP coverage is incomplete (default true for auto-seed). */
+  fillIfIncomplete?: boolean;
+}): Promise<JustTestXImsLoadResult> {
+  const reset = Boolean(opts?.reset);
+  const fillIfIncomplete = opts?.fillIfIncomplete !== false;
+  if (!opts?.skipConfirm) {
+    requireConfirm("seed JustTestX IMS into the configured database");
+  }
+
+  const found = await findJustTestXProfile();
+  if (!found) {
+    return {
+      status: "missing_profile",
+      reason: `Business profile "${COMPANY}" not found. Run: JUSTTESTX_CONFIRM=YES npm run db:seed:justtestx -w server -- --reset`,
+    };
+  }
+
+  const owner = await q(
+    pool,
+    `SELECT u.id FROM users u
+     JOIN org_members m ON m.user_id = u.id
+     WHERE m.organization_id = :orgId AND m.role = 'owner'
+     ORDER BY u.id LIMIT 1`,
+    { orgId: found.orgId },
+  );
+  const userId = Number(owner[0]?.id ?? 0);
+  if (!userId) {
+    return { status: "missing_owner", profileId: found.profileId, reason: "No owner user on JustTestX org" };
+  }
+
+  const coverage = await assessJustTestXImsCoverage(found.profileId);
+
+  if (!reset && coverage.complete) {
+    await withTx(async (conn) => {
+      await enableImsDealer(conn, found.orgId, found.profileId, userId, OWNER_NAME);
+    });
+    return {
+      status: "ready",
+      profileId: found.profileId,
+      reason: `IMS already complete (invoices=${coverage.invoices}, crmAccounts=${coverage.crmAccounts}, opps=${coverage.crmOpportunities})`,
+    };
+  }
+
+  if (!reset && coverage.hasSettings && !fillIfIncomplete) {
+    throw new Error(`JustTestX already has IMS settings. Re-run with --reset.`);
+  }
+
+  const result = await withTx(async (conn) => {
+    if (coverage.hasSettings || reset) {
+      const wiped = await wipeImsTenant(conn, found.profileId);
+      console.log(`[justtestx-ims] wiped ${wiped} existing IMS row(s) before re-seed`);
+    }
+    await enableImsDealer(conn, found.orgId, found.profileId, userId, OWNER_NAME);
+    return seedIms(conn, found.profileId, userId, found.orgId);
+  });
+
+  console.log(`[justtestx-ims] seed complete profile=${found.profileId} window=${IMS_WINDOW_START}→${IMS_TODAY}`);
+  return { status: "seeded", profileId: found.profileId, counts: result };
+}
+
 async function main() {
   const args = parseArgs();
   const dryRun = Boolean(args["dry-run"]);
@@ -951,51 +1053,26 @@ async function main() {
     return;
   }
 
-  requireConfirm("seed JustTestX IMS into the configured database");
-
-  const found = await findJustTestXProfile();
-  if (!found) {
-    console.error(`Business profile "${COMPANY}" not found. Run: JUSTTESTX_CONFIRM=YES npm run db:seed:justtestx -w server -- --reset`);
-    await pool.end();
-    process.exit(1);
-  }
-
-  const owner = await q(
-    pool,
-    `SELECT u.id FROM users u
-     JOIN org_members m ON m.user_id = u.id
-     WHERE m.organization_id = :orgId AND m.role = 'owner'
-     ORDER BY u.id LIMIT 1`,
-    { orgId: found.orgId },
-  );
-  const userId = Number(owner[0]?.id ?? 0);
-  if (!userId) {
-    console.error("No owner user on JustTestX org");
-    await pool.end();
-    process.exit(1);
-  }
-
-  const result = await withTx(async (conn) => {
-    if (reset) {
-      const wiped = await wipeImsTenant(conn, found.profileId);
-      console.log(`--reset: wiped ${wiped} existing IMS row(s)`);
-    } else {
-      const existing = await q(conn, `SELECT tenant_id FROM ims_settings WHERE tenant_id = :t LIMIT 1`, { t: found.profileId });
-      if (existing[0]) {
-        throw new Error(`JustTestX already has IMS settings. Re-run with --reset.`);
-      }
-    }
-    await enableImsDealer(conn, found.orgId, found.profileId, userId, OWNER_NAME);
-    const counts = await seedIms(conn, found.profileId, userId, found.orgId);
-    return counts;
+  const result = await loadJustTestXImsSeed({
+    reset,
+    // CLI only auto-fills when --reset; otherwise empty tenant seeds, existing throws.
+    fillIfIncomplete: false,
   });
-
-  console.log("\nJustTestX IMS seed complete.");
-  console.log(`  Profile: ${COMPANY}  id=${found.profileId}`);
-  console.log(`  Window:  ${IMS_WINDOW_START} → ${IMS_TODAY} (${IMS_WINDOW_DAYS} days)`);
-  console.log("  Counts:");
-  for (const [k, v] of Object.entries(result).sort(([a], [b]) => a.localeCompare(b))) {
-    console.log(`    ${k.padEnd(22)} ${v}`);
+  if (result.status === "missing_profile" || result.status === "missing_owner") {
+    console.error(result.reason);
+    await pool.end();
+    process.exit(1);
+  }
+  if (result.status === "ready") {
+    console.log(`\nJustTestX IMS already loaded (${result.reason}).`);
+  } else {
+    console.log("\nJustTestX IMS seed complete.");
+    console.log(`  Profile: ${COMPANY}  id=${result.profileId}`);
+    console.log(`  Window:  ${IMS_WINDOW_START} → ${IMS_TODAY} (${IMS_WINDOW_DAYS} days)`);
+    console.log("  Counts:");
+    for (const [k, v] of Object.entries(result.counts ?? {}).sort(([a], [b]) => a.localeCompare(b))) {
+      console.log(`    ${k.padEnd(22)} ${v}`);
+    }
   }
   console.log("\nOpen IMS: https://justxsystems.com/jbt/tools/imsdealer");
   console.log("  → Switch active branch to JustTestX first (IMS is Live only on that org).");
@@ -1005,8 +1082,14 @@ async function main() {
   await pool.end();
 }
 
-main().catch(async (err) => {
-  console.error(err);
-  await pool.end().catch(() => undefined);
-  process.exit(1);
-});
+const invokedDirectly =
+  typeof process.argv[1] === "string" &&
+  /seed-ims\.(ts|js|mjs|cjs)$/i.test(process.argv[1].replace(/\\/g, "/"));
+
+if (invokedDirectly) {
+  main().catch(async (err) => {
+    console.error(err);
+    await pool.end().catch(() => undefined);
+    process.exit(1);
+  });
+}

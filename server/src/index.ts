@@ -62,6 +62,7 @@ import { isUnauthenticatedApiPath } from "./lib/public-paths.js";
 import { shouldRunBackgroundJobsInApi } from "./lib/process-role.js";
 import { rateLimit } from "./middleware/rate-limit.js";
 import { runPendingMigrations } from "./lib/migrations.js";
+import { ensureJustTestXImsOnStartup } from "./lib/justtestx-auto-seed.js";
 import { installProcessErrorHandlers, reportError } from "./lib/error-reporting.js";
 import { ensureMfaSchema } from "./lib/auth/mfa.js";
 import { getActiveUserId } from "./lib/request-context.js";
@@ -98,9 +99,11 @@ void Promise.all([
   ensureProfileDriveSchema(),
   ensureMfaSchema(),
   runPendingMigrations(),
-]).catch((err) => {
-  console.warn("Startup schema setup failed", err);
-});
+])
+  .then(() => ensureJustTestXImsOnStartup())
+  .catch((err) => {
+    console.warn("Startup schema setup failed", err);
+  });
 const app = express();
 const port = Number(process.env.PORT ?? 4000);
 
