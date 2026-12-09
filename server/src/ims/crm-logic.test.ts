@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildDocumentFlow,
   matchAutomationConditions,
+  nextOppStageAfterBom,
   normalizePhone,
   parseAutomationActions,
   validateOppStageTransition,
@@ -25,7 +26,7 @@ describe("crm-logic", () => {
     expect(weightedPipelineValue(100_000, "won")).toBe(100_000);
   });
 
-  it("builds ERP document flow with linked nodes", () => {
+  it("builds ERP document flow with linked nodes including BOM path", () => {
     const flow = buildDocumentFlow({
       enquiryId: "e1",
       enquiryNo: "ENQ/1",
@@ -33,12 +34,30 @@ describe("crm-logic", () => {
       quotationNo: "QT/1",
       opportunityId: "o1",
       opportunityNo: "OPP/1",
+      bomId: "b1",
+      bomNo: "BOM/1",
+      bomDcId: "d1",
+      bomDcNo: "DC/1",
       paymentDone: false,
     });
     expect(flow.find((n) => n.key === "enquiry")?.status).toBe("done");
     expect(flow.find((n) => n.key === "quotation")?.caption).toBe("QT/1");
+    expect(flow.find((n) => n.key === "bom")?.status).toBe("done");
+    expect(flow.find((n) => n.key === "bom")?.module).toBe("bom");
+    expect(flow.find((n) => n.key === "bom_dc")?.caption).toBe("DC/1");
+    expect(flow.find((n) => n.key === "bom_dc")?.module).toBe("bomDc");
     expect(flow.find((n) => n.key === "invoice")?.status).toBe("empty");
     expect(flow.find((n) => n.key === "payment")?.status).toBe("empty");
+    const keys = flow.map((n) => n.key);
+    expect(keys.indexOf("bom")).toBeLessThan(keys.indexOf("sales_order"));
+    expect(keys.indexOf("bom_dc")).toBeLessThan(keys.indexOf("invoice"));
+  });
+
+  it("advances early opportunity stages after Quote→BOM", () => {
+    expect(nextOppStageAfterBom("qualify")).toBe("propose");
+    expect(nextOppStageAfterBom("propose")).toBe("negotiate");
+    expect(nextOppStageAfterBom("negotiate")).toBeNull();
+    expect(nextOppStageAfterBom("won")).toBeNull();
   });
 
   it("matches automation conditions", () => {

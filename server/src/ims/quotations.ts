@@ -5,6 +5,7 @@ import { z } from "zod";
 import { signatureOf, signatureUpdateDecision } from "../lib/quotation-signature.js";
 import { draftInvoiceNo, insertImsInvoice, upsertParty } from "./connect.js";
 import { actorName, actorOf, isOwner, parse, qstr, recordEvent, requireAnyPerm, requirePerm, type ImsDeps } from "./context.js";
+import { syncOpportunityAfterBomConvert } from "./crm.js";
 import { exec, isoOf, json, money, one, rows, tsOf, tx, type Queryable } from "./db.js";
 import { badRequest, conflict, forbidden, normalizeImsWhatsAppPhone, notFound } from "./host.js";
 import { addDaysISO, computeTotals, isIntraState, nameKey, round2, round3, todayISO, type ImsLineInput, docSeriesCode } from "./logic.js";
@@ -1631,6 +1632,23 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
         payload: { target: out.target, targetId: out.id, docNo: out.docNo },
         ip: req.ip,
       });
+      if (out.target === "bom") {
+        const qMeta = await one<{ quote_no: string; party_id: string | null }>(
+          deps.db,
+          `SELECT quote_no, party_id FROM ims_quotations WHERE tenant_id = :tenantId AND id = :id LIMIT 1`,
+          { tenantId: actor.tenantId, id: req.params.id },
+        );
+        await syncOpportunityAfterBomConvert(deps, {
+          tenantId: actor.tenantId,
+          actorUserId: actor.userId ?? null,
+          actorName: actorName(actor) || "System",
+          quotationId: String(req.params.id),
+          quoteNo: qMeta?.quote_no ?? "",
+          bomId: out.id,
+          bomNo: out.docNo,
+          partyId: qMeta?.party_id ?? null,
+        }).catch(() => undefined);
+      }
     }
     res.json(out);
   });

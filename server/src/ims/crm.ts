@@ -29,6 +29,7 @@ import {
   SERVICE_CHANNELS,
   buildDocumentFlow,
   matchAutomationConditions,
+  nextOppStageAfterBom,
   normalizeAccountTier,
   normalizeDecisionRole,
   normalizeLifecycle,
@@ -258,6 +259,117 @@ async function enrichOpp(deps: ImsDeps, tenantId: number, r: Record<string, unkn
     { tenantId, id: r.id },
   );
   return mapOpp(r, { partyName, contactName, soNo, invNo, activityCount: Number(act?.cnt ?? 0) });
+}
+
+/** Resolve BOM + latest BOM DC linked from a quotation (stock path). */
+async function resolveBomFlowFromQuote(
+  deps: ImsDeps,
+  tenantId: number,
+  quotationId: string | null | undefined,
+): Promise<{ bomId: string | null; bomNo: string | null; bomDcId: string | null; bomDcNo: string | null }> {
+  const empty = { bomId: null, bomNo: null, bomDcId: null, bomDcNo: null };
+  if (!quotationId) return empty;
+  const bom = await one<{ id: string; doc_no: string }>(
+    deps.db,
+    `SELECT b.id, b.doc_no
+     FROM ims_quotations q
+     INNER JOIN ims_bom_docs b ON b.tenant_id = q.tenant_id AND b.id = q.converted_bom_id
+     WHERE q.tenant_id = :tenantId AND q.id = :qid
+     LIMIT 1`,
+    { tenantId, qid: quotationId },
+  ).catch(() => null);
+  if (!bom) return empty;
+  const dc = await one<{ id: string; doc_no: string }>(
+    deps.db,
+    `SELECT id, doc_no FROM ims_bom_dcs
+     WHERE tenant_id = :tenantId AND bom_doc_id = :bomId
+     ORDER BY updated_at DESC LIMIT 1`,
+    { tenantId, bomId: bom.id },
+  ).catch(() => null);
+  return {
+    bomId: bom.id,
+    bomNo: bom.doc_no,
+    bomDcId: dc?.id ?? null,
+    bomDcNo: dc?.doc_no ?? null,
+  };
+}
+
+/**
+ * After Quote → BOM: ensure linked open opportunities reference the quote and
+ * lightly advance early stages (qualify→propose, propose→negotiate).
+ */
+export async function syncOpportunityAfterBomConvert(
+  deps: ImsDeps,
+  opts: {
+    tenantId: number;
+    actorUserId: number | null;
+    actorName: string;
+    quotationId: string;
+    quoteNo: string;
+    bomId: string;
+    bomNo: string;
+    partyId: string | null;
+  },
+): Promise<void> {
+  const opps = await rows<Record<string, unknown>>(
+    deps.db,
+    `SELECT o.* FROM ims_crm_opportunities o
+     WHERE o.tenant_id = :tenantId
+       AND o.stage NOT IN ('won', 'lost')
+       AND (
+         o.primary_quotation_id = :qid
+         OR (o.party_id IS NOT NULL AND o.party_id = :partyId AND o.primary_quotation_id IS NULL)
+         OR EXISTS (
+           SELECT 1 FROM ims_enquiry_quotations eq
+           WHERE eq.tenant_id = o.tenant_id AND eq.enquiry_id = o.enquiry_id AND eq.quotation_id = :qid
+         )
+       )
+     ORDER BY o.updated_at DESC
+     LIMIT 20`,
+    { tenantId: opts.tenantId, qid: opts.quotationId, partyId: opts.partyId },
+  ).catch(() => [] as Record<string, unknown>[]);
+
+  for (const opp of opps) {
+    const stage = normalizeOppStage(opp.stage);
+    const next = nextOppStageAfterBom(stage);
+    const probability = next ? OPP_STAGE_PROBABILITY[next] : Number(opp.probability ?? 0);
+    await exec(
+      deps.db,
+      `UPDATE ims_crm_opportunities SET
+         primary_quotation_id = COALESCE(primary_quotation_id, :qid),
+         primary_quote_no = COALESCE(NULLIF(primary_quote_no, ''), :qno),
+         stage = COALESCE(:nextStage, stage),
+         probability = CASE WHEN :nextStage IS NOT NULL THEN :probability ELSE probability END,
+         next_action = CASE
+           WHEN :nextStage IS NOT NULL THEN CONCAT('BOM ', :bomNo, ' created — follow stock / DC')
+           ELSE next_action
+         END
+       WHERE tenant_id = :tenantId AND id = :id`,
+      {
+        qid: opts.quotationId,
+        qno: opts.quoteNo,
+        nextStage: next,
+        probability,
+        bomNo: opts.bomNo,
+        tenantId: opts.tenantId,
+        id: opp.id,
+      },
+    );
+    await exec(
+      deps.db,
+      `INSERT INTO ims_crm_opportunity_activities (id, tenant_id, opportunity_id, kind, direction, summary, details, actor_user_id, actor_name)
+       VALUES (:id, :tenantId, :oppId, 'note', 'internal', :summary, :details, :uid, :name)`,
+      {
+        id: randomUUID(),
+        tenantId: opts.tenantId,
+        oppId: opp.id,
+        summary: `Quotation converted to BOM ${opts.bomNo}`,
+        details: next ? `Stage advanced ${stage} → ${next}` : `BOM ${opts.bomId}`,
+        uid: opts.actorUserId,
+        name: opts.actorName,
+      },
+    ).catch(() => undefined);
+  }
 }
 
 function mapTicket(r: Record<string, unknown>, extras?: { partyName?: string; contactName?: string; contactPhone?: string }) {
@@ -1017,6 +1129,7 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
           )?.cnt ?? 0,
         )
       : 0;
+    const bomFlow = await resolveBomFlowFromQuote(deps, actor.tenantId, opportunity.quotationId);
     const documentFlow = toFlowLinks(
       buildDocumentFlow({
         enquiryId: opportunity.enquiryId,
@@ -1026,6 +1139,10 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
         quotationNo: opportunity.quoteNo,
         opportunityId: opportunity.id,
         opportunityNo: opportunity.oppNo,
+        bomId: bomFlow.bomId,
+        bomNo: bomFlow.bomNo,
+        bomDcId: bomFlow.bomDcId,
+        bomDcNo: bomFlow.bomDcNo,
         salesOrderId: opportunity.salesOrderId,
         salesOrderNo: opportunity.salesOrderNo,
         invoiceId: opportunity.invoiceId,
@@ -1368,6 +1485,42 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
       orderDate: String(s.order_date ?? "").slice(0, 10),
     }));
 
+    const boms = (
+      await rows<Record<string, unknown>>(
+        deps.db,
+        `SELECT id, doc_no, status, title, grand_total, doc_date FROM ims_bom_docs
+         WHERE tenant_id = :tenantId AND party_id = :partyId
+         ORDER BY updated_at DESC LIMIT 50`,
+        { tenantId: actor.tenantId, partyId },
+      ).catch(() => [])
+    ).map((b) => ({
+      id: String(b.id),
+      docNo: String(b.doc_no),
+      status: String(b.status ?? ""),
+      title: String(b.title ?? ""),
+      grandTotal: money(b.grand_total),
+      docDate: String(b.doc_date ?? "").slice(0, 10),
+    }));
+
+    const bomDcs = (
+      await rows<Record<string, unknown>>(
+        deps.db,
+        `SELECT d.id, d.doc_no, d.status, d.doc_date, d.bom_doc_id, b.doc_no AS bom_doc_no
+         FROM ims_bom_dcs d
+         INNER JOIN ims_bom_docs b ON b.id = d.bom_doc_id AND b.tenant_id = d.tenant_id
+         WHERE d.tenant_id = :tenantId AND b.party_id = :partyId
+         ORDER BY d.updated_at DESC LIMIT 50`,
+        { tenantId: actor.tenantId, partyId },
+      ).catch(() => [])
+    ).map((d) => ({
+      id: String(d.id),
+      docNo: String(d.doc_no),
+      status: String(d.status ?? ""),
+      bomDocNo: String(d.bom_doc_no ?? ""),
+      bomId: String(d.bom_doc_id ?? ""),
+      docDate: String(d.doc_date ?? "").slice(0, 10),
+    }));
+
     const invoices = (
       await rows<Record<string, unknown>>(
         deps.db,
@@ -1450,6 +1603,24 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
         module: "opportunities" as const,
         open: o.id,
       })),
+      ...boms.map((b) => ({
+        id: `bom-${b.id}`,
+        at: b.docDate,
+        kind: "bom",
+        title: b.docNo,
+        detail: `${b.status}${b.title ? ` · ${b.title}` : ""}`,
+        module: "bom" as const,
+        open: `open:${b.id}`,
+      })),
+      ...bomDcs.map((d) => ({
+        id: `bomdc-${d.id}`,
+        at: d.docDate,
+        kind: "bom_dc",
+        title: d.docNo,
+        detail: `${d.status} · BOM ${d.bomDocNo}`,
+        module: "bomDc" as const,
+        open: `open:${d.id}`,
+      })),
       ...invoices.map((i) => ({
         id: `inv-${i.id}`,
         at: i.invoiceDate,
@@ -1475,8 +1646,12 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
     const primaryEnq = enquiries[0];
     const primaryOpp = opportunities.find((o) => OPEN_OPPORTUNITY_STAGES.has(o.stage)) ?? opportunities[0];
     const primaryQuote = quotations[0];
+    const primaryBom = boms[0];
+    const primaryBomDc = bomDcs[0];
     const primarySo = salesOrders[0];
     const primaryInv = invoices[0];
+    const quoteIdForBom = primaryQuote?.id ?? primaryOpp?.quotationId;
+    const bomFromQuote = quoteIdForBom ? await resolveBomFlowFromQuote(deps, actor.tenantId, quoteIdForBom) : null;
     const documentFlow = toFlowLinks(
       buildDocumentFlow({
         enquiryId: primaryEnq?.id,
@@ -1486,6 +1661,10 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
         quotationNo: primaryQuote?.quoteNo ?? primaryOpp?.quoteNo,
         opportunityId: primaryOpp?.id,
         opportunityNo: primaryOpp?.oppNo,
+        bomId: primaryBom?.id ?? bomFromQuote?.bomId,
+        bomNo: primaryBom?.docNo ?? bomFromQuote?.bomNo,
+        bomDcId: primaryBomDc?.id ?? bomFromQuote?.bomDcId,
+        bomDcNo: primaryBomDc?.docNo ?? bomFromQuote?.bomDcNo,
         salesOrderId: primarySo?.id ?? primaryOpp?.salesOrderId,
         salesOrderNo: primarySo?.soNo ?? primaryOpp?.salesOrderNo,
         invoiceId: primaryInv?.id ?? primaryOpp?.invoiceId,
@@ -1501,6 +1680,8 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
       opportunities,
       quotations,
       salesOrders,
+      boms,
+      bomDcs,
       invoices,
       receivables: { outstanding, overdue, promises },
       field,

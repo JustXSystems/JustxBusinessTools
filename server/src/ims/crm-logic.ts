@@ -69,6 +69,8 @@ export type DocumentFlowNodeKey =
   | "site_visit"
   | "quotation"
   | "opportunity"
+  | "bom"
+  | "bom_dc"
   | "sales_order"
   | "delivery"
   | "invoice"
@@ -125,7 +127,8 @@ export function weightedPipelineValue(amount: number, stage: OpportunityStage, p
   return Math.round((Math.max(0, amount) * Math.max(0, Math.min(100, p))) / 100);
 }
 
-/** Build ERP document-flow strip from whatever links exist on a CRM/ERP record. */
+/** Build ERP document-flow strip from whatever links exist on a CRM/ERP record.
+ *  Includes both stock path (BOM → BOM DC) and order path (SO → Delivery). */
 export function buildDocumentFlow(input: {
   enquiryId?: string | null;
   enquiryNo?: string | null;
@@ -135,6 +138,10 @@ export function buildDocumentFlow(input: {
   quotationNo?: string | null;
   opportunityId?: string | null;
   opportunityNo?: string | null;
+  bomId?: string | null;
+  bomNo?: string | null;
+  bomDcId?: string | null;
+  bomDcNo?: string | null;
   salesOrderId?: string | null;
   salesOrderNo?: string | null;
   deliveryId?: string | null;
@@ -176,8 +183,10 @@ export function buildDocumentFlow(input: {
     },
     node("quotation", "Quotation", input.quotationId, input.quotationNo, "quotations"),
     node("opportunity", "Opportunity", input.opportunityId, input.opportunityNo, "opportunities"),
+    node("bom", "BOM", input.bomId, input.bomNo, "bom"),
+    node("bom_dc", "BOM DC", input.bomDcId, input.bomDcNo, "bomDc"),
     node("sales_order", "Sales order", input.salesOrderId, input.salesOrderNo, "salesOrders"),
-    node("delivery", "Delivery", input.deliveryId, input.deliveryNo, "salesOrders"),
+    node("delivery", "SO Delivery", input.deliveryId, input.deliveryNo, "salesOrders"),
     node("invoice", "Invoice", input.invoiceId, input.invoiceNo, "sales"),
     {
       key: "payment",
@@ -224,8 +233,20 @@ export const DOCUMENT_FLOW_LABELS: Record<DocumentFlowNodeKey, string> = {
   site_visit: "Site visit",
   quotation: "Quotation",
   opportunity: "Opportunity",
+  bom: "BOM",
+  bom_dc: "BOM DC",
   sales_order: "Sales order",
-  delivery: "Delivery",
+  delivery: "SO Delivery",
   invoice: "Invoice",
   payment: "Payment",
 };
+
+/** Early open stages that may advance when a quotation converts to BOM. */
+export const OPP_STAGES_ADVANCE_ON_BOM: ReadonlySet<OpportunityStage> = new Set(["qualify", "propose"]);
+
+/** Advance early opportunity stages after Quote → BOM (qualify→propose, propose→negotiate). */
+export function nextOppStageAfterBom(stage: OpportunityStage): OpportunityStage | null {
+  if (stage === "qualify") return "propose";
+  if (stage === "propose") return "negotiate";
+  return null;
+}

@@ -195,6 +195,46 @@ function Customer360Body({ data, onSwitch }: { data: Customer360; onSwitch: (par
         </Card>
 
         <Card interactive={false} className="ims-crm-360-panel">
+          <div className="ims-strong">BOMs</div>
+          <PanelList empty="No BOM docs">
+            {(data.boms ?? []).map((b) => (
+              <button
+                key={b.id}
+                type="button"
+                className="ims-crm-desk-row"
+                style={{ textAlign: "left", width: "100%", cursor: "pointer", font: "inherit" }}
+                onClick={() => navigate("bom", `open:${b.id}`)}
+              >
+                <div className="ims-strong">{b.docNo}</div>
+                <div className="ims-faint">
+                  {b.status} · {b.title || "—"} · {inr(b.grandTotal)}
+                </div>
+              </button>
+            ))}
+          </PanelList>
+        </Card>
+
+        <Card interactive={false} className="ims-crm-360-panel">
+          <div className="ims-strong">BOM DCs</div>
+          <PanelList empty="No BOM delivery challans">
+            {(data.bomDcs ?? []).map((d) => (
+              <button
+                key={d.id}
+                type="button"
+                className="ims-crm-desk-row"
+                style={{ textAlign: "left", width: "100%", cursor: "pointer", font: "inherit" }}
+                onClick={() => navigate("bomDc", `open:${d.id}`)}
+              >
+                <div className="ims-strong">{d.docNo}</div>
+                <div className="ims-faint">
+                  {d.status} · BOM {d.bomDocNo}
+                </div>
+              </button>
+            ))}
+          </PanelList>
+        </Card>
+
+        <Card interactive={false} className="ims-crm-360-panel">
           <div className="ims-strong">Invoices</div>
           <PanelList empty="No invoices">
             {data.invoices.map((inv) => (

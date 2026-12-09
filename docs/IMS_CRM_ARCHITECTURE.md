@@ -1,8 +1,8 @@
 # IMS CRM — Product Architecture & Implementation Blueprint
 
-**Status:** Shipped (W0–W5)  
+**Status:** Shipped (W0–W6)  
 **Product stance:** CRM-enabled Dealer ERP — **not** a Salesforce clone.  
-**Differentiators:** WhatsApp-first Action Desk · GPS field · ERP document flow (Enquiry → Quote → SO → Invoice → Stock/AR) · India dealer language.
+**Differentiators:** WhatsApp-first Action Desk · GPS field · ERP document flow (Enquiry → Quote → BOM/SO → Invoice → Stock/AR) · India dealer language.
 
 ---
 
@@ -25,8 +25,8 @@ CRM
 ├── Contacts             Buying-committee people linked to Accounts
 ├── Enquiries            Omnichannel leads (existing, deepened → Won Deal)
 ├── Opportunities        Commercial deals (from enquiry or direct)
-├── Quotations           Proposals (moved under CRM; still convert to SO/Invoice)
-├── Customer 360         Unified party workspace (quote/SO/invoice/AR/field/tickets)
+├── Quotations           Proposals (moved under CRM; still convert to SO/Invoice/BOM)
+├── Customer 360         Unified party workspace (quote/BOM/DC/SO/invoice/AR/field/tickets)
 ├── Service              Customer tickets with SLA (evolved from helpdesk + party link)
 └── Automation           Rules: assign, remind, WhatsApp, stage moves, SLA breach
 
@@ -34,6 +34,7 @@ Sales & Finance (post-win cash)
 ├── Sales Orders · Invoices · AR · AP · Ledger · Closing
 
 Operations
+├── BOM · BOM DC — stock path deep-linked from CRM Document Flow & Customer 360
 └── Onsite Track (field) — deep-linked from CRM Action Desk & Customer 360
 ```
 
@@ -62,10 +63,11 @@ Purchasing **Suppliers & Customers** stays the operational party book for suppli
 - New `ims_crm_opportunities`: opp_no, name, party_id, primary_contact_id, enquiry_id, stage, amount, probability, expected_close, owner, lost_reason, won_at.
 - Stages (dealer-native, not SF jargon): `qualify` → `propose` → `negotiate` → `verbal_commit` → `won` / `lost`.
 - Links: quotations, sales orders, invoices (junction or FK columns).
+- Quote → BOM lightly advances early stages (`qualify`→`propose`, `propose`→`negotiate`) and logs an activity.
 
 ### 3.5 Customer 360
 - Workspace keyed by `party_id`.
-- Panels: Profile · Contacts · Open Enquiries · Opportunities · Quotations · Sales Orders · Invoices · AR aging/promises · Field visits/tasks · Service tickets · Timeline · Document Flow strip.
+- Panels: Profile · Contacts · Open Enquiries · Opportunities · Quotations · BOMs · BOM DCs · Sales Orders · Invoices · AR aging/promises · Field visits/tasks · Service tickets · Timeline · Document Flow strip.
 - Primary entry: Accounts row / global search / deep link `?m=customer360&open=<partyId>`.
 
 ### 3.6 Service
@@ -89,9 +91,13 @@ Purchasing **Suppliers & Customers** stays the operational party book for suppli
 
 Every CRM record shows a horizontal **Document Flow**:
 
-`Enquiry → Site Visit → Quotation → Opportunity → Sales Order → Delivery → Invoice → Payment`
+`Enquiry → Site Visit → Quotation → Opportunity → BOM → BOM DC → Sales Order → SO Delivery → Invoice → Payment`
 
-Nodes light when linked; click navigates. This is the anti-Salesforce differentiator: CRM and cash/stock are one chain.
+Nodes light when linked; click navigates. Both commercial paths stay visible:
+- **Order path:** Quote → SO → SO Delivery → Invoice
+- **Stock path:** Quote → BOM → BOM DC → Invoice
+
+This is the anti-Salesforce differentiator: CRM and cash/stock are one chain.
 
 ---
 
@@ -116,7 +122,7 @@ New permission keys (additive to matrix defaults):
 | `crmService` | Customer service tickets |
 | `crmAutomation` | Automation rules (owners/managers) |
 
-Existing `enquiries` / `quotations` / `field` / `receivables` / `sales` remain. Module ceiling keys added for new nav modules.
+Existing `enquiries` / `quotations` / `field` / `receivables` / `sales` / `bom` / `bomDc` remain. Module ceiling keys added for new nav modules.
 
 ---
 
@@ -130,6 +136,7 @@ Existing `enquiries` / `quotations` / `field` / `receivables` / `sales` remain. 
 | **W3** | Service CRM · Automation engine + settings UI | Rules fire in tests |
 | **W4** | Action Desk unification · WhatsApp/field polish · analytics · tests | Advisory checklist green |
 | **W5** | Party pickers · global search CRM · Mark Won→draft SO · live automation triggers · funnel analytics · Document Flow on Enquiry | Hardening complete |
+| **W6** | Document Flow BOM + BOM DC · Customer 360 BOM/DC panels · Quote→BOM opportunity sync | Stock path lit in CRM |
 
 ---
 
@@ -146,8 +153,9 @@ Existing `enquiries` / `quotations` / `field` / `receivables` / `sales` remain. 
 - [x] Interlinks: Enquiry↔Opp↔Quote↔SO↔Invoice↔360↔Service↔Field
 - [x] Tests + build + push
 - [x] W5: PartySelect (no raw UUID paste), CRM search, Mark Won→SO, automation seeds/triggers, Action Desk funnel
+- [x] W6: Document Flow BOM / BOM DC · Customer 360 BOM + DC panels · Quote→BOM opportunity stage sync
 
-**GitHub:** Epic #245 · W1 #246 · W2 #247 · W3 #248 · W4 #249 · W5 #250
+**GitHub:** Epic #245 · W1 #246 · W2 #247 · W3 #248 · W4 #249 · W5 #250 · W6 #251
 
 ---
 
@@ -157,3 +165,4 @@ Existing `enquiries` / `quotations` / `field` / `receivables` / `sales` remain. 
 - Einstein-style opaque scoring replacement (keep explainable scores)
 - Separate CRM cloud product SKU (this ships inside IMS)
 - Full CTI dialer / email sync inbox (phase later)
+- Rewriting BOM/DC/Invoice converters (CRM only lights links + light stage sync)

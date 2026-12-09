@@ -101,7 +101,7 @@ function TicketDialog({
               id={id}
               kind="customer"
               allowFreeText={false}
-              value={{ id: form.partyId ?? null, name: partyName, party: null }}
+              value={{ id: form.partyId ?? null, name: partyName }}
               onChange={(v) => {
                 setPartyName(v.name);
                 set("partyId", v.id);

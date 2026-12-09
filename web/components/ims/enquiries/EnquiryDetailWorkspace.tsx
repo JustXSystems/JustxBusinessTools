@@ -283,6 +283,7 @@ export function EnquiryDetailWorkspace({ enquiryId, meta, onBack, onEdit, onOpen
     }
   };
 
+  const primaryLinkedQuote = linkedQuotes.find((q) => q.isPrimary) ?? linkedQuotes[0] ?? null;
   const erpFlowLinks: DocumentFlowLink[] = enquiry
     ? DOCUMENT_FLOW_NODES.map((n) => {
         if (n.key === "enquiry") {
@@ -297,6 +298,36 @@ export function EnquiryDetailWorkspace({ enquiryId, meta, onBack, onEdit, onOpen
         }
         if (n.key === "opportunity" && enquiry.opportunityId) {
           return { node: n.key, id: enquiry.opportunityId, label: enquiry.opportunityNo || n.label, module: "opportunities", open: `open:${enquiry.opportunityId}`, active: true };
+        }
+        if (n.key === "bom" && primaryLinkedQuote?.conversions.bomId) {
+          return {
+            node: n.key,
+            id: primaryLinkedQuote.conversions.bomId,
+            label: primaryLinkedQuote.conversions.bomDocNo || n.label,
+            module: "bom",
+            open: primaryLinkedQuote.conversions.bomId,
+            active: true,
+          };
+        }
+        if (n.key === "sales_order" && primaryLinkedQuote?.conversions.salesOrderId) {
+          return {
+            node: n.key,
+            id: primaryLinkedQuote.conversions.salesOrderId,
+            label: primaryLinkedQuote.conversions.salesOrderNo || n.label,
+            module: "salesOrders",
+            open: `open:${primaryLinkedQuote.conversions.salesOrderId}`,
+            active: true,
+          };
+        }
+        if (n.key === "invoice" && primaryLinkedQuote?.conversions.invoiceId) {
+          return {
+            node: n.key,
+            id: primaryLinkedQuote.conversions.invoiceId,
+            label: primaryLinkedQuote.conversions.invoiceNo || n.label,
+            module: "sales",
+            open: `open:${primaryLinkedQuote.conversions.invoiceId}`,
+            active: true,
+          };
         }
         return { node: n.key, id: null, label: n.label, active: false };
       })

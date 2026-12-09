@@ -46,6 +46,8 @@ export type DocumentFlowNodeKey =
   | "site_visit"
   | "quotation"
   | "opportunity"
+  | "bom"
+  | "bom_dc"
   | "sales_order"
   | "delivery"
   | "invoice"
@@ -299,6 +301,22 @@ export type Customer360 = {
     grandTotal: number;
     orderDate: string;
   }>;
+  boms: Array<{
+    id: string;
+    docNo: string;
+    status: string;
+    title: string;
+    grandTotal: number;
+    docDate: string;
+  }>;
+  bomDcs: Array<{
+    id: string;
+    docNo: string;
+    status: string;
+    bomDocNo: string;
+    bomId: string;
+    docDate: string;
+  }>;
   invoices: Array<{
     id: string;
     invoiceNo: string;
@@ -413,8 +431,10 @@ export const DOCUMENT_FLOW_NODES: ReadonlyArray<{ key: DocumentFlowNodeKey; labe
   { key: "site_visit", label: "Site Visit", short: "Visit" },
   { key: "quotation", label: "Quotation", short: "Quote" },
   { key: "opportunity", label: "Opportunity", short: "Opp" },
+  { key: "bom", label: "BOM", short: "BOM" },
+  { key: "bom_dc", label: "BOM DC", short: "BOM-DC" },
   { key: "sales_order", label: "Sales Order", short: "SO" },
-  { key: "delivery", label: "Delivery", short: "DC" },
+  { key: "delivery", label: "SO Delivery", short: "SO-DC" },
   { key: "invoice", label: "Invoice", short: "Inv" },
   { key: "payment", label: "Payment", short: "Pay" },
 ];
@@ -424,6 +444,8 @@ export const DOCUMENT_FLOW_MODULE: Partial<Record<DocumentFlowNodeKey, ImsModule
   site_visit: "field",
   quotation: "quotations",
   opportunity: "opportunities",
+  bom: "bom",
+  bom_dc: "bomDc",
   sales_order: "salesOrders",
   delivery: "salesOrders",
   invoice: "sales",
