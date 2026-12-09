@@ -76,6 +76,87 @@ const LOST_REASONS = ["Price / budget mismatch", "Went with competitor", "Projec
 
 const SOFT_DUP_KEY = "cascade_dup";
 
+/** Hero accounts that must light every Customer 360 panel + Document Flow. */
+const SHOWCASE_KEYS = [
+  "cascade",
+  "meridian",
+  "harbor",
+  "bright",
+  "zenith",
+  "govt",
+  "spark",
+  "netzone",
+  "xcust01",
+  "xcust05",
+  "xcust12",
+  "xcust21",
+] as const;
+
+/** Mirror into jbt_parties so CRM Accounts/360 work even if ims_parties is still a base table. */
+async function mirrorPartyToRegistry(
+  conn: PoolConnection,
+  row: {
+    id: string;
+    tenantId: number;
+    kind: string;
+    name: string;
+    contact: string | null;
+    mobile: string | null;
+    email: string | null;
+    gstin: string | null;
+    address: string | null;
+    city: string | null;
+    state: string | null;
+    stateCode: string | null;
+    terms: number | null;
+    creditLimit: number | null;
+    tags: string | null;
+    notes: string | null;
+    userId: number;
+  },
+): Promise<void> {
+  await exec(
+    conn,
+    `INSERT INTO jbt_parties
+      (id, tenant_id, kind, name, contact_person, mobile, email, gstin, address, city, state, state_code,
+       payment_terms_days, credit_limit, opening_balance, tags, notes, active, created_by)
+     VALUES
+      (:id, :t, :kind, :name, :contact, :mobile, :email, :gstin, :address, :city, :state, :stateCode,
+       :terms, :creditLimit, 0, :tags, :notes, 1, :userId)
+     ON DUPLICATE KEY UPDATE
+       kind = VALUES(kind), name = VALUES(name), contact_person = VALUES(contact_person),
+       mobile = VALUES(mobile), email = VALUES(email), gstin = VALUES(gstin),
+       address = VALUES(address), city = VALUES(city), state = VALUES(state),
+       state_code = VALUES(state_code), payment_terms_days = VALUES(payment_terms_days),
+       credit_limit = VALUES(credit_limit), tags = VALUES(tags), notes = VALUES(notes), active = 1`,
+    {
+      id: row.id,
+      t: row.tenantId,
+      kind: row.kind,
+      name: row.name,
+      contact: row.contact,
+      mobile: row.mobile,
+      email: row.email,
+      gstin: row.gstin,
+      address: row.address,
+      city: row.city,
+      state: row.state,
+      stateCode: row.stateCode,
+      terms: row.terms,
+      creditLimit: row.creditLimit,
+      tags: row.tags,
+      notes: row.notes,
+      userId: row.userId,
+    },
+  ).catch(() => undefined);
+  await exec(
+    conn,
+    `INSERT IGNORE INTO jbt_party_origins (tenant_id, party_id, source_tool, source_ref)
+     VALUES (:t, :id, 'ims', :id)`,
+    { t: row.tenantId, id: row.id },
+  ).catch(() => undefined);
+}
+
 /** Extra mid-market + enterprise customers for a dense Accounts book. */
 function buildExtraCustomers(): ImsParty[] {
   const names = [
@@ -216,6 +297,25 @@ export async function seedImsCrmModules(
       userId: ownerUserId,
     },
   );
+  await mirrorPartyToRegistry(conn, {
+    id: partyId(SOFT_DUP_KEY),
+    tenantId: t,
+    kind: "customer",
+    name: "Cascade Fintech Private Limited",
+    contact: cascade.contact,
+    mobile: cascade.mobile,
+    email: cascade.email,
+    gstin: cascade.gstin,
+    address: `${cascade.city}, ${cascade.state}`,
+    city: cascade.city,
+    state: cascade.state,
+    stateCode: cascade.stateCode,
+    terms: cascade.terms,
+    creditLimit: 50_000,
+    tags: "duplicate,crm",
+    notes: "JustTestX CRM soft-duplicate of Cascade — for merge UI",
+    userId: ownerUserId,
+  });
   bump("crm_soft_dup_party");
 
   // Extra customer parties
@@ -248,7 +348,49 @@ export async function seedImsCrmModules(
         userId: ownerUserId,
       },
     );
+    await mirrorPartyToRegistry(conn, {
+      id: partyId(p.key),
+      tenantId: t,
+      kind: p.kind,
+      name: p.name,
+      contact: p.contact,
+      mobile: p.mobile,
+      email: p.email,
+      gstin: p.gstin,
+      address: `${p.city}, ${p.state}`,
+      city: p.city,
+      state: p.state,
+      stateCode: p.stateCode,
+      terms: p.terms,
+      creditLimit: p.creditLimit,
+      tags: p.tags,
+      notes: "JustTestX CRM high-volume account",
+      userId: ownerUserId,
+    });
     bump("crm_extra_parties");
+  }
+
+  // Ensure core IMS customers are also visible to CRM (jbt registry)
+  for (const p of IMS_CUSTOMERS) {
+    await mirrorPartyToRegistry(conn, {
+      id: partyId(p.key),
+      tenantId: t,
+      kind: p.kind,
+      name: p.name,
+      contact: p.contact,
+      mobile: p.mobile,
+      email: p.email,
+      gstin: p.gstin,
+      address: `${p.city}, ${p.state}`,
+      city: p.city,
+      state: p.state,
+      stateCode: p.stateCode,
+      terms: p.terms,
+      creditLimit: p.creditLimit,
+      tags: p.tags,
+      notes: "JustTestX IMS seed",
+      userId: ownerUserId,
+    });
   }
 
   const forceAtRiskKeys = new Set(["zenith", "netzone", "spark", "xcust05", "xcust12", "xcust21"]);
@@ -384,7 +526,7 @@ export async function seedImsCrmModules(
 
   // ── Bulk quotations (Quotations CRM tab density) ──────────────────────────
   const quoteStatuses = ["draft", "sent", "approved", "rejected", "sent", "approved"] as const;
-  for (let i = 0; i < 48; i++) {
+  for (let i = 0; i < 72; i++) {
     const cust = allCustomers[i % allCustomers.length]!;
     const daysAgo = 3 + (i % 400);
     const qDate = addDays(IMS_TODAY, -daysAgo);
@@ -484,7 +626,7 @@ export async function seedImsCrmModules(
   }
 
   // ── Action Desk open enquiries (ack / follow-up / today) ──────────────────
-  for (let i = 0; i < 36; i++) {
+  for (let i = 0; i < 48; i++) {
     const cust = allCustomers[i % allCustomers.length]!;
     const daysAgo = i < 8 ? i : 4 + (i % 60);
     const created = addDays(IMS_TODAY, -daysAgo);
@@ -569,17 +711,18 @@ export async function seedImsCrmModules(
     { t },
   );
 
-  // ── Opportunities — dense 2-year pipeline (~120) ──────────────────────────
+  // ── Opportunities — dense 2-year pipeline (~160) ──────────────────────────
   const seededOpps: Array<{ id: string; key: string; oppNo: string; stage: string; partyId: string }> = [];
-  const OPP_COUNT = 120;
+  const OPP_COUNT = 160;
   for (let i = 0; i < OPP_COUNT; i++) {
     const cust = allCustomers[i % allCustomers.length]!;
+    const pid = partyId(cust.key);
     const stage = STAGES[i % STAGES.length]!;
     // Bias open pipeline heavier for Action Desk
     const stageFinal =
-      i < 20
+      i < 28
         ? (["qualify", "propose", "negotiate", "verbal_commit"] as const)[i % 4]!
-        : i < 35
+        : i < 48
           ? "verbal_commit"
           : stage;
     const daysAgo = stageFinal === "won" || stageFinal === "lost" ? 40 + (i % 650) : 1 + (i % 90);
@@ -598,10 +741,14 @@ export async function seedImsCrmModules(
     const oppNo = formatDocNo(biz, "OPP", created, 50 + i);
     const owner = fieldStaff[i % fieldStaff.length]!;
     const contactId = primaryByParty.get(cust.key) ?? null;
-    const quote = quotes[i % Math.max(1, quotes.length)];
-    const so = stageFinal === "won" ? sos[i % Math.max(1, sos.length)] : null;
-    const inv = stageFinal === "won" ? invoices[i % Math.max(1, invoices.length)] : null;
-    const enq = enquiries[i % Math.max(1, enquiries.length)];
+    const partyQuotes = quotes.filter((q) => String(q.party_id) === pid);
+    const quote = partyQuotes[i % Math.max(1, partyQuotes.length)] ?? quotes[i % Math.max(1, quotes.length)];
+    const partySos = sos.filter((s) => String(s.customer_id) === pid);
+    const so = stageFinal === "won" ? partySos[i % Math.max(1, partySos.length)] ?? sos[i % Math.max(1, sos.length)] : null;
+    const partyInvs = invoices.filter((inv) => String(inv.customer_id) === pid);
+    const inv = stageFinal === "won" ? partyInvs[i % Math.max(1, partyInvs.length)] ?? invoices[i % Math.max(1, invoices.length)] : null;
+    const partyEnqs = enquiries.filter((e) => String(e.party_id) === pid);
+    const enq = partyEnqs[i % Math.max(1, partyEnqs.length)] ?? enquiries[i % Math.max(1, enquiries.length)];
     const probability =
       stageFinal === "qualify"
         ? 20
@@ -648,7 +795,7 @@ export async function seedImsCrmModules(
         oppNo,
         name: `${cust.name.split(" ")[0]} — ${["Solar", "UPS", "LED", "LAN", "MCB", "Battery", "EPC"][i % 7]} deal #${i + 1}`,
         stage: stageFinal,
-        partyId: partyId(cust.key),
+        partyId: pid,
         contactId,
         enqId: stageFinal !== "qualify" ? String(enq?.id ?? null) : null,
         enqNo: stageFinal !== "qualify" ? String(enq?.enquiry_no ?? null) : null,
@@ -687,7 +834,7 @@ export async function seedImsCrmModules(
       },
     );
     bump("crm_opportunities");
-    seededOpps.push({ id, key, oppNo, stage: stageFinal, partyId: partyId(cust.key) });
+    seededOpps.push({ id, key, oppNo, stage: stageFinal, partyId: pid });
 
     const actCount = stageFinal === "qualify" ? 2 : 3 + (i % 3);
     for (let ai = 0; ai < actCount; ai++) {
@@ -739,8 +886,8 @@ export async function seedImsCrmModules(
     bump("crm_enquiry_won");
   }
 
-  // ── Service tickets (~48) ─────────────────────────────────────────────────
-  for (let i = 0; i < 48; i++) {
+  // ── Service tickets (~64) ─────────────────────────────────────────────────
+  for (let i = 0; i < 64; i++) {
     const cust = allCustomers[i % allCustomers.length]!;
     const status = TICKET_STATUSES[i % TICKET_STATUSES.length]!;
     const daysAgo = i % 25;
@@ -902,7 +1049,7 @@ export async function seedImsCrmModules(
   }
 
   const activeRules = ruleDefs.filter((r) => r.active !== false);
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < 80; i++) {
     const rule = activeRules[i % activeRules.length]!;
     const ruleId = ruleIds.get(rule.key)!;
     await exec(
@@ -941,7 +1088,7 @@ export async function seedImsCrmModules(
   }
 
   // Timeline events for Customer 360
-  for (const [i, opp] of seededOpps.slice(0, 40).entries()) {
+  for (const [i, opp] of seededOpps.slice(0, 60).entries()) {
     await exec(
       conn,
       `INSERT INTO ims_events
@@ -954,10 +1101,321 @@ export async function seedImsCrmModules(
         uname: OWNER_NAME,
         entityId: opp.id,
         summary: `CRM seed opportunity ${opp.oppNo} (${opp.stage})`,
-        payload: JSON.stringify({ key: opp.key, windowStart: IMS_WINDOW_START }),
+        payload: JSON.stringify({ key: opp.key, windowStart: IMS_WINDOW_START, partyId: opp.partyId }),
         createdAt: mysqlDt(addDays(IMS_TODAY, -(i % 90)), 12, 0),
       },
     );
     bump("crm_events");
+  }
+
+  // ── Action Desk + Customer 360 densifier (high-performing dealer book) ────
+  // Stamp AR promises on open overdue invoices so Collections + 360 promises light up.
+  const openIssued = await q(
+    conn,
+    `SELECT id, customer_id, grand_total, amount_paid, due_date
+     FROM ims_invoices
+     WHERE tenant_id = :t AND status = 'issued'
+       AND due_date IS NOT NULL AND due_date < :today
+       AND (grand_total - COALESCE(amount_paid, 0)) > 0.005
+     ORDER BY due_date ASC LIMIT 80`,
+    { t, today: IMS_TODAY },
+  );
+  for (let i = 0; i < openIssued.length; i++) {
+    const inv = openIssued[i]!;
+    const balance = Math.max(0, Number(inv.grand_total) - Number(inv.amount_paid ?? 0));
+    const promiseDate =
+      i % 4 === 0 ? addDays(IMS_TODAY, -2 - (i % 5)) : i % 4 === 1 ? IMS_TODAY : addDays(IMS_TODAY, 2 + (i % 7));
+    await exec(
+      conn,
+      `UPDATE ims_invoices
+       SET promise_date = :promiseDate, promise_amount = :promiseAmount,
+           notes = COALESCE(NULLIF(notes, ''), :note)
+       WHERE tenant_id = :t AND id = :id`,
+      {
+        t,
+        id: inv.id,
+        promiseDate,
+        promiseAmount: Math.round(balance * (0.4 + (i % 5) * 0.1) * 100) / 100,
+        note: "JustTestX CRM collections promise — WA confirm pending",
+      },
+    );
+    bump("crm_ar_promises");
+  }
+
+  // Field visits due today / overdue for Action Desk field_due + 360 field panel.
+  for (let i = 0; i < 24; i++) {
+    const cust = allCustomers[i % allCustomers.length]!;
+    const owner = fieldStaff[i % fieldStaff.length]!;
+    const dueOn = i < 8 ? addDays(IMS_TODAY, -1 - (i % 4)) : i < 16 ? IMS_TODAY : addDays(IMS_TODAY, 1 + (i % 3));
+    const status = i % 5 === 0 ? "in_progress" : "open";
+    await exec(
+      conn,
+      `INSERT INTO ims_field_tasks
+        (id, tenant_id, title, task_type, status, priority, assignee_user_id, assignee_name, party_id, party_name,
+         site_address, due_on, notes, created_by, created_by_name)
+       VALUES
+        (:id, :t, :title, :taskType, :status, :priority, :assigneeId, :assigneeName, :partyId, :partyName,
+         :site, :dueOn, :notes, :uid, :uname)
+       ON DUPLICATE KEY UPDATE status = VALUES(status), due_on = VALUES(due_on)`,
+      {
+        id: tid(`ims:crm:field:desk:${i}`),
+        t,
+        title: `${["Site survey", "Collections visit", "Handover", "AMC check", "Installation follow-up"][i % 5]} — ${cust.name.split(" ")[0]}`,
+        taskType: ["visit", "collection", "installation", "service", "delivery"][i % 5],
+        status,
+        priority: i % 4 === 0 ? "urgent" : i % 3 === 0 ? "high" : "normal",
+        assigneeId: owner.userId,
+        assigneeName: owner.name,
+        partyId: partyId(cust.key),
+        partyName: cust.name,
+        site: `${cust.city} site`,
+        dueOn,
+        notes: "JustTestX CRM Action Desk field seed",
+        uid: ownerUserId,
+        uname: OWNER_NAME,
+      },
+    );
+    bump("crm_field_tasks");
+  }
+
+  // Site visits on desk enquiries so Document Flow "Site Visit" lights.
+  const deskEnqs = await q(
+    conn,
+    `SELECT id, enquiry_no, party_id, customer_company FROM ims_enquiries
+     WHERE tenant_id = :t AND enquiry_no LIKE '%ENQ%' AND stage IN ('site_visit_scheduled','analyzing','followup','quoted','won')
+     ORDER BY created_at DESC LIMIT 40`,
+    { t },
+  );
+  for (let i = 0; i < deskEnqs.length; i++) {
+    const enq = deskEnqs[i]!;
+    const owner = fieldStaff[i % fieldStaff.length]!;
+    await exec(
+      conn,
+      `INSERT INTO ims_enquiry_site_visits
+        (id, tenant_id, enquiry_id, status, scheduled_at, visited_at,
+         assigned_user_id, assigned_user_name, site_address, city,
+         feasibility, findings, created_by_user_id, created_by_name)
+       VALUES
+        (:id, :t, :enqId, :status, :scheduledAt, :visitedAt,
+         :assigneeId, :assigneeName, :site, :city,
+         :feas, :findings, :uid, :uname)
+       ON DUPLICATE KEY UPDATE status = VALUES(status), findings = VALUES(findings)`,
+      {
+        id: tid(`ims:crm:sitevisit:${i}`),
+        t,
+        enqId: enq.id,
+        status: i % 3 === 0 ? "completed" : i % 3 === 1 ? "scheduled" : "in_progress",
+        scheduledAt: mysqlDt(addDays(IMS_TODAY, i % 2 === 0 ? -1 : 1), 11, 0),
+        visitedAt: i % 3 === 0 ? mysqlDt(addDays(IMS_TODAY, -1), 15, 30) : null,
+        assigneeId: owner.userId,
+        assigneeName: owner.name,
+        site: String(enq.customer_company ?? "Customer site"),
+        city: CITIES[i % CITIES.length]!.city,
+        feas: i % 3 === 0 ? "feasible" : "pending",
+        findings: "JustTestX CRM site visit for Document Flow",
+        uid: ownerUserId,
+        uname: OWNER_NAME,
+      },
+    ).catch(() => undefined);
+    bump("crm_site_visits");
+  }
+
+  // Showcase accounts: ensure BOM + BOM DC so stock path + 360 panels are dense.
+  const sampleItem = items[0];
+  for (let si = 0; si < SHOWCASE_KEYS.length; si++) {
+    const key = SHOWCASE_KEYS[si]!;
+    const cust = allCustomers.find((c) => c.key === key) ?? IMS_CUSTOMERS.find((c) => c.key === key);
+    if (!cust) continue;
+    const pid = partyId(key);
+    const bomDate = addDays(IMS_TODAY, -(10 + si));
+    const bomId = tid(`ims:crm:bom:show:${key}`);
+    const bomNo = formatDocNo(biz, "BOM", bomDate, 300 + si);
+    const materials = 85_000 + si * 12_500;
+    const marginPct = 18;
+    const taxPct = 18;
+    const marginAmt = Math.round(materials * (marginPct / 100) * 100) / 100;
+    const taxAmt = Math.round((materials + marginAmt) * (taxPct / 100) * 100) / 100;
+    const grand = materials + marginAmt + taxAmt;
+    await exec(
+      conn,
+      `INSERT INTO ims_bom_docs
+        (id, tenant_id, package_id, package_name, doc_no, status, doc_date, capacity_label, title, customer_name, location,
+         project_ref, quotation_ref, party_id, margin_pct, tax_pct, materials_total, margin_amount, tax_amount, grand_total,
+         materials_cost, notes, prepared_by, valid_until, payment_terms, delivery_terms, warranty_terms, scope_of_supply, exclusions,
+         revision, variables_json, options_json, created_by, created_by_name)
+       VALUES
+        (:id, :t, NULL, NULL, :docNo, 'confirmed', :docDate, 'CRM showcase', :title, :customerName, :location,
+         :projectRef, NULL, :partyId, :marginPct, :taxPct, :materialsTotal, :marginAmount, :taxAmount, :grandTotal,
+         :materialsCost, :notes, :preparedBy, :validUntil, '30 days', 'Ex-works', '12 months', 'Supply + install', 'Civil works',
+         1, '{}', '{}', :uid, :uname)
+       ON DUPLICATE KEY UPDATE status = 'confirmed', party_id = VALUES(party_id), grand_total = VALUES(grand_total)`,
+      {
+        id: bomId,
+        t,
+        docNo: bomNo,
+        docDate: bomDate,
+        title: `${cust.name.split(" ")[0]} — CRM showcase BOM`,
+        customerName: cust.name,
+        location: cust.city,
+        projectRef: `CRM-${key.toUpperCase()}`,
+        partyId: pid,
+        marginPct,
+        taxPct,
+        materialsTotal: materials,
+        marginAmount: marginAmt,
+        taxAmount: taxAmt,
+        grandTotal: grand,
+        materialsCost: Math.round(materials * 0.72 * 100) / 100,
+        notes: "JustTestX CRM showcase BOM for Customer 360 / Document Flow",
+        preparedBy: OWNER_NAME,
+        validUntil: addDays(bomDate, 30),
+        uid: ownerUserId,
+        uname: OWNER_NAME,
+      },
+    ).catch(() => undefined);
+    bump("crm_showcase_bom");
+
+    await exec(
+      conn,
+      `INSERT INTO ims_bom_doc_lines
+        (id, tenant_id, doc_id, section, sort_no, line_kind, item_id, description, make_text, qty, unit,
+         scale_by_capacity, rate, amount, cost_rate, issued_qty, remarks, optional_flag, service_spare, scrap_pct)
+       VALUES
+        (:id, :t, :docId, 'Supply', 1, 'stock', :itemId, :description, 'JustTestX', :qty, :unit,
+         0, :rate, :amount, :costRate, 0, 'CRM showcase', 0, 0, 0)
+       ON DUPLICATE KEY UPDATE amount = VALUES(amount)`,
+      {
+        id: tid(`ims:crm:bomline:show:${key}`),
+        t,
+        docId: bomId,
+        itemId: sampleItem?.id ?? null,
+        description: String(sampleItem?.name ?? "LED Panel Pack"),
+        qty: 10 + si,
+        unit: String(sampleItem?.unit ?? "pcs"),
+        rate: Number(sampleItem?.sell_price ?? 2500),
+        amount: materials,
+        costRate: Number(sampleItem?.sell_price ?? 2500) * 0.7,
+      },
+    ).catch(() => undefined);
+
+    const dcId = tid(`ims:crm:bomdc:show:${key}`);
+    await exec(
+      conn,
+      `INSERT INTO ims_bom_dcs
+        (id, tenant_id, bom_doc_id, doc_no, status, doc_date, ship_to, transporter, vehicle_no, notes,
+         verified_by, verified_by_name, verified_at, approved_by, approved_by_name, approved_at, stock_posted,
+         created_by, created_by_name)
+       VALUES
+        (:id, :t, :bomId, :docNo, 'approved', :docDate, :shipTo, 'JustTestX Logistics', 'KA01CRM', :notes,
+         :uid, :uname, :approvedAt, :uid, :uname, :approvedAt, 1, :uid, :uname)
+       ON DUPLICATE KEY UPDATE status = 'approved', bom_doc_id = VALUES(bom_doc_id)`,
+      {
+        id: dcId,
+        t,
+        bomId,
+        docNo: formatDocNo(biz, "BDC", bomDate, 300 + si),
+        docDate: addDays(bomDate, 2),
+        shipTo: `${cust.name}, ${cust.city}`,
+        notes: "JustTestX CRM showcase BOM DC",
+        uid: ownerUserId,
+        uname: OWNER_NAME,
+        approvedAt: mysqlDt(addDays(bomDate, 2), 16, 0),
+      },
+    ).catch(() => undefined);
+    bump("crm_showcase_bom_dc");
+
+    // Guarantee an open opportunity + ticket + quote on every showcase party.
+    const showOpp = seededOpps.find((o) => o.partyId === pid && o.stage !== "lost");
+    if (!showOpp) {
+      const oid = tid(`ims:crm:opp:show:${key}`);
+      await exec(
+        conn,
+        `INSERT INTO ims_crm_opportunities
+          (id, tenant_id, opp_no, name, stage, party_id, primary_contact_id, amount, probability, expected_close_date,
+           currency, owner_user_id, owner_name, next_follow_up_at, next_action, tags_json,
+           created_by_user_id, created_by_name, created_at, updated_at)
+         VALUES
+          (:id, :t, :oppNo, :name, 'negotiate', :partyId, :contactId, :amount, 70, :closeDate,
+           'INR', :ownerId, :ownerName, :nextFu, 'Walk commercial with CFO', :tags,
+           :uid, :uname, :createdAt, :updatedAt)
+         ON DUPLICATE KEY UPDATE stage = VALUES(stage), amount = VALUES(amount)`,
+        {
+          id: oid,
+          t,
+          oppNo: formatDocNo(biz, "OPP", IMS_TODAY, 900 + si),
+          name: `${cust.name.split(" ")[0]} — Showcase pipeline deal`,
+          partyId: pid,
+          contactId: primaryByParty.get(key) ?? null,
+          amount: 2_50_000 + si * 75_000,
+          closeDate: addDays(IMS_TODAY, 5 + si),
+          ownerId: fieldStaff[si % fieldStaff.length]!.userId,
+          ownerName: fieldStaff[si % fieldStaff.length]!.name,
+          nextFu: mysqlDt(IMS_TODAY, 14, 0),
+          tags: JSON.stringify(["hot", "showcase", "JustTestX"]),
+          uid: ownerUserId,
+          uname: OWNER_NAME,
+          createdAt: mysqlDt(addDays(IMS_TODAY, -5), 10, 0),
+          updatedAt: mysqlDt(IMS_TODAY, 9, 0),
+        },
+      );
+      bump("crm_showcase_opps");
+    }
+  }
+
+  // Lost + disqualified enquiry scenarios for Enquiries filters / analytics.
+  for (let i = 0; i < 12; i++) {
+    const cust = allCustomers[(i + 7) % allCustomers.length]!;
+    const created = addDays(IMS_TODAY, -(20 + i * 3));
+    const stage = i % 2 === 0 ? "lost" : "disqualified";
+    await exec(
+      conn,
+      `INSERT INTO ims_enquiries
+        (id, tenant_id, enquiry_no, stage, priority, temperature, lead_score,
+         source, sub_source, ack_status, ack_channel, ack_at, ack_sla_due_at,
+         party_id, customer_name, customer_company, customer_phone, customer_phone_norm, customer_email,
+         customer_city, customer_state, subject, category, engagement, requirements, estimated_value,
+         site_visit_required, owner_user_id, owner_name, next_follow_up_at, next_action,
+         activity_count, site_visit_count, closed_at, closed_by, lost_reason,
+         created_by_user_id, created_by_name, created_at)
+       VALUES
+        (:id, :t, :enqNo, :stage, 'normal', 'cold', :score,
+         :source, 'CRM closed-stage pack', 'sent', 'whatsapp', :ackAt, :ackSla,
+         :partyId, :cName, :cCompany, :cPhone, :cPhoneNorm, :cEmail,
+         :cCity, :cState, :subject, 'lighting', 'sale', :req, :estVal,
+         0, :ownerId, :ownerName, NULL, NULL,
+         2, 0, :closedAt, :closedBy, :lostReason,
+         :uid, :uname, :createdAt)
+       ON DUPLICATE KEY UPDATE stage = VALUES(stage), lost_reason = VALUES(lost_reason)`,
+      {
+        id: tid(`ims:crm:enq:closed:${i}`),
+        t,
+        enqNo: formatDocNo(biz, "ENQ", created, 400 + i),
+        stage,
+        score: 20 + (i % 30),
+        source: SOURCES[i % SOURCES.length],
+        ackAt: mysqlDt(created, 10, 0),
+        ackSla: mysqlDt(created, 12, 0),
+        partyId: partyId(cust.key),
+        cName: cust.contact,
+        cCompany: cust.name,
+        cPhone: cust.mobile,
+        cPhoneNorm: normalizePhone(cust.mobile),
+        cEmail: cust.email,
+        cCity: cust.city,
+        cState: cust.state,
+        subject: `${cust.name.split(" ")[0]} — ${stage === "lost" ? "Lost to competitor" : "Disqualified — no budget"}`,
+        req: "Closed-stage CRM seed for Enquiries filters",
+        estVal: 40_000 + i * 15_000,
+        ownerId: fieldStaff[i % fieldStaff.length]!.userId,
+        ownerName: fieldStaff[i % fieldStaff.length]!.name,
+        closedAt: mysqlDt(addDays(created, 5), 16, 0),
+        closedBy: OWNER_NAME,
+        lostReason: stage === "lost" ? LOST_REASONS[i % LOST_REASONS.length] : "Out of ICP / no project",
+        uid: ownerUserId,
+        uname: OWNER_NAME,
+        createdAt: mysqlDt(created, 9, 0),
+      },
+    );
+    bump("crm_enquiries_closed");
   }
 }

@@ -327,6 +327,19 @@ export async function wipeImsTenant(db: Db, tenantId: number): Promise<number> {
     } catch (err) {
       const e = err as { code?: string; errno?: number };
       if (e.code === "ER_NO_SUCH_TABLE" || e.errno === 1146) continue;
+      // ims_parties may be a non-updatable view in some envs — clear registry below.
+      if (table === "ims_parties" && (e.code === "ER_NON_UPDATABLE_TABLE" || e.errno === 1288)) continue;
+      throw err;
+    }
+  }
+  // Shared party registry (CRM Accounts). Safe for disposable JustTestX tenant.
+  for (const table of ["jbt_party_origins", "jbt_parties"] as const) {
+    try {
+      const r = await exec(db, `DELETE FROM ${table} WHERE tenant_id = :t`, { t: tenantId });
+      total += r.affectedRows;
+    } catch (err) {
+      const e = err as { code?: string; errno?: number };
+      if (e.code === "ER_NO_SUCH_TABLE" || e.errno === 1146) continue;
       throw err;
     }
   }

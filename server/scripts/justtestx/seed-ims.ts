@@ -150,6 +150,24 @@ async function seedIms(
   bump("settings");
 
   for (const p of [...IMS_SUPPLIERS, ...IMS_CUSTOMERS]) {
+    const row = {
+      id: partyId(p.key),
+      t,
+      kind: p.kind,
+      name: p.name,
+      contact: p.contact,
+      mobile: p.mobile,
+      email: p.email,
+      gstin: p.gstin,
+      address: `${p.city}, ${p.state}`,
+      city: p.city,
+      state: p.state,
+      stateCode: p.stateCode,
+      terms: p.terms,
+      creditLimit: p.creditLimit,
+      tags: p.tags,
+      userId,
+    };
     await exec(
       conn,
       `INSERT INTO ims_parties
@@ -158,25 +176,28 @@ async function seedIms(
        VALUES
         (:id, :t, :kind, :name, :contact, :mobile, :email, :gstin, :address, :city, :state, :stateCode,
          :terms, :creditLimit, 0, :tags, 'JustTestX IMS seed', 1, :userId)`,
-      {
-        id: partyId(p.key),
-        t,
-        kind: p.kind,
-        name: p.name,
-        contact: p.contact,
-        mobile: p.mobile,
-        email: p.email,
-        gstin: p.gstin,
-        address: `${p.city}, ${p.state}`,
-        city: p.city,
-        state: p.state,
-        stateCode: p.stateCode,
-        terms: p.terms,
-        creditLimit: p.creditLimit,
-        tags: p.tags,
-        userId,
-      },
+      row,
     );
+    // CRM Accounts / 360 read jbt_parties — mirror even when ims_parties is still a base table.
+    await exec(
+      conn,
+      `INSERT INTO jbt_parties
+        (id, tenant_id, kind, name, contact_person, mobile, email, gstin, address, city, state, state_code,
+         payment_terms_days, credit_limit, opening_balance, tags, notes, active, created_by)
+       VALUES
+        (:id, :t, :kind, :name, :contact, :mobile, :email, :gstin, :address, :city, :state, :stateCode,
+         :terms, :creditLimit, 0, :tags, 'JustTestX IMS seed', 1, :userId)
+       ON DUPLICATE KEY UPDATE
+         kind = VALUES(kind), name = VALUES(name), contact_person = VALUES(contact_person),
+         mobile = VALUES(mobile), email = VALUES(email), gstin = VALUES(gstin), active = 1`,
+      row,
+    ).catch(() => undefined);
+    await exec(
+      conn,
+      `INSERT IGNORE INTO jbt_party_origins (tenant_id, party_id, source_tool, source_ref)
+       VALUES (:t, :id, 'ims', :id)`,
+      { t, id: row.id },
+    ).catch(() => undefined);
     bump("parties");
   }
 
@@ -947,9 +968,22 @@ export async function assessJustTestXImsCoverage(tenantId: number): Promise<{
   const crmContacts = Number(
     (await q(pool, `SELECT COUNT(*) AS n FROM ims_crm_contacts WHERE tenant_id = :t`, { t: tenantId }).catch(() => []))[0]?.n ?? 0,
   );
+  const jbtCustomers = Number(
+    (await q(
+      pool,
+      `SELECT COUNT(*) AS n FROM jbt_parties WHERE tenant_id = :t AND kind IN ('customer','both') AND active = 1`,
+      { t: tenantId },
+    ).catch(() => []))[0]?.n ?? 0,
+  );
   const hasSettings = Boolean(settings[0]);
+  // Require dense CRM pack + registry visibility so Accounts / 360 are never empty.
   const complete =
-    hasSettings && invoices >= 80 && crmAccounts >= 40 && crmOpportunities >= 80 && crmContacts >= 80;
+    hasSettings &&
+    invoices >= 80 &&
+    crmAccounts >= 40 &&
+    crmOpportunities >= 120 &&
+    crmContacts >= 80 &&
+    jbtCustomers >= 40;
   return { hasSettings, invoices, crmAccounts, crmOpportunities, crmContacts, complete };
 }
 

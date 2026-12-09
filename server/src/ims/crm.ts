@@ -173,7 +173,7 @@ async function mapAccount(deps: ImsDeps, tenantId: number, partyId: string) {
     deps.db,
     `SELECT COALESCE(SUM(GREATEST(grand_total - amount_paid, 0)), 0) AS due
      FROM ims_invoices
-     WHERE tenant_id = :tenantId AND party_id = :id AND status IN ('issued','partial')`,
+     WHERE tenant_id = :tenantId AND customer_id = :id AND status IN ('issued','partial')`,
     { tenantId, id: partyId },
   ).catch(() => ({ due: 0 }));
 
@@ -1924,7 +1924,7 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
       await rows<Record<string, unknown>>(
         deps.db,
         `SELECT id, so_no, status, grand_total, order_date FROM ims_sales_orders
-         WHERE tenant_id = :tenantId AND party_id = :partyId ORDER BY updated_at DESC LIMIT 50`,
+         WHERE tenant_id = :tenantId AND customer_id = :partyId ORDER BY updated_at DESC LIMIT 50`,
         { tenantId: actor.tenantId, partyId },
       ).catch(() => [])
     ).map((s) => ({
@@ -1975,7 +1975,7 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
       await rows<Record<string, unknown>>(
         deps.db,
         `SELECT id, invoice_no, status, grand_total, amount_paid, invoice_date, due_date FROM ims_invoices
-         WHERE tenant_id = :tenantId AND party_id = :partyId ORDER BY updated_at DESC LIMIT 50`,
+         WHERE tenant_id = :tenantId AND customer_id = :partyId ORDER BY updated_at DESC LIMIT 50`,
         { tenantId: actor.tenantId, partyId },
       ).catch(() => [])
     ).map((i) => ({
@@ -2015,7 +2015,7 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
         deps.db,
         `SELECT id, promise_amount AS amount, promise_date, notes AS note
          FROM ims_invoices
-         WHERE tenant_id = :tenantId AND party_id = :partyId
+         WHERE tenant_id = :tenantId AND customer_id = :partyId
            AND promise_date IS NOT NULL
            AND status IN ('issued', 'partial')
            AND (grand_total - COALESCE(amount_paid, 0)) > 0.005
@@ -2032,16 +2032,16 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
     const field = (
       await rows<Record<string, unknown>>(
         deps.db,
-        `SELECT id, title, status, scheduled_at, assignee_name FROM ims_field_tasks
+        `SELECT id, title, status, due_on, assignee_name FROM ims_field_tasks
          WHERE tenant_id = :tenantId AND party_id = :partyId
-         ORDER BY COALESCE(scheduled_at, created_at) DESC LIMIT 30`,
+         ORDER BY COALESCE(due_on, DATE(created_at)) DESC LIMIT 30`,
         { tenantId: actor.tenantId, partyId },
       ).catch(() => [])
     ).map((f) => ({
       id: String(f.id),
       title: String(f.title ?? ""),
       status: String(f.status ?? ""),
-      scheduledAt: tsOf(f.scheduled_at as string | null),
+      scheduledAt: f.due_on ? String(f.due_on).slice(0, 10) : null,
       assigneeName: String(f.assignee_name ?? ""),
     }));
 
@@ -2323,13 +2323,10 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
 
     const fieldTasks = await rows<Record<string, unknown>>(
       deps.db,
-      `SELECT id, title, status, scheduled_at, due_on, party_id, assignee_name FROM ims_field_tasks
-       WHERE tenant_id = :tenantId AND status IN ('open','assigned','in_progress')
-         AND (
-           (scheduled_at IS NOT NULL AND DATE(scheduled_at) <= :today)
-           OR (due_on IS NOT NULL AND due_on <= :today)
-         )
-       ORDER BY COALESCE(scheduled_at, due_on) ASC LIMIT 50`,
+      `SELECT id, title, status, due_on, party_id, assignee_name FROM ims_field_tasks
+       WHERE tenant_id = :tenantId AND status IN ('open','in_progress')
+         AND due_on IS NOT NULL AND due_on <= :today
+       ORDER BY due_on ASC LIMIT 50`,
       { tenantId: actor.tenantId, today },
     ).catch(() => [] as Record<string, unknown>[]);
 
@@ -2352,17 +2349,17 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
         module: "field",
         open: `open:${f.id}`,
         refId: String(f.id),
-        dueAt: tsOf(f.scheduled_at as string | null) ?? (f.due_on ? String(f.due_on).slice(0, 10) : null),
+        dueAt: f.due_on ? String(f.due_on).slice(0, 10) : null,
         tone: "emerald",
       });
     }
 
     const overdueInvoices = await rows<Record<string, unknown>>(
       deps.db,
-      `SELECT i.id, i.invoice_no, i.party_id, i.customer_name, i.due_date, i.grand_total, i.amount_paid,
+      `SELECT i.id, i.invoice_no, i.customer_id AS party_id, i.customer_name, i.due_date, i.grand_total, i.amount_paid,
               i.promise_date, i.promise_amount, p.mobile AS party_mobile
        FROM ims_invoices i
-       LEFT JOIN jbt_parties p ON p.tenant_id = i.tenant_id AND p.id = i.party_id
+       LEFT JOIN jbt_parties p ON p.tenant_id = i.tenant_id AND p.id = i.customer_id
        WHERE i.tenant_id = :tenantId
          AND i.status IN ('issued', 'partial')
          AND COALESCE(i.doc_kind, 'tax_invoice') IN ('tax_invoice', 'debit_note')
@@ -2395,10 +2392,10 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
 
     const duePromises = await rows<Record<string, unknown>>(
       deps.db,
-      `SELECT i.id, i.promise_amount AS amount, i.promise_date, i.notes AS note, i.party_id, i.invoice_no,
+      `SELECT i.id, i.promise_amount AS amount, i.promise_date, i.notes AS note, i.customer_id AS party_id, i.invoice_no,
               i.customer_name AS party_name, p.mobile AS party_mobile
        FROM ims_invoices i
-       LEFT JOIN jbt_parties p ON p.tenant_id = i.tenant_id AND p.id = i.party_id
+       LEFT JOIN jbt_parties p ON p.tenant_id = i.tenant_id AND p.id = i.customer_id
        WHERE i.tenant_id = :tenantId
          AND i.status IN ('issued', 'partial')
          AND i.promise_date IS NOT NULL AND i.promise_date <= :today
@@ -2861,9 +2858,9 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
       amount_paid: number;
     }>(
       deps.db,
-      `SELECT i.id, i.invoice_no, i.party_id, i.customer_name, p.mobile AS party_mobile, i.grand_total, i.amount_paid
+      `SELECT i.id, i.invoice_no, i.customer_id AS party_id, i.customer_name, p.mobile AS party_mobile, i.grand_total, i.amount_paid
        FROM ims_invoices i
-       LEFT JOIN jbt_parties p ON p.tenant_id = i.tenant_id AND p.id = i.party_id
+       LEFT JOIN jbt_parties p ON p.tenant_id = i.tenant_id AND p.id = i.customer_id
        WHERE i.tenant_id = :tenantId
          AND i.status IN ('issued', 'partial')
          AND COALESCE(i.doc_kind, 'tax_invoice') IN ('tax_invoice', 'debit_note')
@@ -3062,9 +3059,9 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
       party_mobile: string | null;
     }>(
       deps.db,
-      `SELECT i.id, i.invoice_no, i.status, i.party_id, i.customer_name, i.grand_total, i.amount_paid, p.mobile AS party_mobile
+      `SELECT i.id, i.invoice_no, i.status, i.customer_id AS party_id, i.customer_name, i.grand_total, i.amount_paid, p.mobile AS party_mobile
        FROM ims_invoices i
-       LEFT JOIN jbt_parties p ON p.tenant_id = i.tenant_id AND p.id = i.party_id
+       LEFT JOIN jbt_parties p ON p.tenant_id = i.tenant_id AND p.id = i.customer_id
        WHERE i.tenant_id = :tenantId AND i.id = :id LIMIT 1`,
       { tenantId: actor.tenantId, id: body.invoiceId },
     );
