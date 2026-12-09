@@ -1,17 +1,16 @@
-/* IMS CRM — accents follow active BOS/IMS theme skin (no hardcoded teal) */
+/* IMS CRM — every CRM surface follows active BOS/IMS theme skin tokens */
 
-:where(
-  .ims-crm-flow,
-  .ims-crm-desk-row,
-  .ims-crm-desk-grid,
-  .ims-crm-360-hero,
-  .ims-crm-360-grid,
-  .ims-crm-nba,
-  .ims-crm-set
-) {
+.bos {
+  /* Alias used widely in CRM/enquiry/quote UIs */
+  --bos-muted: var(--bos-text-muted, #64748b);
+  /* Suite accent = skin primary (IMS blue→cyan pack / BOS blue) */
   --crm-accent: var(--bos-blue, #4854eb);
   --crm-accent-100: var(--bos-blue-100, #eaf0fe);
   --crm-accent-600: var(--bos-blue-600, #3a46de);
+}
+
+.ims-crm-skin {
+  color: var(--bos-text, inherit);
 }
 
 .ims-crm-flow {

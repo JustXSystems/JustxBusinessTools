@@ -226,7 +226,7 @@ export function AccountsModule() {
 
   return (
     <RequirePerm perm="crmAccounts" what="CRM accounts">
-      <Stack>
+      <Stack className="ims-crm-skin">
         <PageHeader
           title="Accounts"
           sub="Customer companies — relationship lens over the party registry. Open 360 for the full document chain."

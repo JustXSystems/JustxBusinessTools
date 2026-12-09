@@ -245,9 +245,9 @@ export function PersonAvatar({ name, size = "sm" }: { name: string | null | unde
   );
 }
 
-export function Stack({ gap = 20, children }: { gap?: number; children: ReactNode }) {
+export function Stack({ gap = 20, className, children }: { gap?: number; className?: string; children: ReactNode }) {
   return (
-    <div className="bos-stack" style={{ "--bos-gap": `${gap}px` } as CSSProperties}>
+    <div className={["bos-stack", className].filter(Boolean).join(" ")} style={{ "--bos-gap": `${gap}px` } as CSSProperties}>
       {children}
     </div>
   );

@@ -1,6 +1,7 @@
 "use client";
 
 import "./quotations.css";
+import "../crm/crm.css";
 import { useCallback, useEffect, useState } from "react";
 import { Alert, Button, useToast } from "@/components/bos";
 import {
@@ -281,7 +282,7 @@ export default function QuotationsModule() {
 
   return (
     <RequirePerm perm={["quotations", "sales"]} what="quotations">
-      <Stack>
+      <Stack className="ims-crm-skin">
         <PageHeader
           title="Quotations"
           sub="Full Quotation Generator V1 workflow inside IMS — with live catalog stock, customer approval links, PDF/Email/WhatsApp, and 1-click conversion to Sales Orders, Invoices & BOMs."

@@ -23,7 +23,7 @@ const SECTION_TONE: Record<ImsSection, string> = {
   Inventory: "emerald",
   Purchasing: "blue",
   "Bill of Materials": "lavender",
-  CRM: "teal",
+  CRM: "blue",
   "Sales & Finance": "cyan",
   Operations: "amber",
   Insights: "lavender",

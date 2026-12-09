@@ -240,7 +240,7 @@ export function ContactsModule() {
 
   return (
     <RequirePerm perm="crmAccounts" what="CRM contacts">
-      <Stack>
+      <Stack className="ims-crm-skin">
         <PageHeader
           title="Contacts"
           sub="People on the buying committee — Call and WhatsApp in one tap."

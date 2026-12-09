@@ -631,7 +631,7 @@ export function QuoteComposer({
         {/* IMS-Native 1-Click Conversions */}
         {quote.quoteNo ? (
           <div style={{ marginTop: 10, paddingTop: 10, borderTop: "1px solid var(--bos-border, #e2e8f0)", display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-            <span style={{ fontSize: 12, color: "var(--bos-muted)", fontWeight: 600 }}>Convert inside IMS:</span>
+            <span style={{ fontSize: 12, color: "var(--bos-text-muted)", fontWeight: 600 }}>Convert inside IMS:</span>
             {canSales ? (
               <>
                 <Button size="sm" variant="secondary" onClick={() => onConvert(quote, "sales_order")}>

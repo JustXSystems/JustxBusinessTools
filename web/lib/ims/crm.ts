@@ -379,10 +379,10 @@ export const DECISION_ROLE_META: Record<DecisionRole, { label: string; tone: Bos
 };
 
 export const OPP_STAGE_META: Record<OpportunityStage, { label: string; short: string; tone: BosBadgeTone; dot: string; order: number; probability: number }> = {
-  qualify: { label: "Qualify", short: "Qualify", tone: "amber", dot: "#f59e0b", order: 1, probability: 20 },
-  propose: { label: "Propose", short: "Propose", tone: "blue", dot: "#3b82f6", order: 2, probability: 40 },
-  negotiate: { label: "Negotiate", short: "Negotiate", tone: "blue", dot: "#0ea5e9", order: 3, probability: 60 },
-  verbal_commit: { label: "Verbal commit", short: "Verbal", tone: "emerald", dot: "#14b8a6", order: 4, probability: 80 },
+  qualify: { label: "Qualify", short: "Qualify", tone: "amber", dot: "var(--bos-amber)", order: 1, probability: 20 },
+  propose: { label: "Propose", short: "Propose", tone: "blue", dot: "var(--bos-blue)", order: 2, probability: 40 },
+  negotiate: { label: "Negotiate", short: "Negotiate", tone: "blue", dot: "var(--bos-ims-cyan, var(--bos-blue))", order: 3, probability: 60 },
+  verbal_commit: { label: "Verbal commit", short: "Verbal", tone: "emerald", dot: "var(--bos-emerald)", order: 4, probability: 80 },
   won: { label: "Won", short: "Won", tone: "emerald", dot: "var(--bos-emerald)", order: 5, probability: 100 },
   lost: { label: "Lost", short: "Lost", tone: "coral", dot: "var(--bos-coral)", order: 6, probability: 0 },
 };

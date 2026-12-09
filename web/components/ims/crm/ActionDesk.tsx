@@ -198,7 +198,7 @@ export function ActionDeskModule() {
   };
 
   return (
-    <Stack>
+    <Stack className="ims-crm-skin">
       <PageHeader
         title="Action Desk"
         sub="WhatsApp-first daily queue — acknowledgements, follow-ups, close dates, hot deals, service, field and collections."

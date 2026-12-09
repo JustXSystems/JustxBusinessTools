@@ -75,7 +75,7 @@ export function EnquiryPipelineBoard({
               }}
             >
               <span className="ims-between" style={{ gap: 6 }}>
-                <span className="ims-mono" style={{ fontSize: 11, color: "var(--bos-muted)" }}>
+                <span className="ims-mono" style={{ fontSize: 11, color: "var(--bos-text-muted)" }}>
                   {e.enquiryNo}
                 </span>
                 <span style={{ fontSize: 11, fontWeight: 700 }}>
@@ -83,7 +83,7 @@ export function EnquiryPipelineBoard({
                 </span>
               </span>
               <span style={{ fontWeight: 600, fontSize: 13 }}>{e.customer.company || e.customer.name}</span>
-              <span style={{ fontSize: 12, color: "var(--bos-muted)" }}>{e.subject}</span>
+              <span style={{ fontSize: 12, color: "var(--bos-text-muted)" }}>{e.subject}</span>
             </button>
           ),
           tag: (

@@ -397,7 +397,7 @@ export function Customer360Module() {
 
   return (
     <RequirePerm perm="crmAccounts" what="Customer 360">
-      <Stack>
+      <Stack className="ims-crm-skin">
         <PageHeader
           title="Customer 360"
           sub="Unified party workspace — profile, pipeline, documents, AR, field and service."

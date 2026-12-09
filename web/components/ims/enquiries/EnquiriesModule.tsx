@@ -1,6 +1,7 @@
 "use client";
 
 import "./enquiries.css";
+import "../crm/crm.css";
 import { useCallback, useEffect, useState } from "react";
 import {
   Badge,
@@ -164,7 +165,7 @@ export default function EnquiriesModule() {
       cell: (e) => (
         <button type="button" onClick={() => setSelectedId(e.id)} style={{ all: "unset", cursor: "pointer", display: "grid", gap: 2, textAlign: "left" }}>
           <span className="ims-strong">{e.customer.company || e.customer.name}</span>
-          <small style={{ color: "var(--bos-muted)" }}>
+          <small style={{ color: "var(--bos-text-muted)" }}>
             {e.subject}
             {e.customer.phone ? ` · ${e.customer.phone}` : ""}
           </small>
@@ -271,7 +272,7 @@ export default function EnquiriesModule() {
 
   return (
     <RequirePerm perm={["enquiries", "quotations", "sales", "field"]} what="enquiries">
-      <Stack>
+      <Stack className="ims-crm-skin">
         {selectedId ? (
           <EnquiryDetailWorkspace
             enquiryId={selectedId}

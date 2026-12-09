@@ -94,7 +94,7 @@ export function AutomationModule() {
 
   return (
     <RequirePerm perm="crmAutomation" what="CRM automation">
-      <Stack>
+      <Stack className="ims-crm-skin">
         <PageHeader
           title="Automation"
           sub="Explainable rules — assign, remind, WhatsApp, stage moves and SLA breach. Not a black-box AI workflow."

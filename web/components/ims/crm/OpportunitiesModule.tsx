@@ -562,11 +562,11 @@ export function OpportunitiesModule() {
         id: o.id,
         title: (
           <button type="button" onClick={() => setSelectedId(o.id)} style={{ all: "unset", cursor: "pointer", display: "grid", gap: 3, width: "100%" }}>
-            <span className="ims-mono" style={{ fontSize: 11, color: "var(--bos-muted)" }}>
+            <span className="ims-mono" style={{ fontSize: 11, color: "var(--bos-text-muted)" }}>
               {o.oppNo}
             </span>
             <span style={{ fontWeight: 600, fontSize: 13 }}>{o.name}</span>
-            <span style={{ fontSize: 12, color: "var(--bos-muted)" }}>{o.partyName}</span>
+            <span style={{ fontSize: 12, color: "var(--bos-text-muted)" }}>{o.partyName}</span>
           </button>
         ),
         tag: <Badge tone={info.tone}>{o.probability}%</Badge>,
@@ -578,7 +578,7 @@ export function OpportunitiesModule() {
 
   return (
     <RequirePerm perm="crmOpportunities" what="CRM opportunities">
-      <Stack>
+      <Stack className="ims-crm-skin">
         <PageHeader
           title="Opportunities"
           sub="Dealer deals — qualify → propose → negotiate → verbal commit → won."

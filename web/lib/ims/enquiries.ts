@@ -301,14 +301,14 @@ export type ImsEnquiryAnalytics = {
 export const STAGE_META: Record<EnquiryStage, { label: string; short: string; tone: BosBadgeTone; dot: string; order: number }> = {
   new: { label: "New", short: "New", tone: "amber", dot: "var(--bos-amber)", order: 1 },
   acknowledged: { label: "Acknowledged", short: "Ack'd", tone: "blue", dot: "var(--bos-blue)", order: 2 },
-  analyzing: { label: "Under Analysis", short: "Analysis", tone: "blue", dot: "#6366f1", order: 3 },
-  followup: { label: "Follow-up", short: "Follow-up", tone: "blue", dot: "#0ea5e9", order: 4 },
-  site_visit_scheduled: { label: "Site Visit Planned", short: "Visit Planned", tone: "amber", dot: "#f59e0b", order: 5 },
-  site_visit_done: { label: "Site Visit Done", short: "Visit Done", tone: "emerald", dot: "#14b8a6", order: 6 },
+  analyzing: { label: "Under Analysis", short: "Analysis", tone: "blue", dot: "var(--bos-ims-lavender, var(--bos-blue-600))", order: 3 },
+  followup: { label: "Follow-up", short: "Follow-up", tone: "blue", dot: "var(--bos-ims-cyan, var(--bos-blue))", order: 4 },
+  site_visit_scheduled: { label: "Site Visit Planned", short: "Visit Planned", tone: "amber", dot: "var(--bos-amber)", order: 5 },
+  site_visit_done: { label: "Site Visit Done", short: "Visit Done", tone: "emerald", dot: "var(--bos-emerald)", order: 6 },
   quoted: { label: "Closed — Quoted", short: "Quoted", tone: "emerald", dot: "var(--bos-emerald)", order: 7 },
-  won: { label: "Won Deal", short: "Won", tone: "emerald", dot: "#059669", order: 8 },
+  won: { label: "Won Deal", short: "Won", tone: "emerald", dot: "var(--bos-emerald-600, var(--bos-emerald))", order: 8 },
   lost: { label: "Closed — Lost", short: "Lost", tone: "coral", dot: "var(--bos-coral)", order: 9 },
-  disqualified: { label: "Disqualified", short: "Disqualified", tone: "neutral", dot: "var(--bos-muted)", order: 10 },
+  disqualified: { label: "Disqualified", short: "Disqualified", tone: "neutral", dot: "var(--bos-text-muted)", order: 10 },
 };
 
 export const PIPELINE_STAGES: ReadonlyArray<EnquiryStage> = [

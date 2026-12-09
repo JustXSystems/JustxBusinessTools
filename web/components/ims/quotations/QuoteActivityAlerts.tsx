@@ -98,7 +98,7 @@ export function QuoteAlertsPane({
                       </Badge>
                       <span style={{ fontSize: 13.5, fontWeight: n.read ? 400 : 600 }}>{n.message}</span>
                     </div>
-                    <small style={{ color: "var(--bos-muted)" }}>{n.createdAt ? fmtRelativeTime(n.createdAt) : ""}</small>
+                    <small style={{ color: "var(--bos-text-muted)" }}>{n.createdAt ? fmtRelativeTime(n.createdAt) : ""}</small>
                   </div>
                   <div style={{ display: "flex", gap: 6 }}>
                     {n.quotationId ? (
@@ -170,7 +170,7 @@ export function QuoteActivityPane({
                     {h.status ? <Badge tone="neutral">{h.status}</Badge> : null}
                     <span style={{ fontSize: 13 }}>{h.summary || `${h.customerName} · ${h.action || "saved"}`}</span>
                   </div>
-                  <small style={{ color: "var(--bos-muted)" }}>
+                  <small style={{ color: "var(--bos-text-muted)" }}>
                     {h.preparedBy ? `${h.preparedBy} · ` : ""}
                     {h.grand ? `₹${money(h.grand)} · ` : ""}
                     {h.savedAt ? fmtRelativeTime(h.savedAt) : ""}

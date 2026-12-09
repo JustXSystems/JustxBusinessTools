@@ -227,7 +227,7 @@ export function ServiceModule() {
 
   return (
     <RequirePerm perm="crmService" what="CRM service tickets">
-      <Stack>
+      <Stack className="ims-crm-skin">
         <PageHeader
           title="Service"
           sub="Customer tickets with SLA — Help Desk stays for internal / FAQ."

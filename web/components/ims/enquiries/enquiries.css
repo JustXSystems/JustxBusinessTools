@@ -39,7 +39,7 @@
   border-radius: 10px;
   border: 1px solid var(--bos-border, rgba(148, 163, 184, 0.28));
   background: var(--bos-surface-2, rgba(148, 163, 184, 0.08));
-  color: var(--bos-muted, #64748b);
+  color: var(--bos-text-muted, var(--bos-muted, #64748b));
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
@@ -48,28 +48,28 @@
 }
 
 .ims-enq-step:hover:not(:disabled) {
-  border-color: var(--bos-blue, #2563eb);
-  color: var(--bos-ink, #0f172a);
+  border-color: var(--crm-accent, var(--bos-blue));
+  color: var(--bos-text, #0f172a);
 }
 
 .ims-enq-step.is-done {
-  background: color-mix(in srgb, var(--bos-emerald, #10b981) 14%, transparent);
-  border-color: color-mix(in srgb, var(--bos-emerald, #10b981) 42%, transparent);
-  color: var(--bos-emerald, #059669);
+  background: color-mix(in srgb, var(--bos-emerald) 14%, transparent);
+  border-color: color-mix(in srgb, var(--bos-emerald) 42%, transparent);
+  color: var(--bos-emerald-600, var(--bos-emerald));
 }
 
 .ims-enq-step.is-active {
-  background: var(--bos-blue, #2563eb);
-  border-color: var(--bos-blue, #2563eb);
+  background: var(--crm-accent, var(--bos-blue));
+  border-color: var(--crm-accent, var(--bos-blue));
   color: #fff;
-  box-shadow: 0 4px 12px color-mix(in srgb, var(--bos-blue, #2563eb) 32%, transparent);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--crm-accent, var(--bos-blue)) 32%, transparent);
 }
 
 .ims-enq-step.is-quoted.is-active {
-  background: var(--bos-emerald, #10b981);
-  border-color: var(--bos-emerald, #10b981);
+  background: var(--bos-emerald);
+  border-color: var(--bos-emerald);
   color: #fff;
-  box-shadow: 0 4px 12px color-mix(in srgb, var(--bos-emerald, #10b981) 32%, transparent);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--bos-emerald) 32%, transparent);
 }
 
 /* 360° Detail Split */
@@ -123,7 +123,7 @@
 
 .ims-enq-score-sub {
   font-size: 9px;
-  color: var(--bos-muted, #64748b);
+  color: var(--bos-text-muted, var(--bos-muted, #64748b));
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
@@ -153,7 +153,7 @@
 .ims-enq-factor-fill {
   height: 100%;
   border-radius: 999px;
-  background: var(--bos-blue, #2563eb);
+  background: var(--crm-accent, var(--bos-blue));
   transition: width 220ms ease;
 }
 
@@ -179,21 +179,21 @@
   font-weight: 600;
   border: 1px solid var(--bos-border, rgba(148, 163, 184, 0.3));
   background: var(--bos-surface, #fff);
-  color: var(--bos-ink, inherit);
+  color: var(--bos-text, inherit);
 }
 
 .ims-enq-flow-node.is-link {
   cursor: pointer;
-  border-color: color-mix(in srgb, var(--bos-blue, #2563eb) 45%, transparent);
-  color: var(--bos-blue, #2563eb);
+  border-color: color-mix(in srgb, var(--crm-accent, var(--bos-blue)) 45%, transparent);
+  color: var(--crm-accent-600, var(--bos-blue-600, var(--bos-blue)));
 }
 
 .ims-enq-flow-node.is-link:hover {
-  background: color-mix(in srgb, var(--bos-blue, #2563eb) 10%, transparent);
+  background: color-mix(in srgb, var(--crm-accent, var(--bos-blue)) 10%, transparent);
 }
 
 .ims-enq-flow-arrow {
-  color: var(--bos-muted, #94a3b8);
+  color: var(--bos-text-faint, var(--bos-text-muted, #94a3b8));
   font-weight: 700;
 }
 
@@ -247,7 +247,7 @@
 }
 
 .ims-enq-desk-card:hover {
-  border-color: color-mix(in srgb, var(--bos-blue, #2563eb) 45%, transparent);
+  border-color: color-mix(in srgb, var(--crm-accent, var(--bos-blue)) 45%, transparent);
 }
 
 /* Conversion Funnel Bars */
@@ -274,7 +274,7 @@
 .ims-enq-funnel-fill {
   height: 100%;
   border-radius: 8px;
-  background: linear-gradient(90deg, var(--bos-blue, #2563eb), var(--bos-emerald, #10b981));
+  background: var(--ims-grad, linear-gradient(90deg, var(--crm-accent, var(--bos-blue)), var(--bos-emerald)));
   transition: width 260ms ease;
 }
 

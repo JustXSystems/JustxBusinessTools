@@ -1,5 +1,6 @@
 "use client";
 
+import "./crm.css";
 import {
   DOCUMENT_FLOW_MODULE,
   DOCUMENT_FLOW_NODES,

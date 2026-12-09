@@ -188,7 +188,7 @@ Existing `enquiries` / `quotations` / `field` / `receivables` / `sales` / `bom` 
 
 ## 10. CRM Settings (IMS Settings → CRM)
 
-Entire CRM suite is configurable via `moduleConfigs.crm` (Settings → **CRM** tab) — teal **control plane** UX (hero status, module mosaic tiles, Mark Won gate strip, threshold presets):
+Entire CRM suite is configurable via `moduleConfigs.crm` (Settings → **CRM** tab) — skin-aware **control plane** UX (hero status, module mosaic tiles, Mark Won gate strip, threshold presets; accents follow active IMS/BOS `--bos-blue`):
 
 - Master enable + per-screen visibility (Action Desk, Accounts, Contacts, Enquiries, Opportunities, Quotations, Customer 360, Service, Automation)
 - Mark Won gates (primary contact / buying-committee + ₹ threshold)

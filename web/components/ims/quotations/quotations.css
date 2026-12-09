@@ -33,7 +33,7 @@
   text-align: left;
   font-size: 11.5px;
   font-weight: 600;
-  color: var(--bos-muted, #64748b);
+  color: var(--bos-text-muted, var(--bos-muted, #64748b));
   padding: 6px 4px;
   border-bottom: 1px solid var(--bos-border, #e2e8f0);
   white-space: nowrap;
@@ -57,18 +57,18 @@
 }
 
 .ims-q-stock-ok {
-  background: #ecfdf5;
-  color: #047857;
+  background: var(--bos-emerald-100, #ecfdf5);
+  color: var(--bos-emerald-600, #047857);
 }
 
 .ims-q-stock-low {
-  background: #fffbeb;
-  color: #b45309;
+  background: var(--bos-amber-100, #fffbeb);
+  color: var(--bos-amber-600, #b45309);
 }
 
 .ims-q-stock-out {
-  background: #fef2f2;
-  color: #b91c1c;
+  background: var(--bos-coral-100, #fef2f2);
+  color: var(--bos-coral-600, #b91c1c);
 }
 
 .ims-q-actions-bar {
