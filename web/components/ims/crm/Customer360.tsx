@@ -16,6 +16,7 @@ import {
   OPP_STAGE_META,
   SERVICE_STATUS_META,
   imsCrm,
+  waReminderText,
   type Customer360,
 } from "@/lib/ims/crm";
 import { inr, timeAgo } from "@/lib/ims/format";
@@ -108,7 +109,11 @@ function Customer360Body({ data, onSwitch }: { data: Customer360; onSwitch: (par
                 <ContactQuickLinks
                   phone={a.mobile}
                   name={a.contactPerson || a.name}
-                  waText={`Hello${a.name ? ` ${a.name}` : ""}, following up on your payment promise of ${inr(p.amount)} due ${p.promiseDate}. Please confirm.`}
+                  waText={waReminderText("collections", {
+                    partyName: a.name,
+                    title: `promise ${inr(p.amount)}`,
+                    meta: `due ${p.promiseDate}`,
+                  })}
                 />
               </div>
             ))}

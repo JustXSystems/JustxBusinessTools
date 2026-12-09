@@ -340,3 +340,68 @@ export function documentFlowCoverage(nodes: ReadonlyArray<DocumentFlowNode>): {
   const lit = nodes.filter((n) => n.status === "done" || n.status === "active");
   return { total: nodes.length, lit: lit.length, keysLit: lit.map((n) => n.key) };
 }
+
+/** Suggest lifecycle when AR overdue days exceed threshold (never forces churned → anything). */
+export function suggestLifecycleFromAr(input: {
+  current: AccountLifecycle;
+  overdueAmount: number;
+  maxOverdueDays: number;
+  atRiskAfterDays?: number;
+}): AccountLifecycle | null {
+  const threshold = input.atRiskAfterDays ?? 30;
+  if (input.current === "churned") return null;
+  if (input.overdueAmount > 0.005 && input.maxOverdueDays >= threshold) {
+    return input.current === "at_risk" ? null : "at_risk";
+  }
+  if (input.current === "at_risk" && input.overdueAmount <= 0.005) {
+    return "active";
+  }
+  if (input.current === "prospect" && input.overdueAmount <= 0 && input.maxOverdueDays === 0) {
+    return null;
+  }
+  return null;
+}
+
+/** WhatsApp reminder copy builders — dealer India tone, explainable. */
+export function waReminderText(
+  kind: "collections" | "close_due" | "followup" | "ack" | "service",
+  vars: { partyName?: string; title?: string; meta?: string },
+): string {
+  const name = vars.partyName?.trim() ? ` ${vars.partyName.trim()}` : "";
+  const title = vars.title?.trim() || "your account";
+  const meta = vars.meta?.trim() ? ` (${vars.meta.trim()})` : "";
+  switch (kind) {
+    case "collections":
+      return `Hello${name}, gentle reminder on ${title}${meta}. Please confirm payment status.`;
+    case "close_due":
+      return `Hello${name}, checking in on ${title} — expected close is due. Shall we confirm the order?`;
+    case "followup":
+      return `Hello${name}, following up on ${title}. When is a good time to connect?`;
+    case "ack":
+      return `Hello${name}, we received your enquiry ${title}. Confirming we are on it.`;
+    case "service":
+      return `Hello${name}, updating you on service ticket ${title}${meta}.`;
+    default:
+      return `Hello${name}, following up on ${title}.`;
+  }
+}
+
+/** Deep-link path for CRM automation notices (relative to IMS appHref). */
+export function crmNoticePath(entityType: string, entityId: string): string {
+  const open = encodeURIComponent(entityId);
+  switch (entityType) {
+    case "opportunity":
+      return `?m=opportunities&open=${open}`;
+    case "enquiry":
+      return `?m=enquiries&open=${open}`;
+    case "service":
+    case "ticket":
+      return `?m=crmService&open=${open}`;
+    case "invoice":
+      return `?m=actionDesk`;
+    case "party":
+      return `?m=customer360&open=${open}`;
+    default:
+      return `?m=actionDesk`;
+  }
+}

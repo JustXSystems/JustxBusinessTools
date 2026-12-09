@@ -463,6 +463,30 @@ export function telHref(phone: string): string {
   return digits ? `tel:${digits}` : "";
 }
 
+/** Dealer WA reminder copy — keep in sync with server `waReminderText`. */
+export function waReminderText(
+  kind: "collections" | "close_due" | "followup" | "ack" | "service",
+  vars: { partyName?: string; title?: string; meta?: string },
+): string {
+  const name = vars.partyName?.trim() ? ` ${vars.partyName.trim()}` : "";
+  const title = vars.title?.trim() || "your account";
+  const meta = vars.meta?.trim() ? ` (${vars.meta.trim()})` : "";
+  switch (kind) {
+    case "collections":
+      return `Hello${name}, gentle reminder on ${title}${meta}. Please confirm payment status.`;
+    case "close_due":
+      return `Hello${name}, checking in on ${title} — expected close is due. Shall we confirm the order?`;
+    case "followup":
+      return `Hello${name}, following up on ${title}. When is a good time to connect?`;
+    case "ack":
+      return `Hello${name}, we received your enquiry ${title}. Confirming we are on it.`;
+    case "service":
+      return `Hello${name}, updating you on service ticket ${title}${meta}.`;
+    default:
+      return `Hello${name}, following up on ${title}.`;
+  }
+}
+
 /* ---------- API client ---------- */
 
 export const imsCrm = {

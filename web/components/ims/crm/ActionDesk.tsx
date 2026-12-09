@@ -6,6 +6,7 @@ import { Badge, Card, EmptyState, FilterChip, KpiCard } from "@/components/bos";
 import {
   ACTION_DESK_BUCKET_META,
   imsCrm,
+  waReminderText,
   type ActionDeskBucket,
   type ActionDeskItem,
 } from "@/lib/ims/crm";
@@ -39,13 +40,18 @@ function DeskRow({ item, onOpen }: { item: ActionDeskItem; onOpen: () => void })
         <ContactQuickLinks
           phone={item.phone}
           name={item.partyName}
-          waText={
+          waText={waReminderText(
             item.bucket === "collections"
-              ? `Hello${item.partyName ? ` ${item.partyName}` : ""}, gentle reminder on ${item.title}${item.meta ? ` (${item.meta})` : ""}. Please confirm payment status.`
+              ? "collections"
               : item.bucket === "close_due"
-                ? `Hello${item.partyName ? ` ${item.partyName}` : ""}, checking in on ${item.title} — expected close is due. Shall we confirm the order?`
-                : `Hello, following up on ${item.title}.`
-          }
+                ? "close_due"
+                : item.bucket === "ack_breached" || item.bucket === "needs_ack"
+                  ? "ack"
+                  : item.bucket === "service_sla"
+                    ? "service"
+                    : "followup",
+            { partyName: item.partyName, title: item.title, meta: item.meta },
+          )}
         />
         {item.dueAt ? (
           <span className="ims-faint" style={{ fontSize: 11.5 }}>
@@ -91,18 +97,46 @@ export function ActionDeskModule() {
       />
       <Loaded state={analytics}>
         {(a) => (
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 10 }}>
-            {a.funnel.map((f) => (
-              <KpiCard
-                key={f.key}
-                interactive={false}
-                label={f.value > 0 ? `${f.label} · ${inr(f.value)}` : f.label}
-                value={f.count}
-                valueTone={f.key === "won" ? "emerald" : undefined}
-              />
-            ))}
-            <KpiCard interactive={false} label="Open pipeline" value={inr(a.openPipelineValue)} valueTone="amber" />
-          </div>
+          <Stack gap={12}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 10 }}>
+              {a.funnel.map((f) => (
+                <KpiCard
+                  key={f.key}
+                  interactive={false}
+                  label={f.value > 0 ? `${f.label} · ${inr(f.value)}` : f.label}
+                  value={f.count}
+                  valueTone={f.key === "won" ? "emerald" : undefined}
+                />
+              ))}
+              <KpiCard interactive={false} label="Open pipeline" value={inr(a.openPipelineValue)} valueTone="amber" />
+            </div>
+            {a.owners.length ? (
+              <div>
+                <div className="ims-strong" style={{ marginBottom: 8, fontSize: 13 }}>
+                  Owners
+                </div>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 8 }}>
+                  {a.owners.slice(0, 6).map((o) => (
+                    <button
+                      key={o.owner}
+                      type="button"
+                      className="ims-crm-desk-row"
+                      style={{ textAlign: "left", cursor: "pointer", font: "inherit", width: "100%" }}
+                      onClick={() => navigate("opportunities", `owner:${encodeURIComponent(o.owner)}`)}
+                      title="Open opportunities for this owner"
+                    >
+                      <div className="ims-strong" style={{ fontSize: 13 }}>
+                        {o.owner}
+                      </div>
+                      <div className="ims-faint" style={{ fontSize: 12 }}>
+                        {o.openDeals} open · {inr(o.pipeline)} · {o.won} won
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+          </Stack>
         )}
       </Loaded>
       <Loaded state={state}>

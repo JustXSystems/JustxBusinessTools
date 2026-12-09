@@ -1,6 +1,6 @@
 # IMS CRM — Product Architecture & Implementation Blueprint
 
-**Status:** Shipped (W0–W8)  
+**Status:** Shipped (W0–W9)  
 **Product stance:** CRM-enabled Dealer ERP — **not** a Salesforce clone.  
 **Differentiators:** WhatsApp-first Action Desk · GPS field · ERP document flow (Enquiry → Quote → BOM/SO → Invoice → Stock/AR) · India dealer language.
 
@@ -64,7 +64,7 @@ Purchasing **Suppliers & Customers** stays the operational party book for suppli
 - Stages (dealer-native, not SF jargon): `qualify` → `propose` → `negotiate` → `verbal_commit` → `won` / `lost`.
 - Links: quotations, sales orders, invoices (junction or FK columns).
 - Quote → BOM lightly advances early stages (`qualify`→`propose`, `propose`→`negotiate`) and logs an activity.
-- Deal workspace: next action + follow-up date + log call/note; **Link quotation** picker; **Mark Won → optional draft SO** (parity with Enquiry).
+- Deal workspace: next action + follow-up date + log call/note; **primary contact** picker + WA; **Link quotation** picker; **Mark Won → optional draft SO** (parity with Enquiry).
 
 ### 3.5 Customer 360
 - Workspace keyed by `party_id`.
@@ -81,7 +81,8 @@ Purchasing **Suppliers & Customers** stays the operational party book for suppli
 - Actions: assign_owner (round-robin), set_stage, notify_inapp, send_whatsapp_template, send_email_template, create_task / field_task, create_service_ticket.
 - `ims_crm_automation_runs` audit log.
 - Deterministic, explainable rules — not a black-box AI workflow.
-- Runtime: `assign_owner` (explicit / round-robin pool), `set_stage`, `create_service_ticket`, `create_field_task` (when party known); `invoice.overdue` seed + run-now sweep.
+- Runtime: `assign_owner` (explicit / round-robin pool), `set_stage`, `create_service_ticket`, `create_field_task` (when party known); `invoice.overdue` seed + run-now sweep; **`notify_inapp` → host inbox** with CRM deep links.
+- Account lifecycle: Customer 360 lightly sets **`at_risk`** when AR overdue ≥ 30 days (never overrides `churned`; clears to `active` when overdue clears).
 
 ### 3.8 Action Desk
 - Unified daily queue across CRM objects with WhatsApp/`tel:` one-clicks and ERP deep links.
@@ -141,6 +142,7 @@ Existing `enquiries` / `quotations` / `field` / `receivables` / `sales` / `bom` 
 | **W6** | Document Flow BOM + BOM DC · Customer 360 BOM/DC panels · Quote→BOM opportunity sync | Stock path lit in CRM |
 | **W7** | Collections Action Desk · Opp Mark Won→SO · deal follow-up/activity · 360 PartySelect+promises · SO Delivery node | Cash loop closed |
 | **W8** | In-opp link quotation · automation assign/field/invoice.overdue · close_due desk · deep scenario tests · open: deep links | Flow hardened |
+| **W9** | Real notify_inapp · opp contact picker · AR→at_risk · owner drill-down · WA helpers + deeper tests | Relationship polish |
 
 ---
 
@@ -160,8 +162,9 @@ Existing `enquiries` / `quotations` / `field` / `receivables` / `sales` / `bom` 
 - [x] W6: Document Flow BOM / BOM DC · Customer 360 BOM + DC panels · Quote→BOM opportunity stage sync
 - [x] W7: Collections desk · Opp Won→draft SO · deal next-action/activity · 360 PartySelect + AR promises · SO Delivery flow
 - [x] W8: Link quotation · assign_owner/field_task/invoice.overdue · close_due desk · deep CRM scenario tests
+- [x] W9: notify_inapp inbox · primary contact on opp · AR at_risk · owner analytics drill-down
 
-**GitHub:** Epic #245 · W1 #246 · W2 #247 · W3 #248 · W4 #249 · W5 #250 · W6 #251 · W7 #252 · W8 #253
+**GitHub:** Epic #245 · W1 #246 · W2 #247 · W3 #248 · W4 #249 · W5 #250 · W6 #251 · W7 #252 · W8 #253 · W9 #254
 
 ---
 

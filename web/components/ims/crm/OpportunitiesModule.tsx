@@ -26,8 +26,9 @@ import {
 } from "@/lib/ims/crm";
 import { inr } from "@/lib/ims/format";
 import { imsQuotations } from "@/lib/ims/quotations";
-import { Loaded, PageHeader, RequirePerm, Stack, SubTabs, useIms, useImsAction, useImsData, useOpenIntent } from "../core";
+import { Loaded, PageHeader, RequirePerm, Stack, SubTabs, useIms, useImsAction, useImsData } from "../core";
 import { PartySelect } from "../shared/pickers";
+import { ContactQuickLinks } from "./shared";
 import { DocumentFlow } from "./DocumentFlow";
 
 type Tab = "board" | "list";
@@ -141,16 +142,23 @@ function OppDetail({
   const [note, setNote] = useState("");
   const [linkingQuote, setLinkingQuote] = useState(false);
   const [pickedQuoteId, setPickedQuoteId] = useState("");
+  const [pickedContactId, setPickedContactId] = useState("");
   const state = useImsData(() => imsCrm.opportunities.get(id), [id]);
   const quotesState = useImsData(
     () => (linkingQuote ? imsQuotations.list() : Promise.resolve({ quotations: [] })),
     [linkingQuote, id],
+  );
+  const partyId = state.data?.opportunity.partyId;
+  const contactsState = useImsData(
+    () => (partyId ? imsCrm.contacts.list({ partyId }) : Promise.resolve({ contacts: [] })),
+    [partyId],
   );
 
   useEffect(() => {
     if (!state.data) return;
     setNextAction(state.data.opportunity.nextAction || "");
     setNextFu((state.data.opportunity.nextFollowUpAt || "").slice(0, 10));
+    setPickedContactId(state.data.opportunity.primaryContactId || "");
   }, [state.data?.opportunity.id, state.data?.opportunity.updatedAt]);
 
   return (
@@ -195,6 +203,50 @@ function OppDetail({
                     </div>
                   ) : null}
                 </div>
+              ) : null}
+
+              {o.partyId ? (
+                <Stack gap={8}>
+                  <div className="ims-strong">Primary contact</div>
+                  <div className="ims-toolbar" style={{ marginBottom: 0, flexWrap: "wrap" }}>
+                    <select
+                      value={pickedContactId}
+                      onChange={(e) => setPickedContactId(e.target.value)}
+                      aria-label="Primary contact"
+                      style={{ maxWidth: 320, padding: "8px 10px", borderRadius: 8, border: "1px solid var(--bos-border)" }}
+                    >
+                      <option value="">Select buying-committee contact…</option>
+                      {(contactsState.data?.contacts ?? []).map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                          {c.decisionRole ? ` · ${c.decisionRole}` : ""}
+                          {c.isPrimary ? " · primary" : ""}
+                        </option>
+                      ))}
+                    </select>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={busy === "contact" || !pickedContactId || pickedContactId === (o.primaryContactId || "")}
+                      onClick={() =>
+                        void run(
+                          "contact",
+                          () => imsCrm.opportunities.update(o.id, { primaryContactId: pickedContactId }),
+                          { success: "Primary contact set" },
+                        ).then(() => {
+                          onChanged();
+                          state.reload();
+                        })
+                      }
+                    >
+                      Save contact
+                    </Button>
+                    {(() => {
+                      const c = (contactsState.data?.contacts ?? []).find((x) => x.id === (pickedContactId || o.primaryContactId));
+                      return c ? <ContactQuickLinks phone={c.phone} name={c.name} /> : null;
+                    })()}
+                  </div>
+                </Stack>
               ) : null}
 
               {OPEN_OPP_STAGES.includes(o.stage) ? (
@@ -430,11 +482,13 @@ function OppDetail({
 }
 
 export function OpportunitiesModule() {
-  const openIntent = useOpenIntent("opportunities");
-  const [tab, setTab] = useState<Tab>("board");
-  const [q, setQ] = useState("");
-  const [creating, setCreating] = useState(openIntent === "new");
-  const [selectedId, setSelectedId] = useState<string | null>(openIntent?.startsWith("open:") ? openIntent.slice(5) : null);
+  const { takeIntent } = useIms();
+  const [rawIntent] = useState(() => takeIntent("opportunities"));
+  const ownerFilter = rawIntent?.startsWith("owner:") ? decodeURIComponent(rawIntent.slice(6)) : "";
+  const [tab, setTab] = useState<Tab>(ownerFilter ? "list" : "board");
+  const [q, setQ] = useState(ownerFilter);
+  const [creating, setCreating] = useState(rawIntent === "new");
+  const [selectedId, setSelectedId] = useState<string | null>(rawIntent?.startsWith("open:") ? rawIntent.slice(5) : null);
   const { run } = useImsAction();
   const state = useImsData(() => imsCrm.opportunities.list({ q: q.trim() || undefined, openOnly: tab === "board" }), [q, tab]);
 

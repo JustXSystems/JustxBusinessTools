@@ -30,6 +30,7 @@ import {
   buildDocumentFlow,
   matchAutomationConditions,
   classifyExpectedClose,
+  crmNoticePath,
   nextOppStageAfterBom,
   normalizeAccountTier,
   normalizeDecisionRole,
@@ -39,6 +40,7 @@ import {
   parseAutomationActions,
   pickRoundRobinOwner,
   stageAfterLinkQuotation,
+  suggestLifecycleFromAr,
   validateOppStageTransition,
   type AutomationTrigger,
   type DocumentFlowNode,
@@ -589,7 +591,36 @@ export async function fireAutomation(
       if (!dryRun) {
         for (const action of actions) {
           if (action.kind === "notify_inapp") {
-            summaries.push(`notify: ${String(action.title ?? rule.name)}`);
+            const title = String(action.title ?? rule.name).slice(0, 160);
+            const body = String(action.body ?? `CRM automation: ${trigger}`).slice(0, 400);
+            const path = crmNoticePath(entityType, entityId);
+            const href = `${deps.host.appHref}${path}`;
+            const targetUserId =
+              action.targetUserId != null && Number(action.targetUserId) > 0
+                ? Number(action.targetUserId)
+                : context.ownerUserId != null && Number(context.ownerUserId) > 0
+                  ? Number(context.ownerUserId)
+                  : null;
+            try {
+              if (typeof deps.host.notifyPublic === "function") {
+                await deps.host.notifyPublic(tenantId, {
+                  eventType: "activity.staff_major_event",
+                  title,
+                  body,
+                  href,
+                  entityType,
+                  entityId,
+                  dedupeKey: `crm-auto:${rule.id}:${entityType}:${entityId}:${trigger}`,
+                  severity: trigger.includes("breach") || trigger.includes("overdue") ? "urgent" : "attention",
+                  ...(targetUserId != null ? { targetUserId } : {}),
+                  meta: { source: "ims_crm_automation", ruleId: rule.id, trigger },
+                  expiresInHours: 336,
+                });
+              }
+              summaries.push(`notify: ${title}`);
+            } catch (err) {
+              summaries.push(`notify failed: ${err instanceof Error ? err.message : "error"}`);
+            }
           } else if (action.kind === "create_service_ticket" && context.partyId) {
             const settings = await getSettings(deps, tenantId);
             const ticketId = randomUUID();
@@ -1719,9 +1750,22 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
     const outstanding = invoices
       .filter((i) => ["issued", "partial"].includes(i.status))
       .reduce((s, i) => s + Math.max(0, i.grandTotal - i.amountPaid), 0);
-    const overdue = invoices
-      .filter((i) => ["issued", "partial"].includes(i.status) && i.dueDate && i.dueDate < todayISO())
-      .reduce((s, i) => s + Math.max(0, i.grandTotal - i.amountPaid), 0);
+    const today = todayISO();
+    const overdueInvs = invoices.filter((i) => ["issued", "partial"].includes(i.status) && i.dueDate && i.dueDate < today);
+    const overdue = overdueInvs.reduce((s, i) => s + Math.max(0, i.grandTotal - i.amountPaid), 0);
+    const maxOverdueDays = overdueInvs.reduce((max, i) => {
+      const days = Math.max(0, Math.floor((Date.parse(today) - Date.parse(i.dueDate!)) / 86_400_000));
+      return Math.max(max, days);
+    }, 0);
+    const lifecycleHint = suggestLifecycleFromAr({
+      current: account.lifecycleStage,
+      overdueAmount: overdue,
+      maxOverdueDays,
+    });
+    if (lifecycleHint) {
+      await upsertCrmAccount(deps, actor.tenantId, partyId, { lifecycleStage: lifecycleHint }).catch(() => undefined);
+      account.lifecycleStage = lifecycleHint;
+    }
 
     const promises = (
       await rows<Record<string, unknown>>(

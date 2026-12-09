@@ -3,6 +3,7 @@ import {
   buildDocumentFlow,
   classifyExpectedClose,
   computeNextBestAction,
+  crmNoticePath,
   documentFlowCoverage,
   matchAutomationConditions,
   nextOppStageAfterBom,
@@ -14,7 +15,9 @@ import {
   parseAutomationActions,
   pickRoundRobinOwner,
   stageAfterLinkQuotation,
+  suggestLifecycleFromAr,
   validateOppStageTransition,
+  waReminderText,
   weightedPipelineValue,
   type OpportunityStage,
 } from "./crm-logic.js";
@@ -272,5 +275,45 @@ describe("crm-logic — expected close & next-best-action", () => {
       expect(nba.action.length).toBeGreaterThan(2);
       expect(nba.reason.length).toBeGreaterThan(2);
     }
+  });
+});
+
+describe("crm-logic — lifecycle from AR + WA + notice paths", () => {
+  it("suggests at_risk when overdue past threshold and clears when paid", () => {
+    expect(
+      suggestLifecycleFromAr({ current: "active", overdueAmount: 10_000, maxOverdueDays: 45 }),
+    ).toBe("at_risk");
+    expect(
+      suggestLifecycleFromAr({ current: "at_risk", overdueAmount: 10_000, maxOverdueDays: 45 }),
+    ).toBeNull();
+    expect(
+      suggestLifecycleFromAr({ current: "at_risk", overdueAmount: 0, maxOverdueDays: 0 }),
+    ).toBe("active");
+    expect(
+      suggestLifecycleFromAr({ current: "churned", overdueAmount: 99_000, maxOverdueDays: 90 }),
+    ).toBeNull();
+    expect(
+      suggestLifecycleFromAr({ current: "prospect", overdueAmount: 100, maxOverdueDays: 10, atRiskAfterDays: 30 }),
+    ).toBeNull();
+    expect(
+      suggestLifecycleFromAr({ current: "prospect", overdueAmount: 100, maxOverdueDays: 31, atRiskAfterDays: 30 }),
+    ).toBe("at_risk");
+  });
+
+  it("builds dealer WA reminder copy for each desk kind", () => {
+    expect(waReminderText("collections", { partyName: "Acme", title: "INV/1", meta: "₹5,000" })).toMatch(/payment/i);
+    expect(waReminderText("close_due", { partyName: "Acme", title: "OPP/1" })).toMatch(/confirm the order/i);
+    expect(waReminderText("followup", { title: "ENQ/1" })).toMatch(/following up/i);
+    expect(waReminderText("ack", { partyName: "Ravi", title: "ENQ/9" })).toMatch(/received/i);
+    expect(waReminderText("service", { title: "TKT/1", meta: "SLA" })).toMatch(/service ticket/i);
+  });
+
+  it("maps CRM entity types to IMS deep-link paths", () => {
+    expect(crmNoticePath("opportunity", "abc")).toBe("?m=opportunities&open=abc");
+    expect(crmNoticePath("enquiry", "e1")).toBe("?m=enquiries&open=e1");
+    expect(crmNoticePath("ticket", "t1")).toContain("crmService");
+    expect(crmNoticePath("party", "p1")).toContain("customer360");
+    expect(crmNoticePath("invoice", "i1")).toContain("actionDesk");
+    expect(crmNoticePath("unknown", "x")).toContain("actionDesk");
   });
 });
