@@ -4,7 +4,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { upsertParty } from "./connect.js";
 import { createOpportunityFromEnquiry, fireAutomation } from "./crm.js";
-import { requirePrimaryContactForWon } from "./crm-logic.js";
+import { requireBuyingCommitteeForWon } from "./crm-logic.js";
 import { actorName, actorOf, isOwner, optText, parse, qstr, recordEvent, requireAnyPerm, type ImsDeps } from "./context.js";
 import { exec, isoOf, json, likeOf, money, one, rows, tsOf, tx, type Queryable } from "./db.js";
 import { badRequest, conflict, normalizeImsWhatsAppPhone, notFound, type ImsActor, type ImsHost } from "./host.js";
@@ -2580,20 +2580,34 @@ export function registerEnquiries(router: Router, deps: ImsDeps): void {
       );
       primaryContactId = linkedOpp?.primary_contact_id ? String(linkedOpp.primary_contact_id) : null;
     }
+    let decisionRole: string | null = null;
     if (!primaryContactId && partyId) {
-      const partyContact = await one<{ id: string }>(
+      const partyContact = await one<{ id: string; decision_role: string | null }>(
         deps.db,
-        `SELECT id FROM ims_crm_contacts
+        `SELECT id, decision_role FROM ims_crm_contacts
          WHERE tenant_id = :tenantId AND party_id = :partyId AND active = 1
          ORDER BY is_primary DESC, created_at ASC LIMIT 1`,
         { tenantId: actor.tenantId, partyId },
       ).catch(() => null);
       primaryContactId = partyContact?.id ?? null;
+      decisionRole = partyContact?.decision_role ? String(partyContact.decision_role) : null;
+    } else if (primaryContactId) {
+      const contact = await one<{ decision_role: string | null }>(
+        deps.db,
+        `SELECT decision_role FROM ims_crm_contacts WHERE tenant_id = :tenantId AND id = :id LIMIT 1`,
+        { tenantId: actor.tenantId, id: primaryContactId },
+      ).catch(() => null);
+      decisionRole = contact?.decision_role ? String(contact.decision_role) : null;
     }
-    const wonGate = requirePrimaryContactForWon({ amount: dealAmount, primaryContactId });
-    if (!wonGate.ok) throw badRequest(wonGate.reason);
-
     const settings = await getSettings(deps, actor.tenantId);
+    const wonGate = requireBuyingCommitteeForWon({
+      amount: dealAmount,
+      primaryContactId,
+      decisionRole,
+      enabled: !!settings.moduleConfigs.crm.requireBuyingCommitteeOnHighValue,
+      thresholdInr: settings.moduleConfigs.crm.highValueWonContactInr,
+    });
+    if (!wonGate.ok) throw badRequest(wonGate.reason);
     const opp = await createOpportunityFromEnquiry(deps, {
       tenantId: actor.tenantId,
       enquiry: {

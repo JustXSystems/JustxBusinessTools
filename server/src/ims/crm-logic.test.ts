@@ -21,8 +21,11 @@ import {
   buildOwnerDigestSummary,
   decisionRoleNudgeForWon,
   nextOppStageAfterQuoteApproved,
+  requireBuyingCommitteeForWon,
   requirePrimaryContactForWon,
   scoreAccountDuplicatePair,
+  shouldPushOwnerDigest,
+  validateAccountMerge,
   waKindFromDeskBucket,
   waMeUrl,
   waReminderText,
@@ -407,5 +410,56 @@ describe("crm-logic — lifecycle from AR + WA + notice paths", () => {
     expect(
       buildOwnerDigestSummary({ followupOverdue: 2, closeDue: 1, collections: 3, hotDeals: 0 }),
     ).toMatch(/2 overdue follow-ups/);
+  });
+
+  it("hard buying-committee gate respects settings flag and roles", () => {
+    expect(
+      requireBuyingCommitteeForWon({
+        amount: 200_000,
+        primaryContactId: null,
+        decisionRole: null,
+        enabled: false,
+      }).ok,
+    ).toBe(false);
+    expect(
+      requireBuyingCommitteeForWon({
+        amount: 50_000,
+        primaryContactId: null,
+        decisionRole: null,
+        enabled: true,
+      }).ok,
+    ).toBe(true);
+    expect(
+      requireBuyingCommitteeForWon({
+        amount: 200_000,
+        primaryContactId: "c1",
+        decisionRole: "technical",
+        enabled: true,
+      }).ok,
+    ).toBe(false);
+    expect(
+      requireBuyingCommitteeForWon({
+        amount: 200_000,
+        primaryContactId: "c1",
+        decisionRole: "champion",
+        enabled: true,
+      }).ok,
+    ).toBe(true);
+    expect(
+      requireBuyingCommitteeForWon({
+        amount: 200_000,
+        primaryContactId: "c1",
+        decisionRole: "user",
+        enabled: false,
+      }).ok,
+    ).toBe(true);
+  });
+
+  it("validates account merge pairs and digest push worthiness", () => {
+    expect(validateAccountMerge({ keepPartyId: "a", mergePartyId: "a" }).ok).toBe(false);
+    expect(validateAccountMerge({ keepPartyId: "", mergePartyId: "b" }).ok).toBe(false);
+    expect(validateAccountMerge({ keepPartyId: "a", mergePartyId: "b" }).ok).toBe(true);
+    expect(shouldPushOwnerDigest({ followupOverdue: 0, closeDue: 0, collections: 0, hotDeals: 0 })).toBe(false);
+    expect(shouldPushOwnerDigest({ followupOverdue: 1, closeDue: 0, collections: 0, hotDeals: 0 })).toBe(true);
   });
 });

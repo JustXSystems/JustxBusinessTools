@@ -228,6 +228,18 @@ export function ActionDeskModule() {
                 <FilterChip active={bucket === "hot_deals"} onClick={() => setBucket("hot_deals")}>
                   Hot ({d.counts.hotDeals})
                 </FilterChip>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={busy === "digest-push"}
+                  onClick={() =>
+                    void run("digest-push", () => imsCrm.pushDigest({ dryRun: false }), {
+                      success: "Owner digests pushed to inbox",
+                    })
+                  }
+                >
+                  {busy === "digest-push" ? "Pushing…" : "Push team digests"}
+                </Button>
               </div>
             </div>
           </Card>

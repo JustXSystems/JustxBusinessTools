@@ -41,10 +41,13 @@ import {
   parseAutomationActions,
   pickRoundRobinOwner,
   buildOwnerDigestSummary,
+  requireBuyingCommitteeForWon,
   requirePrimaryContactForWon,
   scoreAccountDuplicatePair,
+  shouldPushOwnerDigest,
   stageAfterLinkQuotation,
   suggestLifecycleFromAr,
+  validateAccountMerge,
   validateOppStageTransition,
   waKindFromDeskBucket,
   waMeUrl,
@@ -53,6 +56,8 @@ import {
   type CrmWaReminderKind,
   type DocumentFlowNode,
 } from "./crm-logic.js";
+import { mergeModuleConfigs } from "./module-configs.js";
+import { getSettings, updateSettings } from "./settings.js";
 import { exec, json, likeOf, money, one, rows, tsOf, tx } from "./db.js";
 import { ImsError, badRequest, normalizeImsWhatsAppPhone, notFound } from "./host.js";
 import {
@@ -65,7 +70,6 @@ import {
   todayISO,
 } from "./logic.js";
 import { syncBosPartyProjection } from "../parties/index.js";
-import { getSettings } from "./settings.js";
 import { nextDocNo } from "./stock.js";
 
 type FlowLink = {
@@ -1709,9 +1713,22 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
     });
     if (!existing) throw notFound("Opportunity");
 
-    const wonGate = requirePrimaryContactForWon({
+    const settings = await getSettings(deps, actor.tenantId);
+    let decisionRole: string | null = null;
+    if (existing.primary_contact_id) {
+      const contact = await one<{ decision_role: string | null }>(
+        deps.db,
+        `SELECT decision_role FROM ims_crm_contacts WHERE tenant_id = :tenantId AND id = :id LIMIT 1`,
+        { tenantId: actor.tenantId, id: existing.primary_contact_id },
+      );
+      decisionRole = contact?.decision_role ? String(contact.decision_role) : null;
+    }
+    const wonGate = requireBuyingCommitteeForWon({
       amount: money(existing.amount),
       primaryContactId: existing.primary_contact_id ? String(existing.primary_contact_id) : null,
+      decisionRole,
+      enabled: !!settings.moduleConfigs.crm.requireBuyingCommitteeOnHighValue,
+      thresholdInr: settings.moduleConfigs.crm.highValueWonContactInr,
     });
     if (!wonGate.ok) throw badRequest(wonGate.reason);
 
@@ -1719,7 +1736,6 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
     let salesOrderNo: string | null = null;
 
     if (body.createSalesOrder && !salesOrderId && existing.party_id) {
-      const settings = await getSettings(deps, actor.tenantId);
       const party = await one<{
         id: string;
         name: string;
@@ -3227,6 +3243,198 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
     }
     suggestions.sort((x, y) => y.score - x.score);
     res.json({ suggestions });
+  });
+
+  /* ---------- Confirmed account merge (hierarchy; no hard delete) ---------- */
+  router.post("/crm/accounts/merge", async (req, res) => {
+    requirePerm(res, "crmAccounts");
+    const actor = actorOf(res);
+    const body = parse(
+      z.object({
+        keepPartyId: z.string().min(8).max(64),
+        mergePartyId: z.string().min(8).max(64),
+        note: optText(500),
+      }),
+      req.body ?? {},
+    );
+    const gate = validateAccountMerge(body);
+    if (!gate.ok) throw badRequest(gate.reason);
+
+    const keep = await one<{ id: string; name: string }>(
+      deps.db,
+      `SELECT id, name FROM jbt_parties WHERE tenant_id = :tenantId AND id = :id AND kind IN ('customer','both') LIMIT 1`,
+      { tenantId: actor.tenantId, id: body.keepPartyId },
+    );
+    const merge = await one<{ id: string; name: string }>(
+      deps.db,
+      `SELECT id, name FROM jbt_parties WHERE tenant_id = :tenantId AND id = :id AND kind IN ('customer','both') LIMIT 1`,
+      { tenantId: actor.tenantId, id: body.mergePartyId },
+    );
+    if (!keep || !merge) throw notFound("Account");
+
+    const note = [
+      `Merged into ${keep.name} (${keep.id}) by ${actorName(actor)}`,
+      body.note?.trim() || null,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+
+    await upsertCrmAccount(deps, actor.tenantId, merge.id, {
+      parentPartyId: keep.id,
+      lifecycleStage: "churned",
+      notes: note,
+    });
+    await upsertCrmAccount(deps, actor.tenantId, keep.id, {
+      notes: `Merged duplicate “${merge.name}” (${merge.id})${body.note?.trim() ? ` · ${body.note.trim()}` : ""}`,
+    });
+    // Re-home open CRM contacts from child → parent when phone/email not already present.
+    await exec(
+      deps.db,
+      `UPDATE ims_crm_contacts c
+       SET c.party_id = :keepId
+       WHERE c.tenant_id = :tenantId AND c.party_id = :mergeId AND c.active = 1
+         AND NOT EXISTS (
+           SELECT 1 FROM ims_crm_contacts x
+           WHERE x.tenant_id = c.tenant_id AND x.party_id = :keepId AND x.active = 1
+             AND (
+               (NULLIF(c.phone_norm, '') IS NOT NULL AND x.phone_norm = c.phone_norm)
+               OR (
+                 NULLIF(LOWER(TRIM(c.email)), '') IS NOT NULL
+                 AND LOWER(TRIM(x.email)) = LOWER(TRIM(c.email))
+               )
+             )
+         )`,
+      { keepId: keep.id, mergeId: merge.id, tenantId: actor.tenantId },
+    ).catch(() => undefined);
+
+    await recordEvent(deps, actor, {
+      type: "crm.account.merge",
+      entityType: "party",
+      entityId: keep.id,
+      summary: `Merged CRM account “${merge.name}” into “${keep.name}”`,
+    }).catch(() => undefined);
+
+    res.json({
+      ok: true,
+      keep: await mapAccount(deps, actor.tenantId, keep.id),
+      merged: await mapAccount(deps, actor.tenantId, merge.id),
+    });
+  });
+
+  /* ---------- CRM settings (moduleConfigs.crm) ---------- */
+  router.get("/crm/settings", async (_req, res) => {
+    requireAnyPerm(res, ["crmAutomation", "crmAccounts", "crmOpportunities"]);
+    const actor = actorOf(res);
+    const settings = await getSettings(deps, actor.tenantId);
+    res.json({ crm: settings.moduleConfigs.crm });
+  });
+
+  router.patch("/crm/settings", async (req, res) => {
+    requirePerm(res, "crmAutomation");
+    const actor = actorOf(res);
+    const body = parse(
+      z.object({
+        requireBuyingCommitteeOnHighValue: z.boolean().optional(),
+        highValueWonContactInr: z.coerce.number().min(10_000).max(1e9).optional(),
+        digestPushEnabled: z.boolean().optional(),
+      }),
+      req.body ?? {},
+    );
+    const current = await getSettings(deps, actor.tenantId);
+    const nextConfigs = mergeModuleConfigs(current.moduleConfigs, { crm: body });
+    const updated = await updateSettings(deps, actor, { moduleConfigs: nextConfigs });
+    res.json({ crm: updated.moduleConfigs.crm });
+  });
+
+  /* ---------- Push owner digests (notify_inapp) ---------- */
+  router.post("/crm/digest/push", async (req, res) => {
+    requireAnyPerm(res, ["crmAutomation", "crmOpportunities", "enquiries"]);
+    const actor = actorOf(res);
+    const body = parse(z.object({ dryRun: z.boolean().optional() }), req.body ?? {});
+    const settings = await getSettings(deps, actor.tenantId);
+    if (!settings.moduleConfigs.crm.digestPushEnabled) {
+      throw badRequest("Owner digest push is disabled in CRM settings");
+    }
+    const today = todayISO();
+    const owners = await rows<{ owner_user_id: number; owner_name: string | null }>(
+      deps.db,
+      `SELECT DISTINCT owner_user_id, owner_name FROM (
+         SELECT owner_user_id, owner_name FROM ims_enquiries
+         WHERE tenant_id = :tenantId AND owner_user_id IS NOT NULL AND owner_user_id > 0
+           AND stage NOT IN ('quoted','won','lost','disqualified')
+         UNION
+         SELECT owner_user_id, owner_name FROM ims_crm_opportunities
+         WHERE tenant_id = :tenantId AND owner_user_id IS NOT NULL AND owner_user_id > 0
+           AND stage IN ('qualify','propose','negotiate','verbal_commit')
+       ) o`,
+      { tenantId: actor.tenantId },
+    ).catch(() => []);
+
+    const pushed: Array<{ ownerUserId: number; ownerName: string; summary: string; skipped: boolean }> = [];
+    for (const o of owners) {
+      const ownerUserId = Number(o.owner_user_id);
+      if (!Number.isFinite(ownerUserId) || ownerUserId <= 0) continue;
+      const followupOverdue = await one<{ n: number }>(
+        deps.db,
+        `SELECT COUNT(*) AS n FROM ims_enquiries
+         WHERE tenant_id = :tenantId AND owner_user_id = :ownerUserId
+           AND stage NOT IN ('quoted','won','lost','disqualified')
+           AND next_follow_up_at IS NOT NULL AND DATE(next_follow_up_at) < :today`,
+        { tenantId: actor.tenantId, ownerUserId, today },
+      ).catch(() => ({ n: 0 }));
+      const closeDue = await one<{ n: number }>(
+        deps.db,
+        `SELECT COUNT(*) AS n FROM ims_crm_opportunities
+         WHERE tenant_id = :tenantId AND owner_user_id = :ownerUserId
+           AND stage IN ('qualify','propose','negotiate','verbal_commit')
+           AND expected_close_date IS NOT NULL AND expected_close_date <= :today`,
+        { tenantId: actor.tenantId, ownerUserId, today },
+      ).catch(() => ({ n: 0 }));
+      const hotDeals = await one<{ n: number }>(
+        deps.db,
+        `SELECT COUNT(*) AS n FROM ims_crm_opportunities
+         WHERE tenant_id = :tenantId AND owner_user_id = :ownerUserId
+           AND stage IN ('qualify','propose','negotiate','verbal_commit')
+           AND (amount >= 100000 OR probability >= 60 OR stage = 'verbal_commit')`,
+        { tenantId: actor.tenantId, ownerUserId },
+      ).catch(() => ({ n: 0 }));
+      const counts = {
+        followupOverdue: Number(followupOverdue?.n ?? 0),
+        closeDue: Number(closeDue?.n ?? 0),
+        collections: 0,
+        hotDeals: Number(hotDeals?.n ?? 0),
+      };
+      const summary = buildOwnerDigestSummary(counts);
+      if (!shouldPushOwnerDigest(counts)) {
+        pushed.push({ ownerUserId, ownerName: String(o.owner_name ?? ""), summary, skipped: true });
+        continue;
+      }
+      if (!body.dryRun && typeof deps.host.notifyPublic === "function") {
+        await deps.host
+          .notifyPublic(actor.tenantId, {
+            eventType: "activity.staff_major_event",
+            title: "CRM morning desk",
+            body: summary,
+            href: `${deps.host.appHref}?m=actionDesk`,
+            entityType: "crm_digest",
+            entityId: `owner-${ownerUserId}`,
+            dedupeKey: `crm-digest:${actor.tenantId}:${ownerUserId}:${today}`,
+            severity: "attention",
+            targetUserId: ownerUserId,
+            meta: { source: "ims_crm_digest", counts },
+            expiresInHours: 36,
+          })
+          .catch(() => undefined);
+      }
+      pushed.push({ ownerUserId, ownerName: String(o.owner_name ?? ""), summary, skipped: false });
+    }
+
+    res.json({
+      dryRun: !!body.dryRun,
+      pushed: pushed.filter((p) => !p.skipped).length,
+      skipped: pushed.filter((p) => p.skipped).length,
+      owners: pushed,
+    });
   });
 
   /* ---------- CRM Analytics (funnel) ---------- */

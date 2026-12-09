@@ -28,6 +28,7 @@ describe("IMS module configs", () => {
     expect(first.sales.maxDiscountPct).toBe(15);
     expect(first.sales.posDefaultCustomer).toBe("Walk-in Customer");
     expect(first.closing).toEqual(DEFAULT_IMS_MODULE_CONFIGS.closing);
+    expect(first.crm).toEqual(DEFAULT_IMS_MODULE_CONFIGS.crm);
 
     const second = mergeModuleConfigs(first, {
       closing: { varianceNoteThreshold: 10, varianceAlertThreshold: 500 },
@@ -45,6 +46,13 @@ describe("IMS module configs", () => {
       slaHours: 12,
       defaultAssigneeUserId: 7,
     });
+
+    const crmPatched = mergeModuleConfigs(second, {
+      crm: { requireBuyingCommitteeOnHighValue: true, highValueWonContactInr: 250_000 },
+    });
+    expect(crmPatched.crm.requireBuyingCommitteeOnHighValue).toBe(true);
+    expect(crmPatched.crm.highValueWonContactInr).toBe(250_000);
+    expect(crmPatched.crm.digestPushEnabled).toBe(true);
   });
 
   it("validates and clamps bounds safely", () => {

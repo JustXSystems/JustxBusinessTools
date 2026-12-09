@@ -83,6 +83,16 @@ export type ImsHelpdeskConfig = {
   defaultAssigneeUserId: number | null;
 };
 
+/** CRM suite knobs (stored under module_configs_json.crm). */
+export type ImsCrmModuleConfig = {
+  /** When true, Mark Won on deals ≥ threshold requires champion/economic buyer contact. */
+  requireBuyingCommitteeOnHighValue: boolean;
+  /** INR threshold for high-value Won contact / role gates (default 1,00,000). */
+  highValueWonContactInr: number;
+  /** Allow POST /crm/digest/push to notify owners with non-empty desks. */
+  digestPushEnabled: boolean;
+};
+
 export type ImsModuleConfigs = {
   inventory: ImsInventoryConfig;
   purchasing: ImsPurchasingConfig;
@@ -91,6 +101,7 @@ export type ImsModuleConfigs = {
   closing: ImsClosingConfig;
   field: ImsFieldConfig;
   helpdesk: ImsHelpdeskConfig;
+  crm: ImsCrmModuleConfig;
 };
 
 export const DEFAULT_IMS_MODULE_CONFIGS: ImsModuleConfigs = {
@@ -138,6 +149,11 @@ export const DEFAULT_IMS_MODULE_CONFIGS: ImsModuleConfigs = {
     slaHours: 24,
     defaultAssigneeUserId: null,
   },
+  crm: {
+    requireBuyingCommitteeOnHighValue: false,
+    highValueWonContactInr: 100_000,
+    digestPushEnabled: true,
+  },
 };
 
 export const ModuleConfigsInput = z.object({
@@ -153,6 +169,13 @@ export const ModuleConfigsInput = z.object({
       billApprovalLimit: z.coerce.number().min(0).max(1e12).optional(),
       poAutoCreateBill: z.boolean().optional(),
       defaultCreditLimit: z.coerce.number().min(0).max(1e12).optional(),
+    })
+    .optional(),
+  crm: z
+    .object({
+      requireBuyingCommitteeOnHighValue: z.boolean().optional(),
+      highValueWonContactInr: z.coerce.number().min(10_000).max(1e9).optional(),
+      digestPushEnabled: z.boolean().optional(),
     })
     .optional(),
   sales: z
@@ -240,6 +263,7 @@ export function normalizeModuleConfigs(raw: unknown): ImsModuleConfigs {
   const cls = sub(root, "closing");
   const fld = sub(root, "field");
   const hlp = sub(root, "helpdesk");
+  const crm = sub(root, "crm");
   const d = DEFAULT_IMS_MODULE_CONFIGS;
 
   const creditActionRaw = String(sal.creditLimitAction ?? "").trim().toLowerCase();
@@ -326,6 +350,14 @@ export function normalizeModuleConfigs(raw: unknown): ImsModuleConfigs {
       slaHours: numIn(hlp.slaHours, 1, 720, d.helpdesk.slaHours, true),
       defaultAssigneeUserId,
     },
+    crm: {
+      requireBuyingCommitteeOnHighValue: boolOr(
+        crm.requireBuyingCommitteeOnHighValue,
+        d.crm.requireBuyingCommitteeOnHighValue,
+      ),
+      highValueWonContactInr: numIn(crm.highValueWonContactInr, 10_000, 1e9, d.crm.highValueWonContactInr, true),
+      digestPushEnabled: boolOr(crm.digestPushEnabled, d.crm.digestPushEnabled),
+    },
   };
 }
 
@@ -337,6 +369,7 @@ export function mergeModuleConfigs(current: ImsModuleConfigs, patch: unknown): I
     purchasing: { ...current.purchasing, ...sub(p, "purchasing") },
     sales: { ...current.sales, ...sub(p, "sales") },
     bom: { ...current.bom, ...sub(p, "bom") },
+    crm: { ...current.crm, ...sub(p, "crm") },
     closing: { ...current.closing, ...sub(p, "closing") },
     field: { ...current.field, ...sub(p, "field") },
     helpdesk: { ...current.helpdesk, ...sub(p, "helpdesk") },

@@ -624,6 +624,37 @@ export const imsCrm = {
         reasons: string[];
       }>;
     }>("/crm/accounts/duplicates"),
+  mergeAccounts: (payload: { keepPartyId: string; mergePartyId: string; note?: string }) =>
+    post<{ ok: true; keep: CrmAccount; merged: CrmAccount }>("/crm/accounts/merge", payload),
+  settings: {
+    get: () =>
+      get<{
+        crm: {
+          requireBuyingCommitteeOnHighValue: boolean;
+          highValueWonContactInr: number;
+          digestPushEnabled: boolean;
+        };
+      }>("/crm/settings"),
+    update: (payload: {
+      requireBuyingCommitteeOnHighValue?: boolean;
+      highValueWonContactInr?: number;
+      digestPushEnabled?: boolean;
+    }) =>
+      patch<{
+        crm: {
+          requireBuyingCommitteeOnHighValue: boolean;
+          highValueWonContactInr: number;
+          digestPushEnabled: boolean;
+        };
+      }>("/crm/settings", payload),
+  },
+  pushDigest: (payload?: { dryRun?: boolean }) =>
+    post<{
+      dryRun: boolean;
+      pushed: number;
+      skipped: number;
+      owners: Array<{ ownerUserId: number; ownerName: string; summary: string; skipped: boolean }>;
+    }>("/crm/digest/push", payload ?? {}),
   linkQuotation: (opportunityId: string, quotationId: string) =>
     post<{ opportunity: CrmOpportunity }>(`/crm/opportunities/${encodeURIComponent(opportunityId)}/link-quotation`, {
       quotationId,

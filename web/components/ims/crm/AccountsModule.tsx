@@ -302,8 +302,69 @@ export function AccountsModule() {
   );
 }
 
-function DuplicateHints() {
+function DuplicateMergeRow({
+  suggestion,
+  onMerged,
+}: {
+  suggestion: { a: { id: string; name: string }; b: { id: string; name: string }; score: number; reasons: string[] };
+  onMerged: () => void;
+}) {
   const { navigate } = useIms();
+  const { run, busy } = useImsAction();
+  const s = suggestion;
+  return (
+    <div className="ims-crm-desk-row">
+      <div className="ims-between" style={{ gap: 8, flexWrap: "wrap" }}>
+        <div style={{ minWidth: 0 }}>
+          <div className="ims-strong" style={{ fontSize: 13 }}>
+            {s.a.name} ↔ {s.b.name}
+          </div>
+          <div className="ims-faint" style={{ fontSize: 12 }}>
+            Score {s.score} · {s.reasons.join(", ")}
+          </div>
+        </div>
+        <span className="ims-row" style={{ gap: 6, flexWrap: "wrap" }}>
+          <Button size="sm" variant="ghost" onClick={() => navigate("customer360", `open:${s.a.id}`)}>
+            Open A
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => navigate("customer360", `open:${s.b.id}`)}>
+            Open B
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={busy === `merge-a-${s.a.id}`}
+            onClick={() =>
+              void run(
+                `merge-a-${s.a.id}`,
+                () => imsCrm.mergeAccounts({ keepPartyId: s.a.id, mergePartyId: s.b.id }),
+                { success: `Merged into ${s.a.name}` },
+              ).then(onMerged)
+            }
+          >
+            Keep A
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={busy === `merge-b-${s.b.id}`}
+            onClick={() =>
+              void run(
+                `merge-b-${s.b.id}`,
+                () => imsCrm.mergeAccounts({ keepPartyId: s.b.id, mergePartyId: s.a.id }),
+                { success: `Merged into ${s.b.name}` },
+              ).then(onMerged)
+            }
+          >
+            Keep B
+          </Button>
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function DuplicateHints() {
   const dups = useImsData(() => imsCrm.accountDuplicates(), []);
   return (
     <Loaded state={dups}>
@@ -314,31 +375,12 @@ function DuplicateHints() {
               <div>
                 <div className="ims-strong">Possible duplicates</div>
                 <div className="ims-faint" style={{ fontSize: 12.5 }}>
-                  Soft suggestions from GSTIN / mobile / email / name — open both accounts and merge manually if needed.
+                  Soft suggestions from GSTIN / mobile / email / name — confirm Keep A/B to set parent hierarchy (no hard delete).
                 </div>
               </div>
               <Stack gap={8}>
                 {d.suggestions.slice(0, 8).map((s) => (
-                  <div key={`${s.a.id}-${s.b.id}`} className="ims-crm-desk-row">
-                    <div className="ims-between" style={{ gap: 8, flexWrap: "wrap" }}>
-                      <div style={{ minWidth: 0 }}>
-                        <div className="ims-strong" style={{ fontSize: 13 }}>
-                          {s.a.name} ↔ {s.b.name}
-                        </div>
-                        <div className="ims-faint" style={{ fontSize: 12 }}>
-                          Score {s.score} · {s.reasons.join(", ")}
-                        </div>
-                      </div>
-                      <span className="ims-row" style={{ gap: 6 }}>
-                        <Button size="sm" variant="ghost" onClick={() => navigate("customer360", `open:${s.a.id}`)}>
-                          Open A
-                        </Button>
-                        <Button size="sm" variant="ghost" onClick={() => navigate("customer360", `open:${s.b.id}`)}>
-                          Open B
-                        </Button>
-                      </span>
-                    </div>
-                  </div>
+                  <DuplicateMergeRow key={`${s.a.id}-${s.b.id}`} suggestion={s} onMerged={() => dups.reload()} />
                 ))}
               </Stack>
             </Stack>

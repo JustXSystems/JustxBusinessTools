@@ -1,6 +1,6 @@
 # IMS CRM — Product Architecture & Implementation Blueprint
 
-**Status:** Shipped (W0–W12)  
+**Status:** Shipped (W0–W13)  
 **Product stance:** CRM-enabled Dealer ERP — **not** a Salesforce clone.  
 **Differentiators:** WhatsApp-first Action Desk · GPS field · ERP document flow (Enquiry → Quote → BOM/SO → Invoice → Stock/AR) · India dealer language.
 
@@ -146,6 +146,7 @@ Existing `enquiries` / `quotations` / `field` / `receivables` / `sales` / `bom` 
 | **W10** | Cloud WA reminders API · automation send_whatsapp + phone sweeps · ownerPool seed · high-value Mark Won contact gate | WhatsApp + ownership realism |
 | **W11** | Action Desk AR promise + WA confirm · quote approved→opp stage · WA send audit · decision-role nudge · promises from invoices | Collections + commercial sync |
 | **W12** | Owner digest · soft duplicate account suggestions · automation send_email via host SMTP | Owner ops + data hygiene |
+| **W13** | Hard buying-committee Mark Won gate (settings) · confirmed account merge · owner digest push | Governance + hygiene |
 
 ---
 
@@ -169,8 +170,9 @@ Existing `enquiries` / `quotations` / `field` / `receivables` / `sales` / `bom` 
 - [x] W10: Cloud/link WA reminders · automation WA + ownerPool · high-value Won contact gate
 - [x] W11 (partial): Action Desk AR promise + WA · quote approved→opp stage · WA audit · decision-role nudge · invoice-backed promises
 - [x] W12: Owner digest · soft duplicate suggestions · automation email via host.sendEmail
+- [x] W13: Hard role gate (settings) · confirmed account merge · digest push notify
 
-**GitHub:** Epic #245 · W1 #246 · W2 #247 · W3 #248 · W4 #249 · W5 #250 · W6 #251 · W7 #252 · W8 #253 · W9 #254 · W10 #255 · W11 #256 · W12 #257
+**GitHub:** Epic #245 · W1–W12 #246–#257 · W13 #258
 
 ---
 
@@ -184,10 +186,11 @@ Existing `enquiries` / `quotations` / `field` / `receivables` / `sales` / `bom` 
 
 ---
 
-## 10. Deferred / next CRM enhancements (W13+)
+## 10. Deferred / next CRM enhancements (W14+)
 
 Still open — stay explainable, WhatsApp/ERP-first:
 
-1. **Hard decision-role gate** option (settings) for deals above threshold.
-2. **Confirmed account merge** action (parent_party_id / redirect docs) after soft suggestions.
-3. **Scheduled owner digest push** (notify_inapp morning batch).
+1. **Cron/scheduler hook** for digest push (platform job, not only manual button).
+2. **Re-home open docs on merge** (enquiries/opps/quotes party_id → keep) with audit.
+3. **Lost-reason analytics** panel on Action Desk / funnel (dealer coaching).
+4. **Service → Opportunity** upsell link when ticket resolves with commercial intent.

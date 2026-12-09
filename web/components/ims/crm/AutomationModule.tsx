@@ -27,6 +27,7 @@ export function AutomationModule() {
   const { run, busy } = useImsAction();
   const rulesState = useImsData(() => imsCrm.automation.rules.list(), []);
   const runsState = useImsData(() => imsCrm.automation.runs({ limit: 50 }), [tab]);
+  const settingsState = useImsData(() => imsCrm.settings.get(), []);
 
   const ruleColumns: BosColumn<CrmAutomationRule>[] = [
     {
@@ -98,21 +99,74 @@ export function AutomationModule() {
           title="Automation"
           sub="Explainable rules — assign, remind, WhatsApp, stage moves and SLA breach. Not a black-box AI workflow."
           actions={
-            <Button
-              variant="primary"
-              disabled={busy === "run"}
-              onClick={() =>
-                void run("run", () => imsCrm.automation.runNow({ dryRun: false }), { success: "Automation run requested" }).then(() => {
-                  rulesState.reload();
-                  runsState.reload();
-                  setTab("runs");
-                })
-              }
-            >
-              {busy === "run" ? "Running…" : "Run now"}
-            </Button>
+            <>
+              <Button
+                variant="secondary"
+                disabled={busy === "digest"}
+                onClick={() =>
+                  void run("digest", () => imsCrm.pushDigest({ dryRun: false }), {
+                    success: "Owner digests pushed",
+                  })
+                }
+              >
+                {busy === "digest" ? "Pushing…" : "Push digests"}
+              </Button>
+              <Button
+                variant="primary"
+                disabled={busy === "run"}
+                onClick={() =>
+                  void run("run", () => imsCrm.automation.runNow({ dryRun: false }), { success: "Automation run requested" }).then(() => {
+                    rulesState.reload();
+                    runsState.reload();
+                    setTab("runs");
+                  })
+                }
+              >
+                {busy === "run" ? "Running…" : "Run now"}
+              </Button>
+            </>
           }
         />
+        <Loaded state={settingsState}>
+          {(s) => (
+            <Card interactive={false}>
+              <Stack gap={10}>
+                <div className="ims-strong">CRM gates</div>
+                <label className="ims-row" style={{ gap: 10, alignItems: "center" }}>
+                  <Switch
+                    checked={s.crm.requireBuyingCommitteeOnHighValue}
+                    aria-label="Require buying committee on high-value Mark Won"
+                    onChange={(on) =>
+                      void run(
+                        "gate",
+                        () => imsCrm.settings.update({ requireBuyingCommitteeOnHighValue: on }),
+                        { success: on ? "Hard role gate enabled" : "Hard role gate disabled" },
+                      ).then(() => settingsState.reload())
+                    }
+                  />
+                  <span style={{ fontSize: 13 }}>
+                    Require champion/economic buyer on deals ≥ ₹
+                    {s.crm.highValueWonContactInr.toLocaleString("en-IN")} before Mark Won
+                  </span>
+                </label>
+                <label className="ims-row" style={{ gap: 10, alignItems: "center" }}>
+                  <Switch
+                    checked={s.crm.digestPushEnabled}
+                    aria-label="Enable owner digest push"
+                    onChange={(on) =>
+                      void run(
+                        "digest-flag",
+                        () => imsCrm.settings.update({ digestPushEnabled: on }),
+                        { success: on ? "Digest push enabled" : "Digest push disabled" },
+                      ).then(() => settingsState.reload())
+                    }
+                  />
+                  <span style={{ fontSize: 13 }}>Allow Push digests (in-app morning desk per owner)</span>
+                </label>
+              </Stack>
+            </Card>
+          )}
+        </Loaded>
         <SubTabs
           label="Automation"
           value={tab}

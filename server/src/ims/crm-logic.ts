@@ -285,6 +285,62 @@ export function decisionRoleNudgeForWon(input: {
   return `Contact role is “${role}” — prefer champion or economic buyer for deals ≥ ₹${threshold.toLocaleString("en-IN")}.`;
 }
 
+/**
+ * Hard Mark Won gate when CRM settings require buying-committee roles on high-value deals.
+ * Always enforces primary contact first; then champion/economic when enabled.
+ */
+export function requireBuyingCommitteeForWon(input: {
+  amount: number;
+  primaryContactId?: string | null;
+  decisionRole?: string | null;
+  enabled: boolean;
+  thresholdInr?: number;
+}): { ok: true } | { ok: false; reason: string } {
+  const threshold = input.thresholdInr ?? HIGH_VALUE_WON_CONTACT_INR;
+  const contactGate = requirePrimaryContactForWon({
+    amount: input.amount,
+    primaryContactId: input.primaryContactId,
+    thresholdInr: threshold,
+  });
+  if (!contactGate.ok) return contactGate;
+  if (!input.enabled) return { ok: true };
+  if (Math.max(0, Number(input.amount) || 0) < threshold) return { ok: true };
+  const role = String(input.decisionRole ?? "").trim().toLowerCase();
+  if (preferredWonDecisionRoles().has(role)) return { ok: true };
+  return {
+    ok: false,
+    reason: `Deals ≥ ₹${threshold.toLocaleString("en-IN")} require a champion or economic buyer as primary contact (CRM setting).`,
+  };
+}
+
+/** Validate confirmed soft-merge ids (keep survives; merge becomes child). */
+export function validateAccountMerge(input: {
+  keepPartyId: string;
+  mergePartyId: string;
+}): { ok: true } | { ok: false; reason: string } {
+  const keep = String(input.keepPartyId ?? "").trim();
+  const merge = String(input.mergePartyId ?? "").trim();
+  if (!keep || !merge) return { ok: false, reason: "Pick both accounts to merge." };
+  if (keep === merge) return { ok: false, reason: "Cannot merge an account into itself." };
+  return { ok: true };
+}
+
+/** Whether owner digest has anything worth pushing. */
+export function shouldPushOwnerDigest(counts: {
+  followupOverdue: number;
+  closeDue: number;
+  collections: number;
+  hotDeals: number;
+}): boolean {
+  return (
+    Number(counts.followupOverdue) +
+      Number(counts.closeDue) +
+      Number(counts.collections) +
+      Number(counts.hotDeals) >
+    0
+  );
+}
+
 /** Soft duplicate score for customer accounts (manual merge confirm only). */
 export function scoreAccountDuplicatePair(
   a: { name?: string | null; mobile?: string | null; email?: string | null; gstin?: string | null },
