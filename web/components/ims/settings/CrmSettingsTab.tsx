@@ -107,7 +107,7 @@ export function CrmSettingsTab({ draft, set, errors, readOnly }: TabProps) {
           <div className="ims-crm-set-hero-kicker">
             <span className="ims-crm-set-pulse" aria-hidden />
             CRM control plane
-            <Badge tone={suiteLive ? "emerald" : "neutral"}>
+            <Badge tone={suiteLive ? "blue" : "neutral"}>
               {suiteLive ? "Live" : "Paused"}
             </Badge>
           </div>

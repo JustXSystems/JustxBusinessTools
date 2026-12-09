@@ -181,9 +181,13 @@
   }
 }
 
-/* ── Settings → CRM control plane ─────────────────────────────────────────── */
+/* ── Settings → CRM control plane (active BOS/IMS theme skin tokens) ──────── */
 
 .ims-crm-set {
+  /* Follow selected skin (IMS blue→cyan / BOS blue) — no hardcoded teal. */
+  --crm-set-accent: var(--bos-blue, #4854eb);
+  --crm-set-accent-100: var(--bos-blue-100, #eaf0fe);
+  --crm-set-accent-600: var(--bos-blue-600, #3a46de);
   display: grid;
   gap: 0;
 }
@@ -195,23 +199,23 @@
   align-items: stretch;
   padding: 20px 22px;
   margin-bottom: 16px;
-  border-radius: 18px;
-  border: 1px solid color-mix(in srgb, #0d9488 24%, transparent);
+  border-radius: var(--bos-r-lg, 18px);
+  border: 1px solid color-mix(in srgb, var(--crm-set-accent) 24%, transparent);
   background:
-    radial-gradient(520px 220px at 0% -10%, color-mix(in srgb, #14b8a6 18%, transparent), transparent 68%),
-    radial-gradient(380px 160px at 100% 110%, color-mix(in srgb, #0f766e 10%, transparent), transparent 70%),
-    linear-gradient(165deg, color-mix(in srgb, #ecfdf5 70%, #fff), var(--bos-surface, #fff));
+    radial-gradient(520px 220px at 0% -10%, color-mix(in srgb, var(--crm-set-accent) 18%, transparent), transparent 68%),
+    radial-gradient(380px 160px at 100% 110%, color-mix(in srgb, var(--crm-set-accent-600) 12%, transparent), transparent 70%),
+    var(--ims-grad-soft, var(--bos-ims-grad-soft, linear-gradient(165deg, var(--crm-set-accent-100), var(--bos-surface, #fff))));
   transition: border-color 180ms ease, box-shadow 180ms ease;
 }
 
 .ims-crm-set-hero.is-live {
-  box-shadow: 0 18px 40px -28px color-mix(in srgb, #0d9488 55%, transparent);
+  box-shadow: var(--ims-glow, 0 18px 40px -28px color-mix(in srgb, var(--crm-set-accent) 55%, transparent));
 }
 
 .ims-crm-set-hero.is-paused {
   border-color: var(--bos-border-soft, rgba(148, 163, 184, 0.28));
   background:
-    radial-gradient(420px 180px at 0% 0%, rgba(148, 163, 184, 0.12), transparent 70%),
+    radial-gradient(420px 180px at 0% 0%, color-mix(in srgb, var(--bos-text-faint, #94a3b8) 18%, transparent), transparent 70%),
     var(--bos-surface, #fff);
   box-shadow: none;
 }
@@ -224,7 +228,7 @@
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: #0f766e;
+  color: var(--crm-set-accent-600);
   margin-bottom: 8px;
 }
 
@@ -232,19 +236,19 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #14b8a6;
-  box-shadow: 0 0 0 0 color-mix(in srgb, #14b8a6 55%, transparent);
+  background: var(--crm-set-accent);
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--crm-set-accent) 55%, transparent);
   animation: ims-crm-set-pulse 2.2s ease-out infinite;
 }
 
 .ims-crm-set-hero.is-paused .ims-crm-set-pulse {
-  background: #94a3b8;
+  background: var(--bos-text-faint, #94a3b8);
   animation: none;
   box-shadow: none;
 }
 
 @keyframes ims-crm-set-pulse {
-  0% { box-shadow: 0 0 0 0 color-mix(in srgb, #14b8a6 50%, transparent); }
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--crm-set-accent) 50%, transparent); }
   70% { box-shadow: 0 0 0 10px transparent; }
   100% { box-shadow: 0 0 0 0 transparent; }
 }
@@ -275,9 +279,9 @@
   display: grid;
   gap: 2px;
   padding: 10px 12px;
-  border-radius: 12px;
-  border: 1px solid color-mix(in srgb, #0d9488 16%, transparent);
-  background: color-mix(in srgb, #fff 72%, transparent);
+  border-radius: var(--bos-r-md, 12px);
+  border: 1px solid color-mix(in srgb, var(--crm-set-accent) 16%, transparent);
+  background: color-mix(in srgb, var(--bos-surface, #fff) 72%, transparent);
   backdrop-filter: blur(6px);
 }
 
@@ -285,7 +289,7 @@
   font-size: 14px;
   font-weight: 750;
   letter-spacing: -0.02em;
-  color: #0f766e;
+  color: var(--crm-set-accent-600);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -304,9 +308,9 @@
   align-content: space-between;
   gap: 12px;
   padding: 12px 14px;
-  border-radius: 14px;
-  border: 1px solid color-mix(in srgb, #0d9488 18%, transparent);
-  background: color-mix(in srgb, #fff 78%, transparent);
+  border-radius: var(--bos-r-md, 14px);
+  border: 1px solid color-mix(in srgb, var(--crm-set-accent) 18%, transparent);
+  background: color-mix(in srgb, var(--bos-surface, #fff) 78%, transparent);
 }
 
 .ims-crm-set-hero-aside .ims-toggle-row {
@@ -328,9 +332,9 @@
   align-items: center;
   text-align: left;
   padding: 12px 12px 12px 10px;
-  border-radius: 14px;
-  border: 1px solid var(--bos-border-soft, rgba(148, 163, 184, 0.28));
-  background: var(--bos-surface, #fff);
+  border-radius: var(--bos-r-md, 14px);
+  border: 1px solid var(--ims-tile-border, var(--bos-border-soft, rgba(148, 163, 184, 0.28)));
+  background: var(--ims-tile, var(--bos-surface, #fff));
   color: inherit;
   font: inherit;
   cursor: pointer;
@@ -339,15 +343,15 @@
 
 .ims-crm-set-tile:hover:not(:disabled) {
   transform: translateY(-1px);
-  border-color: color-mix(in srgb, #0d9488 42%, transparent);
-  box-shadow: 0 12px 24px -18px #0d9488;
+  border-color: color-mix(in srgb, var(--crm-set-accent) 42%, transparent);
+  box-shadow: var(--ims-glow, 0 12px 24px -18px var(--crm-set-accent));
 }
 
 .ims-crm-set-tile.is-on {
-  border-color: color-mix(in srgb, #0d9488 48%, transparent);
+  border-color: color-mix(in srgb, var(--crm-set-accent) 48%, transparent);
   background:
-    linear-gradient(145deg, color-mix(in srgb, #ccfbf1 55%, transparent), transparent 70%),
-    var(--bos-surface, #fff);
+    linear-gradient(145deg, color-mix(in srgb, var(--crm-set-accent-100) 55%, transparent), transparent 70%),
+    var(--ims-tile, var(--bos-surface, #fff));
 }
 
 .ims-crm-set-tile.is-dim {
@@ -364,12 +368,12 @@
   display: grid;
   place-items: center;
   border-radius: 10px;
-  background: color-mix(in srgb, #0d9488 10%, transparent);
+  background: color-mix(in srgb, var(--crm-set-accent) 10%, transparent);
   font-size: 16px;
 }
 
 .ims-crm-set-tile.is-on .ims-crm-set-tile-icon {
-  background: color-mix(in srgb, #0d9488 18%, transparent);
+  background: color-mix(in srgb, var(--crm-set-accent) 18%, transparent);
 }
 
 .ims-crm-set-tile-body {
@@ -394,13 +398,13 @@
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  background: #cbd5e1;
+  background: var(--bos-border, #cbd5e1);
   transition: background 140ms ease, box-shadow 140ms ease;
 }
 
 .ims-crm-set-tile-dot.is-on {
-  background: #14b8a6;
-  box-shadow: 0 0 0 3px color-mix(in srgb, #14b8a6 22%, transparent);
+  background: var(--crm-set-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--crm-set-accent) 22%, transparent);
 }
 
 .ims-crm-set-flow {
@@ -423,7 +427,7 @@
   letter-spacing: -0.01em;
   color: var(--bos-text-muted, #64748b);
   border: 1px solid var(--bos-border-soft, rgba(148, 163, 184, 0.28));
-  background: var(--bos-surface-2, rgba(148, 163, 184, 0.06));
+  background: var(--ims-well, var(--bos-surface-2, rgba(148, 163, 184, 0.06)));
   white-space: nowrap;
   transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
 }
@@ -441,9 +445,9 @@
 }
 
 .ims-crm-set-flow-node.is-on {
-  color: #0f766e;
-  background: color-mix(in srgb, #0d9488 14%, transparent);
-  border-color: color-mix(in srgb, #0d9488 36%, transparent);
+  color: var(--crm-set-accent-600);
+  background: color-mix(in srgb, var(--crm-set-accent) 14%, transparent);
+  border-color: color-mix(in srgb, var(--crm-set-accent) 36%, transparent);
   z-index: 1;
 }
 
@@ -460,9 +464,9 @@
   gap: 10px;
   align-items: center;
   padding: 10px 12px;
-  border-radius: 12px;
+  border-radius: var(--bos-r-md, 12px);
   border: 1px dashed var(--bos-border, rgba(148, 163, 184, 0.35));
-  background: var(--bos-surface-2, rgba(148, 163, 184, 0.05));
+  background: var(--ims-well, var(--bos-surface-2, rgba(148, 163, 184, 0.05)));
   opacity: 0.72;
   transition: opacity 140ms ease, border-color 140ms ease, background 140ms ease, transform 140ms ease;
 }
@@ -470,8 +474,8 @@
 .ims-crm-set-gate.is-armed {
   opacity: 1;
   border-style: solid;
-  border-color: color-mix(in srgb, #0d9488 40%, transparent);
-  background: color-mix(in srgb, #ccfbf1 35%, var(--bos-surface, #fff));
+  border-color: color-mix(in srgb, var(--crm-set-accent) 40%, transparent);
+  background: color-mix(in srgb, var(--crm-set-accent-100) 55%, var(--bos-surface, #fff));
   transform: translateY(-1px);
 }
 
@@ -483,8 +487,8 @@
   border-radius: 9px;
   font-size: 11px;
   font-weight: 750;
-  color: #0f766e;
-  background: color-mix(in srgb, #0d9488 14%, transparent);
+  color: var(--crm-set-accent-600);
+  background: color-mix(in srgb, var(--crm-set-accent) 14%, transparent);
 }
 
 .ims-crm-set-gate-title {
@@ -520,14 +524,14 @@
 }
 
 .ims-crm-set-chip:hover:not(:disabled) {
-  color: #0f766e;
-  border-color: color-mix(in srgb, #0d9488 40%, transparent);
+  color: var(--crm-set-accent-600);
+  border-color: color-mix(in srgb, var(--crm-set-accent) 40%, transparent);
 }
 
 .ims-crm-set-chip.is-active {
-  color: #0f766e;
-  border-color: color-mix(in srgb, #0d9488 50%, transparent);
-  background: color-mix(in srgb, #ccfbf1 55%, var(--bos-surface, #fff));
+  color: var(--bos-text, var(--crm-set-accent-600));
+  border-color: var(--crm-set-accent);
+  background: color-mix(in srgb, var(--crm-set-accent-100) 55%, var(--bos-surface, #fff));
 }
 
 .ims-crm-set-chip:disabled {
