@@ -19,6 +19,7 @@ import {
   normalizeQuoteCategory,
   normalizeQuoteEngagement,
   normalizeQuoteStatus,
+  normalizeQuoteTaxonomy,
   parseQuoteTrailingSeq,
   QUOTE_CATEGORIES,
   QUOTE_ENGAGEMENTS,
@@ -210,6 +211,11 @@ export async function loadQuotationConfig(deps: ImsDeps, tenantId: number, setti
       Object.keys(settings.quoteSettings.termsByEngagement).length > 0
         ? settings.quoteSettings.termsByEngagement
         : (profileQuoteTerms as ImsQuoteSettings["termsByEngagement"]),
+    // Profile taxonomy is the shared source of truth (also edited from /jbt/profile).
+    taxonomy:
+      hostProfile?.quoteTaxonomy != null
+        ? normalizeQuoteTaxonomy(hostProfile.quoteTaxonomy)
+        : settings.quoteSettings.taxonomy,
   };
 
   const name = String(hostProfile?.businessName || brand?.name || settings.businessName || legacyCompany.name || "Your Company").trim();

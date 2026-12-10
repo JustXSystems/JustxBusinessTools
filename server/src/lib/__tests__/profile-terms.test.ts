@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { normalizeQuoteTerms, serializeQuoteTerms } from "../profile-terms.js";
+import { defaultQuoteTaxonomy } from "../../ims/quote-logic.js";
+import {
+  isCustomQuoteTaxonomy,
+  normalizeProfileQuoteTaxonomy,
+  normalizeQuoteTerms,
+  serializeQuoteTaxonomy,
+  serializeQuoteTerms,
+} from "../profile-terms.js";
 
 describe("profile quote terms", () => {
   it("keeps known For keys with text and drops the rest", () => {
@@ -22,5 +29,24 @@ describe("profile quote terms", () => {
   it("serializes to null when nothing is customised", () => {
     expect(serializeQuoteTerms({ amc: "" })).toBeNull();
     expect(serializeQuoteTerms({ amc: "A" })).toBe('{"amc":"A"}');
+  });
+});
+
+describe("profile quote taxonomy", () => {
+  it("normalizes null to defaults", () => {
+    const tax = normalizeProfileQuoteTaxonomy(null);
+    expect(tax.categories).toHaveLength(5);
+    expect(isCustomQuoteTaxonomy(null)).toBe(false);
+  });
+
+  it("serializes renames and round-trips", () => {
+    const base = defaultQuoteTaxonomy();
+    base.categories = base.categories.map((c) =>
+      c.key === "solar" ? { ...c, label: "PV Solar" } : c,
+    );
+    const json = serializeQuoteTaxonomy(base);
+    const again = normalizeProfileQuoteTaxonomy(JSON.parse(json));
+    expect(again.categories.find((c) => c.key === "solar")?.label).toBe("PV Solar");
+    expect(isCustomQuoteTaxonomy(again)).toBe(true);
   });
 });

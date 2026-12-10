@@ -17,11 +17,13 @@ import {
 } from "./enquiry-logic.js";
 import {
   normalizeImsQuoteSettings,
+  normalizeQuoteTaxonomy,
   QUOTE_CATEGORIES,
   QUOTE_ENGAGEMENTS,
   QUOTE_NUMBERING_MODES,
   type ImsQuoteSettings,
 } from "./quote-logic.js";
+import { mirrorQuoteTaxonomyToProfile } from "../lib/profile-terms.js";
 import {
   mergeModuleConfigs,
   ModuleConfigsInput,
@@ -529,10 +531,35 @@ const mapSettings = (r: SettingsRow): ImsSettings => ({
 
 const SELECT_SETTINGS = `SELECT * FROM ims_settings WHERE tenant_id = :tenantId LIMIT 1`;
 
+/** Overlay shared Category/For taxonomy from business_profiles when present. */
+async function withSharedQuoteTaxonomy(
+  db: Queryable,
+  tenantId: number,
+  settings: ImsSettings,
+): Promise<ImsSettings> {
+  try {
+    const row = await one<{ quote_taxonomy: unknown }>(
+      db,
+      `SELECT quote_taxonomy FROM business_profiles WHERE id = :tenantId LIMIT 1`,
+      { tenantId },
+    );
+    if (row?.quote_taxonomy == null) return settings;
+    return {
+      ...settings,
+      quoteSettings: {
+        ...settings.quoteSettings,
+        taxonomy: normalizeQuoteTaxonomy(row.quote_taxonomy),
+      },
+    };
+  } catch {
+    return settings;
+  }
+}
+
 /** Settings for a tenant, seeded from the host brand (business profile) on first use. */
 export async function getSettings(deps: ImsDeps, tenantId: number, db: Queryable = deps.db): Promise<ImsSettings> {
   const existing = await one<SettingsRow>(db, SELECT_SETTINGS, { tenantId });
-  if (existing) return mapSettings(existing);
+  if (existing) return withSharedQuoteTaxonomy(db, tenantId, mapSettings(existing));
   const brand = await deps.host.brand(tenantId).catch(() => null);
   await exec(
     db,
@@ -549,7 +576,7 @@ export async function getSettings(deps: ImsDeps, tenantId: number, db: Queryable
       phone: brand?.phone ?? null,
     },
   );
-  return mapSettings((await one<SettingsRow>(db, SELECT_SETTINGS, { tenantId }))!);
+  return withSharedQuoteTaxonomy(db, tenantId, mapSettings((await one<SettingsRow>(db, SELECT_SETTINGS, { tenantId }))!));
 }
 
 const prefix = z.string().trim().min(1).max(12).regex(/^[A-Za-z0-9-]+$/, "Letters, digits and dashes only");
@@ -980,6 +1007,14 @@ export async function updateSettings(deps: ImsDeps, actor: ImsActor, body: unkno
       }
     } catch {
       /* On-Prem hosts may not have business_profiles — mirror is best-effort. */
+    }
+    // Shared Category/For taxonomy → business_profiles (Profile + Quotation V1).
+    if (Object.prototype.hasOwnProperty.call(input, "quoteSettings")) {
+      const merged = normalizeImsQuoteSettings({
+        ...current.quoteSettings,
+        ...(input.quoteSettings as Record<string, unknown>),
+      });
+      await mirrorQuoteTaxonomyToProfile(actor.tenantId, merged.taxonomy);
     }
   }
   return getSettings(deps, actor.tenantId);

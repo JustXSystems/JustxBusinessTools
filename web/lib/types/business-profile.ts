@@ -26,6 +26,7 @@ import {
   type HomeHeroCardSettings,
 } from "@/lib/home-hero-card";
 import { DEFAULT_DOCUMENT_FOOTER, type DocumentFooterSettings } from "@/lib/document-footer";
+import type { QuoteTaxonomy } from "@/lib/ims/quote-taxonomy";
 
 export type BusinessProfileSendSettings = {
   whatsappNumbers: Array<{ id: string; label: string; phone: string }>;
@@ -252,6 +253,11 @@ export type BusinessProfile = {
    */
   quoteTerms: Partial<Record<string, string>>;
   /**
+   * Shared Category + For taxonomy (also edited in IMS Settings → Quotations).
+   * Same DB column drives Quotation V1, IMS Quotes, Enquiries, CRM Service.
+   */
+  quoteTaxonomy: QuoteTaxonomy;
+  /**
    * Accent used on tool document previews and generated PDFs
    * (quote-sheet headings, borders, table headers, site-survey report, etc.).
    * `#rrggbb`; defaults to quotation teal `#0f3d3e`.
@@ -359,6 +365,19 @@ export const EMPTY_PROFILE: BusinessProfile = {
   bankUpi: null,
   terms: null,
   quoteTerms: {},
+  // Normalized on profile load/save via normalizeQuoteTaxonomy (avoids catalog↔profile cycle).
+  quoteTaxonomy: {
+    categories: [],
+    engagements: [],
+    byCategory: {
+      solar: ["epc"],
+      ups: ["setup"],
+      battery: ["sale"],
+      inverter: ["setup"],
+      other: ["sale"],
+    },
+    labelOverrides: {},
+  },
   documentAccentColor: "#0f3d3e",
   documentTextTone: "standard",
   documentFooter: { ...DEFAULT_DOCUMENT_FOOTER },

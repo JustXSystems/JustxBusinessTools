@@ -12,6 +12,7 @@ import type { NotificationEventType } from "../../lib/notification-events.js";
 import { publishNotificationAsync } from "../../lib/notification-publish.js";
 import { isPlatformAdmin } from "../../lib/platform-admin.js";
 import { ensureSendSettingsColumn, normalizeProfileSendSettings } from "../../lib/profile-send-settings.js";
+import { ensureProfileTaxonomySeeded } from "../../lib/profile-terms.js";
 import {
   FOLLOW_UP_REMINDER_TIMEZONE_DEFAULT,
   localDateParts,
@@ -376,6 +377,7 @@ export const jbtImsHost: ImsHost = {
     await ensureDocumentAccentColorColumn().catch(() => undefined);
     await ensureDocumentFooterColumn().catch(() => undefined);
     await ensureSendSettingsColumn().catch(() => undefined);
+    await ensureProfileTaxonomySeeded(tenantId).catch(() => undefined);
 
     const profileRow = await one<{
       organization_id?: number;
@@ -391,11 +393,12 @@ export const jbtImsHost: ImsHost = {
       document_text_tone?: string | null;
       document_footer?: unknown;
       quote_terms?: unknown;
+      quote_taxonomy?: unknown;
       send_settings?: unknown;
     }>(
       pool,
       `SELECT organization_id, business_name, logo_data_url, address_line1, address_line2, state, gstin, phone, email,
-              document_accent_color, document_text_tone, document_footer, quote_terms, send_settings
+              document_accent_color, document_text_tone, document_footer, quote_terms, quote_taxonomy, send_settings
        FROM business_profiles WHERE id = :id LIMIT 1`,
       { id: tenantId },
     ).catch(() => null);
@@ -442,6 +445,7 @@ export const jbtImsHost: ImsHost = {
       documentTextTone: normalizeDocumentTextTone(profileRow?.document_text_tone),
       documentFooter: normalizeDocumentFooter(profileRow?.document_footer),
       quoteTerms: json<Record<string, string>>(profileRow?.quote_terms, {}),
+      quoteTaxonomy: profileRow?.quote_taxonomy ?? undefined,
       sendSettings: normalizeProfileSendSettings(profileRow?.send_settings),
       legacyCompany,
     };

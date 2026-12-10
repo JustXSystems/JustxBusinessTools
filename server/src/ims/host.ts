@@ -122,6 +122,8 @@ export type ImsQuotationHostProfile = {
   documentTextTone?: string;
   documentFooter?: unknown;
   quoteTerms?: Record<string, string>;
+  /** Shared Category + For taxonomy (also on business_profiles.quote_taxonomy). */
+  quoteTaxonomy?: unknown;
   sendSettings?: unknown;
   legacyCompany?: Record<string, unknown>;
 };

@@ -12,14 +12,12 @@ import { useLiveRefresh, invalidateAdminData, invalidateLiveData } from "@/hooks
 import {
   buildTerms,
   CATEGORIES,
-  CATEGORY_ENGAGEMENTS,
   computeTotals,
   DEFAULT_BUYBACK_LABEL,
   DEFAULT_COMPANY,
   DEFAULT_GST_NOTE,
   DEFAULT_SEND_SETTINGS,
   DEFAULT_WHATSAPP_MESSAGE,
-  engMeta,
   fillSendTemplate,
   getMissingRequiredFields,
   INDIAN_STATES,
@@ -36,7 +34,6 @@ import {
   showGstColumnsOf,
   snapshotOf,
   templateItems,
-  typeLabel,
   buildSavedQuoteListRow,
   exportSavedQuotationsExcel,
   exportSavedQuotationsPdf,
@@ -72,6 +69,15 @@ import {
 } from "@/lib/quotation-v1";
 import { fmtRelativeTime } from "@/lib/format";
 import { footerShowsSender, normalizeDocumentFooter } from "@/lib/document-footer";
+import {
+  defaultQuoteTaxonomy,
+  enabledQuoteCategories,
+  engagementsForCategory,
+  normalizeQuoteTaxonomy,
+  taxonomyEngMeta,
+  taxonomyTypeLabel,
+  type QuoteTaxonomy,
+} from "@/lib/ims/quote-taxonomy";
 import {
   resolveCorporateEmailMessage,
   type BusinessProfileSendSettings,
@@ -151,7 +157,12 @@ function userSenderContact(user: { phone?: string | null; email?: string } | nul
   };
 }
 
-function previewQuoteNo(q: QuotationV1, company: CompanyProfileV1, counters: Record<string, number>) {
+function previewQuoteNo(
+  q: QuotationV1,
+  company: CompanyProfileV1,
+  counters: Record<string, number>,
+  taxonomy: QuoteTaxonomy = defaultQuoteTaxonomy(),
+) {
   if (q.quoteNo) return q.quoteNo;
   const now = new Date();
   const yyyy = now.getFullYear();
@@ -160,7 +171,10 @@ function previewQuoteNo(q: QuotationV1, company: CompanyProfileV1, counters: Rec
   const nextSeq = (counters[key] || 0) + 1;
   const seq = String(nextSeq).padStart(4, "0");
   const p = (company.quotePrefix || "QT").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6) || "QT";
-  return `${p}-${CATEGORIES[q.category].code}/${engMeta(q.category, q.engagement).code}-${yyyy}/${mm}-${seq}`;
+  const catCode =
+    taxonomy.categories.find((c) => c.key === q.category)?.code ?? CATEGORIES[q.category].code;
+  const engCode = taxonomyEngMeta(taxonomy, q.category, q.engagement).code;
+  return `${p}-${catCode}/${engCode}-${yyyy}/${mm}-${seq}`;
 }
 
 export function QuotationGeneratorV1() {
@@ -211,6 +225,8 @@ export function QuotationGeneratorV1() {
   const sheetRef = useRef<HTMLDivElement>(null);
   const preparedBySeeded = useRef(false);
   const profileTermsRef = useRef<ProfileQuoteTerms>({});
+  const [quoteTaxonomy, setQuoteTaxonomy] = useState<QuoteTaxonomy>(() => defaultQuoteTaxonomy());
+  const quoteTaxonomyRef = useRef<QuoteTaxonomy>(defaultQuoteTaxonomy());
   /** Business Owner force-unlock of a saved quotation's signature, with the values to restore on cancel. */
   const [signatureForce, setSignatureForce] = useState<{
     quoteId: string;
@@ -346,6 +362,9 @@ export function QuotationGeneratorV1() {
       const prevTerms = profileTermsRef.current;
       const nextTerms: ProfileQuoteTerms = profile.quoteTerms ?? {};
       profileTermsRef.current = nextTerms;
+      const nextTax = normalizeQuoteTaxonomy(profile.quoteTaxonomy);
+      quoteTaxonomyRef.current = nextTax;
+      setQuoteTaxonomy(nextTax);
       // Swap in changed profile terms only on an unsaved draft whose notes haven't been edited.
       setCurrent((q) => {
         if (q.quoteNo || q.notes !== buildTerms(q.category, q.engagement, prevTerms)) return q;
@@ -393,8 +412,8 @@ export function QuotationGeneratorV1() {
       flash("This quotation is already saved/sent. Create a new one to change its type.", "err");
       return;
     }
-    const allowed = CATEGORY_ENGAGEMENTS[category];
-    const eng = allowed.includes(engagement) ? engagement : allowed[0];
+    const allowed = engagementsForCategory(quoteTaxonomyRef.current, category);
+    const eng = allowed.includes(engagement) ? engagement : allowed[0]!;
     setCurrent((q) => ({
       ...q,
       category,
@@ -437,8 +456,14 @@ export function QuotationGeneratorV1() {
         body: JSON.stringify({
           quotation: {
             ...payload,
-            _catCode: CATEGORIES[payload.category].code,
-            _engCode: engMeta(payload.category, payload.engagement).code,
+            _catCode:
+              quoteTaxonomyRef.current.categories.find((c) => c.key === payload.category)?.code ??
+              CATEGORIES[payload.category].code,
+            _engCode: taxonomyEngMeta(
+              quoteTaxonomyRef.current,
+              payload.category,
+              payload.engagement,
+            ).code,
           },
           grandTotal: computeTotals(payload, company).grand,
           historyAction,
@@ -603,7 +628,12 @@ export function QuotationGeneratorV1() {
     const placeholders: Record<string, string> = {
       customerName: q.customer.name || "Customer",
       quoteNo: q.quoteNo || "",
-      typeLabel: typeLabel(q),
+      typeLabel: taxonomyTypeLabel(
+        quoteTaxonomyRef.current,
+        q.category,
+        q.engagement,
+        q.categoryCustomLabel,
+      ),
       date: q.date,
       validTill: q.validTill,
       grandTotal: money(t.grand),
@@ -1143,7 +1173,7 @@ export function QuotationGeneratorV1() {
 
             <div className="qgv1-compose-bar" aria-label="Quote summary">
               <span className="qgv1-compose-bar-no mono" title="Quotation number">
-                {previewQuoteNo(current, company, {})}
+                {previewQuoteNo(current, company, {}, quoteTaxonomy)}
               </span>
               <span className="qgv1-compose-bar-total">₹{money(totals.grand)}</span>
               <span className={`qgv1-compose-bar-status is-${current.status}`}>{current.status}</span>
@@ -1169,9 +1199,9 @@ export function QuotationGeneratorV1() {
                     value={current.category}
                     onChange={(e) => switchType(e.target.value as CategoryKey, current.engagement)}
                   >
-                    {(Object.keys(CATEGORIES) as CategoryKey[]).map((k) => (
-                      <option key={k} value={k}>
-                        {CATEGORIES[k].label}
+                    {enabledQuoteCategories(quoteTaxonomy).map((c) => (
+                      <option key={c.key} value={c.key}>
+                        {c.label}
                       </option>
                     ))}
                   </select>
@@ -1190,14 +1220,14 @@ export function QuotationGeneratorV1() {
                 <div className="qgv1-compose-engagements">
                   <span className="qgv1-compose-engagements-label">For *</span>
                   <div className="qgv1-compose-engagements-row" role="group" aria-label="Engagement type">
-                    {CATEGORY_ENGAGEMENTS[current.category].map((k) => (
+                    {engagementsForCategory(quoteTaxonomy, current.category).map((k) => (
                       <button
                         key={k}
                         type="button"
                         className={`qgv1-eng-chip ${current.engagement === k ? "is-on" : ""}`}
                         onClick={() => switchType(current.category, k)}
                       >
-                        {engMeta(current.category, k).label}
+                        {taxonomyEngMeta(quoteTaxonomy, current.category, k).label}
                       </button>
                     ))}
                   </div>

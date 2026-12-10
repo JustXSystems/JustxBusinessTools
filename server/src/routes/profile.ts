@@ -66,8 +66,12 @@ import {
   type HomeHeroCardSettings,
 } from "../lib/home-hero-card.js";
 import {
+  ensureProfileTaxonomySeeded,
   ensureQuoteTermsColumns,
+  mirrorQuoteTaxonomyToIms,
+  normalizeProfileQuoteTaxonomy,
   normalizeQuoteTerms,
+  serializeQuoteTaxonomy,
   serializeQuoteTerms,
 } from "../lib/profile-terms.js";
 import { getActiveOrgId, getActiveProfileId, getActiveUserId } from "../lib/request-context.js";
@@ -103,6 +107,7 @@ type ProfileRow = {
   bank_upi: string | null;
   terms: string | null;
   quote_terms?: unknown;
+  quote_taxonomy?: unknown;
   document_accent_color?: string | null;
   document_text_tone?: string | null;
   document_footer?: unknown;
@@ -196,6 +201,7 @@ function toApi(
     bankUpi: row.bank_upi,
     terms: row.terms,
     quoteTerms: normalizeQuoteTerms(row.quote_terms),
+    quoteTaxonomy: normalizeProfileQuoteTaxonomy(row.quote_taxonomy),
     documentAccentColor: normalizeDocumentAccentColor(row.document_accent_color),
     documentTextTone: normalizeDocumentTextTone(row.document_text_tone),
     documentFooter: normalizeDocumentFooter(row.document_footer),
@@ -296,6 +302,7 @@ async function maybeMigrateLegacySendSettings(profileId: number, current: unknow
 router.get("/", async (_req, res) => {
   await ensureProfileExtras();
   const profileId = getActiveProfileId();
+  await ensureProfileTaxonomySeeded(profileId);
   const [rows] = await pool.query("SELECT * FROM business_profiles WHERE id = :id", {
     id: profileId,
   });
@@ -323,6 +330,7 @@ router.get("/", async (_req, res) => {
 router.put("/", requireWriteAccess, requireBusinessProfileOwner, async (req, res) => {
   await ensureProfileExtras();
   const profileId = getActiveProfileId();
+  await ensureProfileTaxonomySeeded(profileId);
   const body = req.body ?? {};
   const businessName = String(body.businessName ?? "").trim();
   const gstinRaw = body.gstin ? normalizeGstin(body.gstin) : "";
@@ -419,6 +427,8 @@ router.put("/", requireWriteAccess, requireBusinessProfileOwner, async (req, res
 
   const quoteTerms =
     body.quoteTerms === undefined ? undefined : serializeQuoteTerms(body.quoteTerms);
+  const quoteTaxonomy =
+    body.quoteTaxonomy === undefined ? undefined : serializeQuoteTaxonomy(body.quoteTaxonomy);
 
   const documentAccentColor =
     body.documentAccentColor !== undefined
@@ -502,6 +512,7 @@ router.put("/", requireWriteAccess, requireBusinessProfileOwner, async (req, res
       terms = :terms,
       send_settings = :sendSettings
       ${quoteTerms !== undefined ? ", quote_terms = :quoteTerms, amc_terms = NULL" : ""}
+      ${quoteTaxonomy !== undefined ? ", quote_taxonomy = :quoteTaxonomy" : ""}
       ${documentAccentColor !== undefined ? ", document_accent_color = :documentAccentColor" : ""}
       ${documentTextTone !== undefined ? ", document_text_tone = :documentTextTone" : ""}
       ${documentFooter !== undefined ? ", document_footer = :documentFooter" : ""}
@@ -512,7 +523,8 @@ router.put("/", requireWriteAccess, requireBusinessProfileOwner, async (req, res
         flashDisplay !== undefined ||
         pageLayout !== undefined ||
         navLauncher !== undefined ||
-        homeHeroCard !== undefined
+        homeHeroCard !== undefined ||
+        quoteTaxonomy !== undefined
           ? ", config_version = config_version + 1"
           : ""
       }
@@ -553,6 +565,7 @@ router.put("/", requireWriteAccess, requireBusinessProfileOwner, async (req, res
       terms: body.terms || null,
       sendSettings: JSON.stringify(sendSettings),
       ...(quoteTerms !== undefined ? { quoteTerms } : {}),
+      ...(quoteTaxonomy !== undefined ? { quoteTaxonomy } : {}),
       ...(documentAccentColor !== undefined ? { documentAccentColor } : {}),
       ...(documentTextTone !== undefined ? { documentTextTone } : {}),
       ...(documentFooter !== undefined ? { documentFooter } : {}),
@@ -590,6 +603,11 @@ router.put("/", requireWriteAccess, requireBusinessProfileOwner, async (req, res
         phone: body.phone ? String(body.phone).trim() || null : null,
       },
     );
+  }
+
+  // Keep IMS Settings quoteSettings.taxonomy in sync (same DB source for all consumers).
+  if (quoteTaxonomy !== undefined) {
+    await mirrorQuoteTaxonomyToIms(profileId, JSON.parse(quoteTaxonomy));
   }
 
   const [rows] = await pool.query("SELECT * FROM business_profiles WHERE id = :id", {

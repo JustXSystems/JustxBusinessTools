@@ -230,3 +230,10 @@ export function taxonomyTypeLabel(
   }
   return catalogTypeLabel({ category: cat, engagement: eng, categoryCustomLabel });
 }
+
+/** True when taxonomy differs from built-in defaults (profile badge / empty omit). */
+export function isCustomQuoteTaxonomy(raw: unknown): boolean {
+  const tax = normalizeQuoteTaxonomy(raw);
+  const def = defaultQuoteTaxonomy();
+  return JSON.stringify(tax) !== JSON.stringify(def);
+}

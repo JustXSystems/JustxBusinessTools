@@ -73,7 +73,7 @@ Purchasing **Suppliers & Customers** stays the operational party book for suppli
 
 ### 3.6 Service
 - Extend `ims_tickets` with: `party_id`, `contact_id`, `channel` (whatsapp/phone/email/portal/walk_in), `sla_due_at`, `ticket_kind` (`internal` \| `customer`), **`engagement`** (For).
-- Customer tickets use the same **Category + For (Engagement)** taxonomy as Quotations / Enquiries (`solar|ups|battery|inverter|other` × `amc|srv|pm|…`), managed in **IMS Settings → Quotations**.
+- Customer tickets use the same **Category + For (Engagement)** taxonomy as Quotations / Enquiries (`solar|ups|battery|inverter|other` × `amc|srv|pm|…`), managed in **Business Profile** and **IMS Settings → Quotations** (shared `quote_taxonomy`).
 - CRM **Service** module lists customer tickets; System Help Desk keeps internal/FAQ categories.
 
 ### 3.7 Automation
@@ -199,7 +199,7 @@ Entire CRM suite is configurable via `moduleConfigs.crm` (Settings → **CRM** t
 
 Nav modules honor these flags via `when` predicates. Runtime Mark Won, Action Desk hot deals, Customer 360 lifecycle, and service SLA read the same config.
 
-**Shared Category + For:** IMS Settings → Quotations holds `quoteSettings.taxonomy` (enable/rename categories, For matrix). Consumed by Quotations, Enquiries, and CRM Service. Business Profile keeps letterhead + terms text only.
+**Shared Category + For:** Canonical store is `business_profiles.quote_taxonomy` (also mirrored into IMS `quoteSettings.taxonomy`). Editable in **Business Profile** (`/jbt/profile`) and **IMS Settings → Quotations**. Consumed by Quotation V1, IMS Quotations, Enquiries, and CRM Service. Business Profile still holds letterhead + per-For terms text.
 
 ---
 

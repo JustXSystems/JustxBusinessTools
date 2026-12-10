@@ -36,6 +36,11 @@ import { useToolEntitlement } from "@/hooks/useToolEntitlement";
 import type { ToolDefinition } from "@/config/tools.config";
 import { mergedHomeTools } from "@/lib/dynamic-tools";
 import { countCustomQuoteTerms, QuoteTermsPanel } from "@/components/profile/QuoteTermsPanel";
+import {
+  countCustomQuoteTaxonomy,
+  QuoteTaxonomyEditor,
+} from "@/components/quote/QuoteTaxonomyEditor";
+import { defaultQuoteTaxonomy, normalizeQuoteTaxonomy } from "@/lib/ims/quote-taxonomy";
 import { DownloadFolderPanel } from "@/components/profile/DownloadFolderPanel";
 import { ChangePasswordPanel } from "@/components/profile/ChangePasswordPanel";
 import { MfaSettingsPanel } from "@/components/profile/MfaSettingsPanel";
@@ -94,7 +99,7 @@ const TAB_SECTIONS: Record<ProfileTab, string[]> = {
   delivery: ["delivery"],
   tools: ["homeTools"],
   team: ["team"],
-  legal: ["bank", "terms", "quoteTerms"],
+  legal: ["bank", "terms", "quoteTaxonomy", "quoteTerms"],
 };
 
 export default function ProfilePage() {
@@ -128,6 +133,7 @@ export default function ProfilePage() {
   );
   const activeSections = TAB_SECTIONS[activeTab];
   const quoteTermsCustomCount = countCustomQuoteTerms(profile.quoteTerms);
+  const quoteTaxonomyCustom = countCustomQuoteTaxonomy(profile.quoteTaxonomy);
   const allActiveOpen = activeSections.every((id) => openSections[id]);
 
   useEffect(() => {
@@ -182,6 +188,7 @@ export default function ProfilePage() {
         setProfile({
           ...EMPTY_PROFILE,
           ...p,
+          quoteTaxonomy: normalizeQuoteTaxonomy(p.quoteTaxonomy),
           documentAccentColor: normalizeDocumentAccentColor(p.documentAccentColor),
           documentTextTone: normalizeDocumentTextTone(p.documentTextTone),
           documentFooter: normalizeDocumentFooter(p.documentFooter),
@@ -253,6 +260,7 @@ export default function ProfilePage() {
         ...profile,
         // Personal accounts may self-serve a valid GSTIN to unlock Business Profile tabs.
         gstin: profile.gstin ?? "",
+        quoteTaxonomy: normalizeQuoteTaxonomy(profile.quoteTaxonomy),
         documentAccentColor: normalizeDocumentAccentColor(profile.documentAccentColor),
         documentTextTone: normalizeDocumentTextTone(profile.documentTextTone),
         documentFooter: normalizeDocumentFooter(profile.documentFooter),
@@ -278,6 +286,7 @@ export default function ProfilePage() {
       setProfile({
         ...EMPTY_PROFILE,
         ...saved,
+        quoteTaxonomy: normalizeQuoteTaxonomy(saved.quoteTaxonomy),
         documentAccentColor: normalizeDocumentAccentColor(saved.documentAccentColor),
         documentTextTone: normalizeDocumentTextTone(saved.documentTextTone),
         documentFooter: normalizeDocumentFooter(saved.documentFooter),
@@ -1058,6 +1067,22 @@ export default function ProfilePage() {
             onChange={(e) => setProfile({ ...profile, terms: e.target.value })}
           />
         </label>
+      </CollapsibleSection>
+
+      <CollapsibleSection
+        {...sectionProps("quoteTaxonomy")}
+        title="Quotation Category & For"
+        hint="Shared with IMS Settings, Quotation V1, Enquiries, CRM Service"
+        badge={quoteTaxonomyCustom ? "customised" : undefined}
+        badgeTone="accent"
+      >
+        <QuoteTaxonomyEditor
+          value={profile.quoteTaxonomy ?? defaultQuoteTaxonomy()}
+          disabled={!canEdit}
+          onChange={(quoteTaxonomy) =>
+            setProfile({ ...profile, quoteTaxonomy: normalizeQuoteTaxonomy(quoteTaxonomy) })
+          }
+        />
       </CollapsibleSection>
 
       <CollapsibleSection
