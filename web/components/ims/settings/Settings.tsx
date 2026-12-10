@@ -9,7 +9,7 @@ import { WorkspaceWidthSettingsCard } from "@/components/layout/WorkspaceWidthSe
 import type { ImsSettings, ImsSettingsMeta } from "@/lib/ims/api";
 import { withBomPaperSettingsDefaults } from "@/lib/ims/bom-paper";
 import { PREFIX_FIELDS, PREFIX_RE, diffSettings, isValidGstin, settingsApi, unknownPlaceholders, withOpsSettingsDefaults, type SettingsPatch } from "@/lib/ims/settings";
-import { Loaded, PageHeader, Stack, SubTabs, useIms, useImsAction, useImsData } from "../core";
+import { Loaded, PageHeader, Stack, useIms, useImsAction, useImsData } from "../core";
 import { CatalogTab, PermissionsTab } from "./AccessTabs";
 import { BomSettingsTab } from "./BomSettingsTab";
 import { CrmSettingsTab } from "./CrmSettingsTab";
@@ -23,6 +23,7 @@ import type { SetDraft, SettingsErrors } from "./parts";
 import { RemindersTab } from "./RemindersTab";
 import { PricingFieldsTab } from "./PricingFieldsTab";
 import { SalesBillingTab } from "./SalesBillingTab";
+import { SettingsTabRail } from "./SettingsTabRail";
 import { TeamTab } from "./TeamTab";
 
 type Tab =
@@ -44,24 +45,24 @@ type Tab =
   | "footer"
   | "data";
 
-const TABS: ReadonlyArray<{ value: Tab; label: string }> = [
-  { value: "business", label: "Business" },
-  { value: "documents", label: "Documents & numbering" },
-  { value: "sales", label: "Sales & Billing" },
-  { value: "pricing", label: "Price lists & fields" },
-  { value: "inventory", label: "Inventory & Purchasing" },
-  { value: "bom", label: "BOM" },
-  { value: "enquiries", label: "Enquiries" },
-  { value: "crm", label: "CRM" },
-  { value: "operations", label: "Operations & Support" },
-  { value: "reminders", label: "Reminders & Audit" },
-  { value: "team", label: "Team & access" },
-  { value: "permissions", label: "Role permissions" },
-  { value: "catalog", label: "Catalog lists" },
-  { value: "map", label: "Field map" },
-  { value: "navigation", label: "Layout & navigation" },
-  { value: "footer", label: "Footer & Clock" },
-  { value: "data", label: "Data" },
+const TABS: ReadonlyArray<{ value: Tab; label: string; group: string }> = [
+  { value: "business", label: "Business", group: "General" },
+  { value: "documents", label: "Documents & numbering", group: "General" },
+  { value: "sales", label: "Sales & Billing", group: "Commerce" },
+  { value: "pricing", label: "Price lists & fields", group: "Commerce" },
+  { value: "inventory", label: "Inventory & Purchasing", group: "Commerce" },
+  { value: "bom", label: "BOM", group: "Commerce" },
+  { value: "enquiries", label: "Enquiries", group: "Commerce" },
+  { value: "crm", label: "CRM", group: "Commerce" },
+  { value: "operations", label: "Operations & Support", group: "Operations" },
+  { value: "reminders", label: "Reminders & Audit", group: "Operations" },
+  { value: "team", label: "Team & access", group: "Access" },
+  { value: "permissions", label: "Role permissions", group: "Access" },
+  { value: "catalog", label: "Catalog lists", group: "Access" },
+  { value: "map", label: "Field map", group: "Workspace" },
+  { value: "navigation", label: "Layout & navigation", group: "Workspace" },
+  { value: "footer", label: "Footer & Clock", group: "Workspace" },
+  { value: "data", label: "Data", group: "Workspace" },
 ];
 
 const SAVE_KEYS: ReadonlyArray<keyof SettingsPatch> = [
@@ -399,7 +400,7 @@ function SettingsEditor({ meta, initialTab }: { meta: ImsSettingsMeta; initialTa
         </Alert>
       ) : null}
 
-      <SubTabs<Tab> value={tab} onChange={setTab} label="Settings sections" options={TABS} />
+      <SettingsTabRail<Tab> value={tab} onChange={setTab} label="Settings sections" options={TABS} />
 
       <div>
         {tab === "business" ? (
