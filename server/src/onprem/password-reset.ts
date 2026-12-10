@@ -12,6 +12,8 @@ import { writeOnPremAudit } from "./services.js";
  * On-Premise password recovery.
  *
  *  - Self-service:  /login/forgot -> emailed one-time link (30 min) -> /login/reset#token=...
+ *  - No SMTP yet:   /login/forgot returns a one-time `resetPath` so the browser can continue
+ *                   straight to /login/reset (LAN / first-boot recovery until Email is configured).
  *  - Admin-issued:  Owner/Admin creates a link for a user (24 h) and hands it over or emails it.
  *  - Operator CLI:  `npm run onprem:reset-password` prints a link when nobody can sign in at all.
  *
@@ -27,7 +29,7 @@ const MAX_REQUESTS_PER_HOUR = 5;
 const MAX_FAILED_MFA_ATTEMPTS = 5;
 const TOKEN_PREFIX = "jbtpr_";
 
-export type ResetChannel = "email" | "admin" | "cli";
+export type ResetChannel = "email" | "admin" | "cli" | "direct";
 
 const COMMON_PASSWORDS = new Set([
   "password", "password1", "password12", "password123", "passw0rd", "p@ssw0rd", "p@ssword", "12345678", "123456789",
@@ -250,10 +252,41 @@ export function createPasswordResetRouter(deps: PasswordResetDeps): { router: Ro
       deps.isEmailConfigured().catch(() => false),
       deps.isSsoOnly().catch(() => false),
     ]);
-    res.json({ emailEnabled, ssoOnly, minLength: PASSWORD_MIN_LENGTH, maxLength: PASSWORD_MAX_LENGTH });
+    res.json({
+      emailEnabled,
+      /** When SMTP is not configured, Forgot password may return a one-time resetPath for local accounts. */
+      directResetEnabled: !emailEnabled,
+      ssoOnly,
+      minLength: PASSWORD_MIN_LENGTH,
+      maxLength: PASSWORD_MAX_LENGTH,
+    });
   });
 
   const RequestSchema = z.object({ email: z.string().trim().email().max(190) });
+
+  async function loadEligibleLocalUser(email: string): Promise<RowDataPacket | null> {
+    const [rows] = await db.query<RowDataPacket[]>(
+      `SELECT id, email, name, active, auth_source, is_local_admin, password_hash
+       FROM onprem_users WHERE email = :email LIMIT 1`,
+      { email },
+    );
+    const user = Array.isArray(rows) ? rows[0] : null;
+    if (!user || Number(user.active) !== 1 || String(user.auth_source || "local") !== "local") return null;
+    if ((await deps.isSsoOnly()) && Number(user.is_local_admin ?? 0) !== 1) return null;
+    return user;
+  }
+
+  async function isThrottled(userId: number): Promise<boolean> {
+    const [throttleRows] = await db.query<RowDataPacket[]>(
+      `SELECT COUNT(*) AS hourly,
+              COALESCE(SUM(created_at > DATE_SUB(CURRENT_TIMESTAMP, INTERVAL :coolSec SECOND)), 0) AS recent
+       FROM onprem_password_resets
+       WHERE user_id = :userId AND created_at > DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 1 HOUR)`,
+      { userId, coolSec: RESEND_COOLDOWN_MS / 1000 },
+    );
+    const t = Array.isArray(throttleRows) ? throttleRows[0] : null;
+    return Number(t?.recent ?? 0) > 0 || Number(t?.hourly ?? 0) >= MAX_REQUESTS_PER_HOUR;
+  }
 
   router.post("/request", requestLimiter, requestEmailLimiter, async (req, res) => {
     const parsed = RequestSchema.safeParse(req.body ?? {});
@@ -263,27 +296,54 @@ export function createPasswordResetRouter(deps: PasswordResetDeps): { router: Ro
     }
     const email = parsed.data.email.toLowerCase();
     const ip = clientIp(req);
+    const emailConfigured = await deps.isEmailConfigured().catch(() => false);
 
-    // Same answer whether or not the account exists, and the work happens after we reply (no timing oracle).
+    // First-boot / no-SMTP path: issue a one-time link in the JSON response so the UI can
+    // forward straight to /login/reset. Prefer configuring Email in Admin Console for production.
+    if (!emailConfigured) {
+      const user = await loadEligibleLocalUser(email);
+      if (!user) {
+        await writeOnPremAudit(db, {
+          tenantId: 0, userId: null, actorEmail: email, action: "onprem.password_reset.requested_ineligible",
+          entityType: "onprem_users", entityId: "-", ip,
+        });
+        res.status(202).json({
+          ok: true,
+          delivery: "none",
+          message: "If an account with that email can be reset, you can continue from here. Otherwise ask an administrator.",
+        });
+        return;
+      }
+      const userId = Number(user.id);
+      if (await isThrottled(userId)) {
+        res.status(429).json({ error: "Too many reset attempts. Please wait a minute and try again." });
+        return;
+      }
+      const { token } = await issueResetToken(db, { userId, channel: "direct", ttlMs: RESET_SELF_TTL_MS, ip });
+      await writeOnPremAudit(db, {
+        tenantId: 0, userId, actorEmail: email, action: "onprem.password_reset.issued_direct",
+        entityType: "onprem_users", entityId: String(userId), ip,
+      });
+      res.status(202).json({
+        ok: true,
+        delivery: "direct",
+        resetPath: resetPathFor(token),
+        message: "Continue to choose a new password. This link expires in 30 minutes and works once.",
+      });
+      return;
+    }
+
+    // SMTP configured: same answer whether or not the account exists; mail work happens after reply.
     res.status(202).json({
       ok: true,
+      delivery: "email",
       message: "If an account with that email can be reset, a secure link is on its way. It expires in 30 minutes.",
     });
 
     track(
       (async () => {
-        const [rows] = await db.query<RowDataPacket[]>(
-          `SELECT id, email, name, active, auth_source, is_local_admin, password_hash
-           FROM onprem_users WHERE email = :email LIMIT 1`,
-          { email },
-        );
-        const user = Array.isArray(rows) ? rows[0] : null;
-        const eligible =
-          user &&
-          Number(user.active) === 1 &&
-          String(user.auth_source || "local") === "local" &&
-          (!(await deps.isSsoOnly()) || Number(user.is_local_admin ?? 0) === 1);
-        if (!user || !eligible) {
+        const user = await loadEligibleLocalUser(email);
+        if (!user) {
           await writeOnPremAudit(db, {
             tenantId: 0, userId: null, actorEmail: email, action: "onprem.password_reset.requested_ineligible",
             entityType: "onprem_users", entityId: "-", ip,
@@ -291,13 +351,6 @@ export function createPasswordResetRouter(deps: PasswordResetDeps): { router: Ro
           return;
         }
         const userId = Number(user.id);
-        if (!(await deps.isEmailConfigured())) {
-          await writeOnPremAudit(db, {
-            tenantId: 0, userId, actorEmail: email, action: "onprem.password_reset.requested_no_email_channel",
-            entityType: "onprem_users", entityId: String(userId), ip,
-          });
-          return;
-        }
         const base = baseUrl();
         if (!base) {
           await writeOnPremAudit(db, {
@@ -307,19 +360,10 @@ export function createPasswordResetRouter(deps: PasswordResetDeps): { router: Ro
           });
           return;
         }
-        // Throttle: one link per minute and at most MAX_REQUESTS_PER_HOUR per hour per account.
-        const [throttleRows] = await db.query<RowDataPacket[]>(
-          `SELECT COUNT(*) AS hourly,
-                  COALESCE(SUM(created_at > DATE_SUB(CURRENT_TIMESTAMP, INTERVAL :coolSec SECOND)), 0) AS recent
-           FROM onprem_password_resets
-           WHERE user_id = :userId AND created_at > DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 1 HOUR)`,
-          { userId, coolSec: RESEND_COOLDOWN_MS / 1000 },
-        );
-        const t = Array.isArray(throttleRows) ? throttleRows[0] : null;
-        if (Number(t?.recent ?? 0) > 0 || Number(t?.hourly ?? 0) >= MAX_REQUESTS_PER_HOUR) return;
+        if (await isThrottled(userId)) return;
 
         const { token } = await issueResetToken(db, { userId, channel: "email", ttlMs: RESET_SELF_TTL_MS, ip });
-        const org = await deps.organizationName().catch(() => "") || "Justxsystems ERP";
+        const org = (await deps.organizationName().catch(() => "")) || "Justxsystems ERP";
         const mail = renderResetEmail({
           org,
           name: user.name == null ? null : String(user.name),

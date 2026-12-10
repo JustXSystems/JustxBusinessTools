@@ -140,11 +140,13 @@ Platform admins set IMS / BOS / Suite monthly and yearly list prices, plus optio
 - Support retainer and one-time services (install / migration / SSO / training) stay optional add-ons, separate from the license.
 
 ### Password Recovery (Forgot Password)
-Local accounts can recover access three ways. SSO accounts reset their password at your identity provider.
+Local accounts can recover access these ways. SSO accounts reset their password at your identity provider.
 
-1. **Self-service email link.** Users click **Forgot password?** on the sign-in page. This needs Email configured (SMTP or relay webhook) and `ONPREM_PUBLIC_URL` set to the address users open. The link is valid for 30 minutes, works once, and signs the user out of every device when used. Accounts with an authenticator app must also enter a code. The response never reveals whether an email exists.
+1. **Forgot password (no Docker).** Users click **Forgot password?** on the sign-in page and enter their email.
+   - **Email not configured yet:** the server returns a one-time link and the browser opens **Choose a new password** immediately (useful for first boot / LAN). Prefer configuring Email for production.
+   - **Email configured:** a 30-minute link is emailed. `ONPREM_PUBLIC_URL` must match the address users open. The emailed response never reveals whether an address exists. Accounts with an authenticator app must also enter a code.
 2. **Admin-issued link.** In **Admin Console → Users & Branches**, an Owner or Admin chooses **Reset password** on a user. The one-time link (24 hours) can be copied or emailed. Only Owners can reset Admin, Owner or break-glass accounts.
-3. **Server operator (nobody can sign in).** On the host run:
+3. **Server operator (optional break-glass).** On the host run:
    ```
    # Local host helper (detects/starts the stack, verifies the token, opens the reset page):
    npm run onprem:reset-password:open -- --email you@company.com

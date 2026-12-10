@@ -253,10 +253,11 @@ describe("password reset API", () => {
   it("reports whether email recovery is available", async () => {
     const res = await fetch(`${url}/pr/options`);
     const json = (await res.json()) as Record<string, any>;
-    expect(json).toMatchObject({ emailEnabled: true, ssoOnly: false, minLength: 8 });
+    expect(json).toMatchObject({ emailEnabled: true, directResetEnabled: false, ssoOnly: false, minLength: 8 });
     emailConfigured = false;
     const again = (await (await fetch(`${url}/pr/options`)).json()) as Record<string, any>;
     expect(again.emailEnabled).toBe(false);
+    expect(again.directResetEnabled).toBe(true);
   });
 
   it("emails a single-use link and completes the reset end to end", async () => {
@@ -311,12 +312,27 @@ describe("password reset API", () => {
     expect(sent).toHaveLength(1); // only the real account
   });
 
-  it("does not email when email is not configured, or when SSO-only hides non-break-glass users", async () => {
+  it("issues a direct resetPath when email is not configured, and hides non-break-glass users in SSO-only mode", async () => {
     const u = addUser(fake.state);
     emailConfigured = false;
-    expect((await request(u.email)).status).toBe(202);
+    const direct = await request(u.email);
+    expect(direct.status).toBe(202);
+    expect(direct.body.delivery).toBe("direct");
+    expect(String(direct.body.resetPath)).toMatch(/^\/login\/reset#token=jbtpr_/);
     expect(sent).toHaveLength(0);
-    expect(fake.state.resets).toHaveLength(0);
+    expect(fake.state.resets).toHaveLength(1);
+    expect(fake.state.resets[0]!.channel).toBe("direct");
+    expect(fake.state.audit).toContain("onprem.password_reset.issued_direct");
+
+    const token = decodeURIComponent(String(direct.body.resetPath).split("#token=")[1]!);
+    const valid = await post("/pr/validate", { token });
+    expect(valid.status).toBe(200);
+    expect(valid.body.valid).toBe(true);
+
+    const nobody = await request("nobody@acme.test");
+    expect(nobody.status).toBe(202);
+    expect(nobody.body.delivery).toBe("none");
+    expect(nobody.body.resetPath).toBeUndefined();
 
     emailConfigured = true;
     ssoOnly = true;

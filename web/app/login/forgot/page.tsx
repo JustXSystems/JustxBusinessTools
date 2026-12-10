@@ -7,21 +7,19 @@ import { PasswordResetShell, PrOrb } from "@/components/auth/PasswordResetShell"
 import { apiUrl } from "@/lib/api-base";
 import { isOnPremDeployment } from "@/lib/deployment-mode";
 
-type Options = { emailEnabled: boolean; ssoOnly: boolean };
-type View = "loading" | "form" | "sent" | "manual" | "unavailable";
+type Options = { emailEnabled: boolean; directResetEnabled?: boolean; ssoOnly: boolean };
+type View = "loading" | "form" | "sent" | "unavailable" | "none";
 
 const RESEND_SECONDS = 60;
-const CLI_BASE = "docker compose exec api npm run onprem:reset-password";
 
 export default function ForgotPasswordPage() {
   const onPrem = isOnPremDeployment();
   const [view, setView] = useState<View>("loading");
-  const [options, setOptions] = useState<Options>({ emailEnabled: false, ssoOnly: false });
+  const [options, setOptions] = useState<Options>({ emailEnabled: false, directResetEnabled: true, ssoOnly: false });
   const [email, setEmail] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [cooldown, setCooldown] = useState(0);
-  const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
@@ -37,11 +35,18 @@ export default function ForgotPasswordPage() {
       .then((r) => (r.ok ? (r.json() as Promise<Options>) : Promise.reject(new Error("options"))))
       .then((o) => {
         if (!alive) return;
-        setOptions(o);
-        setView(o.emailEnabled ? "form" : "manual");
+        setOptions({
+          emailEnabled: Boolean(o.emailEnabled),
+          directResetEnabled: o.directResetEnabled ?? !o.emailEnabled,
+          ssoOnly: Boolean(o.ssoOnly),
+        });
+        setView("form");
       })
       .catch(() => {
-        if (alive) setView("manual");
+        if (alive) {
+          setOptions({ emailEnabled: false, directResetEnabled: true, ssoOnly: false });
+          setView("form");
+        }
       });
     return () => {
       alive = false;
@@ -61,9 +66,12 @@ export default function ForgotPasswordPage() {
       });
     }, 1000);
   }, []);
-  useEffect(() => () => {
-    if (timer.current) clearInterval(timer.current);
-  }, []);
+  useEffect(
+    () => () => {
+      if (timer.current) clearInterval(timer.current);
+    },
+    [],
+  );
 
   async function submit(e?: React.FormEvent) {
     e?.preventDefault();
@@ -78,17 +86,29 @@ export default function ForgotPasswordPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: value }),
       });
-      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        delivery?: "email" | "direct" | "none";
+        resetPath?: string;
+      };
+      if (res.status === 429) {
+        setError("Too many attempts. Please wait a few minutes and try again.");
+        return;
+      }
+      if (res.status === 202 && data.delivery === "direct" && typeof data.resetPath === "string" && data.resetPath.startsWith("/login/reset#")) {
+        window.location.assign(data.resetPath);
+        return;
+      }
+      if (res.status === 202 && data.delivery === "none") {
+        setView("none");
+        return;
+      }
       if (res.status === 202) {
         setView("sent");
         startCooldown();
         return;
       }
-      setError(
-        res.status === 429
-          ? "Too many attempts. Please wait a few minutes and try again."
-          : data.error || "We could not start the reset. Please try again.",
-      );
+      setError(data.error || "We could not start the reset. Please try again.");
     } catch {
       setError("Cannot reach the server. Check your connection and try again.");
     } finally {
@@ -96,18 +116,8 @@ export default function ForgotPasswordPage() {
     }
   }
 
-  const cliCommand = `${CLI_BASE} -- --email ${email.trim() || "you@company.com"}`;
-  async function copyCommand() {
-    try {
-      await navigator.clipboard.writeText(cliCommand);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      setCopied(false);
-    }
-  }
-
-  const steps = ["Your email", "Check inbox", "New password"];
+  const direct = Boolean(options.directResetEnabled) && !options.emailEnabled;
+  const steps = direct ? ["Your email", "New password", "Done"] : ["Your email", "Check inbox", "New password"];
   const backToSignIn = (
     <Link href="/login" className="bos-btn bos-btn-ghost bos-btn-block">
       Back to sign in
@@ -115,11 +125,7 @@ export default function ForgotPasswordPage() {
   );
 
   return (
-    <PasswordResetShell
-      title="Reset password"
-      steps={steps}
-      activeStep={view === "sent" ? 1 : 0}
-    >
+    <PasswordResetShell title="Reset password" steps={steps} activeStep={view === "sent" || view === "none" ? 1 : 0}>
       {view === "loading" ? (
         <div className="pr-head">
           <PrOrb icon="lock" spin />
@@ -143,7 +149,11 @@ export default function ForgotPasswordPage() {
           <div className="pr-head">
             <PrOrb icon="lock" />
             <h2>Forgot your password?</h2>
-            <p>Enter your work email. If it matches an account, we will send a secure link to choose a new password.</p>
+            <p>
+              {direct
+                ? "Enter your work email. We will open a secure page so you can choose a new password."
+                : "Enter your work email. If it matches an account, we will send a secure link to choose a new password."}
+            </p>
           </div>
           <Field label="Work email">
             {({ id, describedBy, invalid }) => (
@@ -164,13 +174,16 @@ export default function ForgotPasswordPage() {
               />
             )}
           </Field>
-          {error ? <Alert tone="coral" title="Could not send link">{error}</Alert> : null}
+          {error ? <Alert tone="coral" title="Could not start reset">{error}</Alert> : null}
           <div className="pr-actions">
             <Button type="submit" variant="primary" block disabled={busy || !email.trim()}>
-              {busy ? "Sending…" : "Email me a reset link"}
+              {busy ? "Working…" : direct ? "Continue to reset" : "Email me a reset link"}
             </Button>
             {backToSignIn}
           </div>
+          {direct ? (
+            <p className="pr-hint">Tip: configure Email in the Admin Console to send reset links by inbox instead.</p>
+          ) : null}
           {options.ssoOnly ? (
             <p className="pr-hint">Your organization uses single sign-on. Only break-glass local admins can reset here.</p>
           ) : null}
@@ -211,45 +224,29 @@ export default function ForgotPasswordPage() {
         </>
       ) : null}
 
-      {view === "manual" ? (
+      {view === "none" ? (
         <>
           <div className="pr-head">
-            <PrOrb tone="amber" icon="settings" />
-            <h2>Ask your administrator</h2>
-            <p>Email delivery is not set up on this server, so we cannot send a link automatically. Pick whichever applies:</p>
+            <PrOrb tone="amber" icon="alert" />
+            <h2>We could not start a reset</h2>
+            <p>
+              That address may not match a local account on this server, or it may use single sign-on. Ask an Owner or Admin
+              for a reset link from <b>Admin Console → Users &amp; Branches</b>.
+            </p>
           </div>
-          <ul className="pr-list">
-            <li>
-              <b>Have an admin?</b> An Owner or Admin opens <b>Admin Console &rarr; Users &amp; Branches</b> and chooses{" "}
-              <b>Reset password</b> to get a one-time link for you.
-            </li>
-            <li>
-              <b>You manage this server?</b> Run this on the host to print a 30-minute link:
-            </li>
-          </ul>
-          <div className="pr-code">
-            <code>{cliCommand}</code>
-            <Button size="sm" variant="secondary" onClick={() => void copyCommand()}>
-              {copied ? "Copied" : "Copy"}
+          <div className="pr-actions">
+            <Button
+              variant="secondary"
+              block
+              onClick={() => {
+                setView("form");
+                setError("");
+              }}
+            >
+              Try a different email
             </Button>
+            {backToSignIn}
           </div>
-          <Field label="Your email (fills the command)">
-            {({ id }) => (
-              <Input
-                id={id}
-                type="email"
-                inputMode="email"
-                autoComplete="email"
-                autoCapitalize="none"
-                spellCheck={false}
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@company.com"
-              />
-            )}
-          </Field>
-          <p className="pr-hint">Tip: configure Email in the Admin Console so people can recover access themselves.</p>
-          <div className="pr-actions">{backToSignIn}</div>
         </>
       ) : null}
     </PasswordResetShell>

@@ -25,16 +25,29 @@ vi.mock("@/lib/deployment-mode", async (importOriginal) => ({
 
 import ForgotPasswordPage from "@/app/login/forgot/page";
 
-function mockApi(emailEnabled: boolean, requestStatus = 202) {
+function mockApi(
+  opts: { emailEnabled: boolean; directResetEnabled?: boolean },
+  request: { status?: number; body?: Record<string, unknown> } = {},
+) {
   const calls: Array<{ url: string; body: Record<string, unknown> }> = [];
+  const requestStatus = request.status ?? 202;
+  const requestBody = request.body ?? { ok: true, delivery: opts.emailEnabled ? "email" : "direct" };
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
       calls.push({ url: String(url), body: init?.body ? JSON.parse(String(init.body)) : {} });
       if (String(url).endsWith("/options")) {
-        return { ok: true, status: 200, json: async () => ({ emailEnabled, ssoOnly: false }) };
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            emailEnabled: opts.emailEnabled,
+            directResetEnabled: opts.directResetEnabled ?? !opts.emailEnabled,
+            ssoOnly: false,
+          }),
+        };
       }
-      return { ok: requestStatus < 300, status: requestStatus, json: async () => ({ ok: true }) };
+      return { ok: requestStatus < 300, status: requestStatus, json: async () => requestBody };
     }),
   );
   return calls;
@@ -44,10 +57,11 @@ describe("/login/forgot", () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   it("emails a link and shows the inbox state with a resend cooldown", async () => {
-    const calls = mockApi(true);
+    const calls = mockApi({ emailEnabled: true });
     render(<ForgotPasswordPage />);
     const input = (await screen.findByPlaceholderText("you@company.com")) as HTMLInputElement;
     fireEvent.change(input, { target: { value: "jo@acme.test" } });
@@ -58,16 +72,33 @@ describe("/login/forgot", () => {
     expect((screen.getByRole("button", { name: /Resend available in/ }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it("explains the admin and server-command routes when email is not configured", async () => {
-    mockApi(false);
+  it("forwards to the reset page when SMTP is not configured", async () => {
+    const assign = vi.fn();
+    vi.stubGlobal("location", { ...window.location, assign });
+    mockApi(
+      { emailEnabled: false, directResetEnabled: true },
+      { status: 202, body: { ok: true, delivery: "direct", resetPath: "/login/reset#token=jbtpr_testtoken" } },
+    );
     render(<ForgotPasswordPage />);
-    expect(await screen.findByText("Ask your administrator")).toBeTruthy();
-    expect(screen.getByText(/npm run onprem:reset-password/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Continue to reset" })).toBeTruthy();
+    fireEvent.change(screen.getByPlaceholderText("you@company.com"), { target: { value: "jo@acme.test" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue to reset" }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("/login/reset#token=jbtpr_testtoken"));
+  });
+
+  it("explains when a direct reset cannot start for that email", async () => {
+    mockApi(
+      { emailEnabled: false, directResetEnabled: true },
+      { status: 202, body: { ok: true, delivery: "none" } },
+    );
+    render(<ForgotPasswordPage />);
+    fireEvent.change(await screen.findByPlaceholderText("you@company.com"), { target: { value: "missing@acme.test" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue to reset" }));
+    expect(await screen.findByText("We could not start a reset")).toBeTruthy();
   });
 
   it("surfaces throttling instead of pretending success", async () => {
-    mockApi(true, 429);
+    mockApi({ emailEnabled: true }, { status: 429, body: { error: "Too many" } });
     render(<ForgotPasswordPage />);
     const input = await screen.findByPlaceholderText("you@company.com");
     fireEvent.change(input, { target: { value: "jo@acme.test" } });
