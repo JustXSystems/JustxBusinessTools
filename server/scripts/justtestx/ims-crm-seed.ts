@@ -886,68 +886,76 @@ export async function seedImsCrmModules(
     bump("crm_enquiry_won");
   }
 
-  // ── Service tickets (~64 + showcase heroes) — dealer after-sales scenarios ─
+  // ── Service tickets (~64 + showcase heroes) — Category + For = quote taxonomy ─
   const SERVICE_CHANNELS_SEED = ["whatsapp", "phone", "email", "portal", "walk_in"] as const;
   const SERVICE_SCENARIOS = [
     {
-      key: "breakdown",
-      category: "breakdown",
+      key: "inv-fault",
+      category: "inverter",
+      engagement: "srv",
       subject: "Inverter fault — site down",
       desc: "Customer WhatsApp: inverter showing fault code E04, production line idle. Need engineer today.",
       upsell: null as string | null,
       waitingParts: false,
     },
     {
-      key: "warranty",
-      category: "warranty",
+      key: "ups-warranty",
+      category: "ups",
+      engagement: "srv",
       subject: "Warranty claim — UPS battery bank",
       desc: "UPS batteries swollen within warranty window. Serial logged; brand claim pending photos + invoice copy.",
       upsell: null,
       waitingParts: true,
     },
     {
-      key: "amc",
-      category: "amc",
+      key: "solar-amc",
+      category: "solar",
+      engagement: "amc",
       subject: "AMC renewal due — preventive visit",
       desc: "Annual AMC expires in 12 days. Customer asked for comprehensive vs non-comprehensive quote.",
       upsell: "AMC renewal — comprehensive cover",
       waitingParts: false,
     },
     {
-      key: "spare",
-      category: "spare",
+      key: "ups-spare",
+      category: "ups",
+      engagement: "srv",
       subject: "Spare request — contactor + MCB",
       desc: "Field tech confirmed worn contactor on panel. Customer wants spare billed and stocked for next visit.",
       upsell: "Spare kit + labour — panel refresh",
       waitingParts: true,
     },
     {
-      key: "billing",
-      category: "billing",
+      key: "other-billing",
+      category: "other",
+      engagement: "gsr",
       subject: "Billing dispute — service visit charge",
       desc: "Customer disputes labour line on last service invoice. Finance + service to reconcile site notes.",
       upsell: null,
       waitingParts: false,
     },
     {
-      key: "install",
-      category: "installation",
+      key: "solar-epc",
+      category: "solar",
+      engagement: "epc",
       subject: "Installation follow-up — commissioning",
-      desc: "New lighting panel installed; customer wants commissioning checklist + handover training.",
+      desc: "New solar install; customer wants commissioning checklist + handover training.",
       upsell: "Extended warranty add-on",
       waitingParts: false,
     },
     {
-      key: "delivery",
-      category: "delivery",
+      key: "battery-sale",
+      category: "battery",
+      engagement: "sale",
       subject: "Delivery damage — carton crushed",
-      desc: "DC delivery reported crushed carton. Photos on WhatsApp; need RTN / replacement DC.",
+      desc: "Battery delivery reported crushed carton. Photos on WhatsApp; need RTN / replacement.",
       upsell: null,
       waitingParts: false,
     },
     {
-      key: "preventive",
-      category: "preventive",
+      key: "ups-pm",
+      category: "ups",
+      engagement: "pm",
       subject: "Preventive health check — UPS",
       desc: "Scheduled quarterly health check. Readings look soft; recommend battery refresh quote.",
       upsell: "Battery bank replacement quote",
@@ -992,7 +1000,7 @@ export async function seedImsCrmModules(
         : scenario.upsell && status === "waiting"
           ? `\n\nCommercial hook: ${scenario.upsell} — quote after parts land.`
           : "";
-    const description = `${scenario.desc}${commercialNote}\n\nJustTestX CRM service scenario · ${scenario.category}`;
+    const description = `${scenario.desc}${commercialNote}\n\nJustTestX CRM service · ${scenario.category}/${scenario.engagement}`;
     const thread = [
       { at: mysqlDt(created, 9, 15), by: cust.contact || shortName, text: `Logged via ${channel}: ${scenario.desc.slice(0, 120)}` },
       { at: mysqlDt(created, 10, 5), by: OWNER_NAME, text: "Ticket accepted · SLA clock started" },
@@ -1026,16 +1034,17 @@ export async function seedImsCrmModules(
     await exec(
       conn,
       `INSERT INTO ims_tickets
-        (id, tenant_id, ticket_no, subject, category, priority, status, description, thread,
+        (id, tenant_id, ticket_no, subject, category, engagement, priority, status, description, thread,
          raised_by, raised_by_name, assigned_to, assigned_to_name, resolved_at,
          party_id, contact_id, channel, ticket_kind, sla_due_at)
        VALUES
-        (:id, :t, :ticketNo, :subject, :category, :priority, :status, :description, :thread,
+        (:id, :t, :ticketNo, :subject, :category, :engagement, :priority, :status, :description, :thread,
          :uid, :uname, :assigneeId, :assigneeName, :resolvedAt,
          :partyId, :contactId, :channel, 'customer', :slaDue)
        ON DUPLICATE KEY UPDATE
          status = VALUES(status),
          category = VALUES(category),
+         engagement = VALUES(engagement),
          priority = VALUES(priority),
          description = VALUES(description),
          thread = VALUES(thread),
@@ -1047,6 +1056,7 @@ export async function seedImsCrmModules(
         ticketNo: formatDocNo(biz, "TKC", created, 20 + i),
         subject,
         category: scenario.category,
+        engagement: scenario.engagement,
         priority,
         status,
         description,
@@ -1079,20 +1089,23 @@ export async function seedImsCrmModules(
     await exec(
       conn,
       `INSERT INTO ims_tickets
-        (id, tenant_id, ticket_no, subject, category, priority, status, description, thread,
+        (id, tenant_id, ticket_no, subject, category, engagement, priority, status, description, thread,
          raised_by, raised_by_name, assigned_to, assigned_to_name, resolved_at,
          party_id, contact_id, channel, ticket_kind, sla_due_at)
        VALUES
-        (:id, :t, :ticketNo, :subject, :category, 'urgent', 'open', :description, :thread,
+        (:id, :t, :ticketNo, :subject, :category, :engagement, 'urgent', 'open', :description, :thread,
          :uid, :uname, :assigneeId, :assigneeName, NULL,
          :partyId, :contactId, 'whatsapp', 'customer', :slaDue)
-       ON DUPLICATE KEY UPDATE status = 'open', priority = 'urgent', sla_due_at = VALUES(sla_due_at), description = VALUES(description)`,
+       ON DUPLICATE KEY UPDATE
+         status = 'open', priority = 'urgent', category = VALUES(category), engagement = VALUES(engagement),
+         sla_due_at = VALUES(sla_due_at), description = VALUES(description)`,
       {
         id: tid(`ims:crm:ticket:show:open:${key}`),
         t,
         ticketNo: formatDocNo(biz, "TKC", openCreated, 800 + si),
         subject: `${cust.name.split(" ")[0]} — Showcase · ${openScenario.subject}`,
         category: openScenario.category,
+        engagement: openScenario.engagement,
         description: `${openScenario.desc}\n\nShowcase open ticket for Customer 360 + Action Desk Service SLA.`,
         thread: JSON.stringify([
           { at: mysqlDt(openCreated, 9, 0), by: cust.contact || OWNER_NAME, text: "Urgent WhatsApp complaint — site impact." },
@@ -1113,20 +1126,23 @@ export async function seedImsCrmModules(
     await exec(
       conn,
       `INSERT INTO ims_tickets
-        (id, tenant_id, ticket_no, subject, category, priority, status, description, thread,
+        (id, tenant_id, ticket_no, subject, category, engagement, priority, status, description, thread,
          raised_by, raised_by_name, assigned_to, assigned_to_name, resolved_at,
          party_id, contact_id, channel, ticket_kind, sla_due_at)
        VALUES
-        (:id, :t, :ticketNo, :subject, :category, 'high', 'resolved', :description, :thread,
+        (:id, :t, :ticketNo, :subject, :category, :engagement, 'high', 'resolved', :description, :thread,
          :uid, :uname, :assigneeId, :assigneeName, :resolvedAt,
          :partyId, :contactId, 'phone', 'customer', :slaDue)
-       ON DUPLICATE KEY UPDATE status = 'resolved', description = VALUES(description), thread = VALUES(thread)`,
+       ON DUPLICATE KEY UPDATE
+         status = 'resolved', category = VALUES(category), engagement = VALUES(engagement),
+         description = VALUES(description), thread = VALUES(thread)`,
       {
         id: tid(`ims:crm:ticket:show:upsell:${key}`),
         t,
         ticketNo: formatDocNo(biz, "TKC", resolvedCreated, 860 + si),
         subject: `${cust.name.split(" ")[0]} — Showcase · ${upsellScenario.subject}`,
         category: upsellScenario.category,
+        engagement: upsellScenario.engagement,
         description: `${upsellScenario.desc}\n\nUpsell intent: ${upsellScenario.upsell}. Demo: Resolve → Create Opportunity.`,
         thread: JSON.stringify([
           { at: mysqlDt(resolvedCreated, 10, 0), by: cust.contact || OWNER_NAME, text: "Called about recurring failure / contract gap." },

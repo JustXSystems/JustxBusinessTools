@@ -1,11 +1,18 @@
 "use client";
 
 import { useState } from "react";
-import { Alert, Button, Field, FormGrid, Input, Select, Textarea, useToast } from "@/components/bos";
+import { Alert, Button, Checkbox, Field, FormGrid, Input, Select, Switch, Textarea, useToast } from "@/components/bos";
 import type { ImsQuoteSettings } from "@/lib/ims/api";
 import { DEFAULT_IMS_QUOTE_SETTINGS, imsQuotations } from "@/lib/ims/quotations";
 import { quoteNoSample } from "@/lib/ims/settings";
-import { BASE_TERMS, quoteTermsForOptions, type EngagementKey } from "@/lib/quotation-v1";
+import {
+  defaultQuoteTaxonomy,
+  engagementsForCategory,
+  normalizeQuoteTaxonomy,
+  type QuoteTaxonomy,
+} from "@/lib/ims/quote-taxonomy";
+import { BASE_TERMS, CATEGORY_ENGAGEMENTS, quoteTermsForOptions, type EngagementKey } from "@/lib/quotation-v1";
+import type { CategoryKey } from "@/lib/quotation-v1/types";
 import { QUOTATION_EMAIL_TEMPLATES } from "@/lib/quotation-email-templates";
 import { useIms } from "../core";
 import { SectionCard, ToggleRow, type TabProps } from "./parts";
@@ -19,10 +26,13 @@ export function QuotationSettingsCard({ draft, set, errors, readOnly }: TabProps
     ...(draft.quoteSettings ?? {}),
     termsByEngagement: { ...(draft.quoteSettings?.termsByEngagement ?? {}) },
   };
+  const taxonomy = normalizeQuoteTaxonomy(qs.taxonomy);
   const [activeEng, setActiveEng] = useState<EngagementKey>("epc");
+  const [taxCat, setTaxCat] = useState<CategoryKey>("solar");
   const sampleQuoteNo = quoteNoSample(qs.quotePrefix, qs.numberingMode, session.today, draft.businessName);
 
   const patch = (next: Partial<ImsQuoteSettings>) => set("quoteSettings", { ...qs, ...next });
+  const patchTaxonomy = (next: QuoteTaxonomy) => patch({ taxonomy: next });
   const setTerm = (eng: EngagementKey, value: string) => {
     const terms = { ...(qs.termsByEngagement ?? {}) };
     if (value.trim()) terms[eng] = value;
@@ -33,7 +43,7 @@ export function QuotationSettingsCard({ draft, set, errors, readOnly }: TabProps
   return (
     <SectionCard
       title="Quotations (V1 parity)"
-      desc="Numbering, letterhead extras, sheet defaults, email template and per-engagement terms for IMS Quotations. Business name, logo, GSTIN, address and accent come from Business Profile."
+      desc="Numbering, Category & For taxonomy (shared with Enquiries + CRM Service), letterhead extras, and per-engagement terms. Business name, logo, GSTIN, address and accent come from Business Profile."
     >
       <FormGrid>
         <Field label="Quotation prefix" error={errors.quotePrefix} hint={errors.quotePrefix ? undefined : `Preview: ${sampleQuoteNo}`}>
@@ -180,6 +190,102 @@ export function QuotationSettingsCard({ draft, set, errors, readOnly }: TabProps
         disabled={readOnly}
         onChange={(v) => patch({ defaultShowGstColumns: v })}
       />
+
+      <div style={{ marginTop: 16, display: "grid", gap: 12 }}>
+        <div className="ims-between" style={{ flexWrap: "wrap", gap: 8 }}>
+          <div>
+            <b style={{ fontSize: 13.5 }}>Category &amp; For (Engagement)</b>
+            <div style={{ fontSize: 12, color: "var(--bos-muted)" }}>
+              Shared taxonomy for Quotations, Enquiries, and CRM Service. Keys stay fixed for quote numbering; rename labels or disable unused options.
+            </div>
+          </div>
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={readOnly}
+            onClick={() => patchTaxonomy(defaultQuoteTaxonomy())}
+          >
+            Reset defaults
+          </Button>
+        </div>
+
+        <div style={{ display: "grid", gap: 8 }}>
+          {taxonomy.categories.map((c) => (
+            <div key={c.key} className="ims-row" style={{ gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+              <Switch
+                checked={c.enabled}
+                disabled={readOnly}
+                aria-label={`Enable ${c.key}`}
+                onChange={(enabled) =>
+                  patchTaxonomy({
+                    ...taxonomy,
+                    categories: taxonomy.categories.map((x) => (x.key === c.key ? { ...x, enabled } : x)),
+                  })
+                }
+              />
+              <Input
+                value={c.label}
+                disabled={readOnly || !c.enabled}
+                style={{ maxWidth: 160 }}
+                aria-label={`${c.key} label`}
+                onChange={(e) =>
+                  patchTaxonomy({
+                    ...taxonomy,
+                    categories: taxonomy.categories.map((x) =>
+                      x.key === c.key ? { ...x, label: e.target.value.slice(0, 40) } : x,
+                    ),
+                  })
+                }
+              />
+              <span className="ims-mono ims-faint" style={{ fontSize: 12 }}>
+                {c.key} · {c.code}
+              </span>
+            </div>
+          ))}
+        </div>
+
+        <div className="ims-between" style={{ flexWrap: "wrap", gap: 8 }}>
+          <b style={{ fontSize: 13 }}>For options under Category</b>
+          <Select
+            aria-label="Category for For matrix"
+            value={taxCat}
+            onChange={(e) => setTaxCat(e.target.value as CategoryKey)}
+            style={{ maxWidth: 200 }}
+          >
+            {taxonomy.categories.map((c) => (
+              <option key={c.key} value={c.key} disabled={!c.enabled}>
+                {c.label}
+              </option>
+            ))}
+          </Select>
+        </div>
+        <div className="ims-row" style={{ gap: 12, flexWrap: "wrap" }}>
+          {(CATEGORY_ENGAGEMENTS[taxCat] ?? []).map((eng) => {
+            const checked = engagementsForCategory(taxonomy, taxCat).includes(eng);
+            const engMeta = taxonomy.engagements.find((e) => e.key === eng);
+            return (
+              <label key={eng} className="ims-row" style={{ gap: 6, alignItems: "center" }}>
+                <Checkbox
+                  checked={checked}
+                  disabled={readOnly || !(engMeta?.enabled ?? true)}
+                  aria-label={`${eng} for ${taxCat}`}
+                  onChange={(on) => {
+                    const current = new Set(taxonomy.byCategory[taxCat] ?? []);
+                    if (on) current.add(eng);
+                    else current.delete(eng);
+                    const next = (CATEGORY_ENGAGEMENTS[taxCat] ?? []).filter((e) => current.has(e));
+                    patchTaxonomy({
+                      ...taxonomy,
+                      byCategory: { ...taxonomy.byCategory, [taxCat]: next.length ? next : [eng] },
+                    });
+                  }}
+                />
+                <span style={{ fontSize: 13 }}>{engMeta?.label ?? eng}</span>
+              </label>
+            );
+          })}
+        </div>
+      </div>
 
       <div style={{ marginTop: 14, display: "grid", gap: 10 }}>
         <div className="ims-between" style={{ flexWrap: "wrap", gap: 8 }}>

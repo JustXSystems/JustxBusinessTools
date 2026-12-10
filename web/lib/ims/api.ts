@@ -203,6 +203,12 @@ export type DunningTone = "friendly" | "firm" | "final";
 export type DunningLevel = { key: string; label: string; minDaysOverdue: number; tone: DunningTone };
 
 export type QuoteNumberingMode = "v1_category" | "ims_fy";
+export type ImsQuoteTaxonomy = {
+  categories: Array<{ key: string; label: string; code: string; enabled: boolean }>;
+  engagements: Array<{ key: string; label: string; code: string; enabled: boolean }>;
+  byCategory: Record<string, string[]>;
+  labelOverrides?: Record<string, Record<string, string>>;
+};
 export type ImsQuoteSettings = {
   quotePrefix: string;
   numberingMode: QuoteNumberingMode;
@@ -219,6 +225,8 @@ export type ImsQuoteSettings = {
   termsByEngagement: Record<string, string>;
   defaultEmailTemplateId: string;
   autoFollowUpDays?: number;
+  /** Shared Category + For taxonomy (Quotations, Enquiries, CRM Service). */
+  taxonomy?: ImsQuoteTaxonomy;
 };
 
 export type ImsEnquirySettings = {

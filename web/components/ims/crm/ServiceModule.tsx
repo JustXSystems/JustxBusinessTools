@@ -31,6 +31,15 @@ import {
   type ServiceTicketStatus,
 } from "@/lib/ims/crm";
 import { timeAgo } from "@/lib/ims/format";
+import {
+  enabledQuoteCategories,
+  engagementsForCategory,
+  normalizeQuoteCategory,
+  normalizeQuoteEngagement,
+  resolveQuoteTaxonomy,
+  taxonomyTypeLabel,
+} from "@/lib/ims/quote-taxonomy";
+import type { CategoryKey, EngagementKey } from "@/lib/quotation-v1/types";
 import { ErrorBlock, Loaded, LoadingBlock, PageHeader, RequirePerm, Stack, useIms, useImsAction, useImsData } from "../core";
 import { PartySelect } from "../shared/pickers";
 import { ContactQuickLinks } from "./shared";
@@ -38,23 +47,6 @@ import { ContactQuickLinks } from "./shared";
 const STATUSES: ServiceTicketStatus[] = ["open", "in_progress", "waiting", "resolved", "closed"];
 const PRIORITIES: ServiceTicketPriority[] = ["low", "normal", "high", "urgent"];
 const CHANNELS: ServiceChannel[] = ["whatsapp", "phone", "email", "portal", "walk_in"];
-
-function categoryLabel(raw?: string): string {
-  if (!raw) return "";
-  const map: Record<string, string> = {
-    breakdown: "Breakdown",
-    warranty: "Warranty",
-    amc: "AMC",
-    spare: "Spare",
-    billing: "Billing",
-    installation: "Installation",
-    delivery: "Delivery",
-    preventive: "Preventive",
-    customer_service: "Service",
-    general: "General",
-  };
-  return map[raw] ?? raw.replace(/_/g, " ");
-}
 
 function slaLabel(ticket: CrmServiceTicket): string {
   if (!ticket.slaDueAt) return "No SLA";
@@ -73,16 +65,25 @@ function TicketDialog({
   onClose: () => void;
   onSaved: (t: CrmServiceTicket) => void;
 }) {
+  const { session } = useIms();
+  const taxonomy = resolveQuoteTaxonomy(session.settings.quoteSettings);
+  const cats = enabledQuoteCategories(taxonomy);
+  const defaultCat = (cats[0]?.key ?? "other") as CategoryKey;
+  const defaultEng = (engagementsForCategory(taxonomy, defaultCat)[0] ?? "gsr") as EngagementKey;
   const { run, busy } = useImsAction();
   const [form, setForm] = useState<CrmServiceTicketInput>({
     subject: "",
     description: "",
     priority: "normal",
     channel: "whatsapp",
+    category: defaultCat,
+    engagement: defaultEng,
     partyId: defaultPartyId ?? null,
   });
   const [partyName, setPartyName] = useState("");
   const set = <K extends keyof CrmServiceTicketInput>(k: K, v: CrmServiceTicketInput[K]) => setForm((f) => ({ ...f, [k]: v }));
+  const category = normalizeQuoteCategory(form.category ?? defaultCat);
+  const engOptions = engagementsForCategory(taxonomy, category);
 
   return (
     <Dialog
@@ -90,7 +91,7 @@ function TicketDialog({
       onClose={onClose}
       wide
       title="New service ticket"
-      description="Customer ticket with SLA — distinct from internal Help Desk."
+      description="Customer ticket with SLA — Category + For match Quotations. Help Desk stays for internal / FAQ."
       actions={
         <>
           <Button variant="ghost" onClick={onClose} disabled={Boolean(busy)}>
@@ -133,6 +134,41 @@ function TicketDialog({
                 set("partyId", v.id);
               }}
             />
+          )}
+        </Field>
+        <Field label="Category">
+          {({ id }) => (
+            <Select
+              id={id}
+              value={category}
+              onChange={(e) => {
+                const cat = e.target.value as CategoryKey;
+                const engs = engagementsForCategory(taxonomy, cat);
+                set("category", cat);
+                set("engagement", engs.includes(normalizeQuoteEngagement(form.engagement ?? "")) ? form.engagement : engs[0]);
+              }}
+            >
+              {cats.map((c) => (
+                <option key={c.key} value={c.key}>
+                  {c.label}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+        <Field label="For (Engagement)">
+          {({ id }) => (
+            <Select
+              id={id}
+              value={normalizeQuoteEngagement(form.engagement ?? engOptions[0] ?? "gsr")}
+              onChange={(e) => set("engagement", e.target.value)}
+            >
+              {engOptions.map((eng) => (
+                <option key={eng} value={eng}>
+                  {taxonomy.engagements.find((e) => e.key === eng)?.label ?? eng}
+                </option>
+              ))}
+            </Select>
           )}
         </Field>
         <Field label="Channel">
@@ -259,11 +295,17 @@ function TicketDetailDialog({
   onResolveClick: () => void;
   onOpen360: (partyId: string) => void;
 }) {
+  const { session } = useIms();
+  const taxonomy = resolveQuoteTaxonomy(session.settings.quoteSettings);
   const detail = useImsData(() => imsCrm.serviceTickets.get(ticketId), [ticketId]);
   const ticket = detail.data?.ticket ?? listTicket ?? null;
   const partyId = ticket?.partyId || null;
   const openStatuses: ServiceTicketStatus[] = ["open", "in_progress", "waiting"];
   const canResolve = ticket ? openStatuses.includes(ticket.status) : false;
+  const typeLbl =
+    ticket?.category || ticket?.engagement
+      ? taxonomyTypeLabel(taxonomy, ticket.category ?? "other", ticket.engagement ?? "gsr")
+      : "";
 
   return (
     <Dialog
@@ -316,7 +358,7 @@ function TicketDetailDialog({
           <div className="ims-row" style={{ gap: 6, flexWrap: "wrap" }}>
             <Badge tone={SERVICE_STATUS_META[ticket.status].tone}>{SERVICE_STATUS_META[ticket.status].label}</Badge>
             <Badge tone={SERVICE_PRIORITY_META[ticket.priority].tone}>{SERVICE_PRIORITY_META[ticket.priority].label}</Badge>
-            {ticket.category ? <Badge tone="neutral">{categoryLabel(ticket.category)}</Badge> : null}
+            {typeLbl ? <Badge tone="neutral">{typeLbl}</Badge> : null}
             {ticket.slaBreached ? <Badge tone="coral">SLA breached</Badge> : null}
             <Badge tone={ticket.slaBreached ? "coral" : "neutral"}>{slaLabel(ticket)}</Badge>
           </div>
@@ -332,7 +374,8 @@ function TicketDetailDialog({
 }
 
 export function ServiceModule() {
-  const { navigate, takeIntent, can } = useIms();
+  const { navigate, takeIntent, can, session } = useIms();
+  const taxonomy = resolveQuoteTaxonomy(session.settings.quoteSettings);
   const [rawIntent] = useState(() => takeIntent("crmService"));
   const partyFromIntent = rawIntent?.startsWith("party:")
     ? rawIntent.slice(6)
@@ -341,6 +384,7 @@ export function ServiceModule() {
       : "";
   const [status, setStatus] = useState("");
   const [slaOnly, setSlaOnly] = useState(false);
+  const [categoryFilter, setCategoryFilter] = useState("");
   const [q, setQ] = useState("");
   const [partyId] = useState(partyFromIntent);
   const [creating, setCreating] = useState(rawIntent === "new" || Boolean(rawIntent?.startsWith("new:")));
@@ -389,7 +433,9 @@ export function ServiceModule() {
               ) : (
                 t.partyName || "—"
               )}
-              {t.category ? ` · ${categoryLabel(t.category)}` : ""}
+              {t.category || t.engagement
+                ? ` · ${taxonomyTypeLabel(taxonomy, t.category ?? "other", t.engagement ?? "gsr")}`
+                : ""}
             </small>
           </span>
         ),
@@ -438,7 +484,7 @@ export function ServiceModule() {
         ),
       },
     ],
-    [navigate],
+    [navigate, taxonomy],
   );
 
   const counts = state.data?.counts ?? {};
@@ -498,10 +544,20 @@ export function ServiceModule() {
             onChange={(e) => setQ(e.target.value)}
             aria-label="Search tickets"
           />
+          <Select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} aria-label="Category">
+            <option value="">All categories</option>
+            {enabledQuoteCategories(taxonomy).map((c) => (
+              <option key={c.key} value={c.key}>
+                {c.label}
+              </option>
+            ))}
+          </Select>
         </div>
         <Loaded state={state}>
           {(d) => {
-            const rows = slaOnly ? d.tickets.filter((t) => t.slaBreached) : d.tickets;
+            let rows = d.tickets;
+            if (slaOnly) rows = rows.filter((t) => t.slaBreached);
+            if (categoryFilter) rows = rows.filter((t) => normalizeQuoteCategory(t.category ?? "") === categoryFilter);
             return rows.length ? (
               <DataTable
                 columns={columns}

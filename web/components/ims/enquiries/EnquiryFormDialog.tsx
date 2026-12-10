@@ -15,6 +15,15 @@ import {
   type ImsEnquiryTeamMember,
 } from "@/lib/ims/enquiries";
 import { GST_STATES } from "@/lib/ims/settings";
+import {
+  enabledQuoteCategories,
+  engagementsForCategory,
+  normalizeQuoteCategory,
+  normalizeQuoteEngagement,
+  resolveQuoteTaxonomy,
+  taxonomyEngMeta,
+} from "@/lib/ims/quote-taxonomy";
+import { useIms } from "../core";
 
 type Props = {
   open: boolean;
@@ -26,27 +35,10 @@ type Props = {
   onOpenExisting?: (id: string) => void;
 };
 
-const CATEGORIES = [
-  { value: "solar", label: "Solar" },
-  { value: "ups", label: "UPS" },
-  { value: "battery", label: "Battery" },
-  { value: "inverter", label: "Inverter" },
-  { value: "other", label: "Other / General" },
-] as const;
-
-const ENGAGEMENTS = [
-  { value: "sale", label: "Sale" },
-  { value: "epc", label: "Installation (EPC)" },
-  { value: "amc", label: "AMC" },
-  { value: "setup", label: "Setup / Commissioning" },
-  { value: "srv", label: "Repair Works" },
-  { value: "pm", label: "Preventive Maintenance" },
-  { value: "stin", label: "Site Inspection" },
-  { value: "gsr", label: "General Service" },
-  { value: "misc", label: "Other" },
-] as const;
-
 export function EnquiryFormDialog({ open, onClose, editing, team, settings, onSaved, onOpenExisting }: Props) {
+  const { session } = useIms();
+  const taxonomy = resolveQuoteTaxonomy(session.settings.quoteSettings);
+  const categoryOptions = enabledQuoteCategories(taxonomy);
   const es = settings ?? DEFAULT_IMS_ENQUIRY_SETTINGS;
   const availableSources: EnquirySource[] =
     es.enabledSources && es.enabledSources.length > 0
@@ -362,21 +354,30 @@ export function EnquiryFormDialog({ open, onClose, editing, team, settings, onSa
         <FormGrid>
           <Field label="Product / Category">
             {({ id }) => (
-              <Select id={id} value={category} onChange={(e) => setCategory(e.target.value)}>
-                {CATEGORIES.map((c) => (
-                  <option key={c.value} value={c.value}>
+              <Select
+                id={id}
+                value={normalizeQuoteCategory(category)}
+                onChange={(e) => {
+                  const cat = e.target.value;
+                  const engs = engagementsForCategory(taxonomy, cat);
+                  setCategory(cat);
+                  if (!engs.includes(normalizeQuoteEngagement(engagement))) setEngagement(engs[0] ?? "sale");
+                }}
+              >
+                {categoryOptions.map((c) => (
+                  <option key={c.key} value={c.key}>
                     {c.label}
                   </option>
                 ))}
               </Select>
             )}
           </Field>
-          <Field label="Engagement Type">
+          <Field label="For (Engagement)">
             {({ id }) => (
-              <Select id={id} value={engagement} onChange={(e) => setEngagement(e.target.value)}>
-                {ENGAGEMENTS.map((en) => (
-                  <option key={en.value} value={en.value}>
-                    {en.label}
+              <Select id={id} value={normalizeQuoteEngagement(engagement)} onChange={(e) => setEngagement(e.target.value)}>
+                {engagementsForCategory(taxonomy, category).map((en) => (
+                  <option key={en} value={en}>
+                    {taxonomyEngMeta(taxonomy, category, en).label}
                   </option>
                 ))}
               </Select>

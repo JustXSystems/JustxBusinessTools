@@ -17,6 +17,7 @@ import {
 } from "./enquiry-logic.js";
 import {
   normalizeImsQuoteSettings,
+  QUOTE_CATEGORIES,
   QUOTE_ENGAGEMENTS,
   QUOTE_NUMBERING_MODES,
   type ImsQuoteSettings,
@@ -640,6 +641,36 @@ export const SettingsInput = z.object({
       termsByEngagement: z.partialRecord(z.enum(QUOTE_ENGAGEMENTS), z.string().max(6000)).optional(),
       defaultEmailTemplateId: z.string().trim().max(40).optional(),
       autoFollowUpDays: z.coerce.number().int().min(0).max(365).optional(),
+      taxonomy: z
+        .object({
+          categories: z
+            .array(
+              z.object({
+                key: z.enum(QUOTE_CATEGORIES),
+                label: z.string().trim().min(1).max(40),
+                code: z.string().trim().min(1).max(8),
+                enabled: z.boolean(),
+              }),
+            )
+            .max(12)
+            .optional(),
+          engagements: z
+            .array(
+              z.object({
+                key: z.enum(QUOTE_ENGAGEMENTS),
+                label: z.string().trim().min(1).max(60),
+                code: z.string().trim().min(1).max(8),
+                enabled: z.boolean(),
+              }),
+            )
+            .max(20)
+            .optional(),
+          byCategory: z.record(z.enum(QUOTE_CATEGORIES), z.array(z.enum(QUOTE_ENGAGEMENTS)).max(12)).optional(),
+          labelOverrides: z
+            .record(z.enum(QUOTE_CATEGORIES), z.partialRecord(z.enum(QUOTE_ENGAGEMENTS), z.string().trim().max(60)))
+            .optional(),
+        })
+        .optional(),
     })
     .optional(),
   enquirySettings: z

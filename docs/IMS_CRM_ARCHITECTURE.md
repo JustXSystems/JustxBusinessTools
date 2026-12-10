@@ -72,8 +72,9 @@ Purchasing **Suppliers & Customers** stays the operational party book for suppli
 - Primary entry: Accounts row / **PartySelect** / global search / deep link `?m=customer360&open=<partyId>`.
 
 ### 3.6 Service
-- Extend `ims_tickets` with: `party_id`, `contact_id`, `channel` (whatsapp/phone/email/portal/walk_in), `sla_due_at`, `ticket_kind` (`internal` \| `customer`).
-- CRM **Service** module lists customer tickets; System Help Desk keeps internal/FAQ.
+- Extend `ims_tickets` with: `party_id`, `contact_id`, `channel` (whatsapp/phone/email/portal/walk_in), `sla_due_at`, `ticket_kind` (`internal` \| `customer`), **`engagement`** (For).
+- Customer tickets use the same **Category + For (Engagement)** taxonomy as Quotations / Enquiries (`solar|ups|battery|inverter|other` × `amc|srv|pm|…`), managed in **IMS Settings → Quotations**.
+- CRM **Service** module lists customer tickets; System Help Desk keeps internal/FAQ categories.
 
 ### 3.7 Automation
 - `ims_crm_automation_rules`: name, trigger, conditions_json, actions_json, active, priority.
@@ -197,6 +198,8 @@ Entire CRM suite is configurable via `moduleConfigs.crm` (Settings → **CRM** t
 - Quick presets: All on · Dealer essentials · All off; ₹ / % / days / hours chips
 
 Nav modules honor these flags via `when` predicates. Runtime Mark Won, Action Desk hot deals, Customer 360 lifecycle, and service SLA read the same config.
+
+**Shared Category + For:** IMS Settings → Quotations holds `quoteSettings.taxonomy` (enable/rename categories, For matrix). Consumed by Quotations, Enquiries, and CRM Service. Business Profile keeps letterhead + terms text only.
 
 ---
 

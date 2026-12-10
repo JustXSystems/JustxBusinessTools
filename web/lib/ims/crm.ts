@@ -196,7 +196,10 @@ export type CrmServiceTicket = {
   description: string;
   status: ServiceTicketStatus;
   priority: ServiceTicketPriority;
+  /** Product Category (same keys as Quotations). */
   category?: string;
+  /** For / Engagement (same keys as Quotations). */
+  engagement?: string | null;
   channel: ServiceChannel;
   partyId: string | null;
   partyName: string;
@@ -212,25 +215,35 @@ export type CrmServiceTicket = {
 };
 
 /** Guess a commercial follow-up deal name/amount from a service ticket (AMC / spare / upgrade). */
-export function serviceUpsellHint(ticket: Pick<CrmServiceTicket, "subject" | "description" | "category" | "partyName">): {
+export function serviceUpsellHint(
+  ticket: Pick<CrmServiceTicket, "subject" | "description" | "category" | "engagement" | "partyName">,
+): {
   name: string;
   amount: number;
   nextAction: string;
 } {
-  const blob = `${ticket.category ?? ""} ${ticket.subject} ${ticket.description}`.toLowerCase();
+  const eng = String(ticket.engagement ?? "").toLowerCase();
+  const blob = `${ticket.category ?? ""} ${eng} ${ticket.subject} ${ticket.description}`.toLowerCase();
   const party = ticket.partyName?.split(" ")[0] || "Customer";
-  if (blob.includes("amc") || blob.includes("renewal") || blob.includes("comprehensive")) {
+  if (eng === "amc" || blob.includes("amc") || blob.includes("renewal") || blob.includes("comprehensive")) {
     return {
       name: `${party} — AMC renewal`,
       amount: 85_000,
       nextAction: "Send AMC comprehensive vs non-comprehensive quote",
     };
   }
-  if (blob.includes("spare") || blob.includes("contactor") || blob.includes("battery")) {
+  if (eng === "srv" || eng === "gsr" || blob.includes("spare") || blob.includes("contactor") || blob.includes("repair")) {
     return {
-      name: `${party} — Spares / parts refresh`,
+      name: `${party} — Spares / repair follow-up`,
       amount: 45_000,
       nextAction: "Confirm spare kit + labour quote",
+    };
+  }
+  if (eng === "pm" || blob.includes("preventive")) {
+    return {
+      name: `${party} — Preventive / health-check plan`,
+      amount: 40_000,
+      nextAction: "Propose PM schedule or convert to AMC",
     };
   }
   if (blob.includes("warranty") && (blob.includes("extend") || blob.includes("add-on") || blob.includes("upsell"))) {
@@ -240,7 +253,7 @@ export function serviceUpsellHint(ticket: Pick<CrmServiceTicket, "subject" | "de
       nextAction: "Share extended warranty options",
     };
   }
-  if (blob.includes("upgrade") || blob.includes("replacement") || blob.includes("refresh")) {
+  if (eng === "sale" || blob.includes("upgrade") || blob.includes("replacement") || blob.includes("refresh")) {
     return {
       name: `${party} — Upgrade / replacement`,
       amount: 1_50_000,
@@ -259,6 +272,8 @@ export type CrmServiceTicketInput = {
   description?: string;
   priority?: ServiceTicketPriority;
   channel?: ServiceChannel;
+  category?: string;
+  engagement?: string;
   partyId?: string | null;
   contactId?: string | null;
   assignedToUserId?: number | null;

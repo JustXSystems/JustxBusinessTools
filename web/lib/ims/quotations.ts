@@ -67,6 +67,7 @@ export const DEFAULT_IMS_QUOTE_SETTINGS: ImsQuoteSettings = {
   termsByEngagement: {},
   defaultEmailTemplateId: "classic",
   autoFollowUpDays: 3,
+  taxonomy: undefined,
 };
 
 export const imsQuotations = {

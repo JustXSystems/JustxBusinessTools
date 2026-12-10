@@ -72,6 +72,12 @@ import {
   type QuoteStatus,
   type SuggestedCustomer,
 } from "@/lib/quotation-v1";
+import {
+  enabledQuoteCategories,
+  engagementsForCategory,
+  resolveQuoteTaxonomy,
+  taxonomyEngMeta,
+} from "@/lib/ims/quote-taxonomy";
 import { type BusinessProfileSendSettings } from "@/lib/types/business-profile";
 import { api } from "@/lib/api";
 import { useIms, useImsData } from "../core";
@@ -237,7 +243,8 @@ export function QuoteComposer({
   };
 
   const setCategory = (cat: CategoryKey) => {
-    const engs = CATEGORY_ENGAGEMENTS[cat];
+    const tax = resolveQuoteTaxonomy(quoteSettings);
+    const engs = engagementsForCategory(tax, cat);
     const nextEng = engs.includes(quote.engagement) ? quote.engagement : engs[0];
     onChange({
       ...quote,
@@ -551,7 +558,9 @@ export function QuoteComposer({
     }
   };
 
-  const engagementsForCat = CATEGORY_ENGAGEMENTS[quote.category] ?? ["sale"];
+  const taxonomy = resolveQuoteTaxonomy(quoteSettings);
+  const categoryOptions = enabledQuoteCategories(taxonomy);
+  const engagementsForCat = engagementsForCategory(taxonomy, quote.category);
 
   return (
     <div style={{ display: "grid", gap: 14 }}>
@@ -665,9 +674,9 @@ export function QuoteComposer({
                 <Field label="Category">
                   {({ id }) => (
                     <Select id={id} value={quote.category} onChange={(e) => setCategory(e.target.value as CategoryKey)}>
-                      {(Object.keys(CATEGORIES) as CategoryKey[]).map((k) => (
-                        <option key={k} value={k}>
-                          {CATEGORIES[k].label}
+                      {categoryOptions.map((c) => (
+                        <option key={c.key} value={c.key}>
+                          {c.label}
                         </option>
                       ))}
                     </Select>
@@ -678,7 +687,7 @@ export function QuoteComposer({
                     <Select id={id} value={quote.engagement} onChange={(e) => setEngagement(e.target.value as EngagementKey)}>
                       {engagementsForCat.map((eng) => (
                         <option key={eng} value={eng}>
-                          {engMeta(quote.category, eng).label}
+                          {taxonomyEngMeta(taxonomy, quote.category, eng).label}
                         </option>
                       ))}
                     </Select>

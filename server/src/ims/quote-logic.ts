@@ -69,6 +69,204 @@ export function quoteEngMeta(category: QuoteCategory, engagement: QuoteEngagemen
   return override ? { ...base, ...override } : base;
 }
 
+/** Default Category → For matrix (V1 / dealer-native). */
+export const DEFAULT_CATEGORY_ENGAGEMENTS: Record<QuoteCategory, QuoteEngagement[]> = {
+  solar: ["epc", "amc", "srv", "pm"],
+  ups: ["setup", "amc", "srv", "sale", "pm", "stin"],
+  battery: ["sale", "pm"],
+  inverter: ["setup", "srv", "sale"],
+  other: ["sale", "stin", "srv", "misc", "gsr"],
+};
+
+export type QuoteTaxonomyCategory = {
+  key: QuoteCategory;
+  label: string;
+  code: string;
+  enabled: boolean;
+};
+
+export type QuoteTaxonomyEngagement = {
+  key: QuoteEngagement;
+  label: string;
+  code: string;
+  enabled: boolean;
+};
+
+export type QuoteTaxonomy = {
+  categories: QuoteTaxonomyCategory[];
+  engagements: QuoteTaxonomyEngagement[];
+  byCategory: Record<QuoteCategory, QuoteEngagement[]>;
+  /** Per Category/For display label overrides (composer “For” labels). */
+  labelOverrides: Partial<Record<QuoteCategory, Partial<Record<QuoteEngagement, string>>>>;
+};
+
+function defaultLabelOverrides(): QuoteTaxonomy["labelOverrides"] {
+  const out: QuoteTaxonomy["labelOverrides"] = {};
+  for (const cat of QUOTE_CATEGORIES) {
+    const row = CATEGORY_ENGAGEMENT_OVERRIDES[cat];
+    if (!row) continue;
+    const labels: Partial<Record<QuoteEngagement, string>> = {};
+    for (const [eng, meta] of Object.entries(row)) {
+      if (meta?.label) labels[eng as QuoteEngagement] = meta.label;
+    }
+    out[cat] = labels;
+  }
+  return out;
+}
+
+export function defaultQuoteTaxonomy(): QuoteTaxonomy {
+  return {
+    categories: QUOTE_CATEGORIES.map((key) => ({
+      key,
+      label: QUOTE_CATEGORY_META[key].label,
+      code: QUOTE_CATEGORY_META[key].code,
+      enabled: true,
+    })),
+    engagements: QUOTE_ENGAGEMENTS.map((key) => ({
+      key,
+      label: QUOTE_ENGAGEMENT_META[key].label,
+      code: QUOTE_ENGAGEMENT_META[key].code,
+      enabled: true,
+    })),
+    byCategory: {
+      solar: [...DEFAULT_CATEGORY_ENGAGEMENTS.solar],
+      ups: [...DEFAULT_CATEGORY_ENGAGEMENTS.ups],
+      battery: [...DEFAULT_CATEGORY_ENGAGEMENTS.battery],
+      inverter: [...DEFAULT_CATEGORY_ENGAGEMENTS.inverter],
+      other: [...DEFAULT_CATEGORY_ENGAGEMENTS.other],
+    },
+    labelOverrides: defaultLabelOverrides(),
+  };
+}
+
+function clipTaxLabel(v: unknown, max: number, fallback: string): string {
+  const s = String(v ?? "").trim().slice(0, max);
+  return s || fallback;
+}
+
+export function normalizeQuoteTaxonomy(raw: unknown): QuoteTaxonomy {
+  const base = defaultQuoteTaxonomy();
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return base;
+  const obj = raw as Record<string, unknown>;
+
+  const catByKey = new Map(base.categories.map((c) => [c.key, { ...c }]));
+  if (Array.isArray(obj.categories)) {
+    for (const row of obj.categories) {
+      if (!row || typeof row !== "object") continue;
+      const r = row as Record<string, unknown>;
+      const key = normalizeQuoteCategory(r.key);
+      const prev = catByKey.get(key)!;
+      catByKey.set(key, {
+        key,
+        label: clipTaxLabel(r.label, 40, prev.label),
+        code: clipTaxLabel(r.code, 8, prev.code).toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8) || prev.code,
+        enabled: typeof r.enabled === "boolean" ? r.enabled : prev.enabled,
+      });
+    }
+  }
+  // Preserve canonical order; ensure at least one category enabled.
+  const categories = QUOTE_CATEGORIES.map((k) => catByKey.get(k)!);
+  if (!categories.some((c) => c.enabled)) categories[0]!.enabled = true;
+
+  const engByKey = new Map(base.engagements.map((e) => [e.key, { ...e }]));
+  if (Array.isArray(obj.engagements)) {
+    for (const row of obj.engagements) {
+      if (!row || typeof row !== "object") continue;
+      const r = row as Record<string, unknown>;
+      const key = normalizeQuoteEngagement(r.key);
+      const prev = engByKey.get(key)!;
+      engByKey.set(key, {
+        key,
+        label: clipTaxLabel(r.label, 60, prev.label),
+        code: clipTaxLabel(r.code, 8, prev.code).toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8) || prev.code,
+        enabled: typeof r.enabled === "boolean" ? r.enabled : prev.enabled,
+      });
+    }
+  }
+  const engagements = QUOTE_ENGAGEMENTS.map((k) => engByKey.get(k)!);
+  if (!engagements.some((e) => e.enabled)) engagements[0]!.enabled = true;
+
+  const byCategory: Record<QuoteCategory, QuoteEngagement[]> = { ...base.byCategory };
+  const rawBy =
+    obj.byCategory && typeof obj.byCategory === "object" && !Array.isArray(obj.byCategory)
+      ? (obj.byCategory as Record<string, unknown>)
+      : {};
+  for (const cat of QUOTE_CATEGORIES) {
+    const list = rawBy[cat];
+    if (!Array.isArray(list)) continue;
+    const allowed = DEFAULT_CATEGORY_ENGAGEMENTS[cat];
+    const next = list
+      .map((x) => normalizeQuoteEngagement(x))
+      .filter((e, i, arr) => allowed.includes(e) && arr.indexOf(e) === i);
+    byCategory[cat] = next.length ? next : [...allowed];
+  }
+
+  const labelOverrides: QuoteTaxonomy["labelOverrides"] = { ...base.labelOverrides };
+  const rawOverrides =
+    obj.labelOverrides && typeof obj.labelOverrides === "object" && !Array.isArray(obj.labelOverrides)
+      ? (obj.labelOverrides as Record<string, unknown>)
+      : {};
+  for (const cat of QUOTE_CATEGORIES) {
+    const row = rawOverrides[cat];
+    if (!row || typeof row !== "object" || Array.isArray(row)) continue;
+    const out: Partial<Record<QuoteEngagement, string>> = { ...(labelOverrides[cat] ?? {}) };
+    for (const [engKey, label] of Object.entries(row as Record<string, unknown>)) {
+      if (!(QUOTE_ENGAGEMENTS as readonly string[]).includes(engKey)) continue;
+      if (typeof label !== "string" || !label.trim()) {
+        delete out[engKey as QuoteEngagement];
+        continue;
+      }
+      out[engKey as QuoteEngagement] = label.trim().slice(0, 60);
+    }
+    labelOverrides[cat] = out;
+  }
+
+  return { categories, engagements, byCategory, labelOverrides };
+}
+
+/** Enabled categories for pickers. */
+export function enabledQuoteCategories(tax: QuoteTaxonomy): QuoteTaxonomyCategory[] {
+  return tax.categories.filter((c) => c.enabled);
+}
+
+/** Enabled For options under a category (intersection of matrix + enabled engagements). */
+export function engagementsForCategory(tax: QuoteTaxonomy, category: QuoteCategory): QuoteEngagement[] {
+  const cat = normalizeQuoteCategory(category);
+  const enabledEng = new Set(tax.engagements.filter((e) => e.enabled).map((e) => e.key));
+  const list = (tax.byCategory[cat] ?? DEFAULT_CATEGORY_ENGAGEMENTS[cat]).filter((e) => enabledEng.has(e));
+  if (list.length) return list;
+  const fallback = DEFAULT_CATEGORY_ENGAGEMENTS[cat].filter((e) => enabledEng.has(e));
+  return fallback.length ? fallback : ["sale"];
+}
+
+export function taxonomyEngMeta(
+  tax: QuoteTaxonomy,
+  category: QuoteCategory,
+  engagement: QuoteEngagement,
+): { label: string; code: string } {
+  const cat = normalizeQuoteCategory(category);
+  const eng = normalizeQuoteEngagement(engagement);
+  const base = tax.engagements.find((e) => e.key === eng) ?? QUOTE_ENGAGEMENT_META[eng];
+  const overrideLabel = tax.labelOverrides[cat]?.[eng];
+  const builtIn = CATEGORY_ENGAGEMENT_OVERRIDES[cat]?.[eng];
+  return {
+    label: overrideLabel || builtIn?.label || base.label,
+    code: builtIn?.code || base.code,
+  };
+}
+
+export function taxonomyTypeLabel(
+  tax: QuoteTaxonomy,
+  category: QuoteCategory,
+  engagement: QuoteEngagement,
+  categoryCustomLabel?: string,
+): string {
+  const cat = normalizeQuoteCategory(category);
+  const catMeta = tax.categories.find((c) => c.key === cat) ?? QUOTE_CATEGORY_META[cat];
+  const catLabel = cat === "other" && categoryCustomLabel?.trim() ? categoryCustomLabel.trim() : catMeta.label;
+  return `${catLabel} — ${taxonomyEngMeta(tax, cat, engagement).label}`;
+}
+
 export type QuoteLineInput = {
   id?: string;
   itemId?: string | null;
@@ -299,6 +497,8 @@ export type ImsQuoteSettings = {
   defaultEmailTemplateId: string;
   /** Days after quote date to auto-fill follow-up date (0 = leave blank). */
   autoFollowUpDays: number;
+  /** Shared Category + For taxonomy (Quotations, Enquiries, CRM Service). */
+  taxonomy: QuoteTaxonomy;
 };
 
 export const DEFAULT_IMS_QUOTE_SETTINGS: ImsQuoteSettings = {
@@ -317,6 +517,7 @@ export const DEFAULT_IMS_QUOTE_SETTINGS: ImsQuoteSettings = {
   termsByEngagement: {},
   defaultEmailTemplateId: "classic",
   autoFollowUpDays: 3,
+  taxonomy: defaultQuoteTaxonomy(),
 };
 
 const clip = (v: unknown, max: number): string => String(v ?? "").trim().slice(0, max);
@@ -377,6 +578,7 @@ export function normalizeImsQuoteSettings(raw: unknown): ImsQuoteSettings {
       const f = Number(obj.autoFollowUpDays);
       return Number.isFinite(f) ? Math.max(0, Math.min(365, Math.trunc(f))) : DEFAULT_IMS_QUOTE_SETTINGS.autoFollowUpDays;
     })(),
+    taxonomy: normalizeQuoteTaxonomy(obj.taxonomy),
   };
 }
 

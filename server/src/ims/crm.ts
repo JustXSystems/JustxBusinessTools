@@ -61,6 +61,12 @@ import { getSettings, updateSettings } from "./settings.js";
 import { exec, json, likeOf, money, one, rows, tsOf, tx } from "./db.js";
 import { ImsError, badRequest, normalizeImsWhatsAppPhone, notFound } from "./host.js";
 import {
+  normalizeQuoteCategory,
+  normalizeQuoteEngagement,
+  QUOTE_CATEGORIES,
+  QUOTE_ENGAGEMENTS,
+} from "./quote-logic.js";
+import {
   TICKET_PRIORITIES,
   TICKET_STATUSES,
   computeTotals,
@@ -504,7 +510,8 @@ function mapTicket(r: Record<string, unknown>, extras?: { partyName?: string; co
     description: String(r.description ?? ""),
     status,
     priority: String(r.priority ?? "normal"),
-    category: String(r.category ?? "general"),
+    category: String(r.category ?? "other"),
+    engagement: r.engagement ? String(r.engagement) : null,
     channel: String(r.channel ?? "portal"),
     partyId: r.party_id ? String(r.party_id) : null,
     partyName: extras?.partyName ?? "",
@@ -721,10 +728,10 @@ export async function fireAutomation(
             await exec(
               deps.db,
               `INSERT INTO ims_tickets (
-                id, tenant_id, ticket_no, subject, category, priority, status, description,
+                id, tenant_id, ticket_no, subject, category, engagement, priority, status, description,
                 party_id, channel, ticket_kind, sla_due_at, raised_by_name
               ) VALUES (
-                :id, :tenantId, :ticketNo, :subject, 'general', 'normal', 'open', :desc,
+                :id, :tenantId, :ticketNo, :subject, 'other', 'gsr', 'normal', 'open', :desc,
                 :partyId, 'portal', 'customer', DATE_ADD(NOW(), INTERVAL :hours HOUR), 'CRM Automation'
               )`,
               {
@@ -2546,6 +2553,8 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
         description: optText(8000),
         priority: z.enum(TICKET_PRIORITIES).optional(),
         channel: z.enum(SERVICE_CHANNELS).optional(),
+        category: z.enum(QUOTE_CATEGORIES).optional(),
+        engagement: z.enum(QUOTE_ENGAGEMENTS).optional(),
         partyId: z.string().uuid().nullable().optional(),
         contactId: z.string().uuid().nullable().optional(),
         assignedToUserId: z.number().int().positive().nullable().optional(),
@@ -2556,14 +2565,16 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
     const slaHours = settings.moduleConfigs.crm.serviceSlaHours || 24;
     const id = randomUUID();
     const ticketNo = await nextDocNo(deps.db, actor.tenantId, "ticket", "TKT", todayISO(), docSeriesCode(settings));
+    const category = normalizeQuoteCategory(body.category ?? "other");
+    const engagement = normalizeQuoteEngagement(body.engagement ?? "gsr");
     await exec(
       deps.db,
       `INSERT INTO ims_tickets (
-        id, tenant_id, ticket_no, subject, category, priority, status, description,
+        id, tenant_id, ticket_no, subject, category, engagement, priority, status, description,
         party_id, contact_id, channel, ticket_kind, sla_due_at,
         raised_by, raised_by_name, assigned_to
       ) VALUES (
-        :id, :tenantId, :ticketNo, :subject, 'general', :priority, 'open', :desc,
+        :id, :tenantId, :ticketNo, :subject, :category, :engagement, :priority, 'open', :desc,
         :partyId, :contactId, :channel, 'customer', DATE_ADD(NOW(), INTERVAL :slaHours HOUR),
         :raisedBy, :raisedName, :assigned
       )`,
@@ -2572,6 +2583,8 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
         tenantId: actor.tenantId,
         ticketNo,
         subject: body.subject,
+        category,
+        engagement,
         priority: body.priority ?? "normal",
         desc: body.description ?? null,
         partyId: body.partyId ?? null,
@@ -2602,6 +2615,8 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
         description: optText(8000),
         priority: z.enum(TICKET_PRIORITIES).optional(),
         channel: z.enum(SERVICE_CHANNELS).optional(),
+        category: z.enum(QUOTE_CATEGORIES).optional(),
+        engagement: z.enum(QUOTE_ENGAGEMENTS).optional(),
         partyId: z.string().uuid().nullable().optional(),
         contactId: z.string().uuid().nullable().optional(),
         status: z.enum(TICKET_STATUSES).optional(),
@@ -2616,6 +2631,8 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
         description = COALESCE(:description, description),
         priority = COALESCE(:priority, priority),
         channel = COALESCE(:channel, channel),
+        category = COALESCE(:category, category),
+        engagement = COALESCE(:engagement, engagement),
         party_id = COALESCE(:partyId, party_id),
         contact_id = COALESCE(:contactId, contact_id),
         status = COALESCE(:status, status),
@@ -2629,6 +2646,8 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
         description: body.description ?? null,
         priority: body.priority ?? null,
         channel: body.channel ?? null,
+        category: body.category != null ? normalizeQuoteCategory(body.category) : null,
+        engagement: body.engagement != null ? normalizeQuoteEngagement(body.engagement) : null,
         partyId: body.partyId ?? null,
         contactId: body.contactId ?? null,
         status: body.status ?? null,
