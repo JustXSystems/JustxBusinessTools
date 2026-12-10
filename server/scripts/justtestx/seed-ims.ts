@@ -980,10 +980,10 @@ export async function assessJustTestXImsCoverage(tenantId: number): Promise<{
   const complete =
     hasSettings &&
     invoices >= 80 &&
-    crmAccounts >= 40 &&
-    crmOpportunities >= 120 &&
-    crmContacts >= 80 &&
-    jbtCustomers >= 40;
+    crmAccounts >= 60 &&
+    crmOpportunities >= 400 &&
+    crmContacts >= 120 &&
+    jbtCustomers >= 60;
   return { hasSettings, invoices, crmAccounts, crmOpportunities, crmContacts, complete };
 }
 

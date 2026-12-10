@@ -18,6 +18,7 @@ import {
   type FieldStaff,
   type ImsParty,
 } from "./ims-scenario.js";
+import { seedImsCrmCompetitivePack } from "./ims-crm-seed-competitive.js";
 
 type Counts = Record<string, number>;
 
@@ -200,6 +201,45 @@ function buildExtraCustomers(): ImsParty[] {
     "Lumen Smart Cities",
     "Monarch Multiplexes",
     "Nova Battery Recycling",
+    "Orbit Cold Storage",
+    "Prism Textile Mills",
+    "Quartz Dental Chains",
+    "Ridge Hill Resorts",
+    "Slate Print Media",
+    "Torch EV Charging",
+    "Ultra Pack Foods",
+    "Vista Mall Ops",
+    "Wave Telecom Towers",
+    "Yotta Colocation",
+    "Zinc Pharma Warehouses",
+    "Amber Co-working",
+    "Blaze Fire Systems",
+    "Coral Aquaculture",
+    "Drift Logistics Hub",
+    "Echo Broadcast Studios",
+    "Flint Mining Camp",
+    "Glow Neon Signage",
+    "Hawk Security Ops",
+    "Iris Eye Hospitals",
+    "Jade Jewelry Parks",
+    "Knot Ship Chandlers",
+    "Leaf Organic Retail",
+    "Mist Spa Chains",
+    "Nexus Esports Arenas",
+    "Oasis Desert Camps",
+    "Peak Adventure Parks",
+    "Quest Coaching Centers",
+    "Rust Farm Equipment",
+    "Sage Ayurveda Clinics",
+    "Tide Port Cranes",
+    "Unit Prefab Housing",
+    "Vibe Nightclub Group",
+    "Wisp Laundry Chains",
+    "Axon Robotics Lab",
+    "Beacon Lighthouse Trust",
+    "Cipher Fintech Nest",
+    "Delta Pumpsets",
+    "Epoch Museum Lights",
   ];
   return names.map((name, i) => {
     const loc = CITIES[i % CITIES.length]!;
@@ -255,6 +295,26 @@ export async function seedImsCrmModules(
     defaultCreateSoOnWon: true,
     serviceSlaHours: 24,
     digestPushEnabled: true,
+    digestCronEnabled: true,
+    mergeRehomeDocs: true,
+    lostReasonAnalyticsEnabled: true,
+    dealIntelligenceEnabled: true,
+    forecastEnabled: true,
+    forecastHorizonMonths: 6,
+    cadencesEnabled: true,
+    ticketToFieldEnabled: true,
+    installedBaseEnabled: true,
+    partsToStockHintEnabled: true,
+    customFieldsEnabled: true,
+    playbooksEnabled: true,
+    playbookEnforceChecklist: false,
+    quotasEnabled: true,
+    sourceAnalyticsEnabled: true,
+    atRiskRadarEnabled: true,
+    showRevenueCommand: true,
+    portalLiteEnabled: true,
+    discountApprovalPct: 12,
+    creditApprovalInr: 5_00_000,
   };
   await exec(
     conn,
@@ -711,21 +771,21 @@ export async function seedImsCrmModules(
     { t },
   );
 
-  // ── Opportunities — dense 2-year pipeline (~160) ──────────────────────────
+  // ── Opportunities — dense 2-year pipeline ─────────────────────────────────
   const seededOpps: Array<{ id: string; key: string; oppNo: string; stage: string; partyId: string }> = [];
-  const OPP_COUNT = 160;
+  const OPP_COUNT = 320;
   for (let i = 0; i < OPP_COUNT; i++) {
     const cust = allCustomers[i % allCustomers.length]!;
     const pid = partyId(cust.key);
     const stage = STAGES[i % STAGES.length]!;
     // Bias open pipeline heavier for Action Desk
     const stageFinal =
-      i < 28
+      i < 48
         ? (["qualify", "propose", "negotiate", "verbal_commit"] as const)[i % 4]!
-        : i < 48
+        : i < 80
           ? "verbal_commit"
           : stage;
-    const daysAgo = stageFinal === "won" || stageFinal === "lost" ? 40 + (i % 650) : 1 + (i % 90);
+    const daysAgo = stageFinal === "won" || stageFinal === "lost" ? 40 + (i % 680) : 1 + (i % 120);
     const created = addDays(IMS_TODAY, -daysAgo);
     const closeOffset =
       stageFinal === "won" || stageFinal === "lost"
@@ -1641,4 +1701,7 @@ export async function seedImsCrmModules(
     );
     bump("crm_enquiries_closed");
   }
+
+  // Competitive CRM pack — cadences, playbooks, quotas, contracts, portal, 2Y volume
+  await seedImsCrmCompetitivePack(conn, tenantId, ownerUserId, fieldStaff, accountKeys, primaryByParty, counts);
 }
