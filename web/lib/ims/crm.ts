@@ -415,7 +415,155 @@ export type Customer360 = {
   documentFlow: DocumentFlowLink[];
 };
 
+/* ---------- Competitive CRM (mirrors server/src/ims/crm-competitive.ts) ---------- */
+
+export type LostReasonRow = { reason: string; count: number; amount: number };
+export type LostReasonsResponse = { enabled: boolean; reasons: LostReasonRow[] };
+
+export type SourceRow = { source: string; count: number; value: number };
+export type SourcesResponse = { enabled: boolean; sources: SourceRow[] };
+
+export type ForecastMonth = { ym: string; label: string; weighted: number; bestCase: number; dealCount: number };
+export type ForecastResponse = {
+  enabled: boolean;
+  months: ForecastMonth[];
+  totalWeighted: number;
+  totalBestCase: number;
+  undatedWeighted: number;
+};
+
+export type DealHealthBand = "critical" | "watch" | "healthy" | "elite";
+export type DealHealthFactor = { key: string; label: string; score: number; weight: number; note: string };
+export type OpportunityHealthResponse =
+  | { enabled: false; score: null }
+  | { enabled: true; score: number; band: DealHealthBand; factors: DealHealthFactor[]; rationale: string };
+
+export type RadarDeal = { id: string; reason: string; severity: "high" | "medium"; name: string; amount: number };
+export type RadarAccount = { partyId: string; reason: string; name: string };
+export type RadarResponse = { enabled: boolean; deals: RadarDeal[]; accounts: RadarAccount[] };
+
+export type CommandCenterResponse =
+  | { enabled: false }
+  | {
+      enabled: true;
+      openDeals: number;
+      openPipelineValue: number;
+      wonThisMonth: number;
+      wonThisMonthValue: number;
+      overdueInvoices: number;
+      overdueValue: number;
+      serviceSlaBreaches: number;
+      renewalsDueSoon: number;
+      generatedAt: string;
+    };
+
+export type CadenceChannel = "whatsapp" | "call" | "email" | "task";
+export type CadenceStep = { dayOffset: number; channel: CadenceChannel; template: string };
+export type CrmCadence = {
+  id: string;
+  name: string;
+  targetKind: "opportunity" | "enquiry";
+  active: boolean;
+  steps: CadenceStep[];
+  createdByName: string;
+  updatedAt: string | null;
+};
+
+export type ContractKind = "amc" | "warranty" | "installed" | "subscription";
+export type ContractStatus = "active" | "expired" | "cancelled";
+export type ContractRenewal = "expired" | "due_soon" | "active" | "none";
+export type CrmContract = {
+  id: string;
+  partyId: string;
+  partyName: string;
+  kind: ContractKind;
+  title: string;
+  serialNo: string;
+  productName: string;
+  startsOn: string | null;
+  endsOn: string | null;
+  amount: number;
+  status: ContractStatus;
+  notes: string;
+  renewal: ContractRenewal;
+};
+export type CrmContractInput = {
+  partyId: string;
+  kind?: ContractKind;
+  title: string;
+  serialNo?: string | null;
+  productName?: string | null;
+  startsOn?: string | null;
+  endsOn?: string | null;
+  amount?: number;
+  status?: ContractStatus;
+  notes?: string | null;
+};
+
+export type PlaybookStage = "qualify" | "propose" | "negotiate" | "verbal_commit";
+export type PlaybookItem = { id: string; label: string; required?: boolean };
+export type CrmPlaybook = { id: string; name: string; stage: PlaybookStage; checklist: PlaybookItem[]; active: boolean };
+export type PlaybookProgress = { done: number; total: number; pct: number; missingRequired: string[]; complete: boolean };
+
+export type CrmQuota = {
+  id: string;
+  ownerUserId: number;
+  ownerName: string;
+  periodYm: string;
+  targetAmount: number;
+  targetDeals: number;
+  wonAmount: number;
+  wonDeals: number;
+  amountPct: number;
+  dealsPct: number;
+  onTrack: boolean;
+};
+export type CrmQuotaInput = {
+  ownerUserId: number;
+  ownerName?: string | null;
+  periodYm: string;
+  targetAmount: number;
+  targetDeals?: number;
+};
+
+export type ApprovalCheckResponse = { required: boolean; reasons: string[] };
+
+export type DispatchFieldInput = {
+  title?: string | null;
+  dueOn?: string;
+  priority?: ServiceTicketPriority;
+  notes?: string | null;
+};
+
+export type PortalTokenPurpose = "status" | "quote" | "service";
+
+export type MergePreviewResponse = {
+  mergeRehomeDocs: boolean;
+  plan: { steps: Array<{ table: string; label: string; count: number }>; total: number };
+};
+
 /* ---------- UI metadata ---------- */
+
+export const CONTRACT_KIND_META: Record<ContractKind, { label: string }> = {
+  amc: { label: "AMC" },
+  warranty: { label: "Warranty" },
+  installed: { label: "Installed base" },
+  subscription: { label: "Subscription" },
+};
+
+export const CONTRACT_RENEWAL_META: Record<ContractRenewal, { label: string; tone: BosBadgeTone }> = {
+  expired: { label: "Expired", tone: "coral" },
+  due_soon: { label: "Renewal due", tone: "amber" },
+  active: { label: "Active", tone: "emerald" },
+  none: { label: "No end date", tone: "neutral" },
+};
+
+export const DEAL_HEALTH_META: Record<DealHealthBand, { label: string; tone: BosBadgeTone }> = {
+  critical: { label: "Critical", tone: "coral" },
+  watch: { label: "Watch", tone: "amber" },
+  healthy: { label: "Healthy", tone: "blue" },
+  elite: { label: "Elite", tone: "emerald" },
+};
 
 export const ACCOUNT_TIER_META: Record<AccountTier, { label: string; tone: BosBadgeTone }> = {
   A: { label: "Tier A", tone: "emerald" },
@@ -701,4 +849,65 @@ export const imsCrm = {
     post<{ opportunity: CrmOpportunity }>(`/crm/opportunities/${encodeURIComponent(opportunityId)}/link-quotation`, {
       quotationId,
     }),
+
+  /* ---- Competitive CRM (W14–W18) ---- */
+  analyticsLostReasons: () => get<LostReasonsResponse>("/crm/analytics/lost-reasons"),
+  analyticsSources: () => get<SourcesResponse>("/crm/analytics/sources"),
+  forecast: () => get<ForecastResponse>("/crm/forecast"),
+  opportunityHealth: (id: string) =>
+    get<OpportunityHealthResponse>(`/crm/opportunities/${encodeURIComponent(id)}/health`),
+  radar: () => get<RadarResponse>("/crm/radar"),
+  commandCenter: () => get<CommandCenterResponse>("/crm/command-center"),
+  cadences: {
+    list: () => get<{ enabled: boolean; cadences: CrmCadence[] }>("/crm/cadences"),
+    create: (payload: {
+      name: string;
+      targetKind?: "opportunity" | "enquiry";
+      steps: CadenceStep[];
+      active?: boolean;
+    }) => post<{ cadence: CrmCadence }>("/crm/cadences", payload),
+    enroll: (
+      id: string,
+      payload: { targetKind: "opportunity" | "enquiry"; targetId: string; partyId?: string; ownerUserId?: number },
+    ) =>
+      post<{ enrollment: { id: string; cadenceId: string; stepIndex: number; status: string } }>(
+        `/crm/cadences/${encodeURIComponent(id)}/enroll`,
+        payload,
+      ),
+  },
+  contracts: {
+    list: (params?: { partyId?: string }) =>
+      get<{ enabled: boolean; contracts: CrmContract[] }>("/crm/contracts", params),
+    create: (payload: CrmContractInput) => post<{ id: string; ok: true }>("/crm/contracts", payload),
+  },
+  playbooks: {
+    list: (params?: { stage?: PlaybookStage }) =>
+      get<{ enabled: boolean; enforceChecklist?: boolean; playbooks: CrmPlaybook[] }>("/crm/playbooks", params),
+    create: (payload: { name: string; stage: PlaybookStage; checklist: PlaybookItem[] }) =>
+      post<{ id: string; ok: true }>("/crm/playbooks", payload),
+  },
+  opportunityPlaybookProgress: (id: string, doneIds: string[]) =>
+    post<{ progress: PlaybookProgress; enforceChecklist: boolean }>(
+      `/crm/opportunities/${encodeURIComponent(id)}/playbook-progress`,
+      { doneIds },
+    ),
+  quotas: {
+    list: (params?: { periodYm?: string }) =>
+      get<{ enabled: boolean; periodYm?: string; quotas: CrmQuota[] }>("/crm/quotas", params),
+    create: (payload: CrmQuotaInput) => post<{ ok: true }>("/crm/quotas", payload),
+  },
+  approvalsCheck: (payload: { discountPct?: number; creditExposureInr?: number }) =>
+    post<ApprovalCheckResponse>("/crm/approvals/check", payload),
+  dispatchField: (ticketId: string, payload: DispatchFieldInput = {}) =>
+    post<{ ok: true; fieldTaskId: string; alreadyLinked: boolean }>(
+      `/crm/service-tickets/${encodeURIComponent(ticketId)}/dispatch-field`,
+      payload,
+    ),
+  createPortalToken: (payload: { partyId: string; purpose?: PortalTokenPurpose; expiresInDays?: number }) =>
+    post<{ id: string; token: string; path: string; expiresAt: string; purpose: PortalTokenPurpose }>(
+      "/crm/portal-tokens",
+      payload,
+    ),
+  mergePreview: (params: { keepPartyId: string; mergePartyId: string }) =>
+    get<MergePreviewResponse>("/crm/merge/preview", params),
 };

@@ -1,6 +1,6 @@
 import { round2 } from "./logic.js";
 
-export type CustomFieldEntity = "party" | "invoice" | "quotation";
+export type CustomFieldEntity = "party" | "invoice" | "quotation" | "opportunity" | "contact";
 export type CustomFieldType = "text" | "number" | "date" | "bool";
 
 export type CustomFieldDef = {
@@ -14,7 +14,7 @@ export type CustomFieldDef = {
 };
 
 const KEY_RE = /^[a-z][a-z0-9_]{1,63}$/;
-const ENTITIES = new Set<CustomFieldEntity>(["party", "invoice", "quotation"]);
+const ENTITIES = new Set<CustomFieldEntity>(["party", "invoice", "quotation", "opportunity", "contact"]);
 const TYPES = new Set<CustomFieldType>(["text", "number", "date", "bool"]);
 
 export function normalizeCustomFieldDefs(raw: unknown): CustomFieldDef[] {

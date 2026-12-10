@@ -31,6 +31,7 @@ import {
   type ServiceTicketStatus,
 } from "@/lib/ims/crm";
 import { timeAgo } from "@/lib/ims/format";
+import { hydrateModuleConfigs } from "@/lib/ims/module-configs";
 import {
   enabledQuoteCategories,
   engagementsForCategory,
@@ -286,6 +287,10 @@ function TicketDetailDialog({
   onInProgress,
   onResolveClick,
   onOpen360,
+  canDispatch,
+  fieldTaskId,
+  onDispatch,
+  onOpenFieldTask,
 }: {
   ticketId: string;
   listTicket?: CrmServiceTicket;
@@ -294,6 +299,12 @@ function TicketDetailDialog({
   onInProgress: () => void;
   onResolveClick: () => void;
   onOpen360: (partyId: string) => void;
+  /** Ticket → field dispatch is enabled in CRM settings and the caller may use it. */
+  canDispatch: boolean;
+  /** Field task linked from this session's dispatch, if any. */
+  fieldTaskId: string | null;
+  onDispatch: () => void;
+  onOpenFieldTask: (taskId: string) => void;
 }) {
   const { session } = useIms();
   const taxonomy = resolveQuoteTaxonomy(session.settings.quoteSettings);
@@ -322,6 +333,22 @@ function TicketDetailDialog({
             <Button variant="secondary" onClick={() => onOpen360(partyId)}>
               Customer 360
             </Button>
+          ) : null}
+          {canDispatch && canResolve ? (
+            fieldTaskId ? (
+              <Button variant="secondary" onClick={() => onOpenFieldTask(fieldTaskId)}>
+                Open field task
+              </Button>
+            ) : (
+              <Button
+                variant="secondary"
+                disabled={busy === "dispatch" || !partyId}
+                title={partyId ? "Create a linked field task for this ticket" : "Link a customer account before dispatching field"}
+                onClick={onDispatch}
+              >
+                {busy === "dispatch" ? "Dispatching…" : "Dispatch field"}
+              </Button>
+            )
           ) : null}
           <Button variant="secondary" disabled={busy === "prog" || !ticket || ticket.status === "in_progress"} onClick={onInProgress}>
             In progress
@@ -390,7 +417,10 @@ export function ServiceModule() {
   const [creating, setCreating] = useState(rawIntent === "new" || Boolean(rawIntent?.startsWith("new:")));
   const [openId, setOpenId] = useState<string | null>(rawIntent?.startsWith("open:") ? rawIntent.slice(5) : null);
   const [resolving, setResolving] = useState<CrmServiceTicket | null>(null);
+  const [fieldTasks, setFieldTasks] = useState<Record<string, string>>({});
   const { run, busy } = useImsAction();
+  const canDispatch =
+    hydrateModuleConfigs(session.settings.moduleConfigs).crm.ticketToFieldEnabled && (can("crmService") || can("field"));
   const state = useImsData(
     () =>
       imsCrm.serviceTickets.list({
@@ -615,6 +645,14 @@ export function ServiceModule() {
               }
             }}
             onOpen360={open360}
+            canDispatch={canDispatch}
+            fieldTaskId={fieldTasks[openId] ?? null}
+            onDispatch={() =>
+              void run("dispatch", () => imsCrm.dispatchField(openId), { success: "Field task linked to ticket" }).then((res) => {
+                if (res) setFieldTasks((m) => ({ ...m, [openId]: res.fieldTaskId }));
+              })
+            }
+            onOpenFieldTask={(taskId) => navigate("field", `open:${taskId}`)}
           />
         ) : null}
 

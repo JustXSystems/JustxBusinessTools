@@ -194,6 +194,19 @@ const ERROR_TAB: Record<string, Tab> = {
   crmHotProb: "crm",
   crmAtRiskDays: "crm",
   crmServiceSla: "crm",
+  crmDigestHour: "crm",
+  crmWeightActivity: "crm",
+  crmWeightStageAge: "crm",
+  crmWeightCommittee: "crm",
+  crmWeightArHealth: "crm",
+  crmWeightAmount: "crm",
+  crmForecastMonths: "crm",
+  crmQuietStart: "crm",
+  crmQuietEnd: "crm",
+  crmStaleDays: "crm",
+  crmSilentDays: "crm",
+  crmDiscountPct: "crm",
+  crmCreditInr: "crm",
   printPackMax: "documents",
   attachmentMaxBytes: "documents",
   agingBreaks: "reminders",
@@ -257,6 +270,19 @@ function validate(d: ImsSettings): SettingsErrors {
       if (!intIn(mc.crm.hotDealProbability, 0, 100)) e.crmHotProb = "0–100";
       if (!intIn(mc.crm.atRiskAfterOverdueDays, 1, 365)) e.crmAtRiskDays = "Whole days, 1–365";
       if (!intIn(mc.crm.serviceSlaHours, 1, 720)) e.crmServiceSla = "Whole hours, 1–720";
+      if (!intIn(mc.crm.digestCronHourLocal, 0, 23)) e.crmDigestHour = "Hour 0–23";
+      if (!intIn(mc.crm.dealScoreWeightActivity, 0, 100)) e.crmWeightActivity = "0–100";
+      if (!intIn(mc.crm.dealScoreWeightStageAge, 0, 100)) e.crmWeightStageAge = "0–100";
+      if (!intIn(mc.crm.dealScoreWeightCommittee, 0, 100)) e.crmWeightCommittee = "0–100";
+      if (!intIn(mc.crm.dealScoreWeightArHealth, 0, 100)) e.crmWeightArHealth = "0–100";
+      if (!intIn(mc.crm.dealScoreWeightAmount, 0, 100)) e.crmWeightAmount = "0–100";
+      if (!intIn(mc.crm.forecastHorizonMonths, 1, 12)) e.crmForecastMonths = "1–12 months";
+      if (!intIn(mc.crm.cadenceQuietHourStart, 0, 23)) e.crmQuietStart = "Hour 0–23";
+      if (!intIn(mc.crm.cadenceQuietHourEnd, 0, 23)) e.crmQuietEnd = "Hour 0–23";
+      if (!intIn(mc.crm.staleDealDays, 1, 365)) e.crmStaleDays = "Whole days, 1–365";
+      if (!intIn(mc.crm.silentAccountDays, 1, 365)) e.crmSilentDays = "Whole days, 1–365";
+      if (!Number.isFinite(mc.crm.discountApprovalPct) || mc.crm.discountApprovalPct < 0 || mc.crm.discountApprovalPct > 100) e.crmDiscountPct = "0–100 (0 = off)";
+      if (!Number.isFinite(mc.crm.creditApprovalInr) || mc.crm.creditApprovalInr < 0) e.crmCreditInr = "Enter 0 or more (0 = off)";
     }
   }
   if (d.quoteSettings?.salesEmail?.trim() && !EMAIL_RE.test(d.quoteSettings.salesEmail.trim())) {

@@ -7,7 +7,7 @@ import { exec, one, rows } from "./db.js";
 import { badRequest, notFound } from "./host.js";
 
 const DefInput = z.object({
-  entity: z.enum(["party", "invoice", "quotation"]),
+  entity: z.enum(["party", "invoice", "quotation", "opportunity", "contact"]),
   key: z
     .string()
     .trim()

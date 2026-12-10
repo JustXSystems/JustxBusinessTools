@@ -11,7 +11,8 @@ import {
   type ActionDeskItem,
   type ActionDeskKind,
 } from "@/lib/ims/crm";
-import { inr, timeAgo } from "@/lib/ims/format";
+import { inr, inrCompact, timeAgo } from "@/lib/ims/format";
+import { hydrateModuleConfigs } from "@/lib/ims/module-configs";
 import { Loaded, PageHeader, Stack, useIms, useImsAction, useImsData } from "../core";
 import { ContactQuickLinks } from "./shared";
 
@@ -110,7 +111,8 @@ function DeskRow({
 }
 
 export function ActionDeskModule() {
-  const { navigate } = useIms();
+  const { navigate, session } = useIms();
+  const lostEnabled = hydrateModuleConfigs(session.settings.moduleConfigs).crm.lostReasonAnalyticsEnabled;
   const { run, busy } = useImsAction();
   const [bucket, setBucket] = useState<ActionDeskBucket | "all">("all");
   const [sendingId, setSendingId] = useState<string | null>(null);
@@ -125,6 +127,12 @@ export function ActionDeskModule() {
   );
   const analytics = useImsData(() => imsCrm.analytics(), []);
   const digest = useImsData(() => imsCrm.digest(), []);
+  // Optional strip: stays silent on 403 / disabled / no lost deals rather than blocking the desk.
+  const lost = useImsData(
+    () => (lostEnabled ? imsCrm.analyticsLostReasons() : Promise.resolve(null)),
+    [lostEnabled],
+  );
+  const lostReasons = lostEnabled && lost.data?.enabled ? lost.data.reasons.slice(0, 5) : [];
 
   const grouped = useMemo(() => {
     const items = state.data?.items ?? [];
@@ -245,6 +253,28 @@ export function ActionDeskModule() {
           </Card>
         )}
       </Loaded>
+      {lostReasons.length ? (
+        <Card interactive={false}>
+          <div className="ims-between" style={{ gap: 8, flexWrap: "wrap" }}>
+            <div>
+              <div className="ims-strong" style={{ fontSize: 13 }}>
+                Why we lose deals
+              </div>
+              <div className="ims-faint" style={{ fontSize: 12.5 }}>
+                Top lost reasons by count — coach the next pitch on these.
+              </div>
+            </div>
+            <div className="ims-row" style={{ gap: 6, flexWrap: "wrap" }} role="group" aria-label="Lost reasons">
+              {lostReasons.map((r) => (
+                <FilterChip key={r.reason} active={false} onClick={() => navigate("opportunities")}>
+                  {r.reason} · {r.count}
+                  {r.amount > 0 ? ` · ${inrCompact(r.amount)}` : ""}
+                </FilterChip>
+              ))}
+            </div>
+          </div>
+        </Card>
+      ) : null}
       <Loaded state={analytics}>
         {(a) => (
           <Stack gap={12}>

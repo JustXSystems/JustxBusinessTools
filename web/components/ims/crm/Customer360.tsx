@@ -6,21 +6,31 @@ import {
   Badge,
   Button,
   Card,
+  Dialog,
   EmptyState,
+  Field,
+  FormGrid,
+  Input,
+  Select,
+  Textarea,
   WidgetCard,
 } from "@/components/bos";
 import {
   ACCOUNT_TIER_META,
+  CONTRACT_KIND_META,
+  CONTRACT_RENEWAL_META,
   DECISION_ROLE_META,
   LIFECYCLE_META,
   OPP_STAGE_META,
   SERVICE_STATUS_META,
   imsCrm,
   waReminderText,
+  type ContractKind,
   type Customer360,
 } from "@/lib/ims/crm";
 import { inr, timeAgo } from "@/lib/ims/format";
-import { ErrorBlock, LoadingBlock, PageHeader, RequirePerm, Stack, useIms, useImsData } from "../core";
+import { hydrateModuleConfigs } from "@/lib/ims/module-configs";
+import { ErrorBlock, LoadingBlock, PageHeader, RequirePerm, Stack, useIms, useImsAction, useImsData } from "../core";
 import { PartySelect } from "../shared/pickers";
 import { DocumentFlow } from "./DocumentFlow";
 import { ContactQuickLinks } from "./shared";
@@ -31,8 +41,172 @@ function PanelList({ empty, children }: { empty: string; children: ReactNode }) 
   return <Stack gap={8}>{children}</Stack>;
 }
 
+const CONTRACT_KINDS = Object.keys(CONTRACT_KIND_META) as ContractKind[];
+
+function ContractDialog({ partyId, partyName, onClose }: { partyId: string; partyName: string; onClose: () => void }) {
+  const { run, busy } = useImsAction();
+  const [form, setForm] = useState({
+    kind: "amc" as ContractKind,
+    title: "",
+    productName: "",
+    serialNo: "",
+    startsOn: "",
+    endsOn: "",
+    amount: "",
+    notes: "",
+  });
+  const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) => setForm((f) => ({ ...f, [k]: v }));
+  const amount = Number(form.amount);
+  const dateError = form.startsOn && form.endsOn && form.endsOn < form.startsOn ? "End date is before start date" : undefined;
+  const valid = form.title.trim().length >= 2 && !dateError && (form.amount === "" || (Number.isFinite(amount) && amount >= 0));
+
+  const save = () =>
+    void run(
+      "contract",
+      async () => {
+        const res = await imsCrm.contracts.create({
+          partyId,
+          kind: form.kind,
+          title: form.title.trim(),
+          productName: form.productName.trim() || null,
+          serialNo: form.serialNo.trim() || null,
+          startsOn: form.startsOn || null,
+          endsOn: form.endsOn || null,
+          amount: form.amount === "" ? 0 : amount,
+          notes: form.notes.trim() || null,
+        });
+        onClose();
+        return res;
+      },
+      { success: "Contract added" },
+    );
+
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      wide
+      title="New contract"
+      description={`AMC / warranty / installed base for ${partyName}`}
+      actions={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={busy === "contract"}>
+            Cancel
+          </Button>
+          <Button variant="primary" onClick={save} disabled={busy === "contract" || !valid}>
+            {busy === "contract" ? "Saving…" : "Add contract"}
+          </Button>
+        </>
+      }
+    >
+      <FormGrid>
+        <Field label="Title *" full>
+          {({ id }) => (
+            <Input id={id} value={form.title} onChange={(e) => set("title", e.target.value)} placeholder="Comprehensive AMC — Panel room" autoFocus />
+          )}
+        </Field>
+        <Field label="Type">
+          {({ id }) => (
+            <Select id={id} value={form.kind} onChange={(e) => set("kind", e.target.value as ContractKind)}>
+              {CONTRACT_KINDS.map((k) => (
+                <option key={k} value={k}>
+                  {CONTRACT_KIND_META[k].label}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+        <Field label="Value (₹)">
+          {({ id }) => <Input id={id} type="number" min={0} value={form.amount} onChange={(e) => set("amount", e.target.value)} />}
+        </Field>
+        <Field label="Product / asset">
+          {({ id }) => <Input id={id} value={form.productName} onChange={(e) => set("productName", e.target.value)} />}
+        </Field>
+        <Field label="Serial no.">
+          {({ id }) => <Input id={id} value={form.serialNo} onChange={(e) => set("serialNo", e.target.value)} />}
+        </Field>
+        <Field label="Starts on">
+          {({ id }) => <Input id={id} type="date" value={form.startsOn} onChange={(e) => set("startsOn", e.target.value)} />}
+        </Field>
+        <Field label="Ends on" error={dateError}>
+          {({ id, describedBy, invalid }) => (
+            <Input
+              id={id}
+              aria-describedby={describedBy}
+              aria-invalid={invalid}
+              type="date"
+              value={form.endsOn}
+              onChange={(e) => set("endsOn", e.target.value)}
+            />
+          )}
+        </Field>
+        <Field label="Notes" full>
+          {({ id }) => <Textarea id={id} rows={3} value={form.notes} onChange={(e) => set("notes", e.target.value)} />}
+        </Field>
+      </FormGrid>
+    </Dialog>
+  );
+}
+
+function ContractsPanel({ partyId, partyName }: { partyId: string; partyName: string }) {
+  const { can } = useIms();
+  const state = useImsData(() => imsCrm.contracts.list({ partyId }), [partyId]);
+  const [creating, setCreating] = useState(false);
+  const canCreate = can("crmAccounts");
+  const contracts = state.data?.contracts ?? [];
+  const dueSoon = contracts.filter((c) => c.renewal === "due_soon" || c.renewal === "expired").length;
+
+  return (
+    <Card interactive={false} className="ims-crm-360-panel">
+      <div className="ims-between" style={{ gap: 8 }}>
+        <div className="ims-strong">
+          Contracts{contracts.length ? ` · ${contracts.length}` : ""}
+          {dueSoon ? <Badge tone="amber">{dueSoon} to renew</Badge> : null}
+        </div>
+        {canCreate ? (
+          <Button size="sm" variant="secondary" icon="plus" onClick={() => setCreating(true)}>
+            Add
+          </Button>
+        ) : null}
+      </div>
+      {state.data && !state.data.enabled ? (
+        <div className="ims-faint" style={{ fontSize: 13 }}>
+          Installed base is switched off in Settings → CRM.
+        </div>
+      ) : state.data ? (
+        <PanelList empty="No AMC, warranty or installed-base contracts">
+          {contracts.map((c) => (
+            <div key={c.id} className="ims-crm-desk-row">
+              <div className="ims-between" style={{ gap: 8 }}>
+                <span className="ims-strong">{c.title}</span>
+                <Badge tone={CONTRACT_RENEWAL_META[c.renewal].tone}>{CONTRACT_RENEWAL_META[c.renewal].label}</Badge>
+              </div>
+              <div className="ims-faint" style={{ fontSize: 12.5 }}>
+                {CONTRACT_KIND_META[c.kind]?.label ?? c.kind}
+                {c.productName ? ` · ${c.productName}` : ""}
+                {c.serialNo ? ` · S/N ${c.serialNo}` : ""}
+              </div>
+              <div className="ims-faint" style={{ fontSize: 12 }}>
+                {c.startsOn ?? "—"} → {c.endsOn ?? "open-ended"}
+                {c.amount > 0 ? ` · ${inr(c.amount)}` : ""}
+                {c.status !== "active" ? ` · ${c.status}` : ""}
+              </div>
+            </div>
+          ))}
+        </PanelList>
+      ) : state.error ? (
+        <ErrorBlock error={state.error} onRetry={state.reload} />
+      ) : (
+        <LoadingBlock rows={1} />
+      )}
+      {creating ? <ContractDialog partyId={partyId} partyName={partyName} onClose={() => setCreating(false)} /> : null}
+    </Card>
+  );
+}
+
 function Customer360Body({ data, onSwitch }: { data: Customer360; onSwitch: (partyId: string) => void }) {
-  const { navigate } = useIms();
+  const { navigate, session } = useIms();
+  const installedBase = hydrateModuleConfigs(session.settings.moduleConfigs).crm.installedBaseEnabled;
   const [switchParty, setSwitchParty] = useState<{ id: string | null; name: string }>({
     id: data.account.partyId,
     name: data.account.name,
@@ -310,6 +484,8 @@ function Customer360Body({ data, onSwitch }: { data: Customer360; onSwitch: (par
             ))}
           </PanelList>
         </Card>
+
+        {installedBase ? <ContractsPanel partyId={a.partyId} partyName={a.name} /> : null}
 
         <Card interactive={false} className="ims-crm-360-panel">
           <div className="ims-strong">Service</div>

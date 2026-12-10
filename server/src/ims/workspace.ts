@@ -30,6 +30,7 @@ export type ImsModuleKey =
   | "customer360"
   | "crmService"
   | "crmAutomation"
+  | "crmRevenueCommand"
   | "salesOrders"
   | "sales"
   | "bom"

@@ -16,6 +16,7 @@ const SCREENS: ReadonlyArray<{ key: string; load: () => Promise<{ default: unkno
   { key: "purchase", load: () => import("./purchase/PurchaseOrders") },
   { key: "approvals", load: () => import("./purchase/Approvals") },
   { key: "crmActionDesk", load: () => import("./crm/ActionDesk") },
+  { key: "crmRevenueCommand", load: () => import("./crm/RevenueCommandCenter") },
   { key: "accounts", load: () => import("./crm/AccountsModule") },
   { key: "contacts", load: () => import("./crm/ContactsModule") },
   { key: "enquiries", load: () => import("./enquiries/EnquiriesModule") },

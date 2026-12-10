@@ -1,6 +1,6 @@
 import { del, get, post, put } from "./api";
 
-export type CustomFieldEntity = "party" | "invoice" | "quotation";
+export type CustomFieldEntity = "party" | "invoice" | "quotation" | "opportunity" | "contact";
 export type CustomFieldType = "text" | "number" | "date" | "bool";
 
 export type CustomFieldDef = {

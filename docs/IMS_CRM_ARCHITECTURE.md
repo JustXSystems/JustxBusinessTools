@@ -1,8 +1,8 @@
 # IMS CRM — Product Architecture & Implementation Blueprint
 
-**Status:** Shipped (W0–W13) · CRM Settings panel (#260) · Settings CRM UX (#261)  
-**Product stance:** CRM-enabled Dealer ERP — **not** a Salesforce clone.  
-**Differentiators:** WhatsApp-first Action Desk · GPS field · ERP document flow (Enquiry → Quote → BOM/SO → Invoice → Stock/AR) · India dealer language.
+**Status:** Shipped (W0–W13) · Competitive wave W14–W18 in progress (#262) · CRM Settings (#260/#261)  
+**Product stance:** CRM-enabled Dealer ERP — **not** a Salesforce clone; built to beat SF/HubSpot/Zoho/SAP on WhatsApp + ERP cash/stock for India dealers.  
+**Differentiators:** WhatsApp-first Action Desk · GPS field · ERP document flow (Enquiry → Quote → BOM/SO → Invoice → Stock/AR) · Explainable Deal Intelligence · Revenue Command Center · Cadences · AMC/installed-base · India dealer language.
 
 ---
 
@@ -203,16 +203,18 @@ Nav modules honor these flags via `when` predicates. Runtime Mark Won, Action De
 
 ---
 
-## 11. Deferred / next CRM enhancements (W14+)
+## 11. Competitive wave (W14–W18) — vs SF / HubSpot / Zoho / SAP
 
-Still open — stay explainable, WhatsApp/ERP-first:
+**Epic #262** · Issues #259 · #263 · #264 · #265 · #266
 
-1. **Cron/scheduler hook** for digest push (platform job, not only manual button).
-2. **Re-home open docs on merge** (enquiries/opps/quotes party_id → keep) with audit.
-3. **Lost-reason analytics** panel on Action Desk / funnel (dealer coaching).
-4. ~~**Service → Opportunity** upsell link when ticket resolves with commercial intent.~~ **Shipped** — Resolve dialog can create a qualify Opportunity (AMC/spare/upgrade hints) and deep-link to Opportunities.
-5. **Ticket → field task** dispatch (party + SLA → Onsite Track).
-6. **Installed-base / warranty / AMC contracts** on party (serial-aware renewals) — later wave.
-7. **Parts used → stock / BOM DC** from service close.
+| Wave | Scope | Status |
+|---|---|---|
+| **W14** | Digest cron job · merge re-home docs + audit · lost-reason analytics | Shipped |
+| **W15** | Explainable Deal Health Score · Forecast Pulse · WA Cadences (quiet hours) | Shipped |
+| **W16** | Ticket → field dispatch · AMC/installed-base contracts · parts→stock hint flag | Shipped |
+| **W17** | Custom fields (opp/contact) · Playbooks · Owner quotas · Source analytics | Shipped |
+| **W18** | At-risk radar · Revenue Command Center · discount/credit approval gates · portal lite tokens | Shipped |
 
-**GitHub:** #260 CRM Settings UI · #261 Settings CRM UX polish · #259 W14 polish
+All knobs live under **IMS Settings → CRM** (`moduleConfigs.crm`). Runtime is explainable (weighted scores + rationale) — no opaque Einstein clone.
+
+Still later: full parts→stock/BOM DC from service close, marketing journey builders, CTI dialer stack.

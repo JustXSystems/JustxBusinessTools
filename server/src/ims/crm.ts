@@ -57,6 +57,7 @@ import {
   type DocumentFlowNode,
 } from "./crm-logic.js";
 import { mergeModuleConfigs } from "./module-configs.js";
+import { rehomeDocsOnMerge, writeMergeAudit } from "./crm-competitive.js";
 import { getSettings, updateSettings } from "./settings.js";
 import { exec, json, likeOf, money, one, rows, tsOf, tx } from "./db.js";
 import { ImsError, badRequest, normalizeImsWhatsAppPhone, notFound } from "./host.js";
@@ -3352,17 +3353,34 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
       { keepId: keep.id, mergeId: merge.id, tenantId: actor.tenantId },
     ).catch(() => undefined);
 
+    const crmCfg = (await getSettings(deps, actor.tenantId)).moduleConfigs.crm;
+    let rehomed: Record<string, number> = {};
+    if (crmCfg.mergeRehomeDocs) {
+      rehomed = await rehomeDocsOnMerge(deps, actor.tenantId, keep.id, merge.id);
+      await writeMergeAudit(deps, {
+        tenantId: actor.tenantId,
+        keepPartyId: keep.id,
+        mergePartyId: merge.id,
+        rehomed,
+        note: body.note,
+        actorUserId: actor.userId,
+        actorName: actorName(actor),
+      });
+    }
+
     await recordEvent(deps, actor, {
       type: "crm.account.merge",
       entityType: "party",
       entityId: keep.id,
       summary: `Merged CRM account “${merge.name}” into “${keep.name}”`,
+      payload: { rehomed },
     }).catch(() => undefined);
 
     res.json({
       ok: true,
       keep: await mapAccount(deps, actor.tenantId, keep.id),
       merged: await mapAccount(deps, actor.tenantId, merge.id),
+      rehomed,
     });
   });
 
@@ -3398,6 +3416,36 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
         defaultCreateSoOnWon: z.boolean().optional(),
         serviceSlaHours: z.coerce.number().min(1).max(720).optional(),
         digestPushEnabled: z.boolean().optional(),
+        showRevenueCommand: z.boolean().optional(),
+        digestCronEnabled: z.boolean().optional(),
+        digestCronHourLocal: z.coerce.number().min(0).max(23).optional(),
+        mergeRehomeDocs: z.boolean().optional(),
+        lostReasonAnalyticsEnabled: z.boolean().optional(),
+        dealIntelligenceEnabled: z.boolean().optional(),
+        dealScoreWeightActivity: z.coerce.number().min(0).max(100).optional(),
+        dealScoreWeightStageAge: z.coerce.number().min(0).max(100).optional(),
+        dealScoreWeightCommittee: z.coerce.number().min(0).max(100).optional(),
+        dealScoreWeightArHealth: z.coerce.number().min(0).max(100).optional(),
+        dealScoreWeightAmount: z.coerce.number().min(0).max(100).optional(),
+        forecastEnabled: z.boolean().optional(),
+        forecastHorizonMonths: z.coerce.number().min(1).max(12).optional(),
+        cadencesEnabled: z.boolean().optional(),
+        cadenceQuietHourStart: z.coerce.number().min(0).max(23).optional(),
+        cadenceQuietHourEnd: z.coerce.number().min(0).max(23).optional(),
+        ticketToFieldEnabled: z.boolean().optional(),
+        installedBaseEnabled: z.boolean().optional(),
+        partsToStockHintEnabled: z.boolean().optional(),
+        customFieldsEnabled: z.boolean().optional(),
+        playbooksEnabled: z.boolean().optional(),
+        playbookEnforceChecklist: z.boolean().optional(),
+        quotasEnabled: z.boolean().optional(),
+        sourceAnalyticsEnabled: z.boolean().optional(),
+        atRiskRadarEnabled: z.boolean().optional(),
+        staleDealDays: z.coerce.number().min(1).max(365).optional(),
+        silentAccountDays: z.coerce.number().min(1).max(365).optional(),
+        discountApprovalPct: z.coerce.number().min(0).max(100).optional(),
+        creditApprovalInr: z.coerce.number().min(0).max(1e12).optional(),
+        portalLiteEnabled: z.boolean().optional(),
       }),
       req.body ?? {},
     );
@@ -3471,8 +3519,8 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
         continue;
       }
       if (!body.dryRun && typeof deps.host.notifyPublic === "function") {
-        await deps.host
-          .notifyPublic(actor.tenantId, {
+        try {
+          await deps.host.notifyPublic(actor.tenantId, {
             eventType: "activity.staff_major_event",
             title: "CRM morning desk",
             body: summary,
@@ -3484,8 +3532,10 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
             targetUserId: ownerUserId,
             meta: { source: "ims_crm_digest", counts },
             expiresInHours: 36,
-          })
-          .catch(() => undefined);
+          });
+        } catch {
+          /* best-effort inbox push */
+        }
       }
       pushed.push({ ownerUserId, ownerName: String(o.owner_name ?? ""), summary, skipped: false });
     }
