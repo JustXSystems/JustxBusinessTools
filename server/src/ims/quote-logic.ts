@@ -6,10 +6,55 @@
 import { round2 } from "./logic.js";
 
 export const QUOTE_CATEGORIES = ["solar", "ups", "battery", "inverter", "other"] as const;
-export type QuoteCategory = (typeof QUOTE_CATEGORIES)[number];
+/** Built-in category keys (seed defaults). Tenant catalogs may add custom slug keys. */
+export type BuiltinQuoteCategory = (typeof QUOTE_CATEGORIES)[number];
+/** Category key stored on quotes / taxonomy — built-in or custom slug (max 24). */
+export type QuoteCategory = string;
 
 export const QUOTE_ENGAGEMENTS = ["epc", "amc", "srv", "setup", "sale", "pm", "stin", "gsr", "misc"] as const;
-export type QuoteEngagement = (typeof QUOTE_ENGAGEMENTS)[number];
+export type BuiltinQuoteEngagement = (typeof QUOTE_ENGAGEMENTS)[number];
+export type QuoteEngagement = string;
+
+const TAXONOMY_KEY_RE = /^[a-z][a-z0-9_]{0,23}$/;
+
+export function isValidTaxonomyKey(raw: unknown): boolean {
+  return TAXONOMY_KEY_RE.test(String(raw ?? "").trim().toLowerCase());
+}
+
+export function isBuiltinQuoteCategory(key: string): key is BuiltinQuoteCategory {
+  return (QUOTE_CATEGORIES as readonly string[]).includes(key);
+}
+
+export function isBuiltinQuoteEngagement(key: string): key is BuiltinQuoteEngagement {
+  return (QUOTE_ENGAGEMENTS as readonly string[]).includes(key);
+}
+
+/** Slug a label into a unique taxonomy key. */
+export function slugTaxonomyKey(label: string, used: Set<string>, fallbackPrefix = "item"): string {
+  let base = String(label ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 20);
+  if (!base || !/^[a-z]/.test(base)) base = `${fallbackPrefix}_${base || "x"}`.slice(0, 20);
+  if (!isValidTaxonomyKey(base)) base = `${fallbackPrefix}_x`;
+  if (!used.has(base)) return base;
+  for (let i = 2; i < 100; i++) {
+    const candidate = `${base.slice(0, 20)}_${i}`.slice(0, 24);
+    if (!used.has(candidate) && isValidTaxonomyKey(candidate)) return candidate;
+  }
+  return `${fallbackPrefix}_${Date.now().toString(36)}`.slice(0, 24);
+}
+
+export function sanitizeTaxonomyCode(raw: unknown, fallback: string): string {
+  const next = String(raw ?? "")
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "")
+    .slice(0, 8);
+  return next || fallback;
+}
 
 export const QUOTE_STATUSES = ["draft", "submitted", "sent", "approved", "rejected", "cancelled"] as const;
 export type QuoteStatus = (typeof QUOTE_STATUSES)[number];
@@ -17,7 +62,7 @@ export type QuoteStatus = (typeof QUOTE_STATUSES)[number];
 export const QUOTE_NUMBERING_MODES = ["v1_category", "ims_fy"] as const;
 export type QuoteNumberingMode = (typeof QUOTE_NUMBERING_MODES)[number];
 
-export const QUOTE_CATEGORY_META: Record<QuoteCategory, { label: string; code: string }> = {
+export const QUOTE_CATEGORY_META: Record<BuiltinQuoteCategory, { label: string; code: string }> = {
   solar: { label: "Solar", code: "SOL" },
   ups: { label: "UPS", code: "UPS" },
   battery: { label: "Battery", code: "BAT" },
@@ -25,7 +70,7 @@ export const QUOTE_CATEGORY_META: Record<QuoteCategory, { label: string; code: s
   other: { label: "Other", code: "OTH" },
 };
 
-export const QUOTE_ENGAGEMENT_META: Record<QuoteEngagement, { label: string; code: string }> = {
+export const QUOTE_ENGAGEMENT_META: Record<BuiltinQuoteEngagement, { label: string; code: string }> = {
   epc: { label: "Installation (EPC)", code: "EPC" },
   amc: { label: "AMC", code: "AMC" },
   srv: { label: "Repair", code: "RPR" },
@@ -38,7 +83,7 @@ export const QUOTE_ENGAGEMENT_META: Record<QuoteEngagement, { label: string; cod
 };
 
 const CATEGORY_ENGAGEMENT_OVERRIDES: Partial<
-  Record<QuoteCategory, Partial<Record<QuoteEngagement, { label: string; code: string }>>>
+  Record<BuiltinQuoteCategory, Partial<Record<BuiltinQuoteEngagement, { label: string; code: string }>>>
 > = {
   solar: {
     epc: { label: "Installation", code: "INST" },
@@ -64,13 +109,15 @@ const CATEGORY_ENGAGEMENT_OVERRIDES: Partial<
 };
 
 export function quoteEngMeta(category: QuoteCategory, engagement: QuoteEngagement) {
-  const base = QUOTE_ENGAGEMENT_META[engagement] ?? QUOTE_ENGAGEMENT_META.misc;
-  const override = CATEGORY_ENGAGEMENT_OVERRIDES[category]?.[engagement];
+  const engKey = isBuiltinQuoteEngagement(engagement) ? engagement : "misc";
+  const catKey = isBuiltinQuoteCategory(category) ? category : "other";
+  const base = QUOTE_ENGAGEMENT_META[engKey];
+  const override = CATEGORY_ENGAGEMENT_OVERRIDES[catKey]?.[engKey];
   return override ? { ...base, ...override } : base;
 }
 
 /** Default Category → For matrix (V1 / dealer-native). */
-export const DEFAULT_CATEGORY_ENGAGEMENTS: Record<QuoteCategory, QuoteEngagement[]> = {
+export const DEFAULT_CATEGORY_ENGAGEMENTS: Record<BuiltinQuoteCategory, BuiltinQuoteEngagement[]> = {
   solar: ["epc", "amc", "srv", "pm"],
   ups: ["setup", "amc", "srv", "sale", "pm", "stin"],
   battery: ["sale", "pm"],
@@ -95,9 +142,9 @@ export type QuoteTaxonomyEngagement = {
 export type QuoteTaxonomy = {
   categories: QuoteTaxonomyCategory[];
   engagements: QuoteTaxonomyEngagement[];
-  byCategory: Record<QuoteCategory, QuoteEngagement[]>;
+  byCategory: Record<string, QuoteEngagement[]>;
   /** Per Category/For display label overrides (composer “For” labels). */
-  labelOverrides: Partial<Record<QuoteCategory, Partial<Record<QuoteEngagement, string>>>>;
+  labelOverrides: Record<string, Record<string, string>>;
 };
 
 function defaultLabelOverrides(): QuoteTaxonomy["labelOverrides"] {
@@ -105,9 +152,9 @@ function defaultLabelOverrides(): QuoteTaxonomy["labelOverrides"] {
   for (const cat of QUOTE_CATEGORIES) {
     const row = CATEGORY_ENGAGEMENT_OVERRIDES[cat];
     if (!row) continue;
-    const labels: Partial<Record<QuoteEngagement, string>> = {};
+    const labels: Record<string, string> = {};
     for (const [eng, meta] of Object.entries(row)) {
-      if (meta?.label) labels[eng as QuoteEngagement] = meta.label;
+      if (meta?.label) labels[eng] = meta.label;
     }
     out[cat] = labels;
   }
@@ -144,61 +191,96 @@ function clipTaxLabel(v: unknown, max: number, fallback: string): string {
   return s || fallback;
 }
 
+function parseTaxonomyKey(raw: unknown): string | null {
+  const s = String(raw ?? "").trim().toLowerCase();
+  return isValidTaxonomyKey(s) ? s : null;
+}
+
 export function normalizeQuoteTaxonomy(raw: unknown): QuoteTaxonomy {
   const base = defaultQuoteTaxonomy();
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return base;
   const obj = raw as Record<string, unknown>;
 
   const catByKey = new Map(base.categories.map((c) => [c.key, { ...c }]));
+  const customCatOrder: string[] = [];
   if (Array.isArray(obj.categories)) {
     for (const row of obj.categories) {
       if (!row || typeof row !== "object") continue;
       const r = row as Record<string, unknown>;
-      const key = normalizeQuoteCategory(r.key);
-      const prev = catByKey.get(key)!;
+      const key = parseTaxonomyKey(r.key);
+      if (!key) continue;
+      const prev = catByKey.get(key);
+      const fallbackLabel = prev?.label || key.replace(/_/g, " ");
+      const fallbackCode = prev?.code || key.slice(0, 3).toUpperCase() || "CAT";
+      if (!prev && !isBuiltinQuoteCategory(key)) customCatOrder.push(key);
       catByKey.set(key, {
         key,
-        label: clipTaxLabel(r.label, 40, prev.label),
-        code: clipTaxLabel(r.code, 8, prev.code).toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8) || prev.code,
-        enabled: typeof r.enabled === "boolean" ? r.enabled : prev.enabled,
+        label: clipTaxLabel(r.label, 40, fallbackLabel),
+        code: sanitizeTaxonomyCode(r.code, fallbackCode),
+        enabled: typeof r.enabled === "boolean" ? r.enabled : (prev?.enabled ?? true),
       });
     }
   }
-  // Preserve canonical order; ensure at least one category enabled.
-  const categories = QUOTE_CATEGORIES.map((k) => catByKey.get(k)!);
+  const categories = [
+    ...QUOTE_CATEGORIES.map((k) => catByKey.get(k)!),
+    ...customCatOrder.map((k) => catByKey.get(k)!).filter(Boolean),
+  ];
+  // Also include any custom keys that appeared only in byCategory.
+  for (const [k, c] of catByKey) {
+    if (!categories.some((x) => x.key === k)) categories.push(c);
+  }
   if (!categories.some((c) => c.enabled)) categories[0]!.enabled = true;
 
   const engByKey = new Map(base.engagements.map((e) => [e.key, { ...e }]));
+  const customEngOrder: string[] = [];
   if (Array.isArray(obj.engagements)) {
     for (const row of obj.engagements) {
       if (!row || typeof row !== "object") continue;
       const r = row as Record<string, unknown>;
-      const key = normalizeQuoteEngagement(r.key);
-      const prev = engByKey.get(key)!;
+      const key = parseTaxonomyKey(r.key);
+      if (!key) continue;
+      const prev = engByKey.get(key);
+      const fallbackLabel = prev?.label || key.replace(/_/g, " ");
+      const fallbackCode = prev?.code || key.slice(0, 3).toUpperCase() || "FOR";
+      if (!prev && !isBuiltinQuoteEngagement(key)) customEngOrder.push(key);
       engByKey.set(key, {
         key,
-        label: clipTaxLabel(r.label, 60, prev.label),
-        code: clipTaxLabel(r.code, 8, prev.code).toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8) || prev.code,
-        enabled: typeof r.enabled === "boolean" ? r.enabled : prev.enabled,
+        label: clipTaxLabel(r.label, 60, fallbackLabel),
+        code: sanitizeTaxonomyCode(r.code, fallbackCode),
+        enabled: typeof r.enabled === "boolean" ? r.enabled : (prev?.enabled ?? true),
       });
     }
   }
-  const engagements = QUOTE_ENGAGEMENTS.map((k) => engByKey.get(k)!);
+  const engagements = [
+    ...QUOTE_ENGAGEMENTS.map((k) => engByKey.get(k)!),
+    ...customEngOrder.map((k) => engByKey.get(k)!).filter(Boolean),
+  ];
+  for (const [k, e] of engByKey) {
+    if (!engagements.some((x) => x.key === k)) engagements.push(e);
+  }
   if (!engagements.some((e) => e.enabled)) engagements[0]!.enabled = true;
 
-  const byCategory: Record<QuoteCategory, QuoteEngagement[]> = { ...base.byCategory };
+  const knownEng = new Set(engagements.map((e) => e.key));
+  const byCategory: Record<string, QuoteEngagement[]> = { ...base.byCategory };
   const rawBy =
     obj.byCategory && typeof obj.byCategory === "object" && !Array.isArray(obj.byCategory)
       ? (obj.byCategory as Record<string, unknown>)
       : {};
-  for (const cat of QUOTE_CATEGORIES) {
-    const list = rawBy[cat];
-    if (!Array.isArray(list)) continue;
-    // Any engagement key may be linked under any category (tenant matrix is free-form).
+  for (const cat of categories) {
+    const list = rawBy[cat.key];
+    if (!Array.isArray(list)) {
+      if (!byCategory[cat.key]) byCategory[cat.key] = ["sale"];
+      continue;
+    }
     const next = list
-      .map((x) => normalizeQuoteEngagement(x))
-      .filter((e, i, arr) => (QUOTE_ENGAGEMENTS as readonly string[]).includes(e) && arr.indexOf(e) === i);
-    byCategory[cat] = next.length ? next : [...DEFAULT_CATEGORY_ENGAGEMENTS[cat]];
+      .map((x) => parseTaxonomyKey(x))
+      .filter((e): e is string => Boolean(e) && knownEng.has(e))
+      .filter((e, i, arr) => arr.indexOf(e) === i);
+    byCategory[cat.key] = next.length
+      ? next
+      : isBuiltinQuoteCategory(cat.key)
+        ? [...DEFAULT_CATEGORY_ENGAGEMENTS[cat.key]]
+        : ["sale"];
   }
 
   const labelOverrides: QuoteTaxonomy["labelOverrides"] = { ...base.labelOverrides };
@@ -206,19 +288,19 @@ export function normalizeQuoteTaxonomy(raw: unknown): QuoteTaxonomy {
     obj.labelOverrides && typeof obj.labelOverrides === "object" && !Array.isArray(obj.labelOverrides)
       ? (obj.labelOverrides as Record<string, unknown>)
       : {};
-  for (const cat of QUOTE_CATEGORIES) {
-    const row = rawOverrides[cat];
+  for (const cat of categories) {
+    const row = rawOverrides[cat.key];
     if (!row || typeof row !== "object" || Array.isArray(row)) continue;
-    const out: Partial<Record<QuoteEngagement, string>> = { ...(labelOverrides[cat] ?? {}) };
+    const out: Record<string, string> = { ...(labelOverrides[cat.key] ?? {}) };
     for (const [engKey, label] of Object.entries(row as Record<string, unknown>)) {
-      if (!(QUOTE_ENGAGEMENTS as readonly string[]).includes(engKey)) continue;
+      if (!knownEng.has(engKey)) continue;
       if (typeof label !== "string" || !label.trim()) {
-        delete out[engKey as QuoteEngagement];
+        delete out[engKey];
         continue;
       }
-      out[engKey as QuoteEngagement] = label.trim().slice(0, 60);
+      out[engKey] = label.trim().slice(0, 60);
     }
-    labelOverrides[cat] = out;
+    labelOverrides[cat.key] = out;
   }
 
   return { categories, engagements, byCategory, labelOverrides };
@@ -231,12 +313,13 @@ export function enabledQuoteCategories(tax: QuoteTaxonomy): QuoteTaxonomyCategor
 
 /** Enabled For options under a category (intersection of matrix + enabled engagements). */
 export function engagementsForCategory(tax: QuoteTaxonomy, category: QuoteCategory): QuoteEngagement[] {
-  const cat = normalizeQuoteCategory(category);
+  const cat = normalizeQuoteCategory(category, tax);
   const enabledEng = new Set(tax.engagements.filter((e) => e.enabled).map((e) => e.key));
-  const list = (tax.byCategory[cat] ?? DEFAULT_CATEGORY_ENGAGEMENTS[cat]).filter((e) => enabledEng.has(e));
+  const fallback = isBuiltinQuoteCategory(cat) ? DEFAULT_CATEGORY_ENGAGEMENTS[cat] : (["sale"] as QuoteEngagement[]);
+  const list = (tax.byCategory[cat] ?? fallback).filter((e) => enabledEng.has(e));
   if (list.length) return list;
-  const fallback = DEFAULT_CATEGORY_ENGAGEMENTS[cat].filter((e) => enabledEng.has(e));
-  return fallback.length ? fallback : ["sale"];
+  const fb = fallback.filter((e) => enabledEng.has(e));
+  return fb.length ? fb : ["sale"];
 }
 
 export function taxonomyEngMeta(
@@ -244,15 +327,19 @@ export function taxonomyEngMeta(
   category: QuoteCategory,
   engagement: QuoteEngagement,
 ): { label: string; code: string } {
-  const cat = normalizeQuoteCategory(category);
-  const eng = normalizeQuoteEngagement(engagement);
-  const base = tax.engagements.find((e) => e.key === eng) ?? QUOTE_ENGAGEMENT_META[eng];
+  const cat = normalizeQuoteCategory(category, tax);
+  const eng = normalizeQuoteEngagement(engagement, tax);
+  const base =
+    tax.engagements.find((e) => e.key === eng) ??
+    (isBuiltinQuoteEngagement(eng) ? QUOTE_ENGAGEMENT_META[eng] : { label: eng, code: eng.slice(0, 3).toUpperCase() });
   const overrideLabel = tax.labelOverrides[cat]?.[eng];
-  const builtIn = CATEGORY_ENGAGEMENT_OVERRIDES[cat]?.[eng];
+  const builtIn =
+    isBuiltinQuoteCategory(cat) && isBuiltinQuoteEngagement(eng)
+      ? CATEGORY_ENGAGEMENT_OVERRIDES[cat]?.[eng]
+      : undefined;
   return {
     label: overrideLabel || builtIn?.label || base.label,
-    // Prefer tenant-edited engagement code, then category override, then built-in.
-    code: base.code || builtIn?.code || QUOTE_ENGAGEMENT_META[eng].code,
+    code: base.code || builtIn?.code || (isBuiltinQuoteEngagement(eng) ? QUOTE_ENGAGEMENT_META[eng].code : eng.slice(0, 3).toUpperCase()),
   };
 }
 
@@ -262,8 +349,10 @@ export function taxonomyTypeLabel(
   engagement: QuoteEngagement,
   categoryCustomLabel?: string,
 ): string {
-  const cat = normalizeQuoteCategory(category);
-  const catMeta = tax.categories.find((c) => c.key === cat) ?? QUOTE_CATEGORY_META[cat];
+  const cat = normalizeQuoteCategory(category, tax);
+  const catMeta =
+    tax.categories.find((c) => c.key === cat) ??
+    (isBuiltinQuoteCategory(cat) ? QUOTE_CATEGORY_META[cat] : { label: cat, code: cat.slice(0, 3).toUpperCase() });
   const catLabel = cat === "other" && categoryCustomLabel?.trim() ? categoryCustomLabel.trim() : catMeta.label;
   return `${catLabel} — ${taxonomyEngMeta(tax, cat, engagement).label}`;
 }
@@ -457,7 +546,11 @@ export function formatV1QuoteNo(input: {
       .replace(/-{2,}/g, "-")
       .replace(/^-+|-+$/g, "")
       .slice(0, 12) || "QT";
-  const catCode = (QUOTE_CATEGORY_META[input.category]?.code ?? "OTH").slice(0, 6);
+  const catCode = (
+    isBuiltinQuoteCategory(input.category)
+      ? QUOTE_CATEGORY_META[input.category].code
+      : input.category.slice(0, 3).toUpperCase() || "OTH"
+  ).slice(0, 6);
   const engCode = quoteEngMeta(input.category, input.engagement).code.slice(0, 6);
   const d = /^\d{4}-\d{2}/.test(input.dateIso) ? input.dateIso : new Date().toISOString().slice(0, 10);
   const yyyy = d.slice(0, 4);
@@ -583,14 +676,20 @@ export function normalizeImsQuoteSettings(raw: unknown): ImsQuoteSettings {
   };
 }
 
-export function normalizeQuoteCategory(v: unknown): QuoteCategory {
+export function normalizeQuoteCategory(v: unknown, tax?: QuoteTaxonomy | null): QuoteCategory {
   const s = String(v ?? "").trim().toLowerCase();
-  return (QUOTE_CATEGORIES as readonly string[]).includes(s) ? (s as QuoteCategory) : "other";
+  if (isBuiltinQuoteCategory(s)) return s;
+  if (tax?.categories.some((c) => c.key === s)) return s;
+  if (isValidTaxonomyKey(s)) return s;
+  return "other";
 }
 
-export function normalizeQuoteEngagement(v: unknown): QuoteEngagement {
+export function normalizeQuoteEngagement(v: unknown, tax?: QuoteTaxonomy | null): QuoteEngagement {
   const s = String(v ?? "").trim().toLowerCase();
-  return (QUOTE_ENGAGEMENTS as readonly string[]).includes(s) ? (s as QuoteEngagement) : "sale";
+  if (isBuiltinQuoteEngagement(s)) return s;
+  if (tax?.engagements.some((e) => e.key === s)) return s;
+  if (isValidTaxonomyKey(s)) return s;
+  return "sale";
 }
 
 export function normalizeQuoteStatus(v: unknown): QuoteStatus {

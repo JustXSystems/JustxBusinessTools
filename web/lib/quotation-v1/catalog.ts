@@ -1,4 +1,10 @@
-import type { CategoryKey, CompanyProfileV1, EngagementKey } from "./types";
+import type {
+  BuiltinCategoryKey,
+  BuiltinEngagementKey,
+  CategoryKey,
+  CompanyProfileV1,
+  EngagementKey,
+} from "./types";
 import { normalizeDocumentAccentColor, normalizeDocumentTextTone } from "@/lib/document-accent";
 import { DEFAULT_DOCUMENT_FOOTER, normalizeDocumentFooter } from "@/lib/document-footer";
 import {
@@ -15,7 +21,7 @@ export {
   normalizeSendSettings,
 };
 
-export const CATEGORIES: Record<CategoryKey, { label: string; code: string }> = {
+export const CATEGORIES: Record<BuiltinCategoryKey, { label: string; code: string }> = {
   solar: { label: "Solar", code: "SOL" },
   ups: { label: "UPS", code: "UPS" },
   battery: { label: "Battery", code: "BAT" },
@@ -23,7 +29,7 @@ export const CATEGORIES: Record<CategoryKey, { label: string; code: string }> = 
   other: { label: "Other", code: "OTH" },
 };
 
-export const ENGAGEMENTS: Record<EngagementKey, { label: string; code: string }> = {
+export const ENGAGEMENTS: Record<BuiltinEngagementKey, { label: string; code: string }> = {
   epc: { label: "Installation (EPC)", code: "EPC" },
   amc: { label: "AMC", code: "AMC" },
   srv: { label: "Repair", code: "RPR" },
@@ -35,7 +41,7 @@ export const ENGAGEMENTS: Record<EngagementKey, { label: string; code: string }>
   misc: { label: "Other", code: "OTH" },
 };
 
-export const CATEGORY_ENGAGEMENTS: Record<CategoryKey, EngagementKey[]> = {
+export const CATEGORY_ENGAGEMENTS: Record<BuiltinCategoryKey, BuiltinEngagementKey[]> = {
   solar: ["epc", "amc", "srv", "pm"],
   ups: ["setup", "amc", "srv", "sale", "pm", "stin"],
   battery: ["sale", "pm"],
@@ -44,7 +50,7 @@ export const CATEGORY_ENGAGEMENTS: Record<CategoryKey, EngagementKey[]> = {
 };
 
 export const CATEGORY_ENGAGEMENT_OVERRIDES: Partial<
-  Record<CategoryKey, Partial<Record<EngagementKey, { label: string; code: string }>>>
+  Record<BuiltinCategoryKey, Partial<Record<BuiltinEngagementKey, { label: string; code: string }>>>
 > = {
   solar: {
     epc: { label: "Installation", code: "INST" },
@@ -72,8 +78,14 @@ export const CATEGORY_ENGAGEMENT_OVERRIDES: Partial<
 };
 
 export function engMeta(category: CategoryKey, engKey: EngagementKey) {
-  const base = ENGAGEMENTS[engKey];
-  const override = CATEGORY_ENGAGEMENT_OVERRIDES[category]?.[engKey];
+  const base =
+    engKey in ENGAGEMENTS
+      ? ENGAGEMENTS[engKey as BuiltinEngagementKey]
+      : { label: engKey, code: engKey.slice(0, 3).toUpperCase() };
+  const override =
+    category in CATEGORIES
+      ? CATEGORY_ENGAGEMENT_OVERRIDES[category as BuiltinCategoryKey]?.[engKey as BuiltinEngagementKey]
+      : undefined;
   return override ? { ...base, ...override } : base;
 }
 
@@ -85,11 +97,13 @@ export function typeLabel(q: {
   const catLabel =
     q.category === "other" && q.categoryCustomLabel
       ? q.categoryCustomLabel
-      : CATEGORIES[q.category].label;
+      : category in CATEGORIES
+        ? CATEGORIES[q.category as BuiltinCategoryKey].label
+        : q.category;
   return `${catLabel} — ${engMeta(q.category, q.engagement).label}`;
 }
 
-export const WARRANTY_TEXT: Record<CategoryKey, string> = {
+export const WARRANTY_TEXT: Record<BuiltinCategoryKey, string> = {
   solar:
     "Panels carry a 25-year performance warranty (as per manufacturer); Inverter warranty as per OEM (typically 5-8 years).",
   ups: "UPS system carries manufacturer warranty (typically 1-2 years); batteries carry a separate OEM warranty (typically 2-3 years).",
@@ -100,7 +114,7 @@ export const WARRANTY_TEXT: Record<CategoryKey, string> = {
   other: "Warranty, if any, is as per the respective OEM / manufacturer terms.",
 };
 
-export const BASE_TERMS: Record<EngagementKey, string> = {
+export const BASE_TERMS: Record<BuiltinEngagementKey, string> = {
   epc: `1. Prices are valid for 15 days from the date of this quotation.
 2. 40% advance on order confirmation, 40% on material delivery, 20% on commissioning.
 3. Delivery & installation within 15-20 working days of advance receipt, subject to site readiness.
@@ -168,10 +182,13 @@ export function buildTerms(
   profileTerms?: ProfileQuoteTerms | null,
 ): string {
   const custom = profileTerms?.[engagement]?.trim();
-  return (custom || BASE_TERMS[engagement] || BASE_TERMS.misc).replace(
-    "{WARRANTY}",
-    WARRANTY_TEXT[category] ?? WARRANTY_TEXT.other,
-  );
+  const baseTerms =
+    (engagement in BASE_TERMS ? BASE_TERMS[engagement as BuiltinEngagementKey] : undefined) ||
+    BASE_TERMS.misc;
+  const warranty =
+    (category in WARRANTY_TEXT ? WARRANTY_TEXT[category as BuiltinCategoryKey] : undefined) ||
+    WARRANTY_TEXT.other;
+  return (custom || baseTerms).replace("{WARRANTY}", warranty);
 }
 
 /**
@@ -183,8 +200,8 @@ export function quoteTermsForOptions(): Array<{
   label: string;
   categories: string;
 }> {
-  return (Object.keys(ENGAGEMENTS) as EngagementKey[]).map((key) => {
-    const cats = (Object.keys(CATEGORY_ENGAGEMENTS) as CategoryKey[]).filter((c) =>
+  return (Object.keys(ENGAGEMENTS) as BuiltinEngagementKey[]).map((key) => {
+    const cats = (Object.keys(CATEGORY_ENGAGEMENTS) as BuiltinCategoryKey[]).filter((c) =>
       CATEGORY_ENGAGEMENTS[c].includes(key),
     );
     const labels = [...new Set(cats.map((c) => engMeta(c, key).label))];

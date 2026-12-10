@@ -20,14 +20,14 @@ export function QuoteTaxonomySettingsCard({ draft, set, readOnly }: TabProps) {
 
   return (
     <SectionCard
-      title="Quotation Category & For"
-      desc="Show/hide, rename, edit codes, and add/remove For under each Category. Same configuration as Business Profile → Quotations — also drives Quotation V1, Enquiries, and CRM Service."
+      title="Quotation categories & For types"
+      desc="Full catalog: add, update, hide/show, remove, and link For under each Category. Same data as Business Profile → Quotations — drives Quotation V1, IMS Quotes, Enquiries, and CRM Service."
     >
       <QuoteTaxonomyEditor
         value={taxonomy}
         disabled={readOnly}
         onChange={patchTaxonomy}
-        hint="Changes save with IMS Settings and sync to Business Profile automatically."
+        hint="Save IMS Settings to persist. Edits sync to Business Profile automatically."
       />
     </SectionCard>
   );

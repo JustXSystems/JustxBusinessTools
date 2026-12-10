@@ -172,7 +172,10 @@ function previewQuoteNo(
   const seq = String(nextSeq).padStart(4, "0");
   const p = (company.quotePrefix || "QT").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6) || "QT";
   const catCode =
-    taxonomy.categories.find((c) => c.key === q.category)?.code ?? CATEGORIES[q.category].code;
+    taxonomy.categories.find((c) => c.key === q.category)?.code ??
+    (q.category in CATEGORIES
+      ? CATEGORIES[q.category as keyof typeof CATEGORIES].code
+      : q.category.slice(0, 3).toUpperCase());
   const engCode = taxonomyEngMeta(taxonomy, q.category, q.engagement).code;
   return `${p}-${catCode}/${engCode}-${yyyy}/${mm}-${seq}`;
 }
@@ -458,7 +461,9 @@ export function QuotationGeneratorV1() {
             ...payload,
             _catCode:
               quoteTaxonomyRef.current.categories.find((c) => c.key === payload.category)?.code ??
-              CATEGORIES[payload.category].code,
+              (payload.category in CATEGORIES
+                ? CATEGORIES[payload.category as keyof typeof CATEGORIES].code
+                : payload.category.slice(0, 3).toUpperCase()),
             _engCode: taxonomyEngMeta(
               quoteTaxonomyRef.current,
               payload.category,

@@ -2,10 +2,17 @@
 
 import { useMemo, useState } from "react";
 import {
+  addTaxonomyCategory,
+  addTaxonomyEngagement,
   defaultQuoteTaxonomy,
   engagementsForCategory,
+  isBuiltinCategory,
+  isBuiltinEngagement,
   isCustomQuoteTaxonomy,
   normalizeQuoteTaxonomy,
+  removeTaxonomyCategory,
+  removeTaxonomyEngagement,
+  sanitizeTaxonomyCode,
   type QuoteTaxonomy,
 } from "@/lib/ims/quote-taxonomy";
 import type { CategoryKey, EngagementKey } from "@/lib/quotation-v1/types";
@@ -15,7 +22,6 @@ type Props = {
   value: QuoteTaxonomy | null | undefined;
   disabled?: boolean;
   onChange: (next: QuoteTaxonomy) => void;
-  /** Compact note for IMS Settings vs Profile. */
   hint?: string;
 };
 
@@ -23,259 +29,468 @@ export function countCustomQuoteTaxonomy(value: QuoteTaxonomy | null | undefined
   return isCustomQuoteTaxonomy(value) ? 1 : 0;
 }
 
-function sanitizeCode(raw: string, fallback: string): string {
-  const next = raw
-    .toUpperCase()
-    .replace(/[^A-Z0-9]/g, "")
-    .slice(0, 8);
-  return next || fallback;
-}
+type DraftCreate = { label: string; code: string };
 
-/** Shared Category + For manager (Profile + IMS Settings). */
+/** Catalog manager for Category + For — shared by Profile and IMS Settings. */
 export function QuoteTaxonomyEditor({ value, disabled, onChange, hint }: Props) {
   const taxonomy = normalizeQuoteTaxonomy(value);
-  const [taxCat, setTaxCat] = useState<CategoryKey>("solar");
-  const activeCat = taxonomy.categories.some((c) => c.key === taxCat)
-    ? taxCat
-    : (taxonomy.categories.find((c) => c.enabled)?.key ?? "solar");
+  const [activeCat, setActiveCat] = useState<CategoryKey>(
+    () => taxonomy.categories.find((c) => c.enabled)?.key ?? "solar",
+  );
+  const [addingCat, setAddingCat] = useState(false);
+  const [addingEng, setAddingEng] = useState(false);
+  const [catDraft, setCatDraft] = useState<DraftCreate>({ label: "", code: "" });
+  const [engDraft, setEngDraft] = useState<DraftCreate>({ label: "", code: "" });
+  const [matrixPick, setMatrixPick] = useState("");
+
+  const selectedCat = taxonomy.categories.some((c) => c.key === activeCat)
+    ? activeCat
+    : (taxonomy.categories.find((c) => c.enabled)?.key ?? taxonomy.categories[0]?.key ?? "solar");
 
   const linked = useMemo(
-    () => engagementsForCategory(taxonomy, activeCat),
-    [taxonomy, activeCat],
+    () => engagementsForCategory(taxonomy, selectedCat),
+    [taxonomy, selectedCat],
   );
   const linkedSet = useMemo(() => new Set(linked), [linked]);
   const addable = taxonomy.engagements.filter((e) => e.enabled && !linkedSet.has(e.key));
+
+  const shownCats = taxonomy.categories.filter((c) => c.enabled).length;
+  const shownEng = taxonomy.engagements.filter((e) => e.enabled).length;
+  const customCount =
+    taxonomy.categories.filter((c) => !isBuiltinCategory(c.key)).length +
+    taxonomy.engagements.filter((e) => !isBuiltinEngagement(e.key)).length;
 
   const patch = (next: QuoteTaxonomy) => {
     if (disabled) return;
     onChange(normalizeQuoteTaxonomy(next));
   };
 
-  const setCategoryEnabled = (key: CategoryKey, enabled: boolean) => {
-    patch({
-      ...taxonomy,
-      categories: taxonomy.categories.map((c) => (c.key === key ? { ...c, enabled } : c)),
-    });
+  const commitCategory = () => {
+    const label = catDraft.label.trim();
+    if (!label) return;
+    const next = addTaxonomyCategory(taxonomy, label, catDraft.code.trim() || undefined);
+    const created = next.categories.find((c) => !taxonomy.categories.some((x) => x.key === c.key));
+    patch(next);
+    setCatDraft({ label: "", code: "" });
+    setAddingCat(false);
+    if (created) setActiveCat(created.key);
   };
 
-  const setEngagementEnabled = (key: EngagementKey, enabled: boolean) => {
-    patch({
-      ...taxonomy,
-      engagements: taxonomy.engagements.map((e) => (e.key === key ? { ...e, enabled } : e)),
-    });
+  const commitEngagement = () => {
+    const label = engDraft.label.trim();
+    if (!label) return;
+    patch(addTaxonomyEngagement(taxonomy, label, engDraft.code.trim() || undefined));
+    setEngDraft({ label: "", code: "" });
+    setAddingEng(false);
   };
 
-  const addFor = (eng: EngagementKey) => {
-    const current = taxonomy.byCategory[activeCat] ?? [];
-    if (current.includes(eng)) return;
+  const linkFor = (eng: EngagementKey) => {
+    if (!eng || linkedSet.has(eng)) return;
     patch({
       ...taxonomy,
-      byCategory: { ...taxonomy.byCategory, [activeCat]: [...current, eng] },
+      byCategory: {
+        ...taxonomy.byCategory,
+        [selectedCat]: [...(taxonomy.byCategory[selectedCat] ?? []), eng],
+      },
     });
+    setMatrixPick("");
   };
 
-  const removeFor = (eng: EngagementKey) => {
-    const current = taxonomy.byCategory[activeCat] ?? [];
+  const unlinkFor = (eng: EngagementKey) => {
+    const current = taxonomy.byCategory[selectedCat] ?? [];
     const next = current.filter((e) => e !== eng);
     patch({
       ...taxonomy,
       byCategory: {
         ...taxonomy.byCategory,
-        [activeCat]: next.length ? next : current.slice(0, 1),
+        [selectedCat]: next.length ? next : current.slice(0, 1),
       },
     });
   };
 
-  const setCatLabelOverride = (eng: EngagementKey, label: string) => {
-    const row = { ...(taxonomy.labelOverrides[activeCat] ?? {}) };
-    if (!label.trim()) delete row[eng];
-    else row[eng] = label.trim().slice(0, 60);
-    patch({
-      ...taxonomy,
-      labelOverrides: { ...taxonomy.labelOverrides, [activeCat]: row },
-    });
-  };
-
   return (
-    <div className="quote-taxonomy-editor">
-      <p className="qte-note">
-        {hint ??
-          "Shared with Quotation V1, IMS Quotations, Enquiries, and CRM Service. Show/hide options, rename labels, edit codes, and add or remove For under each Category."}
-      </p>
-
-      <div className="qte-head">
-        <span />
-        {!disabled ? (
-          <button type="button" className="qte-btn is-ghost" onClick={() => patch(defaultQuoteTaxonomy())}>
-            Reset all defaults
-          </button>
-        ) : null}
+    <div className="qte">
+      <div className="qte-hero">
+        <div className="qte-hero-inner">
+          <div>
+            <div className="qte-kicker">Shared catalog</div>
+            <h3>Categories &amp; For types</h3>
+            <p>
+              {hint ??
+                "Add, update, hide, show, or remove options used by Quotation V1, IMS Quotes, Enquiries, and CRM Service."}
+            </p>
+          </div>
+          <div className="qte-stats" aria-label="Catalog summary">
+            <div className="qte-stat">
+              <b>{shownCats}</b>
+              <span>Shown cats</span>
+            </div>
+            <div className="qte-stat">
+              <b>{shownEng}</b>
+              <span>Shown For</span>
+            </div>
+            <div className="qte-stat">
+              <b>{customCount}</b>
+              <span>Custom</span>
+            </div>
+          </div>
+        </div>
       </div>
 
-      <section style={{ display: "grid", gap: 10 }}>
-        <div>
-          <div className="qte-title">Categories</div>
-          <div className="qte-sub">Show / hide in pickers · update label · update quote-number code</div>
-        </div>
-        {taxonomy.categories.map((c) => (
-          <div key={c.key} className="qte-row">
-            <button
-              type="button"
-              className={`qte-btn ${c.enabled ? "is-on" : ""}`}
-              disabled={disabled}
-              aria-pressed={c.enabled}
-              onClick={() => setCategoryEnabled(c.key, !c.enabled)}
-            >
-              {c.enabled ? "Shown" : "Hidden"}
-            </button>
-            <input
-              className="qte-input"
-              value={c.label}
-              disabled={disabled || !c.enabled}
-              aria-label={`${c.key} label`}
-              placeholder="Label"
-              onChange={(e) =>
-                patch({
-                  ...taxonomy,
-                  categories: taxonomy.categories.map((x) =>
-                    x.key === c.key ? { ...x, label: e.target.value.slice(0, 40) } : x,
-                  ),
-                })
-              }
-            />
-            <input
-              className="qte-input mono"
-              value={c.code}
-              disabled={disabled || !c.enabled}
-              aria-label={`${c.key} code`}
-              placeholder="CODE"
-              onChange={(e) =>
-                patch({
-                  ...taxonomy,
-                  categories: taxonomy.categories.map((x) =>
-                    x.key === c.key ? { ...x, code: sanitizeCode(e.target.value, x.code) } : x,
-                  ),
-                })
-              }
-            />
-            <span className="qte-key">{c.key}</span>
-          </div>
-        ))}
-      </section>
-
-      <section style={{ display: "grid", gap: 10 }}>
-        <div>
-          <div className="qte-title">For (Engagement) master list</div>
-          <div className="qte-sub">Show / hide globally · update label · update code</div>
-        </div>
-        {taxonomy.engagements.map((e) => (
-          <div key={e.key} className="qte-row">
-            <button
-              type="button"
-              className={`qte-btn ${e.enabled ? "is-on" : ""}`}
-              disabled={disabled}
-              aria-pressed={e.enabled}
-              onClick={() => setEngagementEnabled(e.key, !e.enabled)}
-            >
-              {e.enabled ? "Shown" : "Hidden"}
-            </button>
-            <input
-              className="qte-input"
-              value={e.label}
-              disabled={disabled || !e.enabled}
-              aria-label={`${e.key} label`}
-              placeholder="Label"
-              onChange={(ev) =>
-                patch({
-                  ...taxonomy,
-                  engagements: taxonomy.engagements.map((x) =>
-                    x.key === e.key ? { ...x, label: ev.target.value.slice(0, 60) } : x,
-                  ),
-                })
-              }
-            />
-            <input
-              className="qte-input mono"
-              value={e.code}
-              disabled={disabled || !e.enabled}
-              aria-label={`${e.key} code`}
-              placeholder="CODE"
-              onChange={(ev) =>
-                patch({
-                  ...taxonomy,
-                  engagements: taxonomy.engagements.map((x) =>
-                    x.key === e.key ? { ...x, code: sanitizeCode(ev.target.value, x.code) } : x,
-                  ),
-                })
-              }
-            />
-            <span className="qte-key">{e.key}</span>
-          </div>
-        ))}
-      </section>
-
-      <section style={{ display: "grid", gap: 10 }}>
-        <div className="qte-head">
+      <section className="qte-panel">
+        <div className="qte-panel-head">
           <div>
-            <div className="qte-title">For options under a Category</div>
-            <div className="qte-sub">Add or remove which For appear when this Category is selected</div>
+            <h4>Categories</h4>
+            <p className="qte-sub">Product lines on the quotation Type picker</p>
           </div>
-          <select
-            className="qte-select"
-            aria-label="Category for For matrix"
-            value={activeCat}
-            disabled={disabled}
-            onChange={(e) => setTaxCat(e.target.value as CategoryKey)}
-            style={{ maxWidth: 220 }}
-          >
-            {taxonomy.categories.map((c) => (
-              <option key={c.key} value={c.key} disabled={!c.enabled}>
-                {c.label}
-                {!c.enabled ? " (hidden)" : ""}
-              </option>
-            ))}
-          </select>
+          {!disabled ? (
+            <button
+              type="button"
+              className="qte-btn is-primary"
+              onClick={() => {
+                setAddingCat(true);
+                setCatDraft({ label: "", code: "" });
+              }}
+            >
+              + Add category
+            </button>
+          ) : null}
         </div>
-
-        {linked.map((eng) => {
-          const meta = taxonomy.engagements.find((e) => e.key === eng);
-          const override = taxonomy.labelOverrides[activeCat]?.[eng] ?? "";
-          return (
-            <div key={eng} className="qte-matrix-row">
-              <span style={{ fontSize: 13 }}>
-                {meta?.label ?? eng} <span className="qte-key">{eng}</span>
-              </span>
+        <div className="qte-list">
+          {taxonomy.categories.map((c) => (
+            <div key={c.key} className={`qte-row ${c.enabled ? "" : "is-hidden"}`}>
+              <div className="qte-row-main">
+                <input
+                  value={c.label}
+                  disabled={disabled || !c.enabled}
+                  aria-label={`${c.key} label`}
+                  onChange={(e) =>
+                    patch({
+                      ...taxonomy,
+                      categories: taxonomy.categories.map((x) =>
+                        x.key === c.key ? { ...x, label: e.target.value.slice(0, 40) } : x,
+                      ),
+                    })
+                  }
+                />
+                <div className="qte-row-meta">
+                  {c.key}
+                  {isBuiltinCategory(c.key) ? " · built-in" : " · custom"}
+                </div>
+              </div>
               <input
-                className="qte-input"
-                value={override}
-                disabled={disabled}
-                placeholder={`Label under ${activeCat} (optional)`}
-                aria-label={`Override label for ${eng} under ${activeCat}`}
-                onChange={(e) => setCatLabelOverride(eng, e.target.value)}
+                className="qte-code"
+                value={c.code}
+                disabled={disabled || !c.enabled}
+                aria-label={`${c.key} code`}
+                onChange={(e) =>
+                  patch({
+                    ...taxonomy,
+                    categories: taxonomy.categories.map((x) =>
+                      x.key === c.key
+                        ? { ...x, code: sanitizeTaxonomyCode(e.target.value, x.code) }
+                        : x,
+                    ),
+                  })
+                }
               />
+              <div className="qte-actions">
+                <button
+                  type="button"
+                  className={`qte-btn ${c.enabled ? "is-shown" : "is-hidden-state"}`}
+                  disabled={disabled}
+                  onClick={() =>
+                    patch({
+                      ...taxonomy,
+                      categories: taxonomy.categories.map((x) =>
+                        x.key === c.key ? { ...x, enabled: !x.enabled } : x,
+                      ),
+                    })
+                  }
+                >
+                  {c.enabled ? "Shown" : "Hidden"}
+                </button>
+                <button
+                  type="button"
+                  className="qte-btn is-danger"
+                  disabled={disabled}
+                  title={
+                    isBuiltinCategory(c.key)
+                      ? "Built-in categories are hidden instead of deleted"
+                      : "Remove custom category"
+                  }
+                  onClick={() => {
+                    const next = removeTaxonomyCategory(taxonomy, c.key);
+                    patch(next);
+                    if (selectedCat === c.key) {
+                      setActiveCat(next.categories.find((x) => x.enabled)?.key ?? "solar");
+                    }
+                  }}
+                >
+                  {isBuiltinCategory(c.key) ? "Hide" : "Remove"}
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+        {addingCat && !disabled ? (
+          <div className="qte-create">
+            <input
+              autoFocus
+              placeholder="New category label (e.g. EV Charger)"
+              value={catDraft.label}
+              onChange={(e) =>
+                setCatDraft((d) => ({
+                  label: e.target.value,
+                  code: d.code || sanitizeTaxonomyCode(e.target.value, ""),
+                }))
+              }
+              onKeyDown={(e) => {
+                if (e.key === "Enter") commitCategory();
+                if (e.key === "Escape") setAddingCat(false);
+              }}
+            />
+            <input
+              className="qte-code"
+              placeholder="CODE"
+              value={catDraft.code}
+              onChange={(e) => setCatDraft((d) => ({ ...d, code: e.target.value.toUpperCase() }))}
+            />
+            <div className="qte-actions">
+              <button type="button" className="qte-btn is-ghost" onClick={() => setAddingCat(false)}>
+                Cancel
+              </button>
               <button
                 type="button"
-                className="qte-btn"
-                disabled={disabled || linked.length <= 1}
-                onClick={() => removeFor(eng)}
+                className="qte-btn is-primary"
+                disabled={!catDraft.label.trim()}
+                onClick={commitCategory}
               >
-                Remove
+                Add
               </button>
             </div>
-          );
-        })}
-
-        {!disabled && addable.length ? (
-          <div className="qte-add-row">
-            <span className="qte-add-label">Add For:</span>
-            {addable.map((e) => (
-              <button key={e.key} type="button" className="qte-btn" onClick={() => addFor(e.key)}>
-                + {e.label}
-              </button>
-            ))}
           </div>
         ) : null}
       </section>
+
+      <section className="qte-panel">
+        <div className="qte-panel-head">
+          <div>
+            <h4>For types</h4>
+            <p className="qte-sub">Engagements (Installation, AMC, Sale…) available to link</p>
+          </div>
+          {!disabled ? (
+            <button
+              type="button"
+              className="qte-btn is-primary"
+              onClick={() => {
+                setAddingEng(true);
+                setEngDraft({ label: "", code: "" });
+              }}
+            >
+              + Add For type
+            </button>
+          ) : null}
+        </div>
+        <div className="qte-list">
+          {taxonomy.engagements.map((e) => (
+            <div key={e.key} className={`qte-row ${e.enabled ? "" : "is-hidden"}`}>
+              <div className="qte-row-main">
+                <input
+                  value={e.label}
+                  disabled={disabled || !e.enabled}
+                  aria-label={`${e.key} label`}
+                  onChange={(ev) =>
+                    patch({
+                      ...taxonomy,
+                      engagements: taxonomy.engagements.map((x) =>
+                        x.key === e.key ? { ...x, label: ev.target.value.slice(0, 60) } : x,
+                      ),
+                    })
+                  }
+                />
+                <div className="qte-row-meta">
+                  {e.key}
+                  {isBuiltinEngagement(e.key) ? " · built-in" : " · custom"}
+                </div>
+              </div>
+              <input
+                className="qte-code"
+                value={e.code}
+                disabled={disabled || !e.enabled}
+                aria-label={`${e.key} code`}
+                onChange={(ev) =>
+                  patch({
+                    ...taxonomy,
+                    engagements: taxonomy.engagements.map((x) =>
+                      x.key === e.key
+                        ? { ...x, code: sanitizeTaxonomyCode(ev.target.value, x.code) }
+                        : x,
+                    ),
+                  })
+                }
+              />
+              <div className="qte-actions">
+                <button
+                  type="button"
+                  className={`qte-btn ${e.enabled ? "is-shown" : "is-hidden-state"}`}
+                  disabled={disabled}
+                  onClick={() =>
+                    patch({
+                      ...taxonomy,
+                      engagements: taxonomy.engagements.map((x) =>
+                        x.key === e.key ? { ...x, enabled: !x.enabled } : x,
+                      ),
+                    })
+                  }
+                >
+                  {e.enabled ? "Shown" : "Hidden"}
+                </button>
+                <button
+                  type="button"
+                  className="qte-btn is-danger"
+                  disabled={disabled}
+                  onClick={() => patch(removeTaxonomyEngagement(taxonomy, e.key))}
+                >
+                  {isBuiltinEngagement(e.key) ? "Hide" : "Remove"}
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+        {addingEng && !disabled ? (
+          <div className="qte-create">
+            <input
+              autoFocus
+              placeholder="New For label (e.g. Warranty Extension)"
+              value={engDraft.label}
+              onChange={(e) =>
+                setEngDraft((d) => ({
+                  label: e.target.value,
+                  code: d.code || sanitizeTaxonomyCode(e.target.value, ""),
+                }))
+              }
+              onKeyDown={(e) => {
+                if (e.key === "Enter") commitEngagement();
+                if (e.key === "Escape") setAddingEng(false);
+              }}
+            />
+            <input
+              className="qte-code"
+              placeholder="CODE"
+              value={engDraft.code}
+              onChange={(e) => setEngDraft((d) => ({ ...d, code: e.target.value.toUpperCase() }))}
+            />
+            <div className="qte-actions">
+              <button type="button" className="qte-btn is-ghost" onClick={() => setAddingEng(false)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="qte-btn is-primary"
+                disabled={!engDraft.label.trim()}
+                onClick={commitEngagement}
+              >
+                Add
+              </button>
+            </div>
+          </div>
+        ) : null}
+      </section>
+
+      <section className="qte-panel">
+        <div className="qte-panel-head">
+          <div>
+            <h4>Link For under a Category</h4>
+            <p className="qte-sub">Choose a category, then add or remove the For chips customers see</p>
+          </div>
+        </div>
+        <div className="qte-matrix-tabs" role="tablist" aria-label="Categories for linking">
+          {taxonomy.categories.map((c) => (
+            <button
+              key={c.key}
+              type="button"
+              role="tab"
+              aria-selected={selectedCat === c.key}
+              className={`qte-tab ${selectedCat === c.key ? "is-active" : ""}`}
+              disabled={!c.enabled && selectedCat !== c.key}
+              onClick={() => setActiveCat(c.key)}
+            >
+              {c.label}
+              {!c.enabled ? " · hidden" : ""}
+            </button>
+          ))}
+        </div>
+        <div className="qte-chips">
+          {linked.length ? (
+            linked.map((eng) => {
+              const meta = taxonomy.engagements.find((e) => e.key === eng);
+              return (
+                <div key={eng} className="qte-chip">
+                  <b>{meta?.label ?? eng}</b>
+                  <span className="qte-chip-code">{meta?.code ?? eng}</span>
+                  <button
+                    type="button"
+                    aria-label={`Remove ${meta?.label ?? eng}`}
+                    disabled={disabled || linked.length <= 1}
+                    onClick={() => unlinkFor(eng)}
+                  >
+                    ×
+                  </button>
+                </div>
+              );
+            })
+          ) : (
+            <div className="qte-empty">No For linked yet — add one below.</div>
+          )}
+        </div>
+        {!disabled ? (
+          <div className="qte-add-bar">
+            <select
+              aria-label="Add For to category"
+              value={matrixPick}
+              onChange={(e) => setMatrixPick(e.target.value)}
+            >
+              <option value="">Select For to add…</option>
+              {addable.map((e) => (
+                <option key={e.key} value={e.key}>
+                  {e.label} ({e.code})
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              className="qte-btn is-primary"
+              disabled={!matrixPick}
+              onClick={() => linkFor(matrixPick)}
+            >
+              + Add For
+            </button>
+            {!addable.length ? (
+              <span style={{ fontSize: 12, color: "var(--qte-muted)" }}>
+                All shown For types are already linked — add a new For type above.
+              </span>
+            ) : null}
+          </div>
+        ) : null}
+      </section>
+
+      {!disabled ? (
+        <div className="qte-foot">
+          <button
+            type="button"
+            className="qte-btn is-ghost"
+            onClick={() => {
+              patch(defaultQuoteTaxonomy());
+              setActiveCat("solar");
+              setAddingCat(false);
+              setAddingEng(false);
+            }}
+          >
+            Reset all defaults
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }

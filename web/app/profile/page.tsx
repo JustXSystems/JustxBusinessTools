@@ -1006,8 +1006,8 @@ export default function ProfilePage() {
           {activeTab === "quotations" && hasBusinessGstin ? (
             <>
               <CollapsibleSection
-                title="Category & For"
-                hint="Show/hide, rename, codes · same data as IMS Settings → Sales & Billing"
+                title="Categories & For types"
+                hint="Add / update / hide / remove · same catalog as IMS Settings → Sales & Billing"
                 badge={quoteTaxonomyCustom ? "customised" : undefined}
                 badgeTone="accent"
                 open={openSections.quoteTaxonomy ?? true}

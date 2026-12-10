@@ -1,8 +1,13 @@
 import type { BusinessProfileSendSettings } from "@/lib/types/business-profile";
 import type { DocumentFooterSettings } from "@/lib/document-footer";
 
-export type CategoryKey = "solar" | "ups" | "battery" | "inverter" | "other";
-export type EngagementKey =
+/** Built-in or tenant-custom taxonomy key (slug, max 24). */
+export type CategoryKey = string;
+/** Built-in or tenant-custom For/engagement key (slug, max 24). */
+export type EngagementKey = string;
+
+export type BuiltinCategoryKey = "solar" | "ups" | "battery" | "inverter" | "other";
+export type BuiltinEngagementKey =
   | "epc"
   | "amc"
   | "srv"

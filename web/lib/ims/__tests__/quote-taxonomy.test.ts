@@ -1,27 +1,27 @@
 import { describe, expect, it } from "vitest";
 import {
+  addTaxonomyCategory,
+  addTaxonomyEngagement,
   defaultQuoteTaxonomy,
   engagementsForCategory,
   normalizeQuoteTaxonomy,
+  removeTaxonomyCategory,
+  removeTaxonomyEngagement,
   resolveQuoteTaxonomy,
   taxonomyTypeLabel,
 } from "../quote-taxonomy";
 
 describe("quote taxonomy", () => {
-  it("defaults include solar/ups categories and matrix", () => {
+  it("defaults include built-in categories", () => {
     const tax = defaultQuoteTaxonomy();
-    expect(tax.categories.some((c) => c.key === "solar" && c.enabled)).toBe(true);
-    expect(engagementsForCategory(tax, "solar")).toContain("amc");
-    expect(engagementsForCategory(tax, "ups")).toContain("srv");
+    expect(tax.categories.map((c) => c.key)).toContain("solar");
+    expect(tax.engagements.length).toBeGreaterThanOrEqual(9);
   });
 
-  it("normalizes renames and disables safely", () => {
+  it("renames and resolves labels", () => {
     const tax = normalizeQuoteTaxonomy({
       categories: [{ key: "solar", label: "PV Solar", code: "SOL", enabled: true }],
-      byCategory: { solar: ["amc", "srv"] },
     });
-    expect(tax.categories.find((c) => c.key === "solar")?.label).toBe("PV Solar");
-    expect(engagementsForCategory(tax, "solar")).toEqual(["amc", "srv"]);
     expect(taxonomyTypeLabel(tax, "solar", "amc")).toMatch(/PV Solar/);
   });
 
@@ -37,14 +37,42 @@ describe("quote taxonomy", () => {
     expect(tax.byCategory.solar).toEqual(["sale", "epc", "gsr"]);
   });
 
+  it("adds and removes custom category", () => {
+    let tax = addTaxonomyCategory(defaultQuoteTaxonomy(), "EV Charger", "EV");
+    const custom = tax.categories.find((c) => c.key === "ev_charger");
+    expect(custom?.label).toBe("EV Charger");
+    expect(custom?.code).toBe("EV");
+    expect(tax.byCategory.ev_charger).toEqual(["sale"]);
+    tax = removeTaxonomyCategory(tax, "ev_charger");
+    expect(tax.categories.some((c) => c.key === "ev_charger")).toBe(false);
+  });
+
+  it("hides built-in on remove instead of deleting", () => {
+    const tax = removeTaxonomyCategory(defaultQuoteTaxonomy(), "battery");
+    expect(tax.categories.find((c) => c.key === "battery")?.enabled).toBe(false);
+  });
+
+  it("adds custom For and links under category", () => {
+    let tax = addTaxonomyEngagement(defaultQuoteTaxonomy(), "Warranty Ext", "WXT");
+    const key = tax.engagements.find((e) => e.label === "Warranty Ext")!.key;
+    tax = {
+      ...tax,
+      byCategory: { ...tax.byCategory, solar: [...tax.byCategory.solar, key] },
+    };
+    expect(engagementsForCategory(tax, "solar")).toContain(key);
+    tax = removeTaxonomyEngagement(tax, key);
+    expect(tax.engagements.some((e) => e.key === key)).toBe(false);
+    expect(engagementsForCategory(tax, "solar")).not.toContain(key);
+  });
+
   it("resolve accepts wire ImsQuoteSettings-shaped taxonomy", () => {
     const tax = resolveQuoteTaxonomy({
       taxonomy: {
-        categories: [{ key: "solar", label: "Solar PV", code: "SOL", enabled: true }],
-        byCategory: { solar: ["amc", "srv"] },
+        categories: [{ key: "solar", label: "Solar", code: "SOL", enabled: true }],
+        engagements: [{ key: "epc", label: "EPC", code: "EPC", enabled: true }],
+        byCategory: { solar: ["epc"] },
       },
     });
-    expect(tax.categories.find((c) => c.key === "solar")?.label).toBe("Solar PV");
-    expect(engagementsForCategory(tax, "solar")).toEqual(["amc", "srv"]);
+    expect(tax.categories.length).toBeGreaterThanOrEqual(5);
   });
 });

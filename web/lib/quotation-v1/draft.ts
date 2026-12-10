@@ -2,6 +2,8 @@ import itemTemplatesJson from "./item-templates.json";
 import { buildTerms, CATEGORY_ENGAGEMENTS, type ProfileQuoteTerms } from "./catalog";
 import { newApprovalToken, todayISO, uid } from "./compute";
 import type {
+  BuiltinCategoryKey,
+  BuiltinEngagementKey,
   CategoryKey,
   EngagementKey,
   QuotationV1,
@@ -19,8 +21,8 @@ type TemplateItem = {
 };
 
 const ITEM_TEMPLATES = itemTemplatesJson as Record<
-  CategoryKey,
-  Partial<Record<EngagementKey, TemplateItem[]>>
+  BuiltinCategoryKey,
+  Partial<Record<BuiltinEngagementKey, TemplateItem[]>>
 >;
 
 export function blankCustomer(): QuoteCustomer {
@@ -72,7 +74,10 @@ export function normalizeQuotation(q: QuotationV1): QuotationV1 {
 }
 
 export function templateItems(category: CategoryKey, engagement: EngagementKey): QuoteItem[] {
-  const rows = ITEM_TEMPLATES[category]?.[engagement] ?? [{ desc: "New item", qty: 1, rate: 0, gst: 0 }];
+  const rows =
+    (category in ITEM_TEMPLATES
+      ? ITEM_TEMPLATES[category as BuiltinCategoryKey]?.[engagement as BuiltinEngagementKey]
+      : undefined) ?? [{ desc: "New item", qty: 1, rate: 0, gst: 0 }];
   return rows.map((t) => ({
     id: uid(),
     desc: t.desc,
@@ -91,8 +96,11 @@ export function newQuotationDraft(
   preparedBy = "",
   profileTerms?: ProfileQuoteTerms | null,
 ): QuotationV1 {
-  const allowed = CATEGORY_ENGAGEMENTS[category];
-  const eng = engagement && allowed.includes(engagement) ? engagement : allowed[0];
+  const allowed =
+    category in CATEGORY_ENGAGEMENTS
+      ? CATEGORY_ENGAGEMENTS[category as BuiltinCategoryKey]
+      : (["sale"] as EngagementKey[]);
+  const eng = engagement && allowed.includes(engagement as BuiltinEngagementKey) ? engagement : allowed[0]!;
   return {
     id: uid(),
     category,

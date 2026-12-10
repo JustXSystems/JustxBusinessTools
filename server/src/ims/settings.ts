@@ -673,29 +673,37 @@ export const SettingsInput = z.object({
           categories: z
             .array(
               z.object({
-                key: z.enum(QUOTE_CATEGORIES),
+                key: z
+                  .string()
+                  .trim()
+                  .toLowerCase()
+                  .regex(/^[a-z][a-z0-9_]{0,23}$/),
                 label: z.string().trim().min(1).max(40),
                 code: z.string().trim().min(1).max(8),
                 enabled: z.boolean(),
               }),
             )
-            .max(12)
+            .max(24)
             .optional(),
           engagements: z
             .array(
               z.object({
-                key: z.enum(QUOTE_ENGAGEMENTS),
+                key: z
+                  .string()
+                  .trim()
+                  .toLowerCase()
+                  .regex(/^[a-z][a-z0-9_]{0,23}$/),
                 label: z.string().trim().min(1).max(60),
                 code: z.string().trim().min(1).max(8),
                 enabled: z.boolean(),
               }),
             )
-            .max(20)
+            .max(40)
             .optional(),
-          byCategory: z.record(z.enum(QUOTE_CATEGORIES), z.array(z.enum(QUOTE_ENGAGEMENTS)).max(12)).optional(),
-          labelOverrides: z
-            .record(z.enum(QUOTE_CATEGORIES), z.partialRecord(z.enum(QUOTE_ENGAGEMENTS), z.string().trim().max(60)))
+          byCategory: z
+            .record(z.string(), z.array(z.string().trim().toLowerCase()).max(24))
             .optional(),
+          labelOverrides: z.record(z.string(), z.record(z.string(), z.string().trim().max(60))).optional(),
         })
         .optional(),
     })
