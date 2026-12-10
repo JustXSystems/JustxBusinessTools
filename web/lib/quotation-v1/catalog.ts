@@ -97,7 +97,7 @@ export function typeLabel(q: {
   const catLabel =
     q.category === "other" && q.categoryCustomLabel
       ? q.categoryCustomLabel
-      : category in CATEGORIES
+      : q.category in CATEGORIES
         ? CATEGORIES[q.category as BuiltinCategoryKey].label
         : q.category;
   return `${catLabel} — ${engMeta(q.category, q.engagement).label}`;
@@ -172,6 +172,13 @@ export const BASE_TERMS: Record<BuiltinEngagementKey, string> = {
 4. GST as applicable will be charged as per prevailing government rates on the date of invoicing.
 5. This quotation is subject to Bengaluru jurisdiction.`,
 };
+
+/** Built-in default terms text for a For key (custom keys fall back to misc). */
+export function baseTermsOf(engagement: EngagementKey): string {
+  return engagement in BASE_TERMS
+    ? BASE_TERMS[engagement as BuiltinEngagementKey]
+    : BASE_TERMS.misc;
+}
 
 /** Business Profile terms & notes per "For" (engagement); a missing or blank entry uses BASE_TERMS. */
 export type ProfileQuoteTerms = Partial<Record<EngagementKey, string>>;

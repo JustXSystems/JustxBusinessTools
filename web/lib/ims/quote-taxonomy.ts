@@ -213,7 +213,7 @@ export function normalizeQuoteTaxonomy(raw: unknown): QuoteTaxonomy {
     }
     const next = list
       .map((x) => parseTaxonomyKey(x))
-      .filter((e): e is string => Boolean(e) && knownEng.has(e))
+      .filter((e): e is string => e != null && knownEng.has(e))
       .filter((e, i, arr) => arr.indexOf(e) === i);
     byCategory[cat.key] = next.length
       ? next

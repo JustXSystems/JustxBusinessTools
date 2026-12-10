@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { BASE_TERMS, quoteTermsForOptions } from "@/lib/quotation-v1/catalog";
+import { baseTermsOf, quoteTermsForOptions } from "@/lib/quotation-v1/catalog";
 import type { EngagementKey } from "@/lib/quotation-v1/types";
 
 type QuoteTerms = Partial<Record<string, string>>;
@@ -65,7 +65,7 @@ export function QuoteTermsPanel({ value, disabled, onChange }: Props) {
         <textarea
           rows={9}
           value={text}
-          placeholder={BASE_TERMS[selected]}
+          placeholder={baseTermsOf(selected)}
           disabled={disabled}
           onChange={(e) => setText(e.target.value)}
         />
@@ -81,7 +81,7 @@ export function QuoteTermsPanel({ value, disabled, onChange }: Props) {
             <button
               type="button"
               className="btn btn-secondary btn-sm"
-              onClick={() => setText(BASE_TERMS[selected])}
+              onClick={() => setText(baseTermsOf(selected))}
             >
               Start from built-in terms
             </button>

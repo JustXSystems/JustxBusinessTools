@@ -5,7 +5,7 @@ import { Alert, Button, Field, FormGrid, Input, Select, Textarea, useToast } fro
 import type { ImsQuoteSettings } from "@/lib/ims/api";
 import { DEFAULT_IMS_QUOTE_SETTINGS, imsQuotations } from "@/lib/ims/quotations";
 import { quoteNoSample } from "@/lib/ims/settings";
-import { BASE_TERMS, quoteTermsForOptions, type EngagementKey } from "@/lib/quotation-v1";
+import { baseTermsOf, quoteTermsForOptions, type EngagementKey } from "@/lib/quotation-v1";
 import { QUOTATION_EMAIL_TEMPLATES } from "@/lib/quotation-email-templates";
 import { useIms } from "../core";
 import { SectionCard, ToggleRow, type TabProps } from "./parts";
@@ -205,7 +205,7 @@ export function QuotationSettingsCard({ draft, set, errors, readOnly }: TabProps
         <Textarea
           rows={6}
           value={qs.termsByEngagement[activeEng] ?? ""}
-          placeholder={BASE_TERMS[activeEng]}
+          placeholder={baseTermsOf(activeEng)}
           onChange={(e) => setTerm(activeEng, e.target.value)}
         />
       </div>
