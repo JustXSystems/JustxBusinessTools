@@ -146,6 +146,8 @@ Local accounts can recover access three ways. SSO accounts reset their password 
 2. **Admin-issued link.** In **Admin Console → Users & Branches**, an Owner or Admin chooses **Reset password** on a user. The one-time link (24 hours) can be copied or emailed. Only Owners can reset Admin, Owner or break-glass accounts.
 3. **Server operator (nobody can sign in).** On the host run:
    ```
+   # Local host helper (detects/starts the stack, verifies the token, opens the reset page):
+   npm run onprem:reset-password:open -- --email you@company.com
    docker compose exec api npm run onprem:reset-password                      # lists recoverable owner/break-glass accounts
    docker compose exec api npm run onprem:reset-password -- --email you@company.com
    ```

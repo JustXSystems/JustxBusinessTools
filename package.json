@@ -20,6 +20,7 @@
     "test:e2e:ims:report": "playwright show-report e2e-results/ims-html",
     "cap:sync": "cap sync android",
     "cap:open:android": "cap open android",
+    "onprem:reset-password:open": "node deploy/onprem/reset-password.mjs",
     "db:up": "docker compose up -d",
     "db:down": "docker compose down",
     "db:setup": "mysql -u justx_user -pdevpassword justx_systems < mysql/init.sql && mysql -u justx_user -pdevpassword justx_systems < mysql/jbt_schema.sql && mysql -u justx_user -pdevpassword justx_systems < mysql/admin_schema.sql && mysql -u justx_user -pdevpassword justx_systems < mysql/auth_extensions.sql && mysql -u justx_user -pdevpassword justx_systems < mysql/admin_platform.sql && mysql -u justx_user -pdevpassword justx_systems < mysql/artifact_delivery_schema.sql && npm run db:seed -w server && npm run db:seed:tools -w server"
