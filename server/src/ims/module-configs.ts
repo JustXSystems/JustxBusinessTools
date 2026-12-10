@@ -114,6 +114,61 @@ export type ImsCrmModuleConfig = {
   serviceSlaHours: number;
   /** Allow POST /crm/digest/push to notify owners with non-empty desks. */
   digestPushEnabled: boolean;
+  /** Show the Revenue Command home panel. */
+  showRevenueCommand: boolean;
+  /** Run the scheduled daily CRM digest. */
+  digestCronEnabled: boolean;
+  /** Local hour (0–23) the daily digest fires. */
+  digestCronHourLocal: number;
+  /** Re-home linked docs (quotes, tickets, etc.) when accounts are merged. */
+  mergeRehomeDocs: boolean;
+  /** Enable lost-reason analytics. */
+  lostReasonAnalyticsEnabled: boolean;
+  /** Enable deal scoring / intelligence. */
+  dealIntelligenceEnabled: boolean;
+  /** Deal score weights (0–100 each). */
+  dealScoreWeightActivity: number;
+  dealScoreWeightStageAge: number;
+  dealScoreWeightCommittee: number;
+  dealScoreWeightArHealth: number;
+  dealScoreWeightAmount: number;
+  /** Enable pipeline forecast. */
+  forecastEnabled: boolean;
+  /** Forecast horizon in months (1–12). */
+  forecastHorizonMonths: number;
+  /** Enable follow-up cadences. */
+  cadencesEnabled: boolean;
+  /** Cadence quiet hours (local, 0–23); no sends from start until end. */
+  cadenceQuietHourStart: number;
+  cadenceQuietHourEnd: number;
+  /** Allow converting a CRM ticket into a field task. */
+  ticketToFieldEnabled: boolean;
+  /** Enable installed-base tracking. */
+  installedBaseEnabled: boolean;
+  /** Show stock hints for parts on service tickets. */
+  partsToStockHintEnabled: boolean;
+  /** Enable custom fields on CRM entities. */
+  customFieldsEnabled: boolean;
+  /** Enable stage playbooks. */
+  playbooksEnabled: boolean;
+  /** Block stage moves until the playbook checklist is complete. */
+  playbookEnforceChecklist: boolean;
+  /** Enable sales quotas. */
+  quotasEnabled: boolean;
+  /** Enable lead-source analytics. */
+  sourceAnalyticsEnabled: boolean;
+  /** Enable the at-risk radar. */
+  atRiskRadarEnabled: boolean;
+  /** Deal is stale after this many days without activity. */
+  staleDealDays: number;
+  /** Account is silent after this many days without contact. */
+  silentAccountDays: number;
+  /** Discount % above which approval is required (0 = off). */
+  discountApprovalPct: number;
+  /** Credit amount (₹) above which approval is required (0 = off). */
+  creditApprovalInr: number;
+  /** Enable the lightweight customer portal. */
+  portalLiteEnabled: boolean;
 };
 
 export type ImsModuleConfigs = {
@@ -192,6 +247,36 @@ export const DEFAULT_IMS_MODULE_CONFIGS: ImsModuleConfigs = {
     defaultCreateSoOnWon: true,
     serviceSlaHours: 24,
     digestPushEnabled: true,
+    showRevenueCommand: true,
+    digestCronEnabled: true,
+    digestCronHourLocal: 9,
+    mergeRehomeDocs: true,
+    lostReasonAnalyticsEnabled: true,
+    dealIntelligenceEnabled: true,
+    dealScoreWeightActivity: 25,
+    dealScoreWeightStageAge: 20,
+    dealScoreWeightCommittee: 20,
+    dealScoreWeightArHealth: 15,
+    dealScoreWeightAmount: 20,
+    forecastEnabled: true,
+    forecastHorizonMonths: 3,
+    cadencesEnabled: true,
+    cadenceQuietHourStart: 21,
+    cadenceQuietHourEnd: 8,
+    ticketToFieldEnabled: true,
+    installedBaseEnabled: true,
+    partsToStockHintEnabled: true,
+    customFieldsEnabled: true,
+    playbooksEnabled: true,
+    playbookEnforceChecklist: false,
+    quotasEnabled: true,
+    sourceAnalyticsEnabled: true,
+    atRiskRadarEnabled: true,
+    staleDealDays: 14,
+    silentAccountDays: 45,
+    discountApprovalPct: 0,
+    creditApprovalInr: 0,
+    portalLiteEnabled: true,
   },
 };
 
@@ -231,6 +316,36 @@ export const ModuleConfigsInput = z.object({
       defaultCreateSoOnWon: z.boolean().optional(),
       serviceSlaHours: z.coerce.number().min(1).max(720).optional(),
       digestPushEnabled: z.boolean().optional(),
+      showRevenueCommand: z.boolean().optional(),
+      digestCronEnabled: z.boolean().optional(),
+      digestCronHourLocal: z.coerce.number().min(0).max(23).optional(),
+      mergeRehomeDocs: z.boolean().optional(),
+      lostReasonAnalyticsEnabled: z.boolean().optional(),
+      dealIntelligenceEnabled: z.boolean().optional(),
+      dealScoreWeightActivity: z.coerce.number().min(0).max(100).optional(),
+      dealScoreWeightStageAge: z.coerce.number().min(0).max(100).optional(),
+      dealScoreWeightCommittee: z.coerce.number().min(0).max(100).optional(),
+      dealScoreWeightArHealth: z.coerce.number().min(0).max(100).optional(),
+      dealScoreWeightAmount: z.coerce.number().min(0).max(100).optional(),
+      forecastEnabled: z.boolean().optional(),
+      forecastHorizonMonths: z.coerce.number().min(1).max(12).optional(),
+      cadencesEnabled: z.boolean().optional(),
+      cadenceQuietHourStart: z.coerce.number().min(0).max(23).optional(),
+      cadenceQuietHourEnd: z.coerce.number().min(0).max(23).optional(),
+      ticketToFieldEnabled: z.boolean().optional(),
+      installedBaseEnabled: z.boolean().optional(),
+      partsToStockHintEnabled: z.boolean().optional(),
+      customFieldsEnabled: z.boolean().optional(),
+      playbooksEnabled: z.boolean().optional(),
+      playbookEnforceChecklist: z.boolean().optional(),
+      quotasEnabled: z.boolean().optional(),
+      sourceAnalyticsEnabled: z.boolean().optional(),
+      atRiskRadarEnabled: z.boolean().optional(),
+      staleDealDays: z.coerce.number().min(1).max(365).optional(),
+      silentAccountDays: z.coerce.number().min(1).max(365).optional(),
+      discountApprovalPct: z.coerce.number().min(0).max(100).optional(),
+      creditApprovalInr: z.coerce.number().min(0).max(1e12).optional(),
+      portalLiteEnabled: z.boolean().optional(),
     })
     .optional(),
   sales: z
@@ -431,6 +546,36 @@ export function normalizeModuleConfigs(raw: unknown): ImsModuleConfigs {
       defaultCreateSoOnWon: boolOr(crm.defaultCreateSoOnWon, d.crm.defaultCreateSoOnWon),
       serviceSlaHours: numIn(crm.serviceSlaHours, 1, 720, d.crm.serviceSlaHours, true),
       digestPushEnabled: boolOr(crm.digestPushEnabled, d.crm.digestPushEnabled),
+      showRevenueCommand: boolOr(crm.showRevenueCommand, d.crm.showRevenueCommand),
+      digestCronEnabled: boolOr(crm.digestCronEnabled, d.crm.digestCronEnabled),
+      digestCronHourLocal: numIn(crm.digestCronHourLocal, 0, 23, d.crm.digestCronHourLocal, true),
+      mergeRehomeDocs: boolOr(crm.mergeRehomeDocs, d.crm.mergeRehomeDocs),
+      lostReasonAnalyticsEnabled: boolOr(crm.lostReasonAnalyticsEnabled, d.crm.lostReasonAnalyticsEnabled),
+      dealIntelligenceEnabled: boolOr(crm.dealIntelligenceEnabled, d.crm.dealIntelligenceEnabled),
+      dealScoreWeightActivity: numIn(crm.dealScoreWeightActivity, 0, 100, d.crm.dealScoreWeightActivity, true),
+      dealScoreWeightStageAge: numIn(crm.dealScoreWeightStageAge, 0, 100, d.crm.dealScoreWeightStageAge, true),
+      dealScoreWeightCommittee: numIn(crm.dealScoreWeightCommittee, 0, 100, d.crm.dealScoreWeightCommittee, true),
+      dealScoreWeightArHealth: numIn(crm.dealScoreWeightArHealth, 0, 100, d.crm.dealScoreWeightArHealth, true),
+      dealScoreWeightAmount: numIn(crm.dealScoreWeightAmount, 0, 100, d.crm.dealScoreWeightAmount, true),
+      forecastEnabled: boolOr(crm.forecastEnabled, d.crm.forecastEnabled),
+      forecastHorizonMonths: numIn(crm.forecastHorizonMonths, 1, 12, d.crm.forecastHorizonMonths, true),
+      cadencesEnabled: boolOr(crm.cadencesEnabled, d.crm.cadencesEnabled),
+      cadenceQuietHourStart: numIn(crm.cadenceQuietHourStart, 0, 23, d.crm.cadenceQuietHourStart, true),
+      cadenceQuietHourEnd: numIn(crm.cadenceQuietHourEnd, 0, 23, d.crm.cadenceQuietHourEnd, true),
+      ticketToFieldEnabled: boolOr(crm.ticketToFieldEnabled, d.crm.ticketToFieldEnabled),
+      installedBaseEnabled: boolOr(crm.installedBaseEnabled, d.crm.installedBaseEnabled),
+      partsToStockHintEnabled: boolOr(crm.partsToStockHintEnabled, d.crm.partsToStockHintEnabled),
+      customFieldsEnabled: boolOr(crm.customFieldsEnabled, d.crm.customFieldsEnabled),
+      playbooksEnabled: boolOr(crm.playbooksEnabled, d.crm.playbooksEnabled),
+      playbookEnforceChecklist: boolOr(crm.playbookEnforceChecklist, d.crm.playbookEnforceChecklist),
+      quotasEnabled: boolOr(crm.quotasEnabled, d.crm.quotasEnabled),
+      sourceAnalyticsEnabled: boolOr(crm.sourceAnalyticsEnabled, d.crm.sourceAnalyticsEnabled),
+      atRiskRadarEnabled: boolOr(crm.atRiskRadarEnabled, d.crm.atRiskRadarEnabled),
+      staleDealDays: numIn(crm.staleDealDays, 1, 365, d.crm.staleDealDays, true),
+      silentAccountDays: numIn(crm.silentAccountDays, 1, 365, d.crm.silentAccountDays, true),
+      discountApprovalPct: numIn(crm.discountApprovalPct, 0, 100, d.crm.discountApprovalPct),
+      creditApprovalInr: numIn(crm.creditApprovalInr, 0, 1e12, d.crm.creditApprovalInr),
+      portalLiteEnabled: boolOr(crm.portalLiteEnabled, d.crm.portalLiteEnabled),
     },
   };
 }

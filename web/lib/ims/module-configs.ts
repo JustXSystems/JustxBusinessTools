@@ -83,6 +83,36 @@ export type ImsCrmModuleConfig = {
   defaultCreateSoOnWon: boolean;
   serviceSlaHours: number;
   digestPushEnabled: boolean;
+  showRevenueCommand: boolean;
+  digestCronEnabled: boolean;
+  digestCronHourLocal: number;
+  mergeRehomeDocs: boolean;
+  lostReasonAnalyticsEnabled: boolean;
+  dealIntelligenceEnabled: boolean;
+  dealScoreWeightActivity: number;
+  dealScoreWeightStageAge: number;
+  dealScoreWeightCommittee: number;
+  dealScoreWeightArHealth: number;
+  dealScoreWeightAmount: number;
+  forecastEnabled: boolean;
+  forecastHorizonMonths: number;
+  cadencesEnabled: boolean;
+  cadenceQuietHourStart: number;
+  cadenceQuietHourEnd: number;
+  ticketToFieldEnabled: boolean;
+  installedBaseEnabled: boolean;
+  partsToStockHintEnabled: boolean;
+  customFieldsEnabled: boolean;
+  playbooksEnabled: boolean;
+  playbookEnforceChecklist: boolean;
+  quotasEnabled: boolean;
+  sourceAnalyticsEnabled: boolean;
+  atRiskRadarEnabled: boolean;
+  staleDealDays: number;
+  silentAccountDays: number;
+  discountApprovalPct: number;
+  creditApprovalInr: number;
+  portalLiteEnabled: boolean;
 };
 
 export type ImsModuleConfigs = {
@@ -161,6 +191,36 @@ export const DEFAULT_IMS_MODULE_CONFIGS: ImsModuleConfigs = {
     defaultCreateSoOnWon: true,
     serviceSlaHours: 24,
     digestPushEnabled: true,
+    showRevenueCommand: true,
+    digestCronEnabled: true,
+    digestCronHourLocal: 9,
+    mergeRehomeDocs: true,
+    lostReasonAnalyticsEnabled: true,
+    dealIntelligenceEnabled: true,
+    dealScoreWeightActivity: 25,
+    dealScoreWeightStageAge: 20,
+    dealScoreWeightCommittee: 20,
+    dealScoreWeightArHealth: 15,
+    dealScoreWeightAmount: 20,
+    forecastEnabled: true,
+    forecastHorizonMonths: 3,
+    cadencesEnabled: true,
+    cadenceQuietHourStart: 21,
+    cadenceQuietHourEnd: 8,
+    ticketToFieldEnabled: true,
+    installedBaseEnabled: true,
+    partsToStockHintEnabled: true,
+    customFieldsEnabled: true,
+    playbooksEnabled: true,
+    playbookEnforceChecklist: false,
+    quotasEnabled: true,
+    sourceAnalyticsEnabled: true,
+    atRiskRadarEnabled: true,
+    staleDealDays: 14,
+    silentAccountDays: 45,
+    discountApprovalPct: 0,
+    creditApprovalInr: 0,
+    portalLiteEnabled: true,
   },
 };
 

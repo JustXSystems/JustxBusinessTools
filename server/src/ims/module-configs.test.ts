@@ -54,8 +54,13 @@ describe("IMS module configs", () => {
         showAutomation: false,
         hotDealProbability: 75,
         atRiskAfterOverdueDays: 45,
+        forecastHorizonMonths: 6,
       },
     });
+    expect(second.crm.dealIntelligenceEnabled).toBe(true);
+    expect(crmPatched.crm.dealIntelligenceEnabled).toBe(true);
+    expect(crmPatched.crm.forecastHorizonMonths).toBe(6);
+    expect(crmPatched.crm.dealScoreWeightActivity).toBe(25);
     expect(crmPatched.crm.requireBuyingCommitteeOnHighValue).toBe(true);
     expect(crmPatched.crm.highValueWonContactInr).toBe(250_000);
     expect(crmPatched.crm.digestPushEnabled).toBe(true);
