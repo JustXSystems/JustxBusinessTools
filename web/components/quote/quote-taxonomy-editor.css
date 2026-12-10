@@ -1,32 +1,69 @@
-/* Category & For catalog — follows active BOS/IMS theme skin tokens */
+/* Category & For catalog
+ * Profile / JBT chrome → --accent, --text-hi, --panel, --grad (active theme)
+ * IMS / .bos kit      → --bos-blue skin tokens override below
+ */
 .qte {
-  --qte-accent: var(--bos-blue, #4854eb);
-  --qte-accent-100: var(--bos-blue-100, #eaf0fe);
-  --qte-accent-600: var(--bos-blue-600, #3a46de);
-  --qte-ink: var(--bos-text, var(--bos-ink, #0f172a));
-  --qte-muted: var(--bos-text-muted, var(--bos-muted, #64748b));
-  --qte-faint: var(--bos-text-faint, var(--qte-muted));
-  --qte-line: var(--bos-border-soft, var(--bos-border, #e2e8f0));
-  --qte-hair: var(--bos-hairline, var(--qte-line));
-  --qte-surface: var(--bos-surface, #fff);
-  --qte-surface-2: var(--bos-surface-2, var(--ims-well, rgba(148, 163, 184, 0.06)));
-  --qte-well: var(--ims-well, var(--bos-surface-2));
-  --qte-ok: var(--bos-emerald-600, var(--bos-emerald, #268f62));
-  --qte-ok-100: var(--bos-emerald-100, #e6f7ef);
-  --qte-warn: var(--bos-amber-600, var(--bos-amber, #b97a34));
-  --qte-warn-100: var(--bos-amber-100, #fdf1e3);
-  --qte-danger: var(--bos-coral-600, var(--bos-coral, #d4664f));
-  --qte-danger-100: var(--bos-coral-100, #fcebe7);
-  --qte-radius: var(--bos-r-xl, 16px);
-  --qte-radius-sm: var(--bos-r-lg, 12px);
-  --qte-font-mono: var(--bos-font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
-  --qte-font-display: var(--bos-font-display, inherit);
-  --qte-shadow: var(--bos-shadow-xs, 0 1px 2px rgba(15, 23, 42, 0.06));
-  --qte-glow: var(--bos-ims-glow, 0 8px 20px -12px color-mix(in srgb, var(--qte-accent) 70%, transparent));
+  --qte-accent: var(--accent, #00dfff);
+  --qte-accent-strong: var(--accent-strong, var(--qte-accent));
+  --qte-accent-rgb: var(--accent-rgb, 0, 223, 255);
+  --qte-accent-100: rgba(var(--qte-accent-rgb), 0.14);
+  --qte-ink: var(--text-hi, #e8eef8);
+  --qte-muted: var(--text-mid, rgba(235, 238, 250, 0.62));
+  --qte-faint: var(--text-low, rgba(235, 238, 250, 0.38));
+  --qte-line: var(--border-hair-strong, var(--border-hair, rgba(255, 255, 255, 0.14)));
+  --qte-hair: var(--border-hair, rgba(255, 255, 255, 0.09));
+  --qte-surface: var(--panel-elevated, var(--bg-2, #122440));
+  --qte-surface-2: var(--panel, var(--bg-1, #0c1829));
+  --qte-well: var(--glass-2, rgba(255, 255, 255, 0.055));
+  --qte-ok: var(--success, #3dcb8f);
+  --qte-ok-soft: color-mix(in srgb, var(--qte-ok) 18%, var(--qte-surface));
+  --qte-warn: var(--warning, #f0b36b);
+  --qte-warn-soft: color-mix(in srgb, var(--qte-warn) 16%, var(--qte-surface));
+  --qte-danger: var(--danger, #ff9b85);
+  --qte-danger-soft: color-mix(in srgb, var(--qte-danger) 16%, var(--qte-surface));
+  --qte-radius: var(--radius, 16px);
+  --qte-radius-sm: calc(var(--qte-radius) - 4px);
+  --qte-font-mono: var(--font-mono, var(--bos-font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace));
+  --qte-font-display: var(--font-sans, var(--bos-font-display, inherit));
+  --qte-shadow: var(--shadow-soft, 0 10px 28px rgba(0, 0, 0, 0.28));
+  --qte-glow: 0 8px 20px -12px rgba(var(--qte-accent-rgb), 0.55);
+  --qte-grad: var(--grad, linear-gradient(135deg, var(--qte-accent-strong), var(--qte-accent)));
+  --qte-grad-soft: var(--grad-soft, linear-gradient(165deg, rgba(var(--qte-accent-rgb), 0.22), rgba(var(--qte-accent-rgb), 0.06)));
+  --qte-on-accent: var(--on-accent, #041018);
   display: grid;
   gap: 18px;
   color: var(--qte-ink);
   font-size: 13px;
+}
+
+/* IMS / BOS kit surfaces: follow active skin --bos-blue */
+.bos .qte,
+.ims-app .qte {
+  --qte-accent: var(--bos-blue, var(--accent));
+  --qte-accent-strong: var(--bos-blue-600, var(--accent-strong, var(--qte-accent)));
+  --qte-accent-100: var(--bos-blue-100, rgba(var(--accent-rgb), 0.14));
+  --qte-ink: var(--bos-text, var(--text-hi));
+  --qte-muted: var(--bos-text-muted, var(--text-mid));
+  --qte-faint: var(--bos-text-faint, var(--text-low));
+  --qte-line: var(--bos-border-soft, var(--border-hair-strong));
+  --qte-hair: var(--bos-hairline, var(--border-hair));
+  --qte-surface: var(--bos-surface, var(--panel-elevated));
+  --qte-surface-2: var(--bos-surface-2, var(--panel));
+  --qte-well: var(--ims-well, var(--bos-surface-2, var(--glass-2)));
+  --qte-ok: var(--bos-emerald-600, var(--bos-emerald, var(--success)));
+  --qte-ok-soft: var(--bos-emerald-100, color-mix(in srgb, var(--qte-ok) 18%, var(--qte-surface)));
+  --qte-warn: var(--bos-amber-600, var(--bos-amber, var(--warning)));
+  --qte-warn-soft: var(--bos-amber-100, color-mix(in srgb, var(--qte-warn) 16%, var(--qte-surface)));
+  --qte-danger: var(--bos-coral-600, var(--bos-coral, var(--danger)));
+  --qte-danger-soft: var(--bos-coral-100, color-mix(in srgb, var(--qte-danger) 16%, var(--qte-surface)));
+  --qte-radius: var(--bos-r-xl, var(--radius, 16px));
+  --qte-font-mono: var(--bos-font-mono, var(--font-mono, ui-monospace, monospace));
+  --qte-font-display: var(--bos-font-display, var(--font-sans, inherit));
+  --qte-shadow: var(--bos-shadow-xs, var(--shadow-soft));
+  --qte-glow: var(--bos-ims-glow, var(--ims-glow, 0 8px 20px -12px color-mix(in srgb, var(--qte-accent) 70%, transparent)));
+  --qte-grad: var(--bos-ims-grad, var(--ims-grad, var(--grad)));
+  --qte-grad-soft: var(--ims-grad-soft, var(--bos-ims-grad-soft, var(--grad-soft)));
+  --qte-on-accent: #fff;
 }
 
 .qte-hero {
@@ -36,14 +73,7 @@
   border-radius: var(--qte-radius);
   padding: 16px 18px;
   box-shadow: var(--qte-shadow);
-  background:
-    var(
-      --ims-grad-soft,
-      var(
-        --bos-ims-grad-soft,
-        linear-gradient(165deg, var(--qte-accent-100), var(--qte-surface))
-      )
-    );
+  background: var(--qte-grad-soft);
 }
 
 .qte-hero::before {
@@ -51,8 +81,8 @@
   position: absolute;
   inset: 0;
   background-image:
-    linear-gradient(color-mix(in srgb, var(--qte-accent) 10%, transparent) 1px, transparent 1px),
-    linear-gradient(90deg, color-mix(in srgb, var(--qte-accent) 10%, transparent) 1px, transparent 1px);
+    linear-gradient(rgba(var(--qte-accent-rgb), 0.1) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(var(--qte-accent-rgb), 0.1) 1px, transparent 1px);
   background-size: 22px 22px;
   mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.28), transparent 72%);
   pointer-events: none;
@@ -73,7 +103,7 @@
   letter-spacing: 0.14em;
   text-transform: uppercase;
   font-weight: 700;
-  color: var(--qte-accent-600);
+  color: var(--qte-accent);
   margin-bottom: 4px;
 }
 
@@ -104,7 +134,7 @@
   padding: 8px 10px;
   border-radius: var(--qte-radius-sm);
   border: 1px solid var(--qte-line);
-  background: color-mix(in srgb, var(--qte-surface) 78%, var(--qte-accent-100));
+  background: color-mix(in srgb, var(--qte-surface) 70%, var(--qte-accent-100));
   text-align: center;
 }
 
@@ -141,7 +171,7 @@
   border-bottom: 1px solid var(--qte-hair);
   background: linear-gradient(
     180deg,
-    color-mix(in srgb, var(--qte-accent-100) 55%, var(--qte-surface)),
+    color-mix(in srgb, var(--qte-accent-100) 65%, var(--qte-surface)),
     transparent
   );
 }
@@ -166,7 +196,7 @@
 
 .qte-row {
   display: grid;
-  grid-template-columns: minmax(0, 1.4fr) 6.5rem auto auto;
+  grid-template-columns: minmax(0, 1.4fr) 6.5rem auto;
   gap: 10px;
   align-items: center;
   padding: 10px 14px;
@@ -179,7 +209,7 @@
 }
 
 .qte-row:hover {
-  background: color-mix(in srgb, var(--qte-accent-100) 40%, var(--qte-surface));
+  background: rgba(var(--qte-accent-rgb), 0.06);
 }
 
 .qte-row.is-hidden {
@@ -205,7 +235,7 @@
 }
 
 .qte-row-main input:focus {
-  border-bottom-color: color-mix(in srgb, var(--qte-accent) 45%, transparent);
+  border-bottom-color: rgba(var(--qte-accent-rgb), 0.55);
 }
 
 .qte-row-meta {
@@ -230,6 +260,10 @@
   text-align: center;
 }
 
+.qte-code::placeholder {
+  color: var(--qte-faint);
+}
+
 .qte-actions {
   display: flex;
   gap: 6px;
@@ -241,7 +275,7 @@
   min-height: 32px;
   border-radius: 999px;
   border: 1px solid var(--qte-line);
-  background: var(--qte-surface);
+  background: var(--qte-well);
   color: var(--qte-ink);
   font: inherit;
   font-size: 12px;
@@ -254,8 +288,8 @@
 
 .qte-btn:hover:not(:disabled) {
   transform: translateY(-1px);
-  border-color: color-mix(in srgb, var(--qte-accent) 40%, var(--qte-line));
-  color: var(--qte-accent-600);
+  border-color: rgba(var(--qte-accent-rgb), 0.45);
+  color: var(--qte-accent);
 }
 
 .qte-btn:disabled {
@@ -264,18 +298,15 @@
 }
 
 .qte-btn.is-primary {
-  background: var(
-    --bos-ims-grad,
-    linear-gradient(135deg, var(--qte-accent), color-mix(in srgb, var(--qte-accent) 70%, #0f172a))
-  );
-  border-color: var(--qte-accent);
-  color: #fff;
+  background: var(--qte-grad);
+  border-color: transparent;
+  color: var(--qte-on-accent);
   box-shadow: var(--qte-glow);
 }
 
 .qte-btn.is-primary:hover:not(:disabled) {
-  color: #fff;
-  filter: brightness(1.04);
+  color: var(--qte-on-accent);
+  filter: brightness(1.05);
 }
 
 .qte-btn.is-ghost {
@@ -284,19 +315,19 @@
 
 .qte-btn.is-danger {
   color: var(--qte-danger);
-  border-color: color-mix(in srgb, var(--qte-danger) 28%, var(--qte-line));
-  background: color-mix(in srgb, var(--qte-danger-100) 55%, var(--qte-surface));
+  border-color: color-mix(in srgb, var(--qte-danger) 35%, var(--qte-line));
+  background: var(--qte-danger-soft);
 }
 
 .qte-btn.is-shown {
-  background: color-mix(in srgb, var(--qte-ok-100) 70%, var(--qte-surface));
-  border-color: color-mix(in srgb, var(--qte-ok) 35%, var(--qte-line));
+  background: var(--qte-ok-soft);
+  border-color: color-mix(in srgb, var(--qte-ok) 40%, var(--qte-line));
   color: var(--qte-ok);
 }
 
 .qte-btn.is-hidden-state {
-  background: color-mix(in srgb, var(--qte-warn-100) 70%, var(--qte-surface));
-  border-color: color-mix(in srgb, var(--qte-warn) 30%, var(--qte-line));
+  background: var(--qte-warn-soft);
+  border-color: color-mix(in srgb, var(--qte-warn) 40%, var(--qte-line));
   color: var(--qte-warn);
 }
 
@@ -305,7 +336,7 @@
   grid-template-columns: minmax(0, 1fr) 7rem auto;
   gap: 8px;
   padding: 12px 14px;
-  background: color-mix(in srgb, var(--qte-accent-100) 45%, var(--qte-well));
+  background: rgba(var(--qte-accent-rgb), 0.08);
   border-top: 1px dashed var(--qte-line);
   animation: qte-in 180ms ease;
 }
@@ -342,16 +373,13 @@
 
 .qte-tab:hover:not(:disabled) {
   color: var(--qte-ink);
-  border-color: color-mix(in srgb, var(--qte-accent) 35%, var(--qte-line));
+  border-color: rgba(var(--qte-accent-rgb), 0.4);
 }
 
 .qte-tab.is-active {
-  background: var(
-    --bos-ims-grad,
-    linear-gradient(135deg, var(--qte-accent), color-mix(in srgb, var(--qte-accent) 70%, #0f172a))
-  );
-  border-color: var(--qte-accent);
-  color: #fff;
+  background: var(--qte-grad);
+  border-color: transparent;
+  color: var(--qte-on-accent);
   box-shadow: var(--qte-glow);
 }
 
@@ -373,8 +401,8 @@
   align-items: center;
   gap: 8px;
   border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--qte-accent) 22%, var(--qte-line));
-  background: color-mix(in srgb, var(--qte-accent-100) 55%, var(--qte-surface));
+  border: 1px solid rgba(var(--qte-accent-rgb), 0.32);
+  background: rgba(var(--qte-accent-rgb), 0.12);
   color: var(--qte-ink);
   padding: 6px 8px 6px 12px;
   animation: qte-in 160ms ease;
@@ -395,7 +423,7 @@
   height: 26px;
   border-radius: 999px;
   border: 0;
-  background: color-mix(in srgb, var(--qte-danger-100) 80%, var(--qte-surface));
+  background: var(--qte-danger-soft);
   color: var(--qte-danger);
   font-weight: 700;
   cursor: pointer;
