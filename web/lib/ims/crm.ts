@@ -196,6 +196,7 @@ export type CrmServiceTicket = {
   description: string;
   status: ServiceTicketStatus;
   priority: ServiceTicketPriority;
+  category?: string;
   channel: ServiceChannel;
   partyId: string | null;
   partyName: string;
@@ -209,6 +210,49 @@ export type CrmServiceTicket = {
   createdAt: string;
   updatedAt: string;
 };
+
+/** Guess a commercial follow-up deal name/amount from a service ticket (AMC / spare / upgrade). */
+export function serviceUpsellHint(ticket: Pick<CrmServiceTicket, "subject" | "description" | "category" | "partyName">): {
+  name: string;
+  amount: number;
+  nextAction: string;
+} {
+  const blob = `${ticket.category ?? ""} ${ticket.subject} ${ticket.description}`.toLowerCase();
+  const party = ticket.partyName?.split(" ")[0] || "Customer";
+  if (blob.includes("amc") || blob.includes("renewal") || blob.includes("comprehensive")) {
+    return {
+      name: `${party} — AMC renewal`,
+      amount: 85_000,
+      nextAction: "Send AMC comprehensive vs non-comprehensive quote",
+    };
+  }
+  if (blob.includes("spare") || blob.includes("contactor") || blob.includes("battery")) {
+    return {
+      name: `${party} — Spares / parts refresh`,
+      amount: 45_000,
+      nextAction: "Confirm spare kit + labour quote",
+    };
+  }
+  if (blob.includes("warranty") && (blob.includes("extend") || blob.includes("add-on") || blob.includes("upsell"))) {
+    return {
+      name: `${party} — Extended warranty`,
+      amount: 35_000,
+      nextAction: "Share extended warranty options",
+    };
+  }
+  if (blob.includes("upgrade") || blob.includes("replacement") || blob.includes("refresh")) {
+    return {
+      name: `${party} — Upgrade / replacement`,
+      amount: 1_50_000,
+      nextAction: "Scope upgrade quote after site notes",
+    };
+  }
+  return {
+    name: `${party} — Service follow-up deal`,
+    amount: 50_000,
+    nextAction: "Qualify commercial intent from resolved ticket",
+  };
+}
 
 export type CrmServiceTicketInput = {
   subject: string;

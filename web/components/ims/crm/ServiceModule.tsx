@@ -9,10 +9,12 @@ import {
   Dialog,
   EmptyState,
   Field,
+  FilterChip,
   FormGrid,
   Input,
   SearchInput,
   Select,
+  Switch,
   Textarea,
   type BosColumn,
 } from "@/components/bos";
@@ -21,6 +23,7 @@ import {
   SERVICE_PRIORITY_META,
   SERVICE_STATUS_META,
   imsCrm,
+  serviceUpsellHint,
   type CrmServiceTicket,
   type CrmServiceTicketInput,
   type ServiceChannel,
@@ -35,6 +38,29 @@ import { ContactQuickLinks } from "./shared";
 const STATUSES: ServiceTicketStatus[] = ["open", "in_progress", "waiting", "resolved", "closed"];
 const PRIORITIES: ServiceTicketPriority[] = ["low", "normal", "high", "urgent"];
 const CHANNELS: ServiceChannel[] = ["whatsapp", "phone", "email", "portal", "walk_in"];
+
+function categoryLabel(raw?: string): string {
+  if (!raw) return "";
+  const map: Record<string, string> = {
+    breakdown: "Breakdown",
+    warranty: "Warranty",
+    amc: "AMC",
+    spare: "Spare",
+    billing: "Billing",
+    installation: "Installation",
+    delivery: "Delivery",
+    preventive: "Preventive",
+    customer_service: "Service",
+    general: "General",
+  };
+  return map[raw] ?? raw.replace(/_/g, " ");
+}
+
+function slaLabel(ticket: CrmServiceTicket): string {
+  if (!ticket.slaDueAt) return "No SLA";
+  if (ticket.slaBreached) return `Breached · ${timeAgo(ticket.slaDueAt)}`;
+  return `Due ${timeAgo(ticket.slaDueAt)}`;
+}
 
 function TicketDialog({
   open,
@@ -141,13 +167,88 @@ function TicketDialog({
   );
 }
 
+function ResolveUpsellDialog({
+  ticket,
+  busy,
+  onClose,
+  onConfirm,
+}: {
+  ticket: CrmServiceTicket;
+  busy: string | null;
+  onClose: () => void;
+  onConfirm: (opts: { createOpp: boolean; name: string; amount: number; nextAction: string }) => void;
+}) {
+  const hint = serviceUpsellHint(ticket);
+  const canUpsell = Boolean(ticket.partyId);
+  const [createOpp, setCreateOpp] = useState(canUpsell && Boolean(hint.name));
+  const [name, setName] = useState(hint.name);
+  const [amount, setAmount] = useState(hint.amount);
+  const [nextAction, setNextAction] = useState(hint.nextAction);
+
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      wide
+      title="Resolve ticket"
+      description="Close the SLA clock. Optionally spin a commercial Opportunity from this after-sales intent."
+      actions={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={Boolean(busy)}>
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            disabled={busy === "resolve" || (createOpp && (!ticket.partyId || !name.trim()))}
+            onClick={() => onConfirm({ createOpp: createOpp && Boolean(ticket.partyId), name: name.trim(), amount, nextAction: nextAction.trim() })}
+          >
+            {busy === "resolve" ? "Saving…" : createOpp ? "Resolve + create opportunity" : "Resolve"}
+          </Button>
+        </>
+      }
+    >
+      <Stack gap={12}>
+        <div className="ims-crm-list-row">
+          <span className="ims-strong">{ticket.ticketNo}</span>
+          <small className="ims-faint">{ticket.subject}</small>
+        </div>
+        {canUpsell ? (
+          <>
+            <div className="ims-row" style={{ gap: 10, alignItems: "center" }}>
+              <Switch checked={createOpp} onChange={setCreateOpp} aria-label="Create follow-up opportunity" />
+              <span className="ims-strong">Create follow-up opportunity</span>
+            </div>
+            {createOpp ? (
+              <FormGrid>
+                <Field label="Deal name *" full>
+                  {({ id }) => <Input id={id} value={name} onChange={(e) => setName(e.target.value)} />}
+                </Field>
+                <Field label="Amount (₹)">
+                  {({ id }) => (
+                    <Input id={id} type="number" value={amount} onChange={(e) => setAmount(Number(e.target.value) || 0)} />
+                  )}
+                </Field>
+                <Field label="Next action" full>
+                  {({ id }) => <Input id={id} value={nextAction} onChange={(e) => setNextAction(e.target.value)} />}
+                </Field>
+              </FormGrid>
+            ) : null}
+          </>
+        ) : (
+          <div className="ims-faint">No linked customer — resolve only. Link a party to create an Opportunity from Service.</div>
+        )}
+      </Stack>
+    </Dialog>
+  );
+}
+
 function TicketDetailDialog({
   ticketId,
   listTicket,
   busy,
   onClose,
   onInProgress,
-  onResolve,
+  onResolveClick,
   onOpen360,
 }: {
   ticketId: string;
@@ -155,12 +256,14 @@ function TicketDetailDialog({
   busy: string | null;
   onClose: () => void;
   onInProgress: () => void;
-  onResolve: () => void;
+  onResolveClick: () => void;
   onOpen360: (partyId: string) => void;
 }) {
   const detail = useImsData(() => imsCrm.serviceTickets.get(ticketId), [ticketId]);
   const ticket = detail.data?.ticket ?? listTicket ?? null;
   const partyId = ticket?.partyId || null;
+  const openStatuses: ServiceTicketStatus[] = ["open", "in_progress", "waiting"];
+  const canResolve = ticket ? openStatuses.includes(ticket.status) : false;
 
   return (
     <Dialog
@@ -178,10 +281,10 @@ function TicketDetailDialog({
               Customer 360
             </Button>
           ) : null}
-          <Button variant="secondary" disabled={busy === "prog" || !ticket} onClick={onInProgress}>
+          <Button variant="secondary" disabled={busy === "prog" || !ticket || ticket.status === "in_progress"} onClick={onInProgress}>
             In progress
           </Button>
-          <Button variant="primary" disabled={busy === "resolve" || !ticket} onClick={onResolve}>
+          <Button variant="primary" disabled={busy === "resolve" || !canResolve} onClick={onResolveClick}>
             Resolve
           </Button>
         </>
@@ -207,17 +310,20 @@ function TicketDetailDialog({
                 "No linked customer"
               )}
               {ticket.channel ? ` · ${SERVICE_CHANNEL_META[ticket.channel]?.label ?? ticket.channel}` : ""}
+              {ticket.assignedToName ? ` · ${ticket.assignedToName}` : ""}
             </small>
           </div>
           <div className="ims-row" style={{ gap: 6, flexWrap: "wrap" }}>
             <Badge tone={SERVICE_STATUS_META[ticket.status].tone}>{SERVICE_STATUS_META[ticket.status].label}</Badge>
             <Badge tone={SERVICE_PRIORITY_META[ticket.priority].tone}>{SERVICE_PRIORITY_META[ticket.priority].label}</Badge>
+            {ticket.category ? <Badge tone="neutral">{categoryLabel(ticket.category)}</Badge> : null}
             {ticket.slaBreached ? <Badge tone="coral">SLA breached</Badge> : null}
+            <Badge tone={ticket.slaBreached ? "coral" : "neutral"}>{slaLabel(ticket)}</Badge>
           </div>
           {ticket.description ? <div className="ims-faint" style={{ whiteSpace: "pre-wrap" }}>{ticket.description}</div> : null}
           <ContactQuickLinks phone={ticket.contactPhone} name={ticket.contactName || ticket.partyName} />
           {!partyId ? (
-            <div className="ims-faint">Link a customer account on this ticket to open Customer 360.</div>
+            <div className="ims-faint">Link a customer account on this ticket to open Customer 360 or create an Opportunity.</div>
           ) : null}
         </Stack>
       ) : null}
@@ -226,8 +332,7 @@ function TicketDetailDialog({
 }
 
 export function ServiceModule() {
-  const { navigate, takeIntent } = useIms();
-  // Prefer takeIntent: useOpenIntent only returns bare ids for `open:` and drops party:/new:.
+  const { navigate, takeIntent, can } = useIms();
   const [rawIntent] = useState(() => takeIntent("crmService"));
   const partyFromIntent = rawIntent?.startsWith("party:")
     ? rawIntent.slice(6)
@@ -235,10 +340,12 @@ export function ServiceModule() {
       ? rawIntent.slice(4)
       : "";
   const [status, setStatus] = useState("");
+  const [slaOnly, setSlaOnly] = useState(false);
   const [q, setQ] = useState("");
   const [partyId] = useState(partyFromIntent);
   const [creating, setCreating] = useState(rawIntent === "new" || Boolean(rawIntent?.startsWith("new:")));
   const [openId, setOpenId] = useState<string | null>(rawIntent?.startsWith("open:") ? rawIntent.slice(5) : null);
+  const [resolving, setResolving] = useState<CrmServiceTicket | null>(null);
   const { run, busy } = useImsAction();
   const state = useImsData(
     () =>
@@ -282,6 +389,7 @@ export function ServiceModule() {
               ) : (
                 t.partyName || "—"
               )}
+              {t.category ? ` · ${categoryLabel(t.category)}` : ""}
             </small>
           </span>
         ),
@@ -311,6 +419,11 @@ export function ServiceModule() {
         ),
       },
       {
+        key: "sla",
+        header: "SLA",
+        cell: (t) => <span className={t.slaBreached ? "ims-strong" : "ims-muted"}>{slaLabel(t)}</span>,
+      },
+      {
         key: "updated",
         header: "Updated",
         cell: (t) => <span className="ims-muted">{timeAgo(t.updatedAt)}</span>,
@@ -328,18 +441,55 @@ export function ServiceModule() {
     [navigate],
   );
 
+  const counts = state.data?.counts ?? {};
+  const totalCount = STATUSES.reduce((n, s) => n + (counts[s] ?? 0), 0);
+  const breachedCount = (state.data?.tickets ?? []).filter((t) => t.slaBreached).length;
+
   return (
     <RequirePerm perm="crmService" what="CRM service tickets">
       <Stack className="ims-crm-skin">
         <PageHeader
           title="Service"
-          sub="Customer tickets with SLA — Help Desk stays for internal / FAQ."
+          sub="Customer tickets with SLA — WhatsApp/phone first; Help Desk stays for internal / FAQ."
           actions={
             <Button variant="primary" icon="plus" onClick={() => setCreating(true)}>
               New ticket
             </Button>
           }
         />
+        <div className="ims-toolbar" style={{ flexWrap: "wrap", gap: 8 }}>
+          <FilterChip
+            active={!status && !slaOnly}
+            onClick={() => {
+              setStatus("");
+              setSlaOnly(false);
+            }}
+          >
+            All{totalCount ? ` · ${totalCount}` : ""}
+          </FilterChip>
+          {STATUSES.map((s) => (
+            <FilterChip
+              key={s}
+              active={status === s && !slaOnly}
+              onClick={() => {
+                setStatus(s);
+                setSlaOnly(false);
+              }}
+            >
+              {SERVICE_STATUS_META[s].label}
+              {typeof counts[s] === "number" ? ` · ${counts[s]}` : ""}
+            </FilterChip>
+          ))}
+          <FilterChip
+            active={slaOnly}
+            onClick={() => {
+              setSlaOnly(true);
+              setStatus("");
+            }}
+          >
+            SLA breached{breachedCount ? ` · ${breachedCount}` : ""}
+          </FilterChip>
+        </div>
         <div className="ims-toolbar">
           <SearchInput
             wrapperClassName="ims-grow"
@@ -348,21 +498,14 @@ export function ServiceModule() {
             onChange={(e) => setQ(e.target.value)}
             aria-label="Search tickets"
           />
-          <Select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
-            <option value="">All statuses</option>
-            {STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {SERVICE_STATUS_META[s].label}
-              </option>
-            ))}
-          </Select>
         </div>
         <Loaded state={state}>
-          {(d) =>
-            d.tickets.length ? (
+          {(d) => {
+            const rows = slaOnly ? d.tickets.filter((t) => t.slaBreached) : d.tickets;
+            return rows.length ? (
               <DataTable
                 columns={columns}
-                rows={d.tickets}
+                rows={rows}
                 rowKey={(t) => t.id}
                 onRowClick={(t) => setOpenId(t.id)}
                 chevron
@@ -371,17 +514,19 @@ export function ServiceModule() {
             ) : (
               <EmptyState
                 glyph="🛠"
-                title="No customer tickets"
+                title={slaOnly ? "No SLA breaches in this view" : "No customer tickets"}
                 actions={
                   <Button size="sm" variant="primary" onClick={() => setCreating(true)}>
                     New ticket
                   </Button>
                 }
               >
-                Raise a ticket from Customer 360 or Action Desk when a customer needs support.
+                {slaOnly
+                  ? "Open tickets past SLA appear here and on Action Desk → Service SLA."
+                  : "Raise a ticket from Customer 360 or Action Desk when a customer needs support."}
               </EmptyState>
-            )
-          }
+            );
+          }}
         </Loaded>
 
         {creating ? (
@@ -393,7 +538,7 @@ export function ServiceModule() {
           />
         ) : null}
 
-        {openId ? (
+        {openId && !resolving ? (
           <TicketDetailDialog
             ticketId={openId}
             listTicket={state.data?.tickets.find((t) => t.id === openId)}
@@ -406,17 +551,64 @@ export function ServiceModule() {
                 { success: "Marked in progress" },
               ).then(() => state.reload())
             }
-            onResolve={() =>
+            onResolveClick={() => {
+              const t = state.data?.tickets.find((x) => x.id === openId);
+              if (t) setResolving(t);
+              else {
+                void imsCrm.serviceTickets.get(openId).then((r) => setResolving(r.ticket));
+              }
+            }}
+            onOpen360={open360}
+          />
+        ) : null}
+
+        {resolving ? (
+          <ResolveUpsellDialog
+            ticket={resolving}
+            busy={busy}
+            onClose={() => setResolving(null)}
+            onConfirm={({ createOpp, name, amount, nextAction }) =>
               void run(
                 "resolve",
-                () => imsCrm.serviceTickets.update(openId, { status: "resolved" }),
-                { success: "Resolved" },
-              ).then(() => {
+                async () => {
+                  const ticketId = resolving.id;
+                  let oppId: string | null = null;
+                  if (createOpp && resolving.partyId && can("crmOpportunities")) {
+                    const close = new Date();
+                    close.setDate(close.getDate() + 14);
+                    const opp = await imsCrm.opportunities.create({
+                      name,
+                      partyId: resolving.partyId,
+                      primaryContactId: resolving.contactId,
+                      stage: "qualify",
+                      amount,
+                      probability: 35,
+                      expectedClose: close.toISOString().slice(0, 10),
+                      nextAction: nextAction || `Follow up from service ${resolving.ticketNo}`,
+                      nextFollowUpAt: close.toISOString().slice(0, 10),
+                    });
+                    oppId = opp.opportunity.id;
+                    await imsCrm.opportunities.addActivity(oppId, {
+                      kind: "note",
+                      summary: `Opened from service ticket ${resolving.ticketNo}`,
+                      details: resolving.subject,
+                    });
+                  } else if (createOpp && resolving.partyId && !can("crmOpportunities")) {
+                    // Resolve anyway; caller lacks opportunities perm.
+                  }
+                  await imsCrm.serviceTickets.update(ticketId, { status: "resolved" });
+                  return { oppId };
+                },
+                {
+                  success: createOpp && can("crmOpportunities") ? "Resolved · opportunity created" : "Resolved",
+                },
+              ).then((res) => {
                 state.reload();
+                setResolving(null);
                 setOpenId(null);
+                if (res?.oppId) navigate("opportunities", `open:${res.oppId}`);
               })
             }
-            onOpen360={open360}
           />
         ) : null}
       </Stack>

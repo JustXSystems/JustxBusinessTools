@@ -207,6 +207,9 @@ Still open — stay explainable, WhatsApp/ERP-first:
 1. **Cron/scheduler hook** for digest push (platform job, not only manual button).
 2. **Re-home open docs on merge** (enquiries/opps/quotes party_id → keep) with audit.
 3. **Lost-reason analytics** panel on Action Desk / funnel (dealer coaching).
-4. **Service → Opportunity** upsell link when ticket resolves with commercial intent.
+4. ~~**Service → Opportunity** upsell link when ticket resolves with commercial intent.~~ **Shipped** — Resolve dialog can create a qualify Opportunity (AMC/spare/upgrade hints) and deep-link to Opportunities.
+5. **Ticket → field task** dispatch (party + SLA → Onsite Track).
+6. **Installed-base / warranty / AMC contracts** on party (serial-aware renewals) — later wave.
+7. **Parts used → stock / BOM DC** from service close.
 
 **GitHub:** #260 CRM Settings UI · #261 Settings CRM UX polish · #259 W14 polish

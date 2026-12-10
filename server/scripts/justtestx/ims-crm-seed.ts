@@ -886,22 +886,143 @@ export async function seedImsCrmModules(
     bump("crm_enquiry_won");
   }
 
-  // ── Service tickets (~64) ─────────────────────────────────────────────────
+  // ── Service tickets (~64 + showcase heroes) — dealer after-sales scenarios ─
+  const SERVICE_CHANNELS_SEED = ["whatsapp", "phone", "email", "portal", "walk_in"] as const;
+  const SERVICE_SCENARIOS = [
+    {
+      key: "breakdown",
+      category: "breakdown",
+      subject: "Inverter fault — site down",
+      desc: "Customer WhatsApp: inverter showing fault code E04, production line idle. Need engineer today.",
+      upsell: null as string | null,
+      waitingParts: false,
+    },
+    {
+      key: "warranty",
+      category: "warranty",
+      subject: "Warranty claim — UPS battery bank",
+      desc: "UPS batteries swollen within warranty window. Serial logged; brand claim pending photos + invoice copy.",
+      upsell: null,
+      waitingParts: true,
+    },
+    {
+      key: "amc",
+      category: "amc",
+      subject: "AMC renewal due — preventive visit",
+      desc: "Annual AMC expires in 12 days. Customer asked for comprehensive vs non-comprehensive quote.",
+      upsell: "AMC renewal — comprehensive cover",
+      waitingParts: false,
+    },
+    {
+      key: "spare",
+      category: "spare",
+      subject: "Spare request — contactor + MCB",
+      desc: "Field tech confirmed worn contactor on panel. Customer wants spare billed and stocked for next visit.",
+      upsell: "Spare kit + labour — panel refresh",
+      waitingParts: true,
+    },
+    {
+      key: "billing",
+      category: "billing",
+      subject: "Billing dispute — service visit charge",
+      desc: "Customer disputes labour line on last service invoice. Finance + service to reconcile site notes.",
+      upsell: null,
+      waitingParts: false,
+    },
+    {
+      key: "install",
+      category: "installation",
+      subject: "Installation follow-up — commissioning",
+      desc: "New lighting panel installed; customer wants commissioning checklist + handover training.",
+      upsell: "Extended warranty add-on",
+      waitingParts: false,
+    },
+    {
+      key: "delivery",
+      category: "delivery",
+      subject: "Delivery damage — carton crushed",
+      desc: "DC delivery reported crushed carton. Photos on WhatsApp; need RTN / replacement DC.",
+      upsell: null,
+      waitingParts: false,
+    },
+    {
+      key: "preventive",
+      category: "preventive",
+      subject: "Preventive health check — UPS",
+      desc: "Scheduled quarterly health check. Readings look soft; recommend battery refresh quote.",
+      upsell: "Battery bank replacement quote",
+      waitingParts: false,
+    },
+  ] as const;
+
   for (let i = 0; i < 64; i++) {
     const cust = allCustomers[i % allCustomers.length]!;
-    const status = TICKET_STATUSES[i % TICKET_STATUSES.length]!;
+    const scenario = SERVICE_SCENARIOS[i % SERVICE_SCENARIOS.length]!;
+    // Bias open/waiting/SLA-breached for Action Desk density; keep resolved/closed for history.
+    const status =
+      i % 11 === 0
+        ? "waiting"
+        : i % 7 === 0
+          ? "in_progress"
+          : i % 5 === 0
+            ? "open"
+            : i % 9 === 0
+              ? "closed"
+              : TICKET_STATUSES[i % TICKET_STATUSES.length]!;
     const daysAgo = i % 25;
     const created = addDays(IMS_TODAY, -daysAgo);
+    const breachedOpen = status === "open" || status === "in_progress" || status === "waiting";
     const slaOffset =
       status === "resolved" || status === "closed"
         ? -1440
-        : i % 5 === 0
-          ? -60 - i * 3
+        : i % 4 === 0 && breachedOpen
+          ? -90 - i * 4 // Action Desk service_sla
           : i % 5 === 1
-            ? 30
-            : 180 + i * 10;
+            ? 45
+            : 180 + i * 8;
     const assignee = fieldStaff[(i + 1) % fieldStaff.length]!;
     const resolved = status === "resolved" || status === "closed";
+    const priority = i % 6 === 0 ? "urgent" : i % 4 === 0 ? "high" : PRIORITIES[i % PRIORITIES.length]!;
+    const channel = SERVICE_CHANNELS_SEED[i % SERVICE_CHANNELS_SEED.length]!;
+    const shortName = cust.name.split(" ")[0]!;
+    const subject = `${shortName} — ${scenario.subject}`;
+    const commercialNote =
+      resolved && scenario.upsell
+        ? `\n\nUpsell intent: customer open to “${scenario.upsell}”. Create Opportunity from Service on resolve.`
+        : scenario.upsell && status === "waiting"
+          ? `\n\nCommercial hook: ${scenario.upsell} — quote after parts land.`
+          : "";
+    const description = `${scenario.desc}${commercialNote}\n\nJustTestX CRM service scenario · ${scenario.category}`;
+    const thread = [
+      { at: mysqlDt(created, 9, 15), by: cust.contact || shortName, text: `Logged via ${channel}: ${scenario.desc.slice(0, 120)}` },
+      { at: mysqlDt(created, 10, 5), by: OWNER_NAME, text: "Ticket accepted · SLA clock started" },
+      {
+        at: mysqlDt(created, 11, 20),
+        by: assignee.name,
+        text:
+          status === "waiting" || scenario.waitingParts
+            ? "Site checked. Waiting on parts / brand claim — customer updated on WhatsApp."
+            : status === "in_progress"
+              ? "Engineer en route / on site. Readings and photos attached in thread."
+              : "Assigned to field engineer",
+      },
+    ];
+    if (resolved) {
+      thread.push({
+        at: mysqlDt(addDays(created, 1), 16, 0),
+        by: assignee.name,
+        text: scenario.upsell
+          ? `Issue closed. Customer asked for commercial follow-up: ${scenario.upsell}.`
+          : "Resolved with customer confirmation on WhatsApp.",
+      });
+    } else if (i % 4 === 0 && breachedOpen) {
+      thread.push({
+        at: mysqlDt(created, 18, 0),
+        by: OWNER_NAME,
+        text: "SLA breach — escalated to Action Desk Service SLA bucket.",
+      });
+    }
+
     await exec(
       conn,
       `INSERT INTO ims_tickets
@@ -909,26 +1030,27 @@ export async function seedImsCrmModules(
          raised_by, raised_by_name, assigned_to, assigned_to_name, resolved_at,
          party_id, contact_id, channel, ticket_kind, sla_due_at)
        VALUES
-        (:id, :t, :ticketNo, :subject, 'customer_service', :priority, :status, :description, :thread,
+        (:id, :t, :ticketNo, :subject, :category, :priority, :status, :description, :thread,
          :uid, :uname, :assigneeId, :assigneeName, :resolvedAt,
          :partyId, :contactId, :channel, 'customer', :slaDue)
-       ON DUPLICATE KEY UPDATE status = VALUES(status), sla_due_at = VALUES(sla_due_at), ticket_kind = 'customer'`,
+       ON DUPLICATE KEY UPDATE
+         status = VALUES(status),
+         category = VALUES(category),
+         priority = VALUES(priority),
+         description = VALUES(description),
+         thread = VALUES(thread),
+         sla_due_at = VALUES(sla_due_at),
+         ticket_kind = 'customer'`,
       {
         id: tid(`ims:crm:ticket:bulk:${i}`),
         t,
         ticketNo: formatDocNo(biz, "TKC", created, 20 + i),
-        subject: `${cust.name.split(" ")[0]} — ${["inverter alarm", "AP offline", "UPS health", "lighting flicker", "delivery delay", "warranty claim", "billing dispute", "spare request"][i % 8]}`,
-        priority: PRIORITIES[i % PRIORITIES.length],
+        subject,
+        category: scenario.category,
+        priority,
         status,
-        description: "JustTestX CRM service seed — high volume",
-        thread: JSON.stringify([
-          { at: mysqlDt(created, 10, 0), by: OWNER_NAME, text: "Ticket logged" },
-          {
-            at: mysqlDt(created, 11, 0),
-            by: assignee.name,
-            text: resolved ? "Resolved with customer" : "Engineer assigned",
-          },
-        ]),
+        description,
+        thread: JSON.stringify(thread),
         uid: ownerUserId,
         uname: OWNER_NAME,
         assigneeId: assignee.userId,
@@ -936,11 +1058,96 @@ export async function seedImsCrmModules(
         resolvedAt: resolved ? mysqlDt(addDays(created, 1), 16, 30) : null,
         partyId: partyId(cust.key),
         contactId: primaryByParty.get(cust.key) ?? null,
-        channel: CHANNELS[i % CHANNELS.length],
+        channel,
         slaDue: offsetMinutesFromNow(slaOffset),
       },
     );
     bump("crm_service_tickets");
+  }
+
+  // Hero tickets on every showcase party: 1 open SLA-breached + 1 resolved upsell-ready.
+  for (let si = 0; si < SHOWCASE_KEYS.length; si++) {
+    const key = SHOWCASE_KEYS[si]!;
+    const cust = allCustomers.find((c) => c.key === key) ?? IMS_CUSTOMERS.find((c) => c.key === key);
+    if (!cust) continue;
+    const assignee = fieldStaff[si % fieldStaff.length]!;
+    const openScenario = SERVICE_SCENARIOS[si % SERVICE_SCENARIOS.length]!;
+    const upsellScenario = SERVICE_SCENARIOS.find((s) => s.upsell) ?? SERVICE_SCENARIOS[2]!;
+    const openCreated = addDays(IMS_TODAY, -(1 + (si % 3)));
+    const resolvedCreated = addDays(IMS_TODAY, -(8 + (si % 5)));
+
+    await exec(
+      conn,
+      `INSERT INTO ims_tickets
+        (id, tenant_id, ticket_no, subject, category, priority, status, description, thread,
+         raised_by, raised_by_name, assigned_to, assigned_to_name, resolved_at,
+         party_id, contact_id, channel, ticket_kind, sla_due_at)
+       VALUES
+        (:id, :t, :ticketNo, :subject, :category, 'urgent', 'open', :description, :thread,
+         :uid, :uname, :assigneeId, :assigneeName, NULL,
+         :partyId, :contactId, 'whatsapp', 'customer', :slaDue)
+       ON DUPLICATE KEY UPDATE status = 'open', priority = 'urgent', sla_due_at = VALUES(sla_due_at), description = VALUES(description)`,
+      {
+        id: tid(`ims:crm:ticket:show:open:${key}`),
+        t,
+        ticketNo: formatDocNo(biz, "TKC", openCreated, 800 + si),
+        subject: `${cust.name.split(" ")[0]} — Showcase · ${openScenario.subject}`,
+        category: openScenario.category,
+        description: `${openScenario.desc}\n\nShowcase open ticket for Customer 360 + Action Desk Service SLA.`,
+        thread: JSON.stringify([
+          { at: mysqlDt(openCreated, 9, 0), by: cust.contact || OWNER_NAME, text: "Urgent WhatsApp complaint — site impact." },
+          { at: mysqlDt(openCreated, 9, 40), by: assignee.name, text: "Acknowledged. Engineer allotted; SLA at risk." },
+          { at: mysqlDt(openCreated, 14, 0), by: OWNER_NAME, text: "Escalated — still open past SLA." },
+        ]),
+        uid: ownerUserId,
+        uname: OWNER_NAME,
+        assigneeId: assignee.userId,
+        assigneeName: assignee.name,
+        partyId: partyId(key),
+        contactId: primaryByParty.get(key) ?? null,
+        slaDue: offsetMinutesFromNow(-120 - si * 15),
+      },
+    );
+    bump("crm_showcase_service_open");
+
+    await exec(
+      conn,
+      `INSERT INTO ims_tickets
+        (id, tenant_id, ticket_no, subject, category, priority, status, description, thread,
+         raised_by, raised_by_name, assigned_to, assigned_to_name, resolved_at,
+         party_id, contact_id, channel, ticket_kind, sla_due_at)
+       VALUES
+        (:id, :t, :ticketNo, :subject, :category, 'high', 'resolved', :description, :thread,
+         :uid, :uname, :assigneeId, :assigneeName, :resolvedAt,
+         :partyId, :contactId, 'phone', 'customer', :slaDue)
+       ON DUPLICATE KEY UPDATE status = 'resolved', description = VALUES(description), thread = VALUES(thread)`,
+      {
+        id: tid(`ims:crm:ticket:show:upsell:${key}`),
+        t,
+        ticketNo: formatDocNo(biz, "TKC", resolvedCreated, 860 + si),
+        subject: `${cust.name.split(" ")[0]} — Showcase · ${upsellScenario.subject}`,
+        category: upsellScenario.category,
+        description: `${upsellScenario.desc}\n\nUpsell intent: ${upsellScenario.upsell}. Demo: Resolve → Create Opportunity.`,
+        thread: JSON.stringify([
+          { at: mysqlDt(resolvedCreated, 10, 0), by: cust.contact || OWNER_NAME, text: "Called about recurring failure / contract gap." },
+          { at: mysqlDt(resolvedCreated, 11, 30), by: assignee.name, text: "Fault fixed on site. Discussed commercial cover." },
+          {
+            at: mysqlDt(addDays(resolvedCreated, 1), 15, 0),
+            by: assignee.name,
+            text: `Resolved. Customer interested in: ${upsellScenario.upsell}.`,
+          },
+        ]),
+        uid: ownerUserId,
+        uname: OWNER_NAME,
+        assigneeId: assignee.userId,
+        assigneeName: assignee.name,
+        resolvedAt: mysqlDt(addDays(resolvedCreated, 1), 15, 0),
+        partyId: partyId(key),
+        contactId: primaryByParty.get(key) ?? null,
+        slaDue: offsetMinutesFromNow(-2880),
+      },
+    );
+    bump("crm_showcase_service_upsell");
   }
 
   // ── Automation rules + dense run history ──────────────────────────────────

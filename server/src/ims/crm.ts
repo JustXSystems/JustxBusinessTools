@@ -504,6 +504,7 @@ function mapTicket(r: Record<string, unknown>, extras?: { partyName?: string; co
     description: String(r.description ?? ""),
     status,
     priority: String(r.priority ?? "normal"),
+    category: String(r.category ?? "general"),
     channel: String(r.channel ?? "portal"),
     partyId: r.party_id ? String(r.party_id) : null,
     partyName: extras?.partyName ?? "",
@@ -2514,7 +2515,26 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
       id: String(req.params.id),
     });
     if (!t) throw notFound("Ticket");
-    res.json({ ticket: mapTicket(t) });
+    const party = t.party_id
+      ? await one<{ name: string }>(deps.db, `SELECT name FROM jbt_parties WHERE tenant_id = :tenantId AND id = :id`, {
+          tenantId: actor.tenantId,
+          id: t.party_id,
+        })
+      : null;
+    const contact = t.contact_id
+      ? await one<{ full_name: string; phone: string | null }>(
+          deps.db,
+          `SELECT full_name, phone FROM ims_crm_contacts WHERE tenant_id = :tenantId AND id = :id`,
+          { tenantId: actor.tenantId, id: t.contact_id },
+        )
+      : null;
+    res.json({
+      ticket: mapTicket(t, {
+        partyName: party?.name ?? "",
+        contactName: contact?.full_name ?? "",
+        contactPhone: contact?.phone ?? "",
+      }),
+    });
   });
 
   router.post("/crm/service-tickets", async (req, res) => {
