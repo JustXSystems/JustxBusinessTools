@@ -178,8 +178,11 @@ export function normalizeQuoteTaxonomy(raw: unknown): QuoteTaxonomy {
   return { categories, engagements, byCategory, labelOverrides };
 }
 
-/** Resolve taxonomy from quote settings (or defaults). */
-export function resolveQuoteTaxonomy(settings?: { taxonomy?: QuoteTaxonomy | null } | null): QuoteTaxonomy {
+/**
+ * Resolve taxonomy from quote settings (or defaults).
+ * Accepts wire/`ImsQuoteSettings` shapes — keys are normalized to CategoryKey/EngagementKey.
+ */
+export function resolveQuoteTaxonomy(settings?: { taxonomy?: unknown } | null): QuoteTaxonomy {
   return normalizeQuoteTaxonomy(settings?.taxonomy);
 }
 

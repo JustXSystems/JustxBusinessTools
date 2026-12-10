@@ -29,4 +29,15 @@ describe("quote taxonomy", () => {
     expect(resolveQuoteTaxonomy(undefined).categories.length).toBe(5);
     expect(resolveQuoteTaxonomy({}).categories.length).toBe(5);
   });
+
+  it("resolve accepts wire ImsQuoteSettings-shaped taxonomy", () => {
+    const tax = resolveQuoteTaxonomy({
+      taxonomy: {
+        categories: [{ key: "solar", label: "Solar PV", code: "SOL", enabled: true }],
+        byCategory: { solar: ["amc", "srv"] },
+      },
+    });
+    expect(tax.categories.find((c) => c.key === "solar")?.label).toBe("Solar PV");
+    expect(engagementsForCategory(tax, "solar")).toEqual(["amc", "srv"]);
+  });
 });

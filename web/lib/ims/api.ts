@@ -203,6 +203,7 @@ export type DunningTone = "friendly" | "firm" | "final";
 export type DunningLevel = { key: string; label: string; minDaysOverdue: number; tone: DunningTone };
 
 export type QuoteNumberingMode = "v1_category" | "ims_fy";
+/** Wire/DTO shape for quoteSettings.taxonomy (normalize before typed use). */
 export type ImsQuoteTaxonomy = {
   categories: Array<{ key: string; label: string; code: string; enabled: boolean }>;
   engagements: Array<{ key: string; label: string; code: string; enabled: boolean }>;
