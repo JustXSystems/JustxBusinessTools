@@ -9,7 +9,9 @@ description: >-
 
 # On-prem password reset automation
 
-When the user asks to reset a password for the local on-prem ERP:
+Prefer the in-app path first: **Forgot password?** → enter email → **Continue to reset** (works when SMTP is not configured; no Docker). Only use the host helper below when the UI is unreachable or the API image is old.
+
+When the user asks to reset a password for the local on-prem ERP and the UI cannot be used:
 
 1. Do **not** ask them to run `docker compose exec` manually.
 2. Run the host helper (prefer the user’s email if given; otherwise default `santhosh.hs@justxsystems.com`):
