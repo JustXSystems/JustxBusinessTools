@@ -467,9 +467,7 @@ export function QuoteTaxonomyEditor({ value, disabled, onChange, hint }: Props) 
               + Add For
             </button>
             {!addable.length ? (
-              <span style={{ fontSize: 12, color: "var(--qte-muted)" }}>
-                All shown For types are already linked — add a new For type above.
-              </span>
+              <span>All shown For types are already linked — add a new For type above.</span>
             ) : null}
           </div>
         ) : null}
