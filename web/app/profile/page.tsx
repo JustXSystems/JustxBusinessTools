@@ -72,6 +72,7 @@ type ProfileTab =
   | "delivery"
   | "tools"
   | "team"
+  | "quotations"
   | "legal";
 
 const BUSINESS_PROFILE_TABS: Array<{ id: ProfileTab; label: string; hint: string }> = [
@@ -81,6 +82,7 @@ const BUSINESS_PROFILE_TABS: Array<{ id: ProfileTab; label: string; hint: string
   { id: "delivery", label: "Delivery", hint: "Downloads & file webhooks" },
   { id: "tools", label: "My Tools", hint: "Licensed tools on Home" },
   { id: "team", label: "Team", hint: "Roles & profile access" },
+  { id: "quotations", label: "Quotations", hint: "Category, For & terms" },
   { id: "legal", label: "Bank & terms", hint: "Banking & T&C" },
 ];
 
@@ -99,7 +101,8 @@ const TAB_SECTIONS: Record<ProfileTab, string[]> = {
   delivery: ["delivery"],
   tools: ["homeTools"],
   team: ["team"],
-  legal: ["bank", "terms", "quoteTaxonomy", "quoteTerms"],
+  quotations: ["quoteTaxonomy", "quoteTerms"],
+  legal: ["bank", "terms"],
 };
 
 export default function ProfilePage() {
@@ -1000,6 +1003,41 @@ export default function ProfilePage() {
       </Suspense>
           ) : null}
 
+          {activeTab === "quotations" && hasBusinessGstin ? (
+            <>
+              <CollapsibleSection
+                title="Category & For"
+                hint="Show/hide, rename, codes · same data as IMS Settings → Sales & Billing"
+                badge={quoteTaxonomyCustom ? "customised" : undefined}
+                badgeTone="accent"
+                open={openSections.quoteTaxonomy ?? true}
+                onOpenChange={(open) => setOpenSections((s) => ({ ...s, quoteTaxonomy: open }))}
+              >
+                <QuoteTaxonomyEditor
+                  value={profile.quoteTaxonomy ?? defaultQuoteTaxonomy()}
+                  disabled={!canEdit}
+                  onChange={(quoteTaxonomy) =>
+                    setProfile({ ...profile, quoteTaxonomy: normalizeQuoteTaxonomy(quoteTaxonomy) })
+                  }
+                />
+              </CollapsibleSection>
+
+              <CollapsibleSection
+                {...sectionProps("quoteTerms")}
+                title="Quotation terms & notes"
+                hint={'Per "For" (Installation, AMC, Repair, Sales…)'}
+                badge={quoteTermsCustomCount ? `${quoteTermsCustomCount} customised` : undefined}
+                badgeTone="accent"
+              >
+                <QuoteTermsPanel
+                  value={profile.quoteTerms ?? {}}
+                  disabled={!canEdit}
+                  onChange={(quoteTerms) => setProfile({ ...profile, quoteTerms })}
+                />
+              </CollapsibleSection>
+            </>
+          ) : null}
+
           {activeTab === "legal" && hasBusinessGstin ? (
             <>
       <CollapsibleSection
@@ -1067,36 +1105,6 @@ export default function ProfilePage() {
             onChange={(e) => setProfile({ ...profile, terms: e.target.value })}
           />
         </label>
-      </CollapsibleSection>
-
-      <CollapsibleSection
-        {...sectionProps("quoteTaxonomy")}
-        title="Quotation Category & For"
-        hint="Shared with IMS Settings, Quotation V1, Enquiries, CRM Service"
-        badge={quoteTaxonomyCustom ? "customised" : undefined}
-        badgeTone="accent"
-      >
-        <QuoteTaxonomyEditor
-          value={profile.quoteTaxonomy ?? defaultQuoteTaxonomy()}
-          disabled={!canEdit}
-          onChange={(quoteTaxonomy) =>
-            setProfile({ ...profile, quoteTaxonomy: normalizeQuoteTaxonomy(quoteTaxonomy) })
-          }
-        />
-      </CollapsibleSection>
-
-      <CollapsibleSection
-        {...sectionProps("quoteTerms")}
-        title="Quotation terms & notes"
-        hint={'Quotation V1 · per "For" (Installation, AMC, Repair, Sales…)'}
-        badge={quoteTermsCustomCount ? `${quoteTermsCustomCount} customised` : undefined}
-        badgeTone="accent"
-      >
-        <QuoteTermsPanel
-          value={profile.quoteTerms ?? {}}
-          disabled={!canEdit}
-          onChange={(quoteTerms) => setProfile({ ...profile, quoteTerms })}
-        />
       </CollapsibleSection>
             </>
           ) : null}

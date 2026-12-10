@@ -199,7 +199,7 @@ Entire CRM suite is configurable via `moduleConfigs.crm` (Settings → **CRM** t
 
 Nav modules honor these flags via `when` predicates. Runtime Mark Won, Action Desk hot deals, Customer 360 lifecycle, and service SLA read the same config.
 
-**Shared Category + For:** Canonical store is `business_profiles.quote_taxonomy` (also mirrored into IMS `quoteSettings.taxonomy`). Editable in **Business Profile** (`/jbt/profile`) and **IMS Settings → Quotations**. Consumed by Quotation V1, IMS Quotations, Enquiries, and CRM Service. Business Profile still holds letterhead + per-For terms text.
+**Shared Category + For:** Canonical store is `business_profiles.quote_taxonomy` (also mirrored into IMS `quoteSettings.taxonomy`). Manage (show/hide, rename, codes, add/remove For under a Category) in **Business Profile → Quotations** and **IMS Settings → Sales & Billing** (top card). Consumed by Quotation V1, IMS Quotations, Enquiries, and CRM Service. Per-For terms text stays on Profile → Quotations / IMS Quotation settings.
 
 ---
 

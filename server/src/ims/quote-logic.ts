@@ -194,11 +194,11 @@ export function normalizeQuoteTaxonomy(raw: unknown): QuoteTaxonomy {
   for (const cat of QUOTE_CATEGORIES) {
     const list = rawBy[cat];
     if (!Array.isArray(list)) continue;
-    const allowed = DEFAULT_CATEGORY_ENGAGEMENTS[cat];
+    // Any engagement key may be linked under any category (tenant matrix is free-form).
     const next = list
       .map((x) => normalizeQuoteEngagement(x))
-      .filter((e, i, arr) => allowed.includes(e) && arr.indexOf(e) === i);
-    byCategory[cat] = next.length ? next : [...allowed];
+      .filter((e, i, arr) => (QUOTE_ENGAGEMENTS as readonly string[]).includes(e) && arr.indexOf(e) === i);
+    byCategory[cat] = next.length ? next : [...DEFAULT_CATEGORY_ENGAGEMENTS[cat]];
   }
 
   const labelOverrides: QuoteTaxonomy["labelOverrides"] = { ...base.labelOverrides };
@@ -251,7 +251,8 @@ export function taxonomyEngMeta(
   const builtIn = CATEGORY_ENGAGEMENT_OVERRIDES[cat]?.[eng];
   return {
     label: overrideLabel || builtIn?.label || base.label,
-    code: builtIn?.code || base.code,
+    // Prefer tenant-edited engagement code, then category override, then built-in.
+    code: base.code || builtIn?.code || QUOTE_ENGAGEMENT_META[eng].code,
   };
 }
 

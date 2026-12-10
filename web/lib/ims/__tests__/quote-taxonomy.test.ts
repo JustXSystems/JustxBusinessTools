@@ -30,6 +30,13 @@ describe("quote taxonomy", () => {
     expect(resolveQuoteTaxonomy({}).categories.length).toBe(5);
   });
 
+  it("allows any For under any Category in the matrix", () => {
+    const tax = normalizeQuoteTaxonomy({
+      byCategory: { solar: ["sale", "epc", "gsr"] },
+    });
+    expect(tax.byCategory.solar).toEqual(["sale", "epc", "gsr"]);
+  });
+
   it("resolve accepts wire ImsQuoteSettings-shaped taxonomy", () => {
     const tax = resolveQuoteTaxonomy({
       taxonomy: {

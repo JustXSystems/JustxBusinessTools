@@ -967,7 +967,12 @@ export async function updateSettings(deps: ImsDeps, actor: ImsActor, body: unkno
         params.bomRequireQuotationRefSync = normalized.bom.includes("quotationRef") ? 1 : 0;
       }
     } else if (key === "quoteSettings") {
-      const merged = { ...current.quoteSettings, ...(value as Record<string, unknown>) };
+      const incoming = value as Record<string, unknown>;
+      const merged = { ...current.quoteSettings, ...incoming };
+      // Don't wipe shared taxonomy when other quote fields are patched without it.
+      if (!Object.prototype.hasOwnProperty.call(incoming, "taxonomy") || incoming.taxonomy == null) {
+        merged.taxonomy = current.quoteSettings.taxonomy;
+      }
       v = JSON.stringify(normalizeImsQuoteSettings(merged));
     } else if (key === "enquirySettings") {
       const merged = { ...current.enquirySettings, ...(value as Record<string, unknown>) };

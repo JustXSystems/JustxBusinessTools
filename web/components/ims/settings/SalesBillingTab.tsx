@@ -5,6 +5,7 @@ import { methodLabel, PAY_METHODS, POS_PAY_METHODS } from "@/lib/ims/finance";
 import { gstRatesFor, inr } from "@/lib/ims/format";
 import { hydrateModuleConfigs, type CreditLimitAction, type ImsSalesConfig } from "@/lib/ims/module-configs";
 import { MethodPicker, NumberListInput, SectionCard, ToggleRow, type TabProps } from "./parts";
+import { QuoteTaxonomySettingsCard } from "./QuoteTaxonomySettingsCard";
 import { QuotationSettingsCard } from "./QuotationSettingsCard";
 
 export function SalesBillingTab({ draft, set, errors, readOnly }: TabProps) {
@@ -15,6 +16,8 @@ export function SalesBillingTab({ draft, set, errors, readOnly }: TabProps) {
 
   return (
     <fieldset className="ims-set-fieldset" disabled={readOnly}>
+      <QuoteTaxonomySettingsCard draft={draft} set={set} errors={errors} readOnly={readOnly} />
+
       <SectionCard
         title="Sales governance, approvals & credit limits"
         desc="Control invoice approval thresholds, customer credit-limit enforcement, staff discount caps, and default terms printed on invoices and sales orders."

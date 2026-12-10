@@ -2,11 +2,9 @@
 
 import { useState } from "react";
 import { Alert, Button, Field, FormGrid, Input, Select, Textarea, useToast } from "@/components/bos";
-import { QuoteTaxonomyEditor } from "@/components/quote/QuoteTaxonomyEditor";
 import type { ImsQuoteSettings } from "@/lib/ims/api";
 import { DEFAULT_IMS_QUOTE_SETTINGS, imsQuotations } from "@/lib/ims/quotations";
 import { quoteNoSample } from "@/lib/ims/settings";
-import { normalizeQuoteTaxonomy, type QuoteTaxonomy } from "@/lib/ims/quote-taxonomy";
 import { BASE_TERMS, quoteTermsForOptions, type EngagementKey } from "@/lib/quotation-v1";
 import { QUOTATION_EMAIL_TEMPLATES } from "@/lib/quotation-email-templates";
 import { useIms } from "../core";
@@ -21,12 +19,10 @@ export function QuotationSettingsCard({ draft, set, errors, readOnly }: TabProps
     ...(draft.quoteSettings ?? {}),
     termsByEngagement: { ...(draft.quoteSettings?.termsByEngagement ?? {}) },
   };
-  const taxonomy = normalizeQuoteTaxonomy(qs.taxonomy);
   const [activeEng, setActiveEng] = useState<EngagementKey>("epc");
   const sampleQuoteNo = quoteNoSample(qs.quotePrefix, qs.numberingMode, session.today, draft.businessName);
 
   const patch = (next: Partial<ImsQuoteSettings>) => set("quoteSettings", { ...qs, ...next });
-  const patchTaxonomy = (next: QuoteTaxonomy) => patch({ taxonomy: next });
   const setTerm = (eng: EngagementKey, value: string) => {
     const terms = { ...(qs.termsByEngagement ?? {}) };
     if (value.trim()) terms[eng] = value;
@@ -37,7 +33,7 @@ export function QuotationSettingsCard({ draft, set, errors, readOnly }: TabProps
   return (
     <SectionCard
       title="Quotations (V1 parity)"
-      desc="Numbering, Category & For taxonomy (same data as Business Profile → Quotation taxonomy; also used by Quotation V1, Enquiries, CRM Service), letterhead extras, and per-engagement terms. Business name, logo, GSTIN, address and accent come from Business Profile."
+      desc="Numbering, letterhead extras, and per-engagement terms. Category & For is managed in the card above (and Business Profile → Quotations). Business name, logo, GSTIN, address and accent come from Business Profile."
     >
       <FormGrid>
         <Field label="Quotation prefix" error={errors.quotePrefix} hint={errors.quotePrefix ? undefined : `Preview: ${sampleQuoteNo}`}>
@@ -184,16 +180,6 @@ export function QuotationSettingsCard({ draft, set, errors, readOnly }: TabProps
         disabled={readOnly}
         onChange={(v) => patch({ defaultShowGstColumns: v })}
       />
-
-      <div style={{ marginTop: 16 }}>
-        <b style={{ fontSize: 13.5, display: "block", marginBottom: 8 }}>Category &amp; For (Engagement)</b>
-        <QuoteTaxonomyEditor
-          value={taxonomy}
-          disabled={readOnly}
-          onChange={patchTaxonomy}
-          hint="Same taxonomy as Business Profile (/jbt/profile). Changes here update Quotation V1, Enquiries, and CRM Service."
-        />
-      </div>
 
       <div style={{ marginTop: 14, display: "grid", gap: 10 }}>
         <div className="ims-between" style={{ flexWrap: "wrap", gap: 8 }}>
