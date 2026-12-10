@@ -754,6 +754,96 @@ export function registerCrmCompetitive(router: Router, deps: ImsDeps): void {
     );
   });
 
+  /* ---------- Parts used → stock hint (lite) ---------- */
+  router.post("/crm/service-tickets/:id/parts-used", async (req, res) => {
+    requireAnyPerm(res, ["crmService", "stockOut", "items"]);
+    const actor = actorOf(res);
+    const crm = (await getSettings(deps, actor.tenantId)).moduleConfigs.crm;
+    if (!crm.partsToStockHintEnabled) throw badRequest("Parts → stock hint is disabled in CRM settings");
+    const id = String(req.params.id);
+    const body = parse(
+      z.object({
+        parts: z
+          .array(
+            z.object({
+              sku: z.string().trim().min(1).max(64).optional(),
+              name: z.string().trim().min(1).max(160),
+              qty: z.coerce.number().positive().max(1e6),
+              itemId: z.string().min(8).max(64).optional(),
+            }),
+          )
+          .min(1)
+          .max(40),
+        note: optText(500),
+      }),
+      req.body ?? {},
+    );
+    const ticket = await one<{ id: string; ticket_no: string; party_id: string | null; subject: string }>(
+      deps.db,
+      `SELECT id, ticket_no, party_id, subject FROM ims_tickets
+       WHERE tenant_id = :tenantId AND id = :id AND ticket_kind = 'customer'`,
+      { tenantId: actor.tenantId, id },
+    );
+    if (!ticket) throw notFound("Service ticket");
+
+    const hints: Array<{ name: string; sku: string; qty: number; itemId: string | null; onHand: number | null; stockOutSuggested: boolean }> = [];
+    for (const p of body.parts) {
+      let itemId = p.itemId ?? null;
+      let onHand: number | null = null;
+      if (!itemId && p.sku) {
+        const item = await one<{ id: string; current_stock: number }>(
+          deps.db,
+          `SELECT id, current_stock FROM ims_items WHERE tenant_id = :tenantId AND sku = :sku AND active = 1 LIMIT 1`,
+          { tenantId: actor.tenantId, sku: p.sku },
+        ).catch(() => null);
+        itemId = item?.id ?? null;
+        if (item) onHand = Number(item.current_stock);
+      }
+      if (itemId && onHand == null) {
+        const stock = await one<{ current_stock: number }>(
+          deps.db,
+          `SELECT current_stock FROM ims_items WHERE tenant_id = :tenantId AND id = :itemId LIMIT 1`,
+          { tenantId: actor.tenantId, itemId },
+        ).catch(() => null);
+        onHand = stock ? Number(stock.current_stock) : null;
+      }
+      hints.push({
+        name: p.name,
+        sku: p.sku ?? "",
+        qty: p.qty,
+        itemId,
+        onHand,
+        stockOutSuggested: true,
+      });
+    }
+
+    await exec(
+      deps.db,
+      `UPDATE ims_tickets SET description = CONCAT(COALESCE(description,''), :trail)
+       WHERE tenant_id = :tenantId AND id = :id`,
+      {
+        trail: `\n[parts ${new Date().toISOString().slice(0, 10)}] ${hints
+          .map((h) => `${h.name}×${h.qty}`)
+          .join(", ")}${body.note ? ` · ${body.note}` : ""}`,
+        tenantId: actor.tenantId,
+        id,
+      },
+    ).catch(() => undefined);
+
+    res.json({
+      ok: true,
+      ticketId: ticket.id,
+      ticketNo: ticket.ticket_no,
+      partyId: ticket.party_id,
+      hints,
+      nextStep: "Open Stock Out with these lines, or create a BOM DC for site consumption.",
+      deepLinks: {
+        stockOut: "?m=stockout",
+        bomDc: "?m=bomDc",
+      },
+    });
+  });
+
   /* ---------- Ticket → field task ---------- */
   router.post("/crm/service-tickets/:id/dispatch-field", async (req, res) => {
     requireAnyPerm(res, ["crmService", "field"]);

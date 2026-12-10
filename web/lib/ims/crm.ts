@@ -903,6 +903,29 @@ export const imsCrm = {
       `/crm/service-tickets/${encodeURIComponent(ticketId)}/dispatch-field`,
       payload,
     ),
+  partsUsed: (
+    ticketId: string,
+    payload: {
+      parts: Array<{ sku?: string; name: string; qty: number; itemId?: string }>;
+      note?: string | null;
+    },
+  ) =>
+    post<{
+      ok: true;
+      ticketId: string;
+      ticketNo: string;
+      partyId: string | null;
+      hints: Array<{
+        name: string;
+        sku: string;
+        qty: number;
+        itemId: string | null;
+        onHand: number | null;
+        stockOutSuggested: boolean;
+      }>;
+      nextStep: string;
+      deepLinks: { stockOut: string; bomDc: string };
+    }>(`/crm/service-tickets/${encodeURIComponent(ticketId)}/parts-used`, payload),
   createPortalToken: (payload: { partyId: string; purpose?: PortalTokenPurpose; expiresInDays?: number }) =>
     post<{ id: string; token: string; path: string; expiresAt: string; purpose: PortalTokenPurpose }>(
       "/crm/portal-tokens",

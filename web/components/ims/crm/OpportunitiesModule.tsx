@@ -17,6 +17,7 @@ import {
   type BosKanbanColumn,
 } from "@/components/bos";
 import {
+  DEAL_HEALTH_META,
   HIGH_VALUE_WON_CONTACT_INR,
   OPEN_OPP_STAGES,
   OPP_STAGE_META,
@@ -27,6 +28,7 @@ import {
   type CrmOpportunityInput,
   type OpportunityStage,
 } from "@/lib/ims/crm";
+import { hydrateModuleConfigs } from "@/lib/ims/module-configs";
 
 function decisionRoleNudge(amount: number, contact?: CrmContact | null): string | null {
   if (amount < HIGH_VALUE_WON_CONTACT_INR) return null;
@@ -154,7 +156,12 @@ function OppDetail({
   const [linkingQuote, setLinkingQuote] = useState(false);
   const [pickedQuoteId, setPickedQuoteId] = useState("");
   const [pickedContactId, setPickedContactId] = useState("");
+  const crmCfg = hydrateModuleConfigs(session.settings?.moduleConfigs).crm;
   const state = useImsData(() => imsCrm.opportunities.get(id), [id]);
+  const healthState = useImsData(
+    () => (crmCfg.dealIntelligenceEnabled ? imsCrm.opportunityHealth(id) : Promise.resolve({ enabled: false as const, score: null })),
+    [id, crmCfg.dealIntelligenceEnabled],
+  );
   const quotesState = useImsData(
     () => (linkingQuote ? imsQuotations.list() : Promise.resolve({ quotations: [] })),
     [linkingQuote, id],
@@ -203,6 +210,28 @@ function OppDetail({
                 <span className="ims-num ims-strong">{o.amount > 0 ? inr(o.amount) : "—"}</span>
                 <span className="ims-faint">{o.probability}% · {o.ownerName || "Unassigned"}</span>
               </div>
+              {healthState.data?.enabled && healthState.data.score != null ? (
+                <div className="ims-crm-desk-row ims-crm-health" style={{ display: "grid", gap: 8 }}>
+                  <div className="ims-between" style={{ flexWrap: "wrap", gap: 8 }}>
+                    <div className="ims-strong" style={{ fontSize: 13 }}>
+                      Deal health {healthState.data.score}/100
+                    </div>
+                    <Badge tone={DEAL_HEALTH_META[healthState.data.band].tone}>
+                      {DEAL_HEALTH_META[healthState.data.band].label}
+                    </Badge>
+                  </div>
+                  <div className="ims-faint" style={{ fontSize: 12 }}>
+                    {healthState.data.rationale}
+                  </div>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 6 }}>
+                    {healthState.data.factors.map((f) => (
+                      <div key={f.key} className="ims-faint" style={{ fontSize: 11 }}>
+                        <span className="ims-strong">{f.label}</span> {f.score} · {f.note}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
               {o.nextAction ? (
                 <div className="ims-crm-desk-row ims-crm-nba">
                   <div className="ims-strong" style={{ fontSize: 13 }}>

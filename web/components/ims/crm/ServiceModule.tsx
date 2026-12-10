@@ -306,13 +306,19 @@ function TicketDetailDialog({
   onDispatch: () => void;
   onOpenFieldTask: (taskId: string) => void;
 }) {
-  const { session } = useIms();
+  const { session, navigate } = useIms();
+  const { run } = useImsAction();
   const taxonomy = resolveQuoteTaxonomy(session.settings.quoteSettings);
+  const partsEnabled = session.settings?.moduleConfigs?.crm?.partsToStockHintEnabled !== false;
   const detail = useImsData(() => imsCrm.serviceTickets.get(ticketId), [ticketId]);
   const ticket = detail.data?.ticket ?? listTicket ?? null;
   const partyId = ticket?.partyId || null;
   const openStatuses: ServiceTicketStatus[] = ["open", "in_progress", "waiting"];
   const canResolve = ticket ? openStatuses.includes(ticket.status) : false;
+  const [partName, setPartName] = useState("");
+  const [partQty, setPartQty] = useState("1");
+  const [partSku, setPartSku] = useState("");
+  const [partsHint, setPartsHint] = useState<string | null>(null);
   const typeLbl =
     ticket?.category || ticket?.engagement
       ? taxonomyTypeLabel(taxonomy, ticket.category ?? "other", ticket.engagement ?? "gsr")
@@ -363,6 +369,63 @@ function TicketDetailDialog({
       {!ticket && !detail.error ? <LoadingBlock rows={1} /> : null}
       {ticket ? (
         <Stack gap={10}>
+          {partsEnabled && canResolve ? (
+            <div className="ims-crm-desk-row" style={{ display: "grid", gap: 8 }}>
+              <div className="ims-strong" style={{ fontSize: 13 }}>
+                Parts used → stock hint
+              </div>
+              <FormGrid>
+                <Field label="Part name">
+                  {({ id }) => <Input id={id} value={partName} onChange={(e) => setPartName(e.target.value)} placeholder="Battery cable / fan / PCB…" />}
+                </Field>
+                <Field label="Qty">
+                  {({ id }) => <Input id={id} type="number" min={0.01} step={1} value={partQty} onChange={(e) => setPartQty(e.target.value)} />}
+                </Field>
+                <Field label="SKU (optional)">
+                  {({ id }) => <Input id={id} value={partSku} onChange={(e) => setPartSku(e.target.value)} placeholder="Match catalogue SKU" />}
+                </Field>
+              </FormGrid>
+              <div className="ims-toolbar" style={{ marginBottom: 0 }}>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={busy === "parts" || !partName.trim() || !(Number(partQty) > 0)}
+                  onClick={() =>
+                    void run(
+                      "parts",
+                      () =>
+                        imsCrm.partsUsed(ticketId, {
+                          parts: [{ name: partName.trim(), qty: Number(partQty) || 1, sku: partSku.trim() || undefined }],
+                        }),
+                      { success: "Parts logged — open Stock Out or BOM DC" },
+                    ).then((res) => {
+                      if (!res) return;
+                      const line = res.hints
+                        .map((h) => `${h.name}×${h.qty}${h.onHand != null ? ` (on hand ${h.onHand})` : ""}`)
+                        .join(" · ");
+                      setPartsHint(line);
+                      setPartName("");
+                      setPartQty("1");
+                      setPartSku("");
+                    })
+                  }
+                >
+                  {busy === "parts" ? "Logging…" : "Log parts"}
+                </Button>
+                {partsHint ? (
+                  <>
+                    <Button size="sm" variant="ghost" onClick={() => navigate("stockout")}>
+                      Stock Out ↗
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => navigate("bomDc")}>
+                      BOM DC ↗
+                    </Button>
+                  </>
+                ) : null}
+              </div>
+              {partsHint ? <div className="ims-faint" style={{ fontSize: 12 }}>{partsHint}</div> : null}
+            </div>
+          ) : null}
           <div className="ims-crm-list-row">
             <span className="ims-strong">{ticket.subject}</span>
             <small className="ims-faint">
