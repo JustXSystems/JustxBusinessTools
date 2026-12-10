@@ -28,7 +28,7 @@ import {
   type ServiceTicketStatus,
 } from "@/lib/ims/crm";
 import { timeAgo } from "@/lib/ims/format";
-import { Loaded, PageHeader, RequirePerm, Stack, useIms, useImsAction, useImsData, useOpenIntent } from "../core";
+import { ErrorBlock, Loaded, LoadingBlock, PageHeader, RequirePerm, Stack, useIms, useImsAction, useImsData } from "../core";
 import { PartySelect } from "../shared/pickers";
 import { ContactQuickLinks } from "./shared";
 
@@ -141,19 +141,104 @@ function TicketDialog({
   );
 }
 
+function TicketDetailDialog({
+  ticketId,
+  listTicket,
+  busy,
+  onClose,
+  onInProgress,
+  onResolve,
+  onOpen360,
+}: {
+  ticketId: string;
+  listTicket?: CrmServiceTicket;
+  busy: string | null;
+  onClose: () => void;
+  onInProgress: () => void;
+  onResolve: () => void;
+  onOpen360: (partyId: string) => void;
+}) {
+  const detail = useImsData(() => imsCrm.serviceTickets.get(ticketId), [ticketId]);
+  const ticket = detail.data?.ticket ?? listTicket ?? null;
+  const partyId = ticket?.partyId || null;
+
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={ticket ? `${ticket.ticketNo} · ${ticket.subject}` : "Service ticket"}
+      wide
+      actions={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Close
+          </Button>
+          {partyId ? (
+            <Button variant="secondary" onClick={() => onOpen360(partyId)}>
+              Customer 360
+            </Button>
+          ) : null}
+          <Button variant="secondary" disabled={busy === "prog" || !ticket} onClick={onInProgress}>
+            In progress
+          </Button>
+          <Button variant="primary" disabled={busy === "resolve" || !ticket} onClick={onResolve}>
+            Resolve
+          </Button>
+        </>
+      }
+    >
+      {!ticket && detail.error ? <ErrorBlock error={detail.error} onRetry={detail.reload} /> : null}
+      {!ticket && !detail.error ? <LoadingBlock rows={1} /> : null}
+      {ticket ? (
+        <Stack gap={10}>
+          <div className="ims-crm-list-row">
+            <span className="ims-strong">{ticket.subject}</span>
+            <small className="ims-faint">
+              {partyId ? (
+                <button
+                  type="button"
+                  className="ims-link"
+                  style={{ all: "unset", cursor: "pointer", color: "var(--bos-blue)" }}
+                  onClick={() => onOpen360(partyId)}
+                >
+                  {ticket.partyName || "Open Customer 360"}
+                </button>
+              ) : (
+                "No linked customer"
+              )}
+              {ticket.channel ? ` · ${SERVICE_CHANNEL_META[ticket.channel]?.label ?? ticket.channel}` : ""}
+            </small>
+          </div>
+          <div className="ims-row" style={{ gap: 6, flexWrap: "wrap" }}>
+            <Badge tone={SERVICE_STATUS_META[ticket.status].tone}>{SERVICE_STATUS_META[ticket.status].label}</Badge>
+            <Badge tone={SERVICE_PRIORITY_META[ticket.priority].tone}>{SERVICE_PRIORITY_META[ticket.priority].label}</Badge>
+            {ticket.slaBreached ? <Badge tone="coral">SLA breached</Badge> : null}
+          </div>
+          {ticket.description ? <div className="ims-faint" style={{ whiteSpace: "pre-wrap" }}>{ticket.description}</div> : null}
+          <ContactQuickLinks phone={ticket.contactPhone} name={ticket.contactName || ticket.partyName} />
+          {!partyId ? (
+            <div className="ims-faint">Link a customer account on this ticket to open Customer 360.</div>
+          ) : null}
+        </Stack>
+      ) : null}
+    </Dialog>
+  );
+}
+
 export function ServiceModule() {
-  const { navigate } = useIms();
-  const openIntent = useOpenIntent("crmService");
-  const partyFromIntent = openIntent?.startsWith("party:")
-    ? openIntent.slice(6)
-    : openIntent?.startsWith("new:")
-      ? openIntent.slice(4)
+  const { navigate, takeIntent } = useIms();
+  // Prefer takeIntent: useOpenIntent only returns bare ids for `open:` and drops party:/new:.
+  const [rawIntent] = useState(() => takeIntent("crmService"));
+  const partyFromIntent = rawIntent?.startsWith("party:")
+    ? rawIntent.slice(6)
+    : rawIntent?.startsWith("new:")
+      ? rawIntent.slice(4)
       : "";
   const [status, setStatus] = useState("");
   const [q, setQ] = useState("");
   const [partyId] = useState(partyFromIntent);
-  const [creating, setCreating] = useState(openIntent === "new" || Boolean(openIntent?.startsWith("new:")));
-  const [openId, setOpenId] = useState<string | null>(openIntent?.startsWith("open:") ? openIntent.slice(5) : null);
+  const [creating, setCreating] = useState(rawIntent === "new" || Boolean(rawIntent?.startsWith("new:")));
+  const [openId, setOpenId] = useState<string | null>(rawIntent?.startsWith("open:") ? rawIntent.slice(5) : null);
   const { run, busy } = useImsAction();
   const state = useImsData(
     () =>
@@ -164,6 +249,8 @@ export function ServiceModule() {
       }),
     [status, q, partyId],
   );
+
+  const open360 = (id: string) => navigate("customer360", `open:${id}`);
 
   const columns: BosColumn<CrmServiceTicket>[] = useMemo(
     () => [
@@ -179,7 +266,23 @@ export function ServiceModule() {
         cell: (t) => (
           <span className="ims-crm-list-row">
             <span className="ims-strong">{t.subject}</span>
-            <small className="ims-faint">{t.partyName || "—"}</small>
+            <small className="ims-faint">
+              {t.partyId ? (
+                <button
+                  type="button"
+                  className="ims-link"
+                  style={{ all: "unset", cursor: "pointer", color: "var(--bos-blue)" }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    navigate("customer360", `open:${t.partyId}`);
+                  }}
+                >
+                  {t.partyName || "Customer 360"}
+                </button>
+              ) : (
+                t.partyName || "—"
+              )}
+            </small>
           </span>
         ),
       },
@@ -222,7 +325,7 @@ export function ServiceModule() {
         ),
       },
     ],
-    [],
+    [navigate],
   );
 
   return (
@@ -291,55 +394,30 @@ export function ServiceModule() {
         ) : null}
 
         {openId ? (
-          <Dialog
-            open
+          <TicketDetailDialog
+            ticketId={openId}
+            listTicket={state.data?.tickets.find((t) => t.id === openId)}
+            busy={busy}
             onClose={() => setOpenId(null)}
-            title="Service ticket"
-            wide
-            actions={
-              <>
-                <Button variant="ghost" onClick={() => setOpenId(null)}>
-                  Close
-                </Button>
-                <Button
-                  variant="secondary"
-                  disabled={busy === "prog"}
-                  onClick={() =>
-                    void run(
-                      "prog",
-                      () => imsCrm.serviceTickets.update(openId, { status: "in_progress" }),
-                      { success: "Marked in progress" },
-                    ).then(() => state.reload())
-                  }
-                >
-                  In progress
-                </Button>
-                <Button
-                  variant="primary"
-                  disabled={busy === "resolve"}
-                  onClick={() =>
-                    void run(
-                      "resolve",
-                      () => imsCrm.serviceTickets.update(openId, { status: "resolved" }),
-                      { success: "Resolved" },
-                    ).then(() => {
-                      state.reload();
-                      setOpenId(null);
-                    })
-                  }
-                >
-                  Resolve
-                </Button>
-              </>
+            onInProgress={() =>
+              void run(
+                "prog",
+                () => imsCrm.serviceTickets.update(openId, { status: "in_progress" }),
+                { success: "Marked in progress" },
+              ).then(() => state.reload())
             }
-          >
-            <Stack gap={10}>
-              <div className="ims-faint">Ticket id: {openId}</div>
-              <Button size="sm" variant="secondary" onClick={() => navigate("customer360")}>
-                Open Customer 360
-              </Button>
-            </Stack>
-          </Dialog>
+            onResolve={() =>
+              void run(
+                "resolve",
+                () => imsCrm.serviceTickets.update(openId, { status: "resolved" }),
+                { success: "Resolved" },
+              ).then(() => {
+                state.reload();
+                setOpenId(null);
+              })
+            }
+            onOpen360={open360}
+          />
         ) : null}
       </Stack>
     </RequirePerm>

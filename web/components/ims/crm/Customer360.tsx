@@ -20,7 +20,7 @@ import {
   type Customer360,
 } from "@/lib/ims/crm";
 import { inr, timeAgo } from "@/lib/ims/format";
-import { ErrorBlock, LoadingBlock, PageHeader, RequirePerm, Stack, useIms, useImsData, useOpenIntent } from "../core";
+import { ErrorBlock, LoadingBlock, PageHeader, RequirePerm, Stack, useIms, useImsData } from "../core";
 import { PartySelect } from "../shared/pickers";
 import { DocumentFlow } from "./DocumentFlow";
 import { ContactQuickLinks } from "./shared";
@@ -389,9 +389,10 @@ function Customer360Loader({ partyId, onSwitch }: { partyId: string; onSwitch: (
 }
 
 export function Customer360Module() {
-  const { navigate } = useIms();
-  const openIntent = useOpenIntent("customer360");
-  const initialId = openIntent?.startsWith("open:") ? openIntent.slice(5) : openIntent && openIntent !== "new" ? openIntent : "";
+  const { navigate, takeIntent } = useIms();
+  // Prefer takeIntent so `open:<partyId>` deep links open the workspace (useOpenIntent strips the prefix).
+  const [rawIntent] = useState(() => takeIntent("customer360"));
+  const initialId = rawIntent?.startsWith("open:") ? rawIntent.slice(5) : rawIntent && rawIntent !== "new" ? rawIntent : "";
   const [partyId, setPartyId] = useState(initialId);
   const [picker, setPicker] = useState<{ id: string | null; name: string }>({ id: initialId || null, name: "" });
 
