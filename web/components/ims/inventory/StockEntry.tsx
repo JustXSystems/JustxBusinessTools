@@ -32,6 +32,30 @@ export function StockOutModule() {
   return <StockEntry module="stockout" initial="OUT" />;
 }
 
+type PartsIntentLine = { itemId?: string | null; sku?: string; name?: string; qty?: number };
+
+function parsePartsIntent(intent: string | null): PartsIntentLine[] {
+  if (!intent?.startsWith("parts:")) return [];
+  try {
+    const raw = JSON.parse(decodeURIComponent(intent.slice(6)));
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .map((row) => {
+        if (!row || typeof row !== "object") return null;
+        const o = row as Record<string, unknown>;
+        return {
+          itemId: o.itemId ? String(o.itemId) : null,
+          sku: o.sku ? String(o.sku) : "",
+          name: o.name ? String(o.name) : "",
+          qty: Number(o.qty) > 0 ? Number(o.qty) : 1,
+        };
+      })
+      .filter(Boolean) as PartsIntentLine[];
+  } catch {
+    return [];
+  }
+}
+
 function StockEntry({ module, initial }: { module: ImsModuleKey; initial: Mode }) {
   const { can, takeIntent, navigate } = useIms();
   const [intent] = useState(() => takeIntent(module));
@@ -39,6 +63,7 @@ function StockEntry({ module, initial }: { module: ImsModuleKey; initial: Mode }
   const wanted = (intent && INTENT_MODE[intent]) || initial;
   const [mode, setMode] = useState<Mode>(() => (allowed.includes(wanted) ? wanted : (allowed[0] ?? initial)));
   const [presetItemId] = useState(() => (intent?.startsWith("item:") ? intent.slice(5) : null));
+  const [presetParts] = useState(() => parsePartsIntent(intent));
   const [presetMode] = useState(mode);
 
   if (!allowed.length) {
@@ -62,7 +87,12 @@ function StockEntry({ module, initial }: { module: ImsModuleKey; initial: Mode }
         }
       />
       {allowed.length > 1 ? <SubTabs label="Entry type" value={active} onChange={setMode} options={allowed.map((m) => ({ value: m, label: MODE[m].tab }))} /> : null}
-      <EntryForm key={active} mode={active} presetItemId={active === presetMode ? presetItemId : null} />
+      <EntryForm
+        key={active}
+        mode={active}
+        presetItemId={active === presetMode ? presetItemId : null}
+        presetParts={active === presetMode && active === "OUT" ? presetParts : []}
+      />
     </Stack>
   );
 }
@@ -130,7 +160,15 @@ function compute(mode: Mode, line: Line, item: ImsItem, adjustBy: "count" | "del
   return { line, item, qty, delta, before, after, rate: rate !== null && Number.isFinite(rate) ? rate : null, value: round2(qty * unit), error, warn };
 }
 
-function EntryForm({ mode, presetItemId }: { mode: Mode; presetItemId: string | null }) {
+function EntryForm({
+  mode,
+  presetItemId,
+  presetParts = [],
+}: {
+  mode: Mode;
+  presetItemId: string | null;
+  presetParts?: PartsIntentLine[];
+}) {
   const { session, navigate } = useIms();
   const { run, isBusy } = useImsAction();
   const meta = useInventoryMeta();
@@ -140,19 +178,40 @@ function EntryForm({ mode, presetItemId }: { mode: Mode; presetItemId: string | 
   const [party, setParty] = useState<{ id: string | null; name: string }>({ id: null, name: "" });
   const [refNo, setRefNo] = useState("");
   const [date, setDate] = useState(today);
-  const [reason, setReason] = useState("");
-  const [notes, setNotes] = useState("");
+  const [reason, setReason] = useState(() => (presetParts.length ? "Internal use" : ""));
+  const [notes, setNotes] = useState(() => (presetParts.length ? "From CRM service parts used" : ""));
   const [adjustBy, setAdjustBy] = useState<"count" | "delta">("count");
   const [touched, setTouched] = useState(false);
   const [stockError, setStockError] = useState<string | null>(null);
   const [posted, setPosted] = useState<{ movements: PostedMovement[]; date: string; refNo: string; party: string } | null>(null);
-  const [presetDone, setPresetDone] = useState(!presetItemId);
+  const [presetDone, setPresetDone] = useState(!presetItemId && !presetParts.length);
 
   const items = useMemo(() => new Map((catalog.data ?? []).map((i) => [i.id, i])), [catalog.data]);
+  const itemsBySku = useMemo(() => {
+    const m = new Map<string, ImsItem>();
+    for (const i of catalog.data ?? []) {
+      if (i.sku?.trim()) m.set(i.sku.trim().toLowerCase(), i);
+    }
+    return m;
+  }, [catalog.data]);
   if (!presetDone && catalog.data) {
     setPresetDone(true);
-    const it = items.get(presetItemId ?? "");
-    if (it) setLines([newLine(it, mode, adjustBy)]);
+    if (presetParts.length) {
+      const next: Line[] = [];
+      for (const p of presetParts) {
+        const it =
+          (p.itemId ? items.get(p.itemId) : undefined) ||
+          (p.sku ? itemsBySku.get(p.sku.trim().toLowerCase()) : undefined);
+        if (!it) continue;
+        const line = newLine(it, mode, adjustBy);
+        line.qty = String(p.qty && p.qty > 0 ? p.qty : 1);
+        next.push(line);
+      }
+      if (next.length) setLines(next);
+    } else {
+      const it = items.get(presetItemId ?? "");
+      if (it) setLines([newLine(it, mode, adjustBy)]);
+    }
   }
 
   const taxonomy = meta.data?.taxonomy;

@@ -27,7 +27,9 @@ import {
   type CrmOpportunity,
   type CrmOpportunityInput,
   type OpportunityStage,
+  type PlaybookStage,
 } from "@/lib/ims/crm";
+import { customFieldsApi, type CustomFieldDef } from "@/lib/ims/custom-fields";
 import { hydrateModuleConfigs } from "@/lib/ims/module-configs";
 
 function decisionRoleNudge(amount: number, contact?: CrmContact | null): string | null {
@@ -40,6 +42,7 @@ function decisionRoleNudge(amount: number, contact?: CrmContact | null): string 
 import { inr } from "@/lib/ims/format";
 import { imsQuotations } from "@/lib/ims/quotations";
 import { Loaded, PageHeader, RequirePerm, Stack, SubTabs, useIms, useImsAction, useImsData } from "../core";
+import { CustomFieldsEditor, type CustomFieldValues } from "../shared/CustomFieldsEditor";
 import { PartySelect } from "../shared/pickers";
 import { ContactQuickLinks } from "./shared";
 import { DocumentFlow } from "./DocumentFlow";
@@ -166,6 +169,29 @@ function OppDetail({
     () => (linkingQuote ? imsQuotations.list() : Promise.resolve({ quotations: [] })),
     [linkingQuote, id],
   );
+  const [cfValues, setCfValues] = useState<CustomFieldValues>({});
+  const [doneIds, setDoneIds] = useState<string[]>([]);
+  const fieldDefs = useImsData<CustomFieldDef[]>(
+    () =>
+      crmCfg.customFieldsEnabled
+        ? customFieldsApi.list("opportunity").then((r) => r.fields.filter((d) => d.active))
+        : Promise.resolve([]),
+    [crmCfg.customFieldsEnabled],
+  );
+  const oppStage = state.data?.opportunity.stage;
+  const playbookStage: PlaybookStage | null =
+    oppStage && OPEN_OPP_STAGES.includes(oppStage) ? (oppStage as PlaybookStage) : null;
+  const playbookState = useImsData(
+    () =>
+      crmCfg.playbooksEnabled && playbookStage
+        ? imsCrm.playbooks.list({ stage: playbookStage })
+        : Promise.resolve(null),
+    [crmCfg.playbooksEnabled, playbookStage],
+  );
+  const checklist = playbookState.data?.enabled ? (playbookState.data.playbooks[0]?.checklist ?? []) : [];
+  const enforceChecklist = playbookState.data?.enforceChecklist ?? crmCfg.playbookEnforceChecklist;
+  const checklistIncomplete = checklist.some((c) => !doneIds.includes(c.id));
+  const checklistBlocked = Boolean(enforceChecklist) && checklistIncomplete;
   const partyId = state.data?.opportunity.partyId;
   const contactsState = useImsData(
     () => (partyId ? imsCrm.contacts.list({ partyId }) : Promise.resolve({ contacts: [] })),
@@ -177,6 +203,8 @@ function OppDetail({
     setNextAction(state.data.opportunity.nextAction || "");
     setNextFu((state.data.opportunity.nextFollowUpAt || "").slice(0, 10));
     setPickedContactId(state.data.opportunity.primaryContactId || "");
+    setCfValues({ ...(state.data.opportunity.customFields ?? {}) });
+    setDoneIds(state.data.opportunity.playbookDoneIds ?? []);
   }, [state.data?.opportunity.id, state.data?.opportunity.updatedAt]);
 
   return (
@@ -335,6 +363,63 @@ function OppDetail({
                 </FormGrid>
               ) : null}
 
+              {OPEN_OPP_STAGES.includes(o.stage) && checklist.length ? (
+                <Stack gap={8}>
+                  <div className="ims-between" style={{ gap: 8, flexWrap: "wrap" }}>
+                    <div className="ims-strong">{OPP_STAGE_META[o.stage].label} playbook</div>
+                    <span className="ims-faint" style={{ fontSize: 12 }}>
+                      {checklist.filter((c) => doneIds.includes(c.id)).length}/{checklist.length} done
+                    </span>
+                  </div>
+                  {checklist.map((c) => (
+                    <label key={c.id} className="ims-row" style={{ gap: 8, fontSize: 13 }}>
+                      <input
+                        type="checkbox"
+                        checked={doneIds.includes(c.id)}
+                        disabled={busy === "playbook"}
+                        onChange={(e) => {
+                          const prev = doneIds;
+                          const next = e.target.checked ? [...prev, c.id] : prev.filter((x) => x !== c.id);
+                          setDoneIds(next);
+                          void run("playbook", () => imsCrm.opportunityPlaybookProgress(o.id, next)).then((res) => {
+                            if (!res) setDoneIds(prev);
+                          });
+                        }}
+                      />
+                      <span>
+                        {c.label}
+                        {c.required ? <span className="ims-faint"> · required</span> : null}
+                      </span>
+                    </label>
+                  ))}
+                </Stack>
+              ) : null}
+
+              {fieldDefs.data?.length ? (
+                <Stack gap={8}>
+                  <div className="ims-strong">Custom fields</div>
+                  <CustomFieldsEditor defs={fieldDefs.data} values={cfValues} onChange={setCfValues} />
+                  <div>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={busy === "cfields"}
+                      onClick={() =>
+                        void run("cfields", () => imsCrm.opportunities.update(o.id, { customFields: cfValues }), {
+                          success: "Custom fields saved",
+                        }).then((res) => {
+                          if (!res) return;
+                          onChanged();
+                          state.reload();
+                        })
+                      }
+                    >
+                      {busy === "cfields" ? "Saving…" : "Save custom fields"}
+                    </Button>
+                  </div>
+                </Stack>
+              ) : null}
+
               <div className="ims-crm-desk-actions">
                 {o.enquiryId ? (
                   <Button size="sm" variant="ghost" onClick={() => navigate("enquiries", `open:${o.enquiryId}`)}>
@@ -378,12 +463,43 @@ function OppDetail({
                         Deals ≥ ₹{HIGH_VALUE_WON_CONTACT_INR.toLocaleString("en-IN")} need a primary contact before Mark Won.
                       </span>
                     ) : null}
+                    {(() => {
+                      const next = OPEN_OPP_STAGES[OPEN_OPP_STAGES.indexOf(o.stage) + 1];
+                      if (!next) return null;
+                      return (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          disabled={busy === "advance" || checklistBlocked}
+                          title={checklistBlocked ? "Complete the stage playbook checklist first" : undefined}
+                          onClick={() =>
+                            void run("advance", () => imsCrm.opportunities.update(o.id, { stage: next }), {
+                              success: `Moved to ${OPP_STAGE_META[next].label}`,
+                            }).then((res) => {
+                              if (!res) return;
+                              onChanged();
+                              state.reload();
+                            })
+                          }
+                        >
+                          Advance to {OPP_STAGE_META[next].short}
+                        </Button>
+                      );
+                    })()}
+                    {checklistBlocked ? (
+                      <span className="ims-faint" style={{ fontSize: 12 }}>
+                        Finish the {OPP_STAGE_META[o.stage].label} checklist to advance or mark won.
+                      </span>
+                    ) : null}
                     <Button
                       size="sm"
                       variant="primary"
                       disabled={
-                        busy === "won" || requiresPrimaryContactForWon(o.amount, pickedContactId || o.primaryContactId)
+                        busy === "won" ||
+                        checklistBlocked ||
+                        requiresPrimaryContactForWon(o.amount, pickedContactId || o.primaryContactId)
                       }
+                      title={checklistBlocked ? "Complete the stage playbook checklist first" : undefined}
                       onClick={() =>
                         void run(
                           "won",

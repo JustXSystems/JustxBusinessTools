@@ -106,6 +106,8 @@ export type CrmAccountInput = {
   kind?: "customer" | "both";
 };
 
+export type CrmCustomFieldValues = Record<string, string | number | boolean | null>;
+
 export type CrmContact = {
   id: string;
   partyId: string;
@@ -118,6 +120,7 @@ export type CrmContact = {
   isPrimary: boolean;
   whatsappOptIn: boolean;
   notes: string;
+  customFields?: CrmCustomFieldValues;
   createdAt: string;
   updatedAt: string;
 };
@@ -132,6 +135,7 @@ export type CrmContactInput = {
   isPrimary?: boolean;
   whatsappOptIn?: boolean;
   notes?: string | null;
+  customFields?: CrmCustomFieldValues;
 };
 
 export type CrmOpportunity = {
@@ -161,6 +165,9 @@ export type CrmOpportunity = {
   nextAction: string;
   nextFollowUpAt: string | null;
   activityCount: number;
+  customFields?: CrmCustomFieldValues;
+  /** Playbook checklist item ids ticked on this deal (server-persisted). */
+  playbookDoneIds?: string[];
   createdAt: string;
   updatedAt: string;
 };
@@ -177,6 +184,7 @@ export type CrmOpportunityInput = {
   ownerUserId?: number | null;
   nextAction?: string;
   nextFollowUpAt?: string | null;
+  customFields?: CrmCustomFieldValues;
 };
 
 export type CrmOpportunityActivity = {

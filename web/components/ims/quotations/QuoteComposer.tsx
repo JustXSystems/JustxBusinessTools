@@ -24,6 +24,7 @@ import { SendViaEmailComposeModal } from "@/components/send-via/SendViaEmailComp
 import { deliverToolArtifact, pdfBase64ToBytes } from "@/lib/artifact-delivery";
 import { withBasePath } from "@/lib/base-path";
 import type { ImsItem, ImsQuoteSettings } from "@/lib/ims/api";
+import { imsCrm } from "@/lib/ims/crm";
 import { customFieldsApi } from "@/lib/ims/custom-fields";
 import { priceLists } from "@/lib/ims/price-lists";
 import { purchase } from "@/lib/ims/purchase";
@@ -336,6 +337,29 @@ export function QuoteComposer({
     if (missing.length) {
       toast.show({ tone: "coral", title: `Required: ${missing.join(", ")}` });
       return null;
+    }
+    const crmCfg = session.settings?.moduleConfigs?.crm;
+    const discountGate = Number(crmCfg?.discountApprovalPct ?? 0);
+    if (discountGate > 0) {
+      const maxLineDisc = Math.max(
+        0,
+        ...((quote.items ?? []) as Array<{ discount?: number | string }>).map((it) => Number(it.discount) || 0),
+      );
+      if (maxLineDisc > discountGate && !can("approvals")) {
+        try {
+          const gate = await imsCrm.approvalsCheck({ discountPct: maxLineDisc, creditExposureInr: 0 });
+          if (gate.required) {
+            toast.show({
+              tone: "coral",
+              title: gate.reasons[0] || `Discount ${maxLineDisc}% needs Approvals (gate ${discountGate}%)`,
+            });
+            return null;
+          }
+        } catch {
+          toast.show({ tone: "coral", title: `Discount ${maxLineDisc}% exceeds CRM approval gate ${discountGate}%` });
+          return null;
+        }
+      }
     }
     setSaving(true);
     try {

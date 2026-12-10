@@ -217,4 +217,6 @@ Nav modules honor these flags via `when` predicates. Runtime Mark Won, Action De
 
 All knobs live under **IMS Settings → CRM** (`moduleConfigs.crm`). Runtime is explainable (weighted scores + rationale) — no opaque Einstein clone.
 
-Still later: full parts→stock/BOM DC from service close, marketing journey builders, CTI dialer stack.
+**W20 (#268):** Cadences/Playbooks/Quotas UI · portal HTML + mint · Quote discount approval gate · parts→Stock Out draft prefill · custom fields on Opp/Contact · server playbook enforce.
+
+Still later: auto-post stock from service parts, marketing journey builders, CTI dialer stack.

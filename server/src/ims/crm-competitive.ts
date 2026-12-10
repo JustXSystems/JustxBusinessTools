@@ -625,7 +625,7 @@ export function registerCrmCompetitive(router: Router, deps: ImsDeps): void {
     const pb = await one<{ checklist_json: unknown }>(
       deps.db,
       `SELECT checklist_json FROM ims_crm_playbooks
-       WHERE tenant_id = :tenantId AND stage = :stage AND active = 1 ORDER BY updated_at DESC LIMIT 1`,
+       WHERE tenant_id = :tenantId AND stage = :stage AND active = 1 ORDER BY name ASC, updated_at DESC LIMIT 1`,
       { tenantId: actor.tenantId, stage: normalizeOppStage(opp.stage) },
     ).catch(() => null);
     const checklist = normalizePlaybookChecklist(safeJson(pb?.checklist_json));
@@ -635,9 +635,6 @@ export function registerCrmCompetitive(router: Router, deps: ImsDeps): void {
       `UPDATE ims_crm_opportunities SET playbook_progress_json = :json WHERE tenant_id = :tenantId AND id = :id`,
       { json: JSON.stringify({ doneIds: body.doneIds, ...progress }), tenantId: actor.tenantId, id },
     );
-    if (crm.playbookEnforceChecklist && !progress.complete && OPEN_OPPORTUNITY_STAGES.has(normalizeOppStage(opp.stage))) {
-      /* progress saved; callers decide whether to block stage moves */
-    }
     res.json({ progress, enforceChecklist: crm.playbookEnforceChecklist });
   });
 
@@ -1080,4 +1077,37 @@ function daysBetween(fromISO: string, toISO: string): number {
   const b = Date.parse(`${toISO}T00:00:00.000Z`);
   if (!Number.isFinite(a) || !Number.isFinite(b)) return 0;
   return Math.max(0, Math.round((b - a) / 86_400_000));
+}
+
+/** Enforce playbook completeness for stage advance / Mark Won when Settings gate is on. */
+export async function assertPlaybookCompleteForOpp(
+  deps: ImsDeps,
+  tenantId: number,
+  opp: { stage: string; playbook_progress_json?: unknown },
+  enforce: boolean,
+): Promise<void> {
+  if (!enforce) return;
+  const stage = normalizeOppStage(opp.stage);
+  if (!OPEN_OPPORTUNITY_STAGES.has(stage)) return;
+  const pb = await one<{ checklist_json: unknown }>(
+    deps.db,
+    `SELECT checklist_json FROM ims_crm_playbooks
+     WHERE tenant_id = :tenantId AND stage = :stage AND active = 1 ORDER BY name ASC, updated_at DESC LIMIT 1`,
+    { tenantId, stage },
+  ).catch(() => null);
+  const checklist = normalizePlaybookChecklist(safeJson(pb?.checklist_json));
+  if (!checklist.length) return;
+  const doneIds = (() => {
+    const raw = safeJson(opp.playbook_progress_json);
+    if (raw && typeof raw === "object" && Array.isArray((raw as { doneIds?: unknown }).doneIds)) {
+      return (raw as { doneIds: unknown[] }).doneIds.map(String);
+    }
+    return [] as string[];
+  })();
+  const progress = playbookProgress(checklist, doneIds);
+  if (!progress.complete) {
+    throw badRequest(
+      `Complete playbook first: ${progress.missingRequired.slice(0, 3).join(", ") || "checklist incomplete"}`,
+    );
+  }
 }

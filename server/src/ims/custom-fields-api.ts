@@ -48,7 +48,7 @@ const mapDef = (r: DefRow) => ({
 export function registerCustomFields(router: Router, deps: ImsDeps): void {
   router.get("/custom-fields", async (req, res) => {
     const actor = actorOf(res);
-    requireAnyPerm(res, ["settings", "sales", "suppliers", "quotations"]);
+    requireAnyPerm(res, ["settings", "sales", "suppliers", "quotations", "crmAccounts", "crmOpportunities"]);
     const entity = req.query.entity ? assertCustomFieldEntity(String(req.query.entity)) : null;
     const list = await rows<DefRow>(
       deps.db,

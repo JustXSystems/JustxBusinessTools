@@ -56,8 +56,14 @@ import {
   type CrmWaReminderKind,
   type DocumentFlowNode,
 } from "./crm-logic.js";
+import {
+  customFieldsFromJson,
+  mergeCustomFieldValues,
+  normalizeCustomFieldDefs,
+  type CustomFieldEntity,
+} from "./custom-fields.js";
 import { mergeModuleConfigs } from "./module-configs.js";
-import { rehomeDocsOnMerge, writeMergeAudit } from "./crm-competitive.js";
+import { assertPlaybookCompleteForOpp, rehomeDocsOnMerge, writeMergeAudit } from "./crm-competitive.js";
 import { getSettings, updateSettings } from "./settings.js";
 import { exec, json, likeOf, money, one, rows, tsOf, tx } from "./db.js";
 import { ImsError, badRequest, normalizeImsWhatsAppPhone, notFound } from "./host.js";
@@ -228,9 +234,41 @@ function mapContact(r: Record<string, unknown>, partyName = "") {
     isPrimary: !!Number(r.is_primary),
     whatsappOptIn: Number(r.whatsapp_opt_in) !== 0,
     notes: String(r.notes ?? ""),
+    customFields: customFieldsFromJson(r.custom_fields_json),
     createdAt: tsOf(r.created_at as string) ?? "",
     updatedAt: tsOf(r.updated_at as string) ?? "",
   };
+}
+
+/** Validate/coerce custom-field values against the tenant's defs for `entity`; returns JSON for the column. */
+async function customFieldsJsonFor(
+  deps: ImsDeps,
+  tenantId: number,
+  entity: CustomFieldEntity,
+  raw: Record<string, string | number | boolean | null>,
+): Promise<string> {
+  const defRows = await rows<{ field_key: string; label: string; field_type: string; required: number; show_on_doc: number; sort_no: number; active: number }>(
+    deps.db,
+    `SELECT field_key, label, field_type, required, show_on_doc, sort_no, active
+     FROM ims_custom_field_defs WHERE tenant_id = :tenantId AND entity = :entity`,
+    { tenantId, entity },
+  );
+  const defs = normalizeCustomFieldDefs(
+    defRows.map((d) => ({
+      key: d.field_key,
+      label: d.label,
+      type: d.field_type,
+      required: Boolean(d.required),
+      showOnDoc: Boolean(d.show_on_doc),
+      sortNo: d.sort_no,
+      active: Boolean(d.active),
+    })),
+  );
+  try {
+    return JSON.stringify(mergeCustomFieldValues(defs, raw, { enforceRequired: true }));
+  } catch (err) {
+    throw badRequest(err instanceof Error ? err.message : "Invalid custom fields");
+  }
 }
 
 function mapOpp(r: Record<string, unknown>, extras?: { partyName?: string; contactName?: string; soNo?: string; invNo?: string; activityCount?: number }) {
@@ -261,9 +299,21 @@ function mapOpp(r: Record<string, unknown>, extras?: { partyName?: string; conta
     nextAction: String(r.next_action ?? ""),
     nextFollowUpAt: tsOf(r.next_follow_up_at as string | null),
     activityCount: extras?.activityCount ?? 0,
+    customFields: customFieldsFromJson(r.custom_fields_json),
+    playbookDoneIds: playbookDoneIdsOf(r.playbook_progress_json),
     createdAt: tsOf(r.created_at as string) ?? "",
     updatedAt: tsOf(r.updated_at as string) ?? "",
   };
+}
+
+function playbookDoneIdsOf(raw: unknown): string[] {
+  try {
+    const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
+    const ids = (parsed as { doneIds?: unknown } | null)?.doneIds;
+    return Array.isArray(ids) ? ids.map(String) : [];
+  } catch {
+    return [];
+  }
 }
 
 async function enrichOpp(deps: ImsDeps, tenantId: number, r: Record<string, unknown>) {
@@ -975,6 +1025,8 @@ const AccountInput = z.object({
   kind: z.enum(["customer", "both"]).optional(),
 });
 
+const CustomFieldValuesInput = z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()]));
+
 const ContactInput = z.object({
   partyId: z.string().uuid(),
   name: z.string().trim().min(2).max(160),
@@ -985,6 +1037,7 @@ const ContactInput = z.object({
   isPrimary: z.boolean().optional(),
   whatsappOptIn: z.boolean().optional(),
   notes: optText(2000),
+  customFields: CustomFieldValuesInput.optional(),
 });
 
 const OppInput = z.object({
@@ -1000,6 +1053,7 @@ const OppInput = z.object({
   nextAction: optText(240),
   nextFollowUpAt: z.string().datetime({ offset: true }).nullable().optional().or(z.string().max(40).nullable().optional()),
   lostReason: optText(160),
+  customFields: CustomFieldValuesInput.optional(),
 });
 
 /** Idempotent starter rules for a tenant (WhatsApp/field/ERP CRM, not a Salesforce clone). */
@@ -1338,6 +1392,7 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
       if (dup) throw new ImsError(409, "A contact with this phone already exists", [`Existing contact: ${dup.id}`], "CONTACT_DUP");
     }
     const id = randomUUID();
+    const customFieldsJson = await customFieldsJsonFor(deps, actor.tenantId, "contact", body.customFields ?? {});
     if (body.isPrimary) {
       await exec(deps.db, `UPDATE ims_crm_contacts SET is_primary = 0 WHERE tenant_id = :tenantId AND party_id = :partyId`, {
         tenantId: actor.tenantId,
@@ -1348,13 +1403,14 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
       deps.db,
       `INSERT INTO ims_crm_contacts (
         id, tenant_id, party_id, full_name, title, decision_role, phone, phone_norm, email,
-        whatsapp_opt_in, is_primary, notes, created_by_user_id, created_by_name
+        whatsapp_opt_in, is_primary, notes, custom_fields_json, created_by_user_id, created_by_name
       ) VALUES (
         :id, :tenantId, :partyId, :name, :title, :role, :phone, :phoneNorm, :email,
-        :wa, :primary, :notes, :actorId, :actorName
+        :wa, :primary, :notes, :customFieldsJson, :actorId, :actorName
       )`,
       {
         id,
+        customFieldsJson,
         tenantId: actor.tenantId,
         partyId: body.partyId,
         name: body.name,
@@ -1384,6 +1440,8 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
     });
     if (!existing) throw notFound("Contact");
     const body = parse(ContactInput.partial().extend({ partyId: z.string().uuid().optional() }), req.body);
+    const customFieldsJson =
+      body.customFields !== undefined ? await customFieldsJsonFor(deps, actor.tenantId, "contact", body.customFields) : null;
     if (body.isPrimary) {
       await exec(deps.db, `UPDATE ims_crm_contacts SET is_primary = 0 WHERE tenant_id = :tenantId AND party_id = :partyId`, {
         tenantId: actor.tenantId,
@@ -1401,11 +1459,13 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
         email = COALESCE(:email, email),
         whatsapp_opt_in = COALESCE(:wa, whatsapp_opt_in),
         is_primary = COALESCE(:primary, is_primary),
-        notes = COALESCE(:notes, notes)
+        notes = COALESCE(:notes, notes),
+        custom_fields_json = COALESCE(:customFieldsJson, custom_fields_json)
        WHERE tenant_id = :tenantId AND id = :id`,
       {
         tenantId: actor.tenantId,
         id,
+        customFieldsJson,
         name: body.name ?? null,
         title: body.title ?? null,
         role: body.decisionRole ? normalizeDecisionRole(body.decisionRole) : null,
@@ -1543,19 +1603,21 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
       });
       enquiryNo = enq?.enquiry_no ?? null;
     }
+    const customFieldsJson = await customFieldsJsonFor(deps, actor.tenantId, "opportunity", body.customFields ?? {});
     await exec(
       deps.db,
       `INSERT INTO ims_crm_opportunities (
         id, tenant_id, opp_no, name, stage, party_id, primary_contact_id, enquiry_id, enquiry_no,
         amount, probability, expected_close_date, owner_user_id, owner_name, next_action, next_follow_up_at,
-        created_by_user_id, created_by_name
+        custom_fields_json, created_by_user_id, created_by_name
       ) VALUES (
         :id, :tenantId, :oppNo, :name, :stage, :partyId, :contactId, :enquiryId, :enquiryNo,
         :amount, :prob, :closeDate, :ownerId, :ownerName, :nextAction, :nextFu,
-        :actorId, :actorName
+        :customFieldsJson, :actorId, :actorName
       )`,
       {
         id,
+        customFieldsJson,
         tenantId: actor.tenantId,
         oppNo,
         name: body.name,
@@ -1608,9 +1670,23 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
       if (!check.ok) throw new ImsError(400, check.reason);
     }
     const stage = body.stage ? normalizeOppStage(body.stage) : null;
+    if (stage && stage !== existing.stage) {
+      const crmCfg = (await getSettings(deps, actor.tenantId)).moduleConfigs.crm;
+      if (crmCfg.playbooksEnabled && crmCfg.playbookEnforceChecklist && stage !== "lost") {
+        await assertPlaybookCompleteForOpp(
+          deps,
+          actor.tenantId,
+          { stage: String(existing.stage), playbook_progress_json: existing.playbook_progress_json },
+          true,
+        );
+      }
+    }
+    const customFieldsJson =
+      body.customFields !== undefined ? await customFieldsJsonFor(deps, actor.tenantId, "opportunity", body.customFields) : null;
     await exec(
       deps.db,
       `UPDATE ims_crm_opportunities SET
+        custom_fields_json = COALESCE(:customFieldsJson, custom_fields_json),
         name = COALESCE(:name, name),
         party_id = COALESCE(:partyId, party_id),
         primary_contact_id = COALESCE(:contactId, primary_contact_id),
@@ -1627,6 +1703,7 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
       {
         tenantId: actor.tenantId,
         id,
+        customFieldsJson,
         name: body.name ?? null,
         partyId: body.partyId ?? null,
         contactId: body.primaryContactId ?? null,
@@ -1742,6 +1819,12 @@ export function registerCrm(router: Router, deps: ImsDeps): void {
       thresholdInr: crmCfg.highValueWonContactInr,
     });
     if (!wonGate.ok) throw badRequest(wonGate.reason);
+    if (crmCfg.playbooksEnabled && crmCfg.playbookEnforceChecklist) {
+      await assertPlaybookCompleteForOpp(deps, actor.tenantId, {
+        stage: String(existing.stage),
+        playbook_progress_json: existing.playbook_progress_json,
+      }, true);
+    }
 
     let salesOrderId: string | null = existing.sales_order_id ? String(existing.sales_order_id) : null;
     let salesOrderNo: string | null = null;

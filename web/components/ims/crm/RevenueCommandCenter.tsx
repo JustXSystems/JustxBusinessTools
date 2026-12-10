@@ -1,8 +1,8 @@
 "use client";
 
 import "./crm.css";
-import type { ReactNode } from "react";
-import { Badge, Button, Card, EmptyState, KpiCard, ProgressBar } from "@/components/bos";
+import { useState, type ReactNode } from "react";
+import { Badge, Button, Card, EmptyState, Field, FormGrid, Input, KpiCard, ProgressBar } from "@/components/bos";
 import {
   imsCrm,
   type CommandCenterResponse,
@@ -14,7 +14,7 @@ import {
 } from "@/lib/ims/crm";
 import { inr, inrCompact, timeAgo } from "@/lib/ims/format";
 import { hydrateModuleConfigs } from "@/lib/ims/module-configs";
-import { Loaded, PageHeader, RequirePerm, Stack, useIms, useImsData, type ImsData } from "../core";
+import { Loaded, PageHeader, RequirePerm, Stack, useIms, useImsAction, useImsData, type ImsData } from "../core";
 
 const RADAR_LIMIT = 6;
 
@@ -58,6 +58,90 @@ function Disabled({ children }: { children: ReactNode }) {
 function quotaTone(q: CrmQuota): "emerald" | "amber" | "coral" {
   if (q.onTrack) return "emerald";
   return Math.max(q.amountPct, q.dealsPct) >= 40 ? "amber" : "coral";
+}
+
+const currentYm = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+};
+
+function QuotaForm({ defaultPeriodYm, onCreated }: { defaultPeriodYm?: string; onCreated: () => void }) {
+  const { run, busy } = useImsAction();
+  const [ownerUserId, setOwnerUserId] = useState("");
+  const [ownerName, setOwnerName] = useState("");
+  const [targetAmount, setTargetAmount] = useState("");
+  const [targetDeals, setTargetDeals] = useState("");
+  const [periodYm, setPeriodYm] = useState(defaultPeriodYm || currentYm());
+
+  const ownerId = Number(ownerUserId);
+  const amount = Number(targetAmount);
+  const deals = targetDeals === "" ? 0 : Number(targetDeals);
+  const valid =
+    Number.isInteger(ownerId) &&
+    ownerId > 0 &&
+    Number.isFinite(amount) &&
+    amount >= 0 &&
+    targetAmount !== "" &&
+    Number.isInteger(deals) &&
+    deals >= 0 &&
+    /^\d{4}-(0[1-9]|1[0-2])$/.test(periodYm);
+
+  return (
+    <div className="ims-crm-desk-row" style={{ display: "grid", gap: 8 }}>
+      <div className="ims-strong" style={{ fontSize: 13 }}>
+        Set owner target
+      </div>
+      <FormGrid>
+        <Field label="Owner user ID *">
+          {({ id }) => (
+            <Input id={id} type="number" min={1} step={1} value={ownerUserId} onChange={(e) => setOwnerUserId(e.target.value)} />
+          )}
+        </Field>
+        <Field label="Owner name">
+          {({ id }) => <Input id={id} value={ownerName} onChange={(e) => setOwnerName(e.target.value)} placeholder="Shown on the leaderboard" />}
+        </Field>
+        <Field label="Target amount (₹) *">
+          {({ id }) => <Input id={id} type="number" min={0} value={targetAmount} onChange={(e) => setTargetAmount(e.target.value)} />}
+        </Field>
+        <Field label="Target deals">
+          {({ id }) => <Input id={id} type="number" min={0} step={1} value={targetDeals} onChange={(e) => setTargetDeals(e.target.value)} />}
+        </Field>
+        <Field label="Period (YYYY-MM) *">
+          {({ id }) => <Input id={id} type="month" value={periodYm} onChange={(e) => setPeriodYm(e.target.value)} />}
+        </Field>
+      </FormGrid>
+      <div className="ims-toolbar" style={{ marginBottom: 0 }}>
+        <Button
+          size="sm"
+          variant="secondary"
+          disabled={busy === "quota" || !valid}
+          onClick={() =>
+            void run(
+              "quota",
+              () =>
+                imsCrm.quotas.create({
+                  ownerUserId: ownerId,
+                  ownerName: ownerName.trim() || null,
+                  periodYm,
+                  targetAmount: amount,
+                  targetDeals: deals,
+                }),
+              { success: "Quota saved" },
+            ).then((res) => {
+              if (!res) return;
+              setOwnerUserId("");
+              setOwnerName("");
+              setTargetAmount("");
+              setTargetDeals("");
+              onCreated();
+            })
+          }
+        >
+          {busy === "quota" ? "Saving…" : "Save quota"}
+        </Button>
+      </div>
+    </div>
+  );
 }
 
 function Tile({ onClick, children }: { onClick?: () => void; children: ReactNode }) {
@@ -345,15 +429,20 @@ export function RevenueCommandCenter() {
                 {(q) => {
                   if (!q) return null;
                   if (!q.enabled) return <Disabled>Quotas are switched off.</Disabled>;
+                  const form = <QuotaForm defaultPeriodYm={q.periodYm} onCreated={() => quotas.reload()} />;
                   if (!q.quotas.length) {
                     return (
-                      <EmptyState glyph="🎯" title="No quotas set">
-                        Add owner targets for {q.periodYm ?? "this month"} to track attainment here.
-                      </EmptyState>
+                      <Stack gap={10}>
+                        {form}
+                        <EmptyState glyph="🎯" title="No quotas set">
+                          Add owner targets for {q.periodYm ?? "this month"} to track attainment here.
+                        </EmptyState>
+                      </Stack>
                     );
                   }
                   return (
                     <Stack gap={10}>
+                      {form}
                       {q.quotas.map((o) => (
                         <div key={o.id} className="ims-crm-rc-quota">
                           <div className="ims-between" style={{ gap: 8 }}>

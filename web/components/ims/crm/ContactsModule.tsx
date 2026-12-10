@@ -23,7 +23,9 @@ import {
   type CrmContactInput,
   type DecisionRole,
 } from "@/lib/ims/crm";
+import { customFieldsApi } from "@/lib/ims/custom-fields";
 import { Loaded, PageHeader, RequirePerm, Stack, useIms, useImsAction, useImsData, useOpenIntent } from "../core";
+import { CustomFieldsEditor } from "../shared/CustomFieldsEditor";
 import { PartySelect } from "../shared/pickers";
 import { ContactQuickLinks } from "./shared";
 
@@ -43,6 +45,12 @@ function ContactDialog({
   onSaved: () => void;
 }) {
   const { run, busy } = useImsAction();
+  const { session } = useIms();
+  const customFieldsOn = session.settings?.moduleConfigs?.crm?.customFieldsEnabled !== false;
+  const fieldDefs = useImsData(
+    () => (customFieldsOn ? customFieldsApi.list("contact").then((r) => r.fields.filter((d) => d.active)) : Promise.resolve([])),
+    [customFieldsOn],
+  );
   const [form, setForm] = useState<CrmContactInput>(() =>
     initial
       ? {
@@ -55,12 +63,14 @@ function ContactDialog({
           isPrimary: initial.isPrimary,
           whatsappOptIn: initial.whatsappOptIn,
           notes: initial.notes,
+          customFields: { ...(initial.customFields ?? {}) },
         }
       : {
           partyId: defaultPartyId ?? "",
           name: "",
           isPrimary: false,
           whatsappOptIn: true,
+          customFields: {},
         },
   );
   const [partyName, setPartyName] = useState(initial?.partyName ?? "");
@@ -163,6 +173,18 @@ function ContactDialog({
           )}
         </Field>
       </FormGrid>
+      {fieldDefs.data?.length ? (
+        <Stack gap={8}>
+          <div className="ims-strong" style={{ marginTop: 12 }}>
+            Custom fields
+          </div>
+          <CustomFieldsEditor
+            defs={fieldDefs.data}
+            values={form.customFields ?? {}}
+            onChange={(customFields) => set("customFields", customFields)}
+          />
+        </Stack>
+      ) : null}
     </Dialog>
   );
 }

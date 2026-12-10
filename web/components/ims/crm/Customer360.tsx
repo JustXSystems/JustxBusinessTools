@@ -206,7 +206,11 @@ function ContractsPanel({ partyId, partyName }: { partyId: string; partyName: st
 
 function Customer360Body({ data, onSwitch }: { data: Customer360; onSwitch: (partyId: string) => void }) {
   const { navigate, session } = useIms();
-  const installedBase = hydrateModuleConfigs(session.settings.moduleConfigs).crm.installedBaseEnabled;
+  const crmCfg = hydrateModuleConfigs(session.settings.moduleConfigs).crm;
+  const installedBase = crmCfg.installedBaseEnabled;
+  const { run, busy } = useImsAction();
+  const [portalUrl, setPortalUrl] = useState<string | null>(null);
+  const [portalCopied, setPortalCopied] = useState(false);
   const [switchParty, setSwitchParty] = useState<{ id: string | null; name: string }>({
     id: data.account.partyId,
     name: data.account.name,
@@ -241,8 +245,63 @@ function Customer360Body({ data, onSwitch }: { data: Customer360; onSwitch: (par
           <Button size="sm" variant="secondary" onClick={() => navigate("crmService", `party:${a.partyId}`)}>
             Service
           </Button>
+          {crmCfg.portalLiteEnabled ? (
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={busy === "portal"}
+              onClick={() =>
+                void run(
+                  "portal",
+                  () => imsCrm.createPortalToken({ partyId: a.partyId, purpose: "status" }),
+                  { success: "Status portal link created" },
+                ).then((res) => {
+                  if (!res) return;
+                  const path = res.path?.startsWith("/public/")
+                    ? `/api${res.path}`
+                    : `/api/public/crm-portal/${res.token}`;
+                  setPortalUrl(`${window.location.origin}${path}`);
+                  setPortalCopied(false);
+                })
+              }
+            >
+              {busy === "portal" ? "Creating…" : "Share status portal"}
+            </Button>
+          ) : null}
         </div>
       </div>
+
+      {portalUrl ? (
+        <Card interactive={false}>
+          <Stack gap={8}>
+            <div className="ims-strong">Customer status portal link</div>
+            <div className="ims-toolbar" style={{ marginBottom: 0 }}>
+              <Input
+                readOnly
+                value={portalUrl}
+                aria-label="Status portal URL"
+                className="ims-grow"
+                onFocus={(e) => e.currentTarget.select()}
+              />
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  void navigator.clipboard
+                    ?.writeText(portalUrl)
+                    .then(() => setPortalCopied(true))
+                    .catch(() => undefined);
+                }}
+              >
+                {portalCopied ? "Copied" : "Copy"}
+              </Button>
+            </div>
+            <div className="ims-faint" style={{ fontSize: 12 }}>
+              Read-only status view for the customer. The link expires automatically.
+            </div>
+          </Stack>
+        </Card>
+      ) : null}
 
       <Card interactive={false}>
         <Stack gap={8}>

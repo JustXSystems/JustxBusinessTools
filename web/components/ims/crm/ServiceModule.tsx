@@ -319,6 +319,7 @@ function TicketDetailDialog({
   const [partQty, setPartQty] = useState("1");
   const [partSku, setPartSku] = useState("");
   const [partsHint, setPartsHint] = useState<string | null>(null);
+  const [partsHints, setPartsHints] = useState<Awaited<ReturnType<typeof imsCrm.partsUsed>>["hints"]>([]);
   const typeLbl =
     ticket?.category || ticket?.engagement
       ? taxonomyTypeLabel(taxonomy, ticket.category ?? "other", ticket.engagement ?? "gsr")
@@ -404,6 +405,7 @@ function TicketDetailDialog({
                         .map((h) => `${h.name}×${h.qty}${h.onHand != null ? ` (on hand ${h.onHand})` : ""}`)
                         .join(" · ");
                       setPartsHint(line);
+                      setPartsHints(res.hints);
                       setPartName("");
                       setPartQty("1");
                       setPartSku("");
@@ -414,6 +416,14 @@ function TicketDetailDialog({
                 </Button>
                 {partsHint ? (
                   <>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={!partsHints.length}
+                      onClick={() => navigate("stockout", `parts:${encodeURIComponent(JSON.stringify(partsHints))}`)}
+                    >
+                      Draft Stock Out
+                    </Button>
                     <Button size="sm" variant="ghost" onClick={() => navigate("stockout")}>
                       Stock Out ↗
                     </Button>
