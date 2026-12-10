@@ -92,7 +92,8 @@ services:
       - "${WEB_BIND_HOST:-127.0.0.1}:${WEB_PORT:-3000}:3000"
 
   # Isolated internal Docker update agent (no host ports exposed; authenticates API via derived HMAC token).
-  # Takes a verified MySQL backup, pulls latest api/web images, restarts only api/web, and auto-rolls back on health failure.
+  # Takes a verified MySQL backup, pulls latest api/web images, recreates api then web (so web is not left
+  # Created by Compose --no-deps + depends_on api healthy), auto-heals Created/Exited containers, and rolls back on health failure.
   updater:
     image: ${ONPREM_API_IMAGE:-justx-onprem-api:latest}
     restart: unless-stopped

@@ -10,8 +10,10 @@
  *   1. Pre-upgrade MySQL gzipped backup (verified non-empty, rotates old backups)
  *   2. Snapshot current `api` and `web` image IDs for automatic rollback
  *   3. Optional read-only GHCR login (for private images) + `docker compose pull api web`
- *   4. Rolling recreate: `docker compose up -d --no-deps --remove-orphans api web`
- *   5. Health verification (`API_HEALTH_URL` + `WEB_HEALTH_URL`) up to 90s
+ *   4. Rolling recreate: API first, wait healthy, then Web (avoids Compose --no-deps
+ *      leaving `web` in Created when it depends_on api service_healthy)
+ *   5. Health verification (`API_HEALTH_URL` + `WEB_HEALTH_URL`) with careful auto-heal
+ *      if a container is Created/Exited but not running
  *   6. Automatic rollback to prior image IDs if health verification fails
  *
  * Zero external dependencies — pure Node.js 22 built-ins.
@@ -67,6 +69,22 @@ export function pruneOldBackupNames(fileNames, keep = 10) {
     .filter((f) => f.endsWith(".sql.gz"))
     .sort((a, b) => (a < b ? 1 : a > b ? -1 : 0)); // newest stamp first
   return backups.slice(Math.max(1, keep));
+}
+
+/**
+ * Compose `--no-deps` + `depends_on: condition: service_healthy` can recreate a dependent
+ * service (web) and leave it in Created / Exited without ever starting it. Detect that.
+ */
+export function containerNeedsStart(statusText) {
+  const s = String(statusText || "").trim().toLowerCase();
+  if (!s) return true;
+  if (/\bup\b/.test(s) || /\brunning\b/.test(s) || /\brestarting\b/.test(s)) return false;
+  return /\bcreated\b/.test(s) || /\bexited\b/.test(s) || /\bdead\b/.test(s) || /\bpaused\b/.test(s);
+}
+
+/** Safe recreate order: never bring web up before api has a chance to become healthy. */
+export function recreateServiceOrder() {
+  return ["api", "web"];
 }
 
 export function createPullProgressTracker() {
@@ -203,6 +221,131 @@ async function inspectServiceImage(project, service) {
   return imageId ? { containerId: cid, imageId, imageRef: imageRef || "" } : null;
 }
 
+/** Includes stopped containers so we can detect Created/Exited after a bad compose up. */
+async function inspectServiceStatus(project, service) {
+  const idRes = await execCmd("docker", [
+    "ps",
+    "-aq",
+    "--filter",
+    `label=com.docker.compose.project=${project}`,
+    "--filter",
+    `label=com.docker.compose.service=${service}`,
+  ]);
+  const cid = idRes.stdout.trim().split(/\r?\n/).map((s) => s.trim()).find(Boolean);
+  if (!cid) return { containerId: null, status: "", running: false, needsStart: true };
+  const infoRes = await execCmd("docker", [
+    "inspect",
+    "--format",
+    "{{.State.Status}}|{{.State.Running}}|{{if .State.Health}}{{.State.Health.Status}}{{end}}",
+    cid,
+  ]);
+  if (infoRes.code !== 0) return { containerId: cid, status: "", running: false, needsStart: true };
+  const [stateStatus, runningFlag, health] = infoRes.stdout.trim().split("|");
+  const status = [stateStatus, health].filter(Boolean).join(" ");
+  const running = String(runningFlag).toLowerCase() === "true";
+  return {
+    containerId: cid,
+    status,
+    running,
+    needsStart: !running || containerNeedsStart(stateStatus),
+  };
+}
+
+/**
+ * Careful heal: only `compose start` / `up -d --no-deps` when the container exists but is not running.
+ * Never force-recreates healthy running containers.
+ */
+async function ensureServiceRunning(composeArgs, project, service, onLog, opts = {}) {
+  const status = await inspectServiceStatus(project, service);
+  if (status.running && !status.needsStart) {
+    return { healed: false, ...status };
+  }
+  const maxAttempts = Math.max(1, Number(opts.maxAttempts || 2));
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    onLog(
+      `Auto-heal: ${service} is ${status.status || "missing"} — starting (attempt ${attempt}/${maxAttempts})…`,
+      "warn",
+    );
+    // Prefer `start` for Created/Exited containers (no recreate). Fall back to up --no-deps.
+    let res = await execCmd("docker", [...composeArgs, "start", service]);
+    if (res.code !== 0) {
+      res = await execCmd("docker", [...composeArgs, "up", "-d", "--no-deps", "--no-recreate", service]);
+    }
+    if (res.code !== 0) {
+      res = await execCmd("docker", [...composeArgs, "up", "-d", "--no-deps", service]);
+    }
+    if (res.code !== 0) {
+      onLog(`Auto-heal start for ${service} failed: ${(res.stderr || res.stdout).slice(0, 200)}`, "warn");
+    }
+    await new Promise((r) => setTimeout(r, opts.pauseMs ?? 1500));
+    const again = await inspectServiceStatus(project, service);
+    if (again.running) {
+      onLog(`Auto-heal: ${service} is running again`, "ok");
+      return { healed: true, ...again };
+    }
+    Object.assign(status, again);
+  }
+  return { healed: false, ...status };
+}
+
+async function recreateApiThenWeb(composeArgs, project, apiHealthUrl, onLog, { noPull = false } = {}) {
+  const pullFlag = noPull ? ["--no-pull"] : [];
+  onLog("Recreating API container first (MySQL stays online)…");
+  const apiUp = await execCmd(
+    "docker",
+    [...composeArgs, "up", "-d", "--no-deps", "--remove-orphans", ...pullFlag, "api"],
+    { onLine: (line) => onLog(line, "info") },
+  );
+  if (apiUp.code !== 0) {
+    throw new Error(`docker compose up api failed (exit ${apiUp.code}): ${apiUp.stderr.slice(0, 300)}`);
+  }
+
+  // Wait until API reports healthy over HTTP before touching web — Compose --no-deps will not.
+  onLog("Waiting for API to become healthy before starting Web…");
+  const apiReadyDeadline = Date.now() + 120_000;
+  let apiReady = false;
+  while (Date.now() < apiReadyDeadline) {
+    const st = await inspectServiceStatus(project, "api");
+    if (st.needsStart) {
+      await ensureServiceRunning(composeArgs, project, "api", onLog, { maxAttempts: 1 });
+    }
+    try {
+      const res = await fetch(apiHealthUrl, { signal: AbortSignal.timeout(4000) });
+      if (res.ok) {
+        const data = await res.json().catch(() => ({}));
+        if (data?.ok === true) {
+          apiReady = true;
+          break;
+        }
+      }
+    } catch {
+      /* still booting / migrating */
+    }
+    await new Promise((r) => setTimeout(r, 2500));
+  }
+  if (!apiReady) {
+    throw new Error("API did not become healthy after recreate; leaving Web untouched for safer rollback.");
+  }
+  onLog("API is healthy — recreating Web container…", "ok");
+
+  const webUp = await execCmd(
+    "docker",
+    [...composeArgs, "up", "-d", "--no-deps", "--remove-orphans", ...pullFlag, "web"],
+    { onLine: (line) => onLog(line, "info") },
+  );
+  if (webUp.code !== 0) {
+    // Some Compose builds still exit non-zero after creating web when depends_on health is skipped.
+    // Heal carefully instead of failing immediately.
+    onLog(`docker compose up web exited ${webUp.code}; attempting auto-heal…`, "warn");
+  }
+  const web = await ensureServiceRunning(composeArgs, project, "web", onLog, { maxAttempts: 3 });
+  if (!web.running) {
+    throw new Error(
+      `Web container failed to start after recreate (status=${web.status || "unknown"}): ${(webUp.stderr || "").slice(0, 200)}`,
+    );
+  }
+}
+
 async function runMySqlBackup({ composeArgs, backupDir, dbName, dbUser, dbPassword, maxBackups, onLog }) {
   await fsp.mkdir(backupDir, { recursive: true });
   const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
@@ -273,12 +416,13 @@ async function runMySqlBackup({ composeArgs, backupDir, dbName, dbUser, dbPasswo
   return { fileName, filePath, sizeBytes: stat.size };
 }
 
-async function waitForHealth(apiHealthUrl, webHealthUrl, timeoutMs, onLog) {
+async function waitForHealth(apiHealthUrl, webHealthUrl, timeoutMs, onLog, heal) {
   const deadline = Date.now() + timeoutMs;
   let apiOk = false;
   let webOk = false;
   let lastApiVersion = null;
   let lastApiSha = null;
+  let lastHealAt = 0;
 
   while (Date.now() < deadline) {
     if (!apiOk) {
@@ -305,11 +449,20 @@ async function waitForHealth(apiHealthUrl, webHealthUrl, timeoutMs, onLog) {
           onLog("Web frontend health check passed");
         }
       } catch {
-        /* still booting */
+        /* still booting — often means web container was Created but never started */
       }
     }
     if (apiOk && webOk) {
       return { ok: true, apiVersion: lastApiVersion, apiSha: lastApiSha };
+    }
+    // Careful auto-heal at most every 12s while waiting (Created/Exited containers only).
+    if (typeof heal === "function" && Date.now() - lastHealAt > 12_000) {
+      lastHealAt = Date.now();
+      try {
+        await heal({ apiOk, webOk });
+      } catch {
+        /* heal is best-effort; health loop continues */
+      }
     }
     await new Promise((r) => setTimeout(r, 2500));
   }
@@ -327,7 +480,7 @@ export function createUpdaterServer(opts = {}) {
   const dbPassword = env.DB_PASSWORD || "";
   const apiHealthUrl = env.API_HEALTH_URL || "http://api:4000/api/health";
   const webHealthUrl = env.WEB_HEALTH_URL || "http://web:3000/login";
-  const healthTimeoutMs = Math.max(15_000, Number(env.UPDATER_HEALTH_TIMEOUT_MS || 90_000));
+  const healthTimeoutMs = Math.max(15_000, Number(env.UPDATER_HEALTH_TIMEOUT_MS || 120_000));
   const maxBackups = Math.max(3, Number(env.UPDATER_MAX_BACKUPS || 10));
   const explicitProject = String(env.COMPOSE_PROJECT_NAME || "").trim() || null;
 
@@ -452,23 +605,40 @@ export function createUpdaterServer(opts = {}) {
       setStage("pull", 70);
       pushLog("Latest images downloaded successfully", "ok");
 
-      // 4. Recreate ONLY api and web (mysql + updater stay online)
+      // 4. Recreate API first, then Web (mysql + updater stay online).
+      // Combined `up --no-deps api web` can leave web Created when depends_on requires api healthy.
       setStage("recreate", 76);
-      pushLog("Recreating API and Web containers (MySQL stays online)…");
-      const upRes = await execCmd("docker", [...composeArgs, "up", "-d", "--no-deps", "--remove-orphans", "api", "web"], {
-        onLine: (line) => pushLog(line, "info"),
-      });
-      if (upRes.code !== 0) {
-        throw new Error(`docker compose up failed (exit ${upRes.code}): ${upRes.stderr.slice(0, 300)}`);
-      }
+      pushLog("Recreating API then Web containers (MySQL stays online)…");
+      await recreateApiThenWeb(composeArgs, project, apiHealthUrl, (m, level) => pushLog(m, level || "info"));
       setStage("recreate", 84);
 
-      // 5. Health verification
+      // 5. Health verification + careful auto-heal if a service is Created/Exited
       setStage("health", 88);
       pushLog("Waiting for API DB migrations & Web readiness…");
-      const health = await waitForHealth(apiHealthUrl, webHealthUrl, healthTimeoutMs, (m) => pushLog(m, "ok"));
+      const health = await waitForHealth(
+        apiHealthUrl,
+        webHealthUrl,
+        healthTimeoutMs,
+        (m) => pushLog(m, "ok"),
+        async ({ apiOk, webOk }) => {
+          if (!apiOk) {
+            await ensureServiceRunning(composeArgs, project, "api", (m, level) => pushLog(m, level || "warn"), {
+              maxAttempts: 1,
+            });
+          }
+          if (apiOk && !webOk) {
+            await ensureServiceRunning(composeArgs, project, "web", (m, level) => pushLog(m, level || "warn"), {
+              maxAttempts: 1,
+            });
+          }
+        },
+      );
       if (!health.ok) {
-        throw new Error(`Post-update health check timed out (apiOk=${health.apiOk}, webOk=${health.webOk})`);
+        const apiSt = await inspectServiceStatus(project, "api");
+        const webSt = await inspectServiceStatus(project, "web");
+        throw new Error(
+          `Post-update health check timed out (apiOk=${health.apiOk}, webOk=${health.webOk}; api=${apiSt.status || "?"}, web=${webSt.status || "?"})`,
+        );
       }
 
       // 6. Complete
@@ -491,15 +661,12 @@ export function createUpdaterServer(opts = {}) {
           if (prevWeb?.imageId && prevWeb?.imageRef) {
             await execCmd("docker", ["tag", prevWeb.imageId, prevWeb.imageRef]);
           }
-          const rbRes = await execCmd("docker", [...composeArgs, "up", "-d", "--no-deps", "--no-pull", "api", "web"]);
-          if (rbRes.code === 0) {
-            currentJob.rolledBack = true;
-            currentJob.status = "rolled_back";
-            pushLog("Automatic rollback succeeded — previous version restored.", "warn");
-          } else {
-            currentJob.status = "failed";
-            pushLog(`Rollback failed: ${rbRes.stderr.slice(0, 200)}`, "error");
-          }
+          await recreateApiThenWeb(composeArgs, project, apiHealthUrl, (m, level) => pushLog(m, level || "warn"), {
+            noPull: true,
+          });
+          currentJob.rolledBack = true;
+          currentJob.status = "rolled_back";
+          pushLog("Automatic rollback succeeded — previous version restored.", "warn");
         } catch (rbErr) {
           currentJob.status = "failed";
           pushLog(`Rollback error: ${rbErr instanceof Error ? rbErr.message : String(rbErr)}`, "error");

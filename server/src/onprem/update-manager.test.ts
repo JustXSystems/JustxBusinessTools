@@ -14,11 +14,13 @@ import {
 
 // @ts-expect-error ESM script without .d.ts
 import {
+  containerNeedsStart,
   createPullProgressTracker,
   deriveUpdaterToken,
   isAuthorizedRequest,
   parseDockerSizeBytes,
   pruneOldBackupNames,
+  recreateServiceOrder,
 } from "../../scripts/onprem-updater.mjs";
 
 function createFakeUpdateDb() {
@@ -426,6 +428,20 @@ describe("onprem-updater.mjs pure security & progress helpers", () => {
       "jbt-pre-update-2026-01-02.sql.gz",
       "jbt-pre-update-2026-01-01.sql.gz",
     ]);
+  });
+
+  it("detects Created/Exited containers that need a careful start heal after compose --no-deps", () => {
+    expect(containerNeedsStart("created")).toBe(true);
+    expect(containerNeedsStart("Created")).toBe(true);
+    expect(containerNeedsStart("exited (1)")).toBe(true);
+    expect(containerNeedsStart("dead")).toBe(true);
+    expect(containerNeedsStart("paused")).toBe(true);
+    expect(containerNeedsStart("")).toBe(true);
+    expect(containerNeedsStart("running")).toBe(false);
+    expect(containerNeedsStart("Up 3 seconds (healthy)")).toBe(false);
+    expect(containerNeedsStart("Up 10 seconds (health: starting)")).toBe(false);
+    expect(containerNeedsStart("restarting")).toBe(false);
+    expect(recreateServiceOrder()).toEqual(["api", "web"]);
   });
 });
 
