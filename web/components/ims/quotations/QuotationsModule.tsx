@@ -22,6 +22,11 @@ import {
   type QuoteHistoryRow,
   type QuoteNotification,
 } from "@/lib/quotation-v1";
+import {
+  defaultQuoteType,
+  engagementsForCategory,
+  resolveQuoteTaxonomy,
+} from "@/lib/ims/quote-taxonomy";
 import { LoadingBlock, PageHeader, RequirePerm, Stack, SubTabs, useIms, useOpenIntent } from "../core";
 import { QuoteActivityPane, QuoteAlertsPane } from "./QuoteActivityAlerts";
 import { QuoteComposer } from "./QuoteComposer";
@@ -35,7 +40,15 @@ function freshDraftFor(
 ): ImsQuotation {
   const qs = cfg?.quoteSettings ?? DEFAULT_IMS_QUOTE_SETTINGS;
   const preparedBy = actor.name?.trim() || actor.email?.split("@")[0] || "";
-  const draft = newQuotationDraft("solar", undefined, preparedBy, (qs.termsByEngagement ?? {}) as ProfileQuoteTerms) as ImsQuotation;
+  const tax = resolveQuoteTaxonomy(qs);
+  const { category, engagement } = defaultQuoteType(tax);
+  const draft = newQuotationDraft(
+    category,
+    engagement,
+    preparedBy,
+    (qs.termsByEngagement ?? {}) as ProfileQuoteTerms,
+    engagementsForCategory(tax, category),
+  ) as ImsQuotation;
   draft.preparedBy = preparedBy;
   draft.preparedByEmail = actor.email ?? "";
   draft.showGstColumns = qs.defaultShowGstColumns;

@@ -101,12 +101,16 @@ export function newQuotationDraft(
   engagement?: EngagementKey,
   preparedBy = "",
   profileTerms?: ProfileQuoteTerms | null,
+  /** When set (from tenant taxonomy), wins over built-in CATEGORY_ENGAGEMENTS. */
+  allowedEngagements?: EngagementKey[],
 ): QuotationV1 {
   const allowed =
-    category in CATEGORY_ENGAGEMENTS
-      ? CATEGORY_ENGAGEMENTS[category as BuiltinCategoryKey]
-      : (["sale"] as EngagementKey[]);
-  const eng = engagement && allowed.includes(engagement as BuiltinEngagementKey) ? engagement : allowed[0]!;
+    allowedEngagements && allowedEngagements.length
+      ? allowedEngagements
+      : category in CATEGORY_ENGAGEMENTS
+        ? [...CATEGORY_ENGAGEMENTS[category as BuiltinCategoryKey]]
+        : (["sale"] as EngagementKey[]);
+  const eng = engagement && allowed.includes(engagement) ? engagement : allowed[0]!;
   return {
     id: uid(),
     category,

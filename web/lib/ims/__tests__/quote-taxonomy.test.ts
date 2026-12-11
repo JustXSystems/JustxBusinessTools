@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   addTaxonomyCategory,
   addTaxonomyEngagement,
+  coerceQuoteType,
   defaultQuoteTaxonomy,
+  defaultQuoteType,
   engagementsForCategory,
   normalizeQuoteTaxonomy,
   removeTaxonomyCategory,
@@ -88,5 +90,35 @@ describe("quote taxonomy", () => {
       },
     });
     expect(tax.categories.length).toBeGreaterThanOrEqual(5);
+  });
+
+  it("defaultQuoteType prefers the first enabled category and its linked For", () => {
+    let tax = addTaxonomyCategory(defaultQuoteTaxonomy(), "Justxsystems Business Tool", "JBT");
+    const custom = tax.categories.find((c) => c.label === "Justxsystems Business Tool")!.key;
+    tax = {
+      ...tax,
+      categories: tax.categories.map((c) =>
+        c.key === custom ? c : { ...c, enabled: false },
+      ),
+      byCategory: { ...tax.byCategory, [custom]: ["epc", "amc"] },
+    };
+    expect(defaultQuoteType(tax)).toEqual({ category: custom, engagement: "epc" });
+  });
+
+  it("coerceQuoteType moves off hidden categories and unlinked For values", () => {
+    let tax = addTaxonomyCategory(defaultQuoteTaxonomy(), "Website Development", "WSD");
+    const custom = tax.categories.find((c) => c.label === "Website Development")!.key;
+    tax = {
+      ...tax,
+      categories: tax.categories.map((c) =>
+        c.key === custom ? c : { ...c, enabled: false },
+      ),
+      byCategory: { ...tax.byCategory, [custom]: ["sale", "misc", "setup"] },
+    };
+    const coerced = coerceQuoteType(tax, "solar", "epc");
+    expect(coerced.changed).toBe(true);
+    expect(coerced.category).toBe(custom);
+    expect(coerced.engagement).toBe("sale");
+    expect(engagementsForCategory(tax, coerced.category)).toEqual(["sale", "misc", "setup"]);
   });
 });

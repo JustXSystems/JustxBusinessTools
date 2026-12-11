@@ -267,6 +267,44 @@ export function engagementsForCategory(tax: QuoteTaxonomy, category: CategoryKey
   return fb.length ? fb : ["sale"];
 }
 
+/** First enabled Category + a valid For for new drafts / empty composers. */
+export function defaultQuoteType(tax: QuoteTaxonomy): {
+  category: CategoryKey;
+  engagement: EngagementKey;
+} {
+  const cats = enabledQuoteCategories(tax);
+  const category = (cats[0]?.key ?? "solar") as CategoryKey;
+  const engagement = (engagementsForCategory(tax, category)[0] ?? "sale") as EngagementKey;
+  return { category, engagement };
+}
+
+/**
+ * Keep Category/For inside the enabled catalog (hidden built-ins and unlinked Fors
+ * otherwise leave the Type picker showing one category while For chips stay on another).
+ */
+export function coerceQuoteType(
+  tax: QuoteTaxonomy,
+  category: CategoryKey | string,
+  engagement: EngagementKey | string,
+): { category: CategoryKey; engagement: EngagementKey; changed: boolean } {
+  const enabled = enabledQuoteCategories(tax);
+  const catNorm = normalizeQuoteCategory(category, tax);
+  const categoryOut = (
+    enabled.some((c) => c.key === catNorm) ? catNorm : (enabled[0]?.key ?? catNorm)
+  ) as CategoryKey;
+  const allowed = engagementsForCategory(tax, categoryOut);
+  const engNorm = normalizeQuoteEngagement(engagement, tax);
+  const engagementOut = (
+    allowed.includes(engNorm) ? engNorm : (allowed[0] ?? "sale")
+  ) as EngagementKey;
+  return {
+    category: categoryOut,
+    engagement: engagementOut,
+    changed: categoryOut !== String(category ?? "").trim().toLowerCase() ||
+      engagementOut !== String(engagement ?? "").trim().toLowerCase(),
+  };
+}
+
 export function taxonomyEngMeta(
   tax: QuoteTaxonomy,
   category: CategoryKey | string,

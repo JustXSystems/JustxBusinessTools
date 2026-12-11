@@ -16,6 +16,7 @@ import {
 } from "@/lib/ims/enquiries";
 import { GST_STATES } from "@/lib/ims/settings";
 import {
+  coerceQuoteType,
   enabledQuoteCategories,
   engagementsForCategory,
   normalizeQuoteCategory,
@@ -117,8 +118,15 @@ export function EnquiryFormDialog({ open, onClose, editing, team, settings, onSa
       setCustomerAddress("");
       setCustomerGstin("");
       setSubject("");
-      setCategory(es.defaultCategory || "solar");
-      setEngagement(es.defaultEngagement || "epc");
+      {
+        const coerced = coerceQuoteType(
+          taxonomy,
+          es.defaultCategory || "solar",
+          es.defaultEngagement || "epc",
+        );
+        setCategory(coerced.category);
+        setEngagement(coerced.engagement);
+      }
       setRequirements("");
       const defSrc = es.defaultSource || availableSources[0] || "website";
       setSource(defSrc);
@@ -136,6 +144,8 @@ export function EnquiryFormDialog({ open, onClose, editing, team, settings, onSa
       setTags([]);
       setTagInput("");
     }
+    // taxonomy is derived from session settings; re-seed when the dialog opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, editing, es]);
 
   // Live duplicate check on phone / email
@@ -358,10 +368,9 @@ export function EnquiryFormDialog({ open, onClose, editing, team, settings, onSa
                 id={id}
                 value={normalizeQuoteCategory(category)}
                 onChange={(e) => {
-                  const cat = e.target.value;
-                  const engs = engagementsForCategory(taxonomy, cat);
-                  setCategory(cat);
-                  if (!engs.includes(normalizeQuoteEngagement(engagement))) setEngagement(engs[0] ?? "sale");
+                  const coerced = coerceQuoteType(taxonomy, e.target.value, engagement);
+                  setCategory(coerced.category);
+                  setEngagement(coerced.engagement);
                 }}
               >
                 {categoryOptions.map((c) => (

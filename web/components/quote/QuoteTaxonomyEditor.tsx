@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   addTaxonomyCategory,
   addTaxonomyEngagement,
@@ -43,9 +43,16 @@ export function QuoteTaxonomyEditor({ value, disabled, onChange, hint }: Props) 
   const [engDraft, setEngDraft] = useState<DraftCreate>({ label: "", code: "" });
   const [matrixPick, setMatrixPick] = useState("");
 
-  const selectedCat = taxonomy.categories.some((c) => c.key === activeCat)
-    ? activeCat
-    : (taxonomy.categories.find((c) => c.enabled)?.key ?? taxonomy.categories[0]?.key ?? "solar");
+  // Prefer an enabled category so For chips match a visible Category tab after async load.
+  const selectedCat =
+    taxonomy.categories.find((c) => c.key === activeCat && c.enabled)?.key ??
+    taxonomy.categories.find((c) => c.enabled)?.key ??
+    taxonomy.categories[0]?.key ??
+    "solar";
+
+  useEffect(() => {
+    if (activeCat !== selectedCat) setActiveCat(selectedCat);
+  }, [activeCat, selectedCat]);
 
   const linked = useMemo(
     () => engagementsForCategory(taxonomy, selectedCat),
@@ -414,7 +421,10 @@ export function QuoteTaxonomyEditor({ value, disabled, onChange, hint }: Props) 
               aria-selected={selectedCat === c.key}
               className={`qte-tab ${selectedCat === c.key ? "is-active" : ""}`}
               disabled={!c.enabled && selectedCat !== c.key}
-              onClick={() => setActiveCat(c.key)}
+              onClick={() => {
+                setActiveCat(c.key);
+                setMatrixPick("");
+              }}
             >
               {c.label}
               {!c.enabled ? " · hidden" : ""}

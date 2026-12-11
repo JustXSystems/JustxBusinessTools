@@ -75,7 +75,9 @@ import {
 import { fmtRelativeTime } from "@/lib/format";
 import { footerShowsSender, normalizeDocumentFooter } from "@/lib/document-footer";
 import {
+  coerceQuoteType,
   defaultQuoteTaxonomy,
+  defaultQuoteType,
   enabledQuoteCategories,
   engagementsForCategory,
   isOtherEngagement,
@@ -388,11 +390,33 @@ export function QuotationGeneratorV1() {
       const nextTax = normalizeQuoteTaxonomy(profile.quoteTaxonomy);
       quoteTaxonomyRef.current = nextTax;
       setQuoteTaxonomy(nextTax);
-      // Swap in changed profile terms only on an unsaved draft whose notes haven't been edited.
+      // Align unsaved Type with enabled Category/For (hidden built-ins otherwise leave
+      // the select showing a custom label while For chips stay on the old category).
       setCurrent((q) => {
-        if (q.quoteNo || q.notes !== buildTerms(q.category, q.engagement, prevTerms)) return q;
-        const notes = buildTerms(q.category, q.engagement, nextTerms);
-        return notes === q.notes ? q : { ...q, notes };
+        let next = q;
+        if (!q.quoteNo) {
+          const coerced = coerceQuoteType(nextTax, q.category, q.engagement);
+          if (coerced.changed) {
+            const engLabel = taxonomyEngMeta(nextTax, coerced.category, coerced.engagement).label;
+            next = {
+              ...q,
+              category: coerced.category,
+              engagement: coerced.engagement,
+              categoryCustomLabel: coerced.category !== "other" ? "" : q.categoryCustomLabel,
+              engagementCustomLabel: isOtherEngagement(coerced.engagement, engLabel)
+                ? q.engagementCustomLabel
+                : "",
+              items: templateItems(coerced.category, coerced.engagement),
+              notes: buildTerms(coerced.category, coerced.engagement, nextTerms),
+            };
+          }
+        }
+        // Swap in changed profile terms only on an unsaved draft whose notes haven't been edited.
+        if (next.quoteNo || next.notes !== buildTerms(next.category, next.engagement, prevTerms)) {
+          return next;
+        }
+        const notes = buildTerms(next.category, next.engagement, nextTerms);
+        return notes === next.notes ? next : { ...next, notes };
       });
     }
     setHistory(h.history ?? []);
@@ -436,17 +460,18 @@ export function QuotationGeneratorV1() {
       return;
     }
     const tax = quoteTaxonomyRef.current;
-    const allowed = engagementsForCategory(tax, category);
-    const eng = allowed.includes(engagement) ? engagement : allowed[0]!;
-    const engLabel = taxonomyEngMeta(tax, category, eng).label;
+    const coerced = coerceQuoteType(tax, category, engagement);
+    const engLabel = taxonomyEngMeta(tax, coerced.category, coerced.engagement).label;
     setCurrent((q) => ({
       ...q,
-      category,
-      engagement: eng,
-      categoryCustomLabel: category !== "other" ? "" : q.categoryCustomLabel,
-      engagementCustomLabel: isOtherEngagement(eng, engLabel) ? q.engagementCustomLabel : "",
-      items: templateItems(category, eng),
-      notes: buildTerms(category, eng, profileTermsRef.current),
+      category: coerced.category,
+      engagement: coerced.engagement,
+      categoryCustomLabel: coerced.category !== "other" ? "" : q.categoryCustomLabel,
+      engagementCustomLabel: isOtherEngagement(coerced.engagement, engLabel)
+        ? q.engagementCustomLabel
+        : "",
+      items: templateItems(coerced.category, coerced.engagement),
+      notes: buildTerms(coerced.category, coerced.engagement, profileTermsRef.current),
       gstOverride: { mode: "manual", cgst: 0, sgst: 0, igst: null },
     }));
   }
@@ -1150,8 +1175,16 @@ export function QuotationGeneratorV1() {
               className="btn btn-secondary btn-sm"
               onClick={() => {
                 preparedBySeeded.current = true;
+                const tax = quoteTaxonomyRef.current;
+                const { category, engagement } = defaultQuoteType(tax);
                 setCurrent({
-                  ...newQuotationDraft("solar", undefined, userDisplayName(user), profileTermsRef.current),
+                  ...newQuotationDraft(
+                    category,
+                    engagement,
+                    userDisplayName(user),
+                    profileTermsRef.current,
+                    engagementsForCategory(tax, category),
+                  ),
                   ...userSenderContact(user),
                 });
                 setLastSaved(null);

@@ -77,6 +77,7 @@ import {
   type SuggestedCustomer,
 } from "@/lib/quotation-v1";
 import {
+  coerceQuoteType,
   enabledQuoteCategories,
   engagementsForCategory,
   isOtherEngagement,
@@ -251,15 +252,16 @@ export function QuoteComposer({
 
   const setCategory = (cat: CategoryKey) => {
     const tax = resolveQuoteTaxonomy(quoteSettings);
-    const engs = engagementsForCategory(tax, cat);
-    const nextEng = engs.includes(quote.engagement) ? quote.engagement : engs[0];
-    const engLabel = taxonomyEngMeta(tax, cat, nextEng).label;
+    const coerced = coerceQuoteType(tax, cat, quote.engagement);
+    const engLabel = taxonomyEngMeta(tax, coerced.category, coerced.engagement).label;
     onChange({
       ...quote,
-      category: cat,
-      engagement: nextEng,
-      engagementCustomLabel: isOtherEngagement(nextEng, engLabel) ? quote.engagementCustomLabel : "",
-      notes: buildTerms(cat, nextEng, profileTerms),
+      category: coerced.category,
+      engagement: coerced.engagement,
+      engagementCustomLabel: isOtherEngagement(coerced.engagement, engLabel)
+        ? quote.engagementCustomLabel
+        : "",
+      notes: buildTerms(coerced.category, coerced.engagement, profileTerms),
     });
   };
 
@@ -641,6 +643,26 @@ export function QuoteComposer({
     quote.engagementCustomLabel,
   );
   const quoteForSheet = { ...quote, typeDisplayLabel: quoteTypeDisplayLabel };
+
+  // Unsaved drafts: snap Category/For onto the enabled catalog when settings load/change.
+  useEffect(() => {
+    if (quote.quoteNo) return;
+    const tax = resolveQuoteTaxonomy(quoteSettings);
+    const coerced = coerceQuoteType(tax, quote.category, quote.engagement);
+    if (!coerced.changed) return;
+    const engLabel = taxonomyEngMeta(tax, coerced.category, coerced.engagement).label;
+    onChange({
+      ...quote,
+      category: coerced.category,
+      engagement: coerced.engagement,
+      engagementCustomLabel: isOtherEngagement(coerced.engagement, engLabel)
+        ? quote.engagementCustomLabel
+        : "",
+      notes: buildTerms(coerced.category, coerced.engagement, profileTerms),
+    });
+    // Intentionally omit full `quote` — only re-coerce when type keys or settings change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [quote.quoteNo, quote.category, quote.engagement, quoteSettings]);
 
   return (
     <div style={{ display: "grid", gap: 14 }}>
