@@ -494,13 +494,13 @@ html[data-pack="bos"] .app-flash-msg {
   color: var(--bos-text-muted, var(--text-mid));
 }
 
-/* Table zebra + hover */
-html[data-pack="bos"] table tbody tr:nth-child(even),
+/* Table zebra + hover — data tables only (never printable PDF paper sheets) */
+html[data-pack="bos"] table.data-table tbody tr:nth-child(even),
 html[data-pack="bos"] .data-table tbody tr:nth-child(even),
 html[data-pack="bos"] .table-wrap tbody tr:nth-child(even) {
   background: var(--bos-surface-2);
 }
-html[data-pack="bos"] table tbody tr:hover,
+html[data-pack="bos"] table.data-table tbody tr:hover,
 html[data-pack="bos"] .data-table tbody tr:hover,
 html[data-pack="bos"] .table-wrap tbody tr:hover {
   background: var(--bos-row-hover);

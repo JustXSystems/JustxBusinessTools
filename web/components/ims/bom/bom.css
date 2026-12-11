@@ -1402,7 +1402,14 @@ body.is-bom-resizing {
   --bom-soft: #f8fafc;
   --bom-accent: #0f766e;
   --bom-accent-soft: #ecfdf5;
+  color-scheme: light;
+  forced-color-adjust: none;
   position: relative;
+}
+
+.bos .ims-bom-sheet table tbody tr:nth-child(even),
+.bos .ims-bom-sheet table tbody tr:hover {
+  background: transparent;
 }
 
 .bos .ims-bom-sheet--proposal {

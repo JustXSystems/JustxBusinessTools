@@ -1385,7 +1385,8 @@
 .qgv1-preview-pane .qgv1-sheet {
   width: 100%;
   max-width: 794px;
-  box-shadow: var(--shadow-soft);
+  /* Light paper shadow even when app chrome is dark */
+  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.08), 0 1px 2px rgba(16, 24, 40, 0.05);
 }
 
 .qgv1-preview-fit.is-exporting .qgv1-sheet {
@@ -1742,7 +1743,8 @@ html[data-scheme="dark"] .qgv1-cat {
   padding: 12px;
 }
 
-/* Print / PDF sheet — always soft-BOS light paper (matches invoice / BOM docs).
+/* Print / PDF sheet — always soft-BOS LIGHT paper, even when the app chrome is dark.
+   Re-binds host/theme tokens locally so dark-scheme vars cannot leak into the sheet.
    --q-teal-800 is overridden inline from Business Profile documentAccentColor. */
 .qgv1-sheet {
   --q-teal-800: #0f3d3e;
@@ -1750,7 +1752,27 @@ html[data-scheme="dark"] .qgv1-cat {
   --q-paper: #f5f6f8;
   --q-line: #e5e8ec;
   --q-soft: #667085;
+  --text-hi: #1b1f27;
+  --text-mid: #667085;
+  --text-low: #98a2b3;
+  --bg-0: #f5f6f8;
+  --bg-1: #fafbfc;
+  --bg-2: #ffffff;
+  --glass-1: #ffffff;
+  --glass-2: #fafbfc;
+  --glass-3: #ffffff;
+  --border-hair: #e5e8ec;
+  --border-hair-strong: #edeff2;
+  --bos-surface: #ffffff;
+  --bos-surface-2: #fafbfc;
+  --bos-border-soft: #edeff2;
+  --bos-row-hover: #e6f7ef;
+  --bos-text: #1b1f27;
+  --bos-text-muted: #667085;
+  --shadow-soft: 0 1px 3px rgba(16, 24, 40, 0.08), 0 1px 2px rgba(16, 24, 40, 0.05);
+  --shadow-lift: 0 3px 10px rgba(16, 24, 40, 0.11), 0 1px 3px rgba(16, 24, 40, 0.06);
   color-scheme: light;
+  forced-color-adjust: none;
   background: #ffffff;
   width: 794px;
   max-width: 100%;
@@ -1760,6 +1782,21 @@ html[data-scheme="dark"] .qgv1-cat {
   position: relative;
   color: #1b1f27;
   font-size: 12px;
+}
+
+/* Never inherit dark zebra / hover fills from pack table rules. */
+.qgv1-sheet table tbody tr:nth-child(even),
+.qgv1-sheet table tbody tr:hover {
+  background: transparent;
+}
+
+.qgv1-sheet table td,
+.qgv1-sheet table th {
+  color: inherit;
+}
+
+.qgv1-sheet .qgv1-qs-table th {
+  color: #ffffff;
 }
 
 /* Business Profile documentTextTone = "dark": secondary text near-black for on-screen readability. */

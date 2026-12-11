@@ -431,11 +431,39 @@ export async function buildQuotationPdf(
     useCORS: true,
     backgroundColor: "#ffffff",
     ignoreElements: (el) => Boolean(el.classList?.contains("page-break-marker")),
-    onclone: (_doc, cloned) => {
-      // Keep PDF capture on soft-BOS light paper even when the app chrome is dark.
+    onclone: (clonedDoc, cloned) => {
+      // Soft-BOS light paper island — ignore app dark scheme during rasterize.
+      const style = clonedDoc.createElement("style");
+      style.textContent = `
+        #quote-sheet, #quote-sheet * { color-scheme: light !important; }
+        #quote-sheet {
+          background: #ffffff !important;
+          color: #1b1f27 !important;
+          --text-hi: #1b1f27;
+          --text-mid: #667085;
+          --text-low: #98a2b3;
+          --bg-0: #f5f6f8;
+          --bg-1: #fafbfc;
+          --bg-2: #ffffff;
+          --glass-1: #ffffff;
+          --glass-2: #fafbfc;
+          --border-hair: #e5e8ec;
+          --bos-surface: #ffffff;
+          --bos-surface-2: #fafbfc;
+          --bos-row-hover: #e6f7ef;
+          --q-paper: #f5f6f8;
+          --q-line: #e5e8ec;
+          --q-soft: #667085;
+        }
+        #quote-sheet table tbody tr:nth-child(even),
+        #quote-sheet table tbody tr:hover { background: transparent !important; }
+        #quote-sheet .qgv1-qs-table th { color: #ffffff !important; }
+      `;
+      clonedDoc.head?.appendChild(style);
       cloned.style.colorScheme = "light";
       cloned.style.backgroundColor = "#ffffff";
       cloned.style.color = "#1b1f27";
+      cloned.setAttribute("data-scheme", "light");
     },
   });
 

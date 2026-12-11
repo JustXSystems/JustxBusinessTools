@@ -631,18 +631,35 @@
 .bos .bos-inv-remove:hover { transform: scale(1.08); }
 .bos .bos-inv-remove svg { width: 11px; height: 11px; }
 
-/* The paper is always light — it is what prints. Classic template + optional brand accent. */
+/* The paper is always light — it is what prints. Classic template + optional brand accent.
+   Re-bind tokens so dark app chrome cannot tint rows / text on the printable sheet. */
 .bos .bos-inv-paper {
   --bos-inv-accent: #0f3d3e;
+  --bos-surface: #ffffff;
+  --bos-surface-2: #fafbfc;
+  --bos-border-soft: #edeff2;
+  --bos-row-hover: #e6f7ef;
+  --bos-text: #1f2430;
+  --bos-text-muted: #667085;
+  --bos-text-faint: #9aa0ac;
+  --text-hi: #1f2430;
+  --text-mid: #667085;
+  color-scheme: light;
+  forced-color-adjust: none;
   background: #ffffff;
   color: #1f2430;
-  border: 1px solid var(--bos-border-soft);
+  border: 1px solid #edeff2;
   border-radius: var(--bos-r-xl);
-  box-shadow: var(--bos-shadow-lg);
+  box-shadow: 0 14px 32px rgba(16, 24, 40, 0.13), 0 3px 8px rgba(16, 24, 40, 0.07);
   padding: 36px;
   position: sticky;
   top: 88px;
   overflow: hidden;
+}
+
+.bos .bos-inv-paper table tbody tr:nth-child(even),
+.bos .bos-inv-paper table tbody tr:hover {
+  background: transparent;
 }
 .bos .bos-inv-paper-accent {
   height: 4px;
