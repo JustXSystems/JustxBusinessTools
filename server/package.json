@@ -21,6 +21,7 @@
     "db:wipe:justtestx:ims": "tsx scripts/justtestx/wipe-ims.ts",
     "db:audit:justtestx:ims": "tsx scripts/justtestx/audit-ims.ts",
     "onprem:reset-password": "tsx scripts/onprem-reset-password.ts",
+    "user:purge": "tsx scripts/purge-user.ts",
     "db:migrate": "tsx scripts/migrate.ts",
     "db:migrate:pending": "tsx scripts/migrate.ts --pending",
     "tenant:preflight": "tsx scripts/tenant-migrate.ts preflight",

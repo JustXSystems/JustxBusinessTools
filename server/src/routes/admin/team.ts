@@ -16,6 +16,11 @@ import {
   listAdminBusinessProfiles,
   requireAdminOrgId,
 } from "../../lib/admin/tenant-guard.js";
+import {
+  deleteUserIfOrphaned,
+  PurgeUserError,
+  purgeUserAccount,
+} from "../../lib/admin/purge-user.js";
 
 const router = Router();
 const ROLES = new Set(["owner", "admin", "staff", "viewer"]);
@@ -617,17 +622,94 @@ router.delete("/:userId", async (req, res) => {
     res.status(404).json({ error: "Member not found" });
     return;
   }
-  if (role === "owner" && (await countOwners(orgId)) <= 1) {
-    res.status(400).json({ error: "Cannot remove the last owner" });
+
+  const owners = await countOwners(orgId);
+  const [memberCountRows] = await pool.query(
+    `SELECT COUNT(*) AS n FROM org_members WHERE organization_id = :orgId`,
+    { orgId },
+  );
+  const memberCount = Number(
+    (Array.isArray(memberCountRows) ? (memberCountRows[0] as { n: number }) : { n: 0 }).n ?? 0,
+  );
+
+  // Sole owner with teammates still present — cannot leave the org ownerless.
+  if (role === "owner" && owners <= 1 && memberCount > 1) {
+    res.status(400).json({
+      error:
+        "Cannot remove the last owner while other members remain. Promote another owner, or use Delete account permanently.",
+    });
     return;
   }
+
+  // Sole member of this org (typical self-registered owner) — permanently delete
+  // the account + empty org so the email can register again.
+  if (memberCount <= 1) {
+    try {
+      const result = await purgeUserAccount({
+        userId,
+        actorUserId: getActiveUserId(),
+      });
+      await logAudit(
+        "team.purge",
+        "user",
+        String(userId),
+        { role, via: "remove_sole_member", ...result },
+        req.ip,
+      );
+      res.json({ ok: true, purged: true, email: result.email });
+      return;
+    } catch (err) {
+      if (err instanceof PurgeUserError) {
+        res.status(err.status).json({ error: err.message });
+        return;
+      }
+      throw err;
+    }
+  }
+
   await pool.query(`DELETE FROM sessions WHERE user_id = :userId`, { userId });
   await pool.query(`DELETE FROM org_members WHERE organization_id = :orgId AND user_id = :userId`, {
     orgId,
     userId,
   });
-  await logAudit("team.remove", "user", String(userId), { role }, req.ip);
-  res.status(204).send();
+  await pool.query(
+    `UPDATE organizations SET owner_user_id = NULL WHERE id = :orgId AND owner_user_id = :userId`,
+    { orgId, userId },
+  );
+
+  // No remaining memberships → delete the user so the email can register again.
+  const purged = await deleteUserIfOrphaned(userId);
+  await logAudit("team.remove", "user", String(userId), { role, purged }, req.ip);
+  res.json({ ok: true, purged });
+});
+
+/** Permanently delete the user account (frees the email for new registration). */
+router.delete("/:userId/account", async (req, res) => {
+  const userId = parseUserId(req.params.userId);
+  if (!userId) {
+    res.status(400).json({ error: "Invalid member" });
+    return;
+  }
+  const force =
+    req.query.force === "1" ||
+    req.query.force === "true" ||
+    req.body?.force === true ||
+    req.body?.force === "1";
+  try {
+    const result = await purgeUserAccount({
+      userId,
+      actorUserId: getActiveUserId(),
+      force,
+    });
+    await logAudit("team.purge", "user", String(userId), { ...result, force }, req.ip);
+    res.json({ ok: true, ...result });
+  } catch (err) {
+    if (err instanceof PurgeUserError) {
+      res.status(err.status).json({ error: err.message });
+      return;
+    }
+    throw err;
+  }
 });
 
 router.get("/:userId/branches", async (req, res) => {

@@ -147,6 +147,8 @@ function AdminTeamInner() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [removeOpen, setRemoveOpen] = useState(false);
+  const [purgeOpen, setPurgeOpen] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const [invite, setInvite] = useState({
     name: "",
     email: "",
@@ -694,6 +696,9 @@ function AdminTeamInner() {
                       <Button variant="destructive" onClick={() => setRemoveOpen(true)}>
                         Remove from org
                       </Button>
+                      <Button variant="destructive" onClick={() => setPurgeOpen(true)}>
+                        Delete account permanently
+                      </Button>
                       <Button variant="secondary" onClick={() => setTab("access")}>
                         Business Profiles ({branches.length})
                       </Button>
@@ -925,26 +930,73 @@ function AdminTeamInner() {
 
               <Dialog
                 open={removeOpen}
-                onClose={() => setRemoveOpen(false)}
+                onClose={() => (removing ? undefined : setRemoveOpen(false))}
                 title="Remove from organization?"
-                description={`Remove ${selected.email} from this organization?`}
+                description={
+                  selected.role === "owner"
+                    ? `Remove ${selected.email}? If they are the only member, their account and empty organization are deleted so the email can register again. If they are the sole owner with teammates, promote another owner first.`
+                    : `Remove ${selected.email} from this organization? If they have no other orgs, their account is deleted so the email can register again.`
+                }
                 icon={{ tone: "coral" }}
                 actions={
                   <>
-                    <Button variant="ghost" onClick={() => setRemoveOpen(false)}>
+                    <Button variant="ghost" disabled={removing} onClick={() => setRemoveOpen(false)}>
                       Cancel
                     </Button>
                     <Button
                       variant="destructive"
+                      disabled={removing}
                       onClick={() => {
-                        setRemoveOpen(false);
-                        void run("Removed from organization.", async () => {
-                          await api(`/admin/team/${selected.id}`, { method: "DELETE" });
-                          return 0;
-                        });
+                        void (async () => {
+                          setRemoving(true);
+                          try {
+                            await run("Removed from organization.", async () => {
+                              await api(`/admin/team/${selected.id}`, { method: "DELETE" });
+                              return 0;
+                            });
+                            setRemoveOpen(false);
+                          } finally {
+                            setRemoving(false);
+                          }
+                        })();
                       }}
                     >
-                      Remove
+                      {removing ? "Removing…" : "Remove"}
+                    </Button>
+                  </>
+                }
+              />
+
+              <Dialog
+                open={purgeOpen}
+                onClose={() => (removing ? undefined : setPurgeOpen(false))}
+                title="Delete account permanently?"
+                description={`Permanently delete ${selected.email} from JBT. The email will be free for a new registration. Empty organizations they solely owned are removed. If they are the sole owner of a shared org, the oldest teammate is promoted to owner. This cannot be undone.`}
+                icon={{ tone: "coral" }}
+                actions={
+                  <>
+                    <Button variant="ghost" disabled={removing} onClick={() => setPurgeOpen(false)}>
+                      Cancel
+                    </Button>
+                    <Button
+                      variant="destructive"
+                      disabled={removing}
+                      onClick={() => {
+                        void (async () => {
+                          setRemoving(true);
+                          try {
+                            await run("Account deleted permanently — email can register again.", async () => {
+                              await api(`/admin/team/${selected.id}/account?force=1`, { method: "DELETE" });
+                              return 0;
+                            });
+                            setPurgeOpen(false);
+                          } finally {
+                            setRemoving(false);
+                          }
+                        })();
+                      }}
+                    >
+                      {removing ? "Deleting…" : "Delete permanently"}
                     </Button>
                   </>
                 }
