@@ -81,7 +81,7 @@ function entitledTools(opts: BuildOpts): ToolDefinition[] {
   const names = opts.toolNames ?? {};
   const all = uniqueTools()
     .map((e) => getToolDefinition(e.id))
-    .filter((t): t is ToolDefinition => Boolean(t) && t.id !== "notifications");
+    .filter((t): t is ToolDefinition => t != null && t.id !== "notifications");
 
   const filtered = licensed.size
     ? all.filter((t) => licensed.has(t.id) || t.subscriptionExempt)

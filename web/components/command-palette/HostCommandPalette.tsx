@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { BosRoot, CommandPalette, useCommandHotkey, type BosCommand } from "@/components/bos";
 import { useAuth } from "@/components/auth/AuthProvider";
-import { useConfig } from "@/components/config/ConfigProvider";
+import { usePlatformConfig, type PlatformCatalogTool } from "@/components/config/ConfigProvider";
 import { buildHostCommands, toolIdFromHref } from "@/lib/host-command-palette";
 import { withBasePath } from "@/lib/base-path";
 import { openStandaloneAppWindow, resolveToolLaunch, supportsStandaloneApp } from "@/lib/tool-launch";
@@ -26,14 +26,14 @@ export function HostCommandPalette() {
   const router = useRouter();
   const pathname = usePathname() || "/";
   const { user, logout, isAdmin } = useAuth();
-  const { config } = useConfig();
+  const { config } = usePlatformConfig();
   const [open, setOpen] = useState(false);
 
   const navigate = useCallback(
     (href: string) => {
       const toolId = toolIdFromHref(href);
       if (toolId && supportsStandaloneApp(toolId)) {
-        const catalogRow = config?.catalog?.find((r) => r.id === toolId);
+        const catalogRow = config?.catalog?.find((r: PlatformCatalogTool) => r.id === toolId);
         const launch = resolveToolLaunch(toolId, catalogRow, href.startsWith("/tools/") ? href : `/tools/${toolId}`);
         if (launch.mode === "standalone" && launch.openInNewWindow) {
           const absolute = withBasePath(launch.href);
