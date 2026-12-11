@@ -271,8 +271,9 @@ jobs:
           fi
           ls -lh jbt-release.tgz jbt-release.tgz.sha256
           # Drop orphaned sftp writers + stale partials from prior cancelled runs.
+          # Use pkill -x (exact name) — pkill -f would match this remote shell cmdline.
           ssh "${SSH_OPTS[@]}" "$REMOTE" \
-            "pkill -u \"\$(whoami)\" -f '/usr/lib/openssh/sftp-server' 2>/dev/null || true; rm -f /tmp/jbt-release.tgz /tmp/jbt-release.tgz.sha256 /tmp/jbt-release.*.partial"
+            "pkill -x sftp-server 2>/dev/null || true; rm -f /tmp/jbt-release.tgz /tmp/jbt-release.tgz.sha256 /tmp/jbt-release.*.partial"
           upload_one() {
             local local_path="$1" remote_final="$2" attempt="$3"
             local remote_partial="${remote_final}.${GITHUB_SHA}.${attempt}.partial"
@@ -312,7 +313,7 @@ jobs:
               echo "Upload attempt $i failed (rc tgz=$rc1 sum=$rc2)"
             fi
             ssh "${SSH_OPTS[@]}" "$REMOTE" \
-              "pkill -u \"\$(whoami)\" -f '/usr/lib/openssh/sftp-server' 2>/dev/null || true; rm -f /tmp/jbt-release.*.partial" \
+              "pkill -x sftp-server 2>/dev/null || true; rm -f /tmp/jbt-release.*.partial" \
               || true
             echo "sleeping 15s before retry…"
             sleep 15
