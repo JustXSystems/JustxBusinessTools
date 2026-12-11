@@ -224,27 +224,9 @@ html:has(.pinway-route-root) body {
   opacity: 0.55;
 }
 
-.bos .g2m-space-orb {
-  position: absolute;
-  width: min(42%, 420px);
-  height: min(42%, 420px);
-  max-width: 100%;
-  border-radius: 50%;
-  left: calc(var(--g2m-mx) - 18%);
-  top: calc(var(--g2m-my) - 22%);
-  background: radial-gradient(circle, color-mix(in srgb, var(--bos-ims-cyan) 34%, transparent), transparent 68%);
-  /* no filter:blur — expands overflow boxes on mobile */
-  transition: left 0.45s var(--g2m-ease), top 0.45s var(--g2m-ease);
-  animation: g2m-breathe 8s ease-in-out infinite;
-}
-
+.bos .g2m-space-orb,
 .bos .g2m-space-orb--2 {
-  width: min(34%, 300px);
-  height: min(34%, 300px);
-  left: calc(var(--g2m-mx) + 6%);
-  top: calc(var(--g2m-my) + 16%);
-  background: radial-gradient(circle, color-mix(in srgb, var(--bos-blue) 28%, transparent), transparent 70%);
-  animation-delay: -3s;
+  display: none;
 }
 
 @media (max-width: 959px), (hover: none) {
@@ -271,11 +253,11 @@ html:has(.pinway-route-root) body {
   padding-left: max(var(--g2m-inset), env(safe-area-inset-left, 0px));
   padding-right: max(var(--g2m-inset), env(safe-area-inset-right, 0px));
   border: 0;
-  border-bottom: 1px solid color-mix(in srgb, var(--bos-border-soft) 70%, transparent);
+  border-bottom: 1px solid var(--bos-hairline, var(--bos-border-soft));
   border-radius: 0;
-  background: color-mix(in srgb, var(--bos-ims-surface-solid) 94%, transparent);
-  backdrop-filter: blur(18px) saturate(1.25);
-  -webkit-backdrop-filter: blur(18px) saturate(1.25);
+  background: var(--bos-topbar-bg, var(--bos-surface));
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
 }
 
 .bos .g2m-nav-main {

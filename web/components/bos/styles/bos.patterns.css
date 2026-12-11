@@ -193,7 +193,7 @@
   width: 24px;
   height: 24px;
   border-radius: 6px;
-  background: linear-gradient(135deg, var(--bos-emerald), var(--bos-blue));
+  background: var(--bos-blue-btn, var(--bos-blue));
   display: flex;
   align-items: center;
   justify-content: center;
@@ -794,8 +794,8 @@
     background: var(--bos-surface);
     border: 1px solid var(--bos-border);
     box-shadow: var(--bos-shadow-lg);
-    -webkit-backdrop-filter: blur(24px);
-    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
     overflow-x: auto;
     scrollbar-width: none;
     overscroll-behavior-x: contain;

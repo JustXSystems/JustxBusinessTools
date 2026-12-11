@@ -62,7 +62,11 @@ describe("BOS token single source of truth", () => {
         .filter((s) => s && !s.startsWith("@") && !/^(from|to|\d+%)$/.test(s));
       for (const sel of selectors) {
         // `.bos` must be a whole class: `.bos-row` alone would leak to the host page.
-        const scoped = /^\.bos(?=$|[\s.:[>])/.test(sel) || /^body\.bos-printing(?=$|[\s.:[>])/.test(sel);
+        // Allow host flags like `html.jbt-force-phone .bos …` that still scope under `.bos`.
+        const scoped =
+          /^\.bos(?=$|[\s.:[>])/.test(sel) ||
+          /^body\.bos-printing(?=$|[\s.:[>])/.test(sel) ||
+          /^html(?:\.[A-Za-z0-9_-]+)*\s+\.bos(?=$|[\s.:[>])/.test(sel);
         expect(scoped, `${file}: ${sel}`).toBe(true);
       }
     }

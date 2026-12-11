@@ -73,6 +73,14 @@
   --bos-ims-canvas: var(--bos-bg);
   --bos-ims-blur: 0px;
   --bos-ims-glass-blur: none;
+  --bos-ims-cyan: var(--bos-blue);
+  --bos-ims-cyan-100: var(--bos-blue-100);
+  --bos-ims-lavender: var(--bos-blue-600);
+  --bos-ims-lavender-100: var(--bos-blue-100);
+  --bos-ims-orange: var(--bos-amber);
+  --bos-ims-orange-100: var(--bos-amber-100);
+  --bos-ims-toast-bg: var(--bos-text);
+  --bos-ims-toast-text: var(--bos-surface);
 }
 
 /* ---- LIGHT (default) ---- */

@@ -1,16 +1,16 @@
 /* Justxsystems ERP Install Kit Portal — futuristic control-plane surface */
 
 .ik-portal {
-  --ik-bg: #041016;
-  --ik-bg-elev: rgba(8, 28, 36, 0.72);
-  --ik-line: rgba(94, 234, 212, 0.18);
-  --ik-text: #ecfeff;
-  --ik-muted: #94b8c0;
-  --ik-teal: #2dd4bf;
-  --ik-teal-deep: #0f766e;
-  --ik-mint: #6ee7b7;
-  --ik-amber: #fbbf24;
-  --ik-rose: #fb7185;
+  --ik-bg: var(--bos-bg, #f4f6f9);
+  --ik-bg-elev: var(--bos-surface, #fff);
+  --ik-line: var(--bos-border-soft, rgba(15, 23, 42, 0.1));
+  --ik-text: var(--bos-text, #0f172a);
+  --ik-muted: var(--bos-text-muted, #64748b);
+  --ik-teal: var(--bos-blue, #4271D6);
+  --ik-teal-deep: var(--bos-blue-600, #3a5fc4);
+  --ik-mint: var(--bos-emerald, #10b981);
+  --ik-amber: var(--bos-amber, #f59e0b);
+  --ik-rose: var(--bos-coral, #f43f5e);
   --ik-display: var(--font-ph-display), "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
   --ik-sans: var(--font-ph-sans), Outfit, ui-sans-serif, system-ui, sans-serif;
   --ik-mono: var(--font-plex-mono), ui-monospace, monospace;
@@ -22,11 +22,7 @@
   padding: 0 0 72px;
   color: var(--ik-text);
   font-family: var(--ik-sans);
-  background:
-    radial-gradient(1200px 560px at 12% -8%, rgba(45, 212, 191, 0.22), transparent 58%),
-    radial-gradient(900px 480px at 92% 8%, rgba(15, 118, 110, 0.28), transparent 55%),
-    radial-gradient(700px 420px at 50% 110%, rgba(110, 231, 183, 0.12), transparent 60%),
-    linear-gradient(180deg, #031018 0%, #061820 42%, #07141c 100%);
+  background: var(--ik-bg);
   overflow: hidden;
 }
 
@@ -34,33 +30,10 @@
   box-sizing: border-box;
 }
 
-.ik-portal::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 0;
-  background-image:
-    linear-gradient(rgba(45, 212, 191, 0.045) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(45, 212, 191, 0.045) 1px, transparent 1px);
-  background-size: 48px 48px;
-  mask-image: radial-gradient(ellipse 80% 60% at 50% 20%, #000 20%, transparent 75%);
-  animation: ik-grid-drift 28s linear infinite;
-}
-
+.ik-portal::before,
 .ik-portal::after {
-  content: "";
-  position: absolute;
-  width: 520px;
-  height: 520px;
-  border-radius: 50%;
-  top: -120px;
-  right: -80px;
-  pointer-events: none;
-  z-index: 0;
-  background: conic-gradient(from 120deg, transparent, rgba(45, 212, 191, 0.18), transparent 40%);
-  filter: blur(2px);
-  animation: ik-orbit 18s linear infinite;
+  content: none;
+  display: none;
 }
 
 @keyframes ik-grid-drift {
@@ -109,7 +82,7 @@
   align-items: center;
   gap: 8px;
   border: 1px solid var(--ik-line);
-  background: rgba(4, 20, 28, 0.65);
+  background: var(--ik-bg-elev);
   color: var(--ik-muted);
   text-decoration: none;
   font-size: 12px;
@@ -117,14 +90,16 @@
   letter-spacing: 0.02em;
   padding: 8px 12px;
   border-radius: 999px;
-  backdrop-filter: blur(10px);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: var(--bos-shadow-sm, 0 1px 3px rgba(16, 24, 40, 0.08));
   transition: color 0.2s ease, border-color 0.2s ease, background 0.2s ease;
 }
 
 .ik-back:hover {
   color: var(--ik-text);
-  border-color: rgba(45, 212, 191, 0.45);
-  background: rgba(8, 40, 48, 0.85);
+  border-color: color-mix(in srgb, var(--ik-teal) 45%, var(--ik-line));
+  background: var(--bos-surface-2, var(--ik-bg-elev));
 }
 
 .ik-live-pill {
@@ -135,9 +110,9 @@
   font-size: 11px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--ik-mint);
-  border: 1px solid rgba(110, 231, 183, 0.28);
-  background: rgba(6, 78, 59, 0.25);
+  color: var(--bos-emerald-600, var(--ik-mint));
+  border: 1px solid var(--ik-line);
+  background: var(--bos-emerald-100, color-mix(in srgb, var(--ik-mint) 14%, var(--ik-bg-elev)));
   padding: 7px 12px;
   border-radius: 999px;
 }
@@ -147,8 +122,8 @@
   height: 7px;
   border-radius: 50%;
   background: var(--ik-mint);
-  box-shadow: 0 0 12px var(--ik-mint);
-  animation: ik-pulse 1.8s ease-in-out infinite;
+  box-shadow: none;
+  animation: none;
 }
 
 /* Hero — brand first */
@@ -158,10 +133,8 @@
   padding: clamp(28px, 5vw, 48px) clamp(20px, 4vw, 40px);
   border: 1px solid var(--ik-line);
   border-radius: 28px;
-  background:
-    linear-gradient(135deg, rgba(7, 32, 40, 0.88), rgba(4, 18, 26, 0.72)),
-    radial-gradient(600px 280px at 85% 20%, rgba(45, 212, 191, 0.16), transparent 60%);
-  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.35);
+  background: var(--ik-bg-elev);
+  box-shadow: var(--bos-shadow-md, 0 3px 10px rgba(16, 24, 40, 0.11));
   overflow: hidden;
   animation: ik-rise 0.65s 0.05s ease both;
   min-height: min(52vh, 420px);
@@ -186,13 +159,8 @@
 }
 
 .ik-hero-scan::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 28%;
-  background: linear-gradient(90deg, transparent, rgba(45, 212, 191, 0.08), transparent);
-  animation: ik-scan 7.5s ease-in-out infinite;
+  content: none;
+  display: none;
 }
 
 .ik-brand {
@@ -202,10 +170,10 @@
   letter-spacing: -0.04em;
   line-height: 0.95;
   margin: 0;
-  background: linear-gradient(120deg, #ecfeff 10%, #5eead4 55%, #99f6e4 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  background: none;
+  -webkit-background-clip: unset;
+  background-clip: unset;
+  color: var(--ik-text);
 }
 
 .ik-brand span {
@@ -264,28 +232,28 @@
 }
 
 .ik-cta-primary {
-  color: #042f2e;
-  background: linear-gradient(135deg, #5eead4, #2dd4bf 45%, #14b8a6);
-  box-shadow: 0 14px 36px rgba(45, 212, 191, 0.28);
+  color: #fff;
+  background: var(--bos-blue-btn, var(--ik-teal));
+  box-shadow: var(--bos-shadow-sm, 0 1px 3px rgba(16, 24, 40, 0.08));
 }
 
 .ik-cta-ghost {
   color: var(--ik-text);
   border-color: var(--ik-line);
-  background: rgba(4, 22, 30, 0.55);
+  background: var(--ik-bg-elev);
 }
 
 .ik-cta-primary:hover {
-  filter: brightness(1.08);
+  filter: brightness(1.05);
 }
 
 .ik-cta-ghost:hover {
-  border-color: rgba(45, 212, 191, 0.6);
-  background: rgba(8, 48, 56, 0.75);
+  border-color: color-mix(in srgb, var(--ik-teal) 45%, var(--ik-line));
+  background: var(--bos-surface-2, var(--ik-bg-elev));
 }
 
 .ik-cta:focus-visible {
-  outline: 2px solid #99f6e4;
+  outline: 2px solid var(--ik-teal);
   outline-offset: 3px;
 }
 
@@ -348,13 +316,9 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  background:
-    linear-gradient(160deg, rgba(15, 118, 110, 0.55), rgba(4, 24, 32, 0.92));
-  border: 1px solid rgba(94, 234, 212, 0.35);
-  box-shadow:
-    0 0 0 10px rgba(45, 212, 191, 0.05),
-    0 20px 50px rgba(0, 0, 0, 0.4),
-    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  background: var(--bos-blue-100, color-mix(in srgb, var(--ik-teal) 12%, var(--ik-bg-elev)));
+  border: 1px solid var(--ik-line);
+  box-shadow: var(--bos-shadow-md, 0 3px 10px rgba(16, 24, 40, 0.11));
   z-index: 2;
 }
 
@@ -426,7 +390,7 @@
   height: 10px;
   border-radius: 50%;
   background: var(--ik-teal);
-  box-shadow: 0 0 16px var(--ik-teal);
+  box-shadow: none;
 }
 
 .ik-node-1 { top: 12%; left: 48%; }
@@ -467,7 +431,9 @@
   border-radius: 22px;
   overflow: hidden;
   background: var(--ik-bg-elev);
-  backdrop-filter: blur(14px);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: var(--bos-shadow-sm, 0 1px 3px rgba(16, 24, 40, 0.08));
 }
 
 @media (max-width: 900px) {
@@ -538,9 +504,9 @@
   margin-top: 22px;
   border: 1px solid var(--ik-line);
   border-radius: 22px;
-  background: rgba(2, 12, 18, 0.78);
+  background: var(--ik-bg-elev);
   overflow: hidden;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.28);
+  box-shadow: var(--bos-shadow-md, 0 3px 10px rgba(16, 24, 40, 0.11));
   animation: ik-rise 0.75s 0.18s ease both;
 }
 
@@ -551,7 +517,7 @@
   gap: 10px;
   padding: 12px 16px;
   border-bottom: 1px solid var(--ik-line);
-  background: rgba(6, 30, 38, 0.9);
+  background: var(--bos-surface-2, var(--ik-bg-elev));
 }
 
 .ik-console-bar h2 {
@@ -597,13 +563,13 @@
 
 .ik-table td {
   padding: 12px 10px;
-  border-bottom: 1px solid rgba(94, 234, 212, 0.08);
-  color: #c8e4ea;
+  border-bottom: 1px solid var(--ik-line);
+  color: var(--ik-text);
   vertical-align: top;
 }
 
 .ik-table tr:hover td {
-  background: rgba(45, 212, 191, 0.04);
+  background: var(--bos-row-hover, color-mix(in srgb, var(--ik-teal) 6%, transparent));
 }
 
 .ik-table .ik-strong {
@@ -667,7 +633,9 @@
   padding: 36px 24px;
   text-align: center;
   background: var(--ik-bg-elev);
-  backdrop-filter: blur(12px);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: var(--bos-shadow-md, 0 3px 10px rgba(16, 24, 40, 0.11));
 }
 
 .ik-auth p {
@@ -681,9 +649,9 @@
 /* Embed install card into portal palette */
 .ik-portal .ik-console-body > section {
   border-radius: 16px !important;
-  border-color: rgba(45, 212, 191, 0.22) !important;
-  background: linear-gradient(145deg, rgba(6, 28, 36, 0.95), rgba(4, 18, 26, 0.92)) !important;
-  box-shadow: none !important;
+  border-color: var(--ik-line) !important;
+  background: var(--ik-bg-elev) !important;
+  box-shadow: var(--bos-shadow-sm, 0 1px 3px rgba(16, 24, 40, 0.08)) !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

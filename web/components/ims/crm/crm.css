@@ -411,8 +411,10 @@
   padding: 10px 12px;
   border-radius: var(--bos-r-md, 12px);
   border: 1px solid color-mix(in srgb, var(--crm-set-accent) 16%, transparent);
-  background: color-mix(in srgb, var(--bos-surface, #fff) 72%, transparent);
-  backdrop-filter: blur(6px);
+  background: var(--bos-surface, #fff);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: var(--bos-shadow-xs, 0 1px 2px rgba(16, 24, 40, 0.06));
 }
 
 .ims-crm-set-metric-val {
@@ -478,10 +480,9 @@
 }
 
 .ims-crm-set-tile.is-on {
-  border-color: color-mix(in srgb, var(--crm-set-accent) 48%, transparent);
-  background:
-    linear-gradient(145deg, color-mix(in srgb, var(--crm-set-accent-100) 55%, transparent), transparent 70%),
-    var(--ims-tile, var(--bos-surface, #fff));
+  border-color: color-mix(in srgb, var(--bos-blue, var(--crm-set-accent)) 35%, transparent);
+  background: var(--bos-blue-100, var(--crm-set-accent-100));
+  color: var(--bos-blue-600, var(--crm-set-accent-600));
 }
 
 .ims-crm-set-tile.is-dim {

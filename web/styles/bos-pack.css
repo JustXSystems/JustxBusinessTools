@@ -766,3 +766,73 @@ html[data-pack="bos"] .tab-row [aria-selected="true"] {
   box-shadow: var(--bos-shadow-sm);
   border-radius: 7px;
 }
+
+/* ---------- Tool products: Site Survey / Quotation / Map / QR ---------- */
+html[data-pack="bos"] .ssv1-btn-next,
+html[data-pack="bos"] .ssv1-btn-new-primary,
+html[data-pack="bos"] .ssv1-progress-fill {
+  background: var(--bos-blue-btn) !important;
+  background-image: none !important;
+  color: #fff !important;
+  box-shadow: var(--bos-shadow-sm);
+}
+html[data-pack="bos"] .ssv1-seg-item.active {
+  background: var(--bos-blue-100) !important;
+  color: var(--bos-blue-600) !important;
+  box-shadow: var(--bos-shadow-sm) !important;
+  border-color: transparent !important;
+}
+html[data-pack="bos"] .ssv1-popup-body,
+html[data-pack="bos"] .ssv1-card,
+html[data-pack="bos"] .ssv1-panel {
+  background: var(--bos-surface) !important;
+  background-image: none !important;
+  box-shadow: var(--bos-shadow-sm);
+}
+
+html[data-pack="bos"] .qgv1-cs-panel,
+html[data-pack="bos"] .qgv1-rev-modal,
+html[data-pack="bos"] .qgv1-editor-actions,
+html[data-pack="bos"] .qgv1-compose-bar {
+  background: var(--bos-surface) !important;
+  background-image: none !important;
+  border-color: var(--bos-border-soft) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: var(--bos-shadow-md) !important;
+}
+html[data-pack="bos"] .qgv1-cs-backdrop,
+html[data-pack="bos"] .qgv1-rev-overlay {
+  background: rgba(16, 20, 28, 0.45) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html[data-pack="bos"] .bos .g2m-space-orb,
+html[data-pack="bos"] .bos .g2m-space {
+  display: none !important;
+}
+html[data-pack="bos"] .bos .g2m-nav {
+  background: var(--bos-topbar-bg) !important;
+  backdrop-filter: blur(10px) !important;
+  -webkit-backdrop-filter: blur(10px) !important;
+}
+html[data-pack="bos"] .qrg-about {
+  background: var(--bos-surface) !important;
+  background-image: none !important;
+  border-color: var(--bos-border-soft) !important;
+  box-shadow: var(--bos-shadow-lg) !important;
+}
+html[data-pack="bos"] .qrg-about-overlay {
+  background: rgba(16, 20, 28, 0.45) !important;
+  backdrop-filter: none !important;
+}
+
+/* Avatars: DS sample uses soft blue→dark mix (keep), kill Electric neon */
+html[data-pack="bos"] .nx-avatar,
+html[data-pack="bos"] .ds-identity-avatar,
+html[data-pack="bos"] .ds-user-avatar,
+html[data-pack="bos"] .hhc-avatar {
+  background: linear-gradient(160deg, var(--bos-blue), color-mix(in srgb, var(--bos-blue) 78%, black 22%)) !important;
+  box-shadow: var(--bos-shadow-xs) !important;
+}

@@ -217,11 +217,11 @@
 .bos .ims-lp-tile,
 .bos .ims-lp-section { --tone: var(--bos-blue); }
 .bos .ims-lp [data-tone="emerald"] { --tone: var(--bos-emerald); }
-.bos .ims-lp [data-tone="teal"] { --tone: var(--bos-blue, #4854eb); }
+.bos .ims-lp [data-tone="teal"] { --tone: var(--bos-blue, #5B8DEF); }
 .bos .ims-lp [data-tone="amber"] { --tone: var(--bos-amber); }
 .bos .ims-lp [data-tone="rose"] { --tone: var(--bos-coral); }
-.bos .ims-lp [data-tone="lavender"] { --tone: var(--bos-ims-lavender, #8b7cf6); }
-.bos .ims-lp [data-tone="cyan"] { --tone: var(--bos-ims-cyan, #22b8e6); }
+.bos .ims-lp [data-tone="lavender"] { --tone: var(--bos-blue-600, #4271D6); }
+.bos .ims-lp [data-tone="cyan"] { --tone: var(--bos-blue, #5B8DEF); }
 .bos .ims-lp [data-tone="slate"] { --tone: var(--bos-text-muted); }
 
 .bos .ims-lp-tile { position: relative; }

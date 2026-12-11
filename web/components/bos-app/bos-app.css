@@ -130,8 +130,7 @@
 
 /* Standalone app (/bos): full-viewport gate (splash → login) and app frame */
 .bos.bos-app-standalone { min-height: 100dvh; }
-.bos .bos-app-gate { position: relative; min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: var(--bos-s-8) var(--bos-s-4); text-align: center; background:
-  radial-gradient(1200px 600px at 50% -10%, var(--bos-blue-100), transparent 60%), var(--bos-bg); }
+.bos .bos-app-gate { position: relative; min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: var(--bos-s-8) var(--bos-s-4); text-align: center; background: var(--bos-bg); }
 .bos .bos-app-gate .bos-login-card { animation: bos-fade-in var(--bos-dur) var(--bos-ease); }
 .bos .bos-app-gate-foot { position: absolute; bottom: 18px; left: 0; right: 0; }
 .bos .bos-app-gate-foot .bos-footer { padding: 0; }

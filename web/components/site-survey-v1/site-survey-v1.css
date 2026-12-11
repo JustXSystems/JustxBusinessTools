@@ -3,45 +3,33 @@
 
 .ssv1-shell {
   --ssv1-bg: var(--bg-0);
-  --ssv1-surface: var(--bg-1);
-  --ssv1-card: var(--glass-1, var(--bg-1));
-  --ssv1-card2: var(--bg-2);
-  --ssv1-teal: var(--accent);
-  --ssv1-teal2: var(--accent);
-  --ssv1-tealfade: rgba(var(--accent-rgb), 0.12);
-  --ssv1-tealfade2: rgba(var(--accent-rgb), 0.06);
-  --ssv1-tealfade3: rgba(var(--accent-rgb), 0.04);
-  --ssv1-tealfade4: rgba(var(--accent-rgb), 0.1);
-  --ssv1-tealfade5: rgba(var(--accent-rgb), 0.2);
+  --ssv1-surface: var(--bg-2);
+  --ssv1-card: var(--bg-2);
+  --ssv1-card2: var(--bg-1);
+  --ssv1-teal: var(--accent-strong, var(--accent));
+  --ssv1-teal2: var(--accent-strong, var(--accent));
+  --ssv1-tealfade: color-mix(in srgb, var(--accent) 14%, transparent);
+  --ssv1-tealfade2: color-mix(in srgb, var(--accent) 8%, transparent);
+  --ssv1-tealfade3: color-mix(in srgb, var(--accent) 5%, transparent);
+  --ssv1-tealfade4: color-mix(in srgb, var(--accent) 12%, transparent);
+  --ssv1-tealfade5: color-mix(in srgb, var(--accent) 20%, transparent);
   --ssv1-text: var(--text-hi);
   --ssv1-muted: var(--text-mid);
-  --ssv1-border: rgba(var(--accent-rgb), 0.28);
+  --ssv1-border: var(--border-hair);
   --ssv1-border2: var(--border-hair);
   --ssv1-ink: var(--text-hi);
-  --ssv1-on-accent: var(--on-accent, var(--bg-0));
-  --ssv1-radius: var(--radius);
-  --ssv1-radius-sm: var(--radius-sm);
-  --ssv1-radius-xl: var(--radius-xl);
+  --ssv1-on-accent: #fff;
+  --ssv1-radius: 10px;
+  --ssv1-radius-sm: 8px;
+  --ssv1-radius-xl: 16px;
   --ssv1-shadow: var(--shadow-soft);
   --ssv1-shadow-lift: var(--shadow-lift);
-  --ssv1-header-grad: linear-gradient(
-    165deg,
-    color-mix(in srgb, var(--bg-2) 55%, var(--accent)) 0%,
-    var(--bg-1) 55%,
-    var(--bg-0) 100%
-  );
-  --ssv1-hero-grad: linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--bg-2) 70%, var(--accent)) 0%,
-    var(--bg-1) 70%
-  );
-  --ssv1-body-glow: radial-gradient(
-    900px 280px at 100% -10%,
-    rgba(var(--accent-rgb), 0.07),
-    transparent 55%
-  );
+  /* Soft BOS: flat surfaces — no Electric header/hero gradients or body glow */
+  --ssv1-header-grad: var(--bg-2);
+  --ssv1-hero-grad: var(--bg-2);
+  --ssv1-body-glow: transparent;
   color: var(--ssv1-text);
-  font-family: var(--font-sans, inherit);
+  font-family: var(--font-plex-sans, "IBM Plex Sans", inherit);
   display: flex;
   flex-direction: column;
   gap: 0;
@@ -67,12 +55,12 @@
 .ssv1-seg {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
-  gap: 8px;
+  gap: 2px;
   margin: 0 0 18px;
-  padding: 6px;
-  border-radius: var(--ssv1-radius);
-  background: var(--glass-1, var(--ssv1-card));
-  border: 1px solid var(--ssv1-border2);
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--bg-1);
+  border: 1px solid var(--border-hair);
   box-shadow: var(--shadow-soft);
 }
 
@@ -93,16 +81,16 @@
 }
 
 .ssv1-seg-item:hover {
-  background: var(--glass-hover);
+  background: transparent;
   color: var(--ssv1-text);
-  border-color: var(--ssv1-border2);
+  border-color: transparent;
 }
 
 .ssv1-seg-item.active {
-  background: var(--ssv1-tealfade);
-  border-color: var(--ssv1-border);
-  color: var(--ssv1-text);
-  box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.12);
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg-2));
+  border-color: transparent;
+  color: var(--accent-strong, var(--accent));
+  box-shadow: var(--shadow-soft);
 }
 
 .ssv1-seg-label {
@@ -133,10 +121,10 @@
   align-items: center;
   justify-content: center;
   border-radius: var(--radius-pill);
-  background: linear-gradient(135deg, var(--ssv1-teal2), var(--ssv1-teal));
-  color: var(--ssv1-on-accent);
+  background: var(--ssv1-teal);
+  color: #fff;
   font-size: 10px;
-  font-weight: 800;
+  font-weight: 650;
 }
 
 /* Legacy nav kept for any residual class use */
@@ -529,7 +517,7 @@
 
 .ssv1-progress-fill {
   height: 100%;
-  background: linear-gradient(90deg, var(--ssv1-teal2), var(--ssv1-teal));
+  background: var(--ssv1-teal);
   transition: width 0.4s ease;
   border-radius: 0 2px 2px 0;
 }
@@ -541,9 +529,7 @@
   scrollbar-width: thin;
   scrollbar-color: var(--ssv1-card) transparent;
   -webkit-overflow-scrolling: touch;
-  background:
-    var(--ssv1-body-glow),
-    var(--ssv1-surface);
+  background: var(--ssv1-surface);
 }
 
 .ssv1-step-head {
@@ -655,23 +641,23 @@
   right: 0;
   height: 2.5px;
   border-radius: 2px 2px 0 0;
-  background: linear-gradient(90deg, var(--ssv1-teal2), var(--ssv1-teal));
+  background: var(--ssv1-teal);
 }
 
 .ssv1-card[data-tone="green"]::before {
-  background: linear-gradient(90deg, #16a34a, #22c55e);
+  background: var(--success, #34B27B);
 }
 
 .ssv1-card[data-tone="amber"]::before {
-  background: linear-gradient(90deg, #d97706, #f5a623);
+  background: var(--warning, #E5A155);
 }
 
 .ssv1-card[data-tone="purple"]::before {
-  background: linear-gradient(90deg, #7c3aed, #a78bfa);
+  background: var(--accent-strong, var(--accent));
 }
 
 .ssv1-card[data-tone="red"]::before {
-  background: linear-gradient(90deg, #b91c1c, #ef4444);
+  background: var(--danger, #EE8B76);
 }
 
 .ssv1-card-label {
@@ -687,19 +673,19 @@
 }
 
 .ssv1-card[data-tone="green"] .ssv1-card-label {
-  color: #22c55e;
+  color: var(--success, #268F62);
 }
 
 .ssv1-card[data-tone="amber"] .ssv1-card-label {
-  color: #f5a623;
+  color: var(--warning, #B97A34);
 }
 
 .ssv1-card[data-tone="purple"] .ssv1-card-label {
-  color: #a78bfa;
+  color: var(--accent-strong, var(--accent));
 }
 
 .ssv1-card[data-tone="red"] .ssv1-card-label {
-  color: #ef4444;
+  color: var(--danger, #D4664F);
 }
 
 .ssv1-row {
@@ -986,23 +972,22 @@ html[data-scheme="dark"] .ssv1-field select {
 }
 
 .ssv1-btn-next {
-  background: linear-gradient(135deg, var(--ssv1-teal2), var(--ssv1-teal));
-  color: var(--ssv1-on-accent);
+  background: var(--ssv1-teal);
+  color: #fff;
   flex: 1;
+  box-shadow: var(--ssv1-shadow);
 }
 
 .ssv1-btn-next:hover {
-  opacity: 0.92;
+  background: color-mix(in srgb, var(--ssv1-teal) 88%, black 12%);
+  box-shadow: var(--ssv1-shadow-lift), 0 0 0 4px color-mix(in srgb, var(--ssv1-teal) 15%, transparent);
 }
 
 .ssv1-btn-submit {
-  background: linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--success) 55%, #0ea55a),
-    var(--success)
-  );
-  color: var(--on-accent, var(--bg-0));
+  background: var(--success, #34B27B);
+  color: #fff;
   flex: 1;
+  box-shadow: var(--ssv1-shadow);
 }
 
 .ssv1-btn-save {
