@@ -32,7 +32,7 @@ function initials(name: string | null | undefined, email: string | null | undefi
 /**
  * Minimized navigation: the page gets the full screen and a small floating launcher (ring, square or breathing
  * company logo — Business Profile → Brand & UI) stays on top. Click it for a command panel with every page and a
- * quick search; drag it anywhere. Ctrl/⌘ + / toggles the panel from the keyboard.
+ * quick search; drag it anywhere. Ctrl/⌘ + / toggles the panel; ⌘K opens the command palette.
  */
 export function NavOrb() {
   const router = useRouter();
@@ -215,7 +215,7 @@ export function NavOrb() {
                   }}
                 />
                 <kbd className="nx-kbd" aria-hidden>
-                  Ctrl /
+                  ⌘K
                 </kbd>
               </label>
 

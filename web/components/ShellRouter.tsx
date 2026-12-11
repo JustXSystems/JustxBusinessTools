@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { ConfigProvider } from "@/components/config/ConfigProvider";
+import { HostCommandPalette } from "@/components/command-palette/HostCommandPalette";
 import { OnPremUpdateGuard } from "@/components/onprem/OnPremUpdateGuard";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { isPublicHomePreview } from "@/lib/auth-access";
@@ -15,6 +16,15 @@ import {
   isOnPremDeployment,
   resolveEffectiveOnPremProduct,
 } from "@/lib/deployment-mode";
+
+function StandaloneShell({ children }: { children: ReactNode }) {
+  return (
+    <ConfigProvider>
+      <HostCommandPalette />
+      {children}
+    </ConfigProvider>
+  );
+}
 
 export function ShellRouter({ children }: { children: ReactNode }) {
   const pathname = usePathname();
@@ -110,13 +120,19 @@ export function ShellRouter({ children }: { children: ReactNode }) {
     pathname === "/bos" ||
     pathname.startsWith("/bos/") ||
     pathname === "/ims" ||
-    pathname.startsWith("/ims/") ||
+    pathname.startsWith("/ims/")
+  ) {
+    return wrapOnPrem(<ConfigProvider>{children}</ConfigProvider>);
+  }
+
+  // Standalone consumer apps — no operator chrome, but still get host ⌘K when signed in.
+  if (
     pathname === "/googlemaps2mappls" ||
     pathname.startsWith("/googlemaps2mappls/") ||
     pathname === "/pinway" ||
     pathname.startsWith("/pinway/")
   ) {
-    return wrapOnPrem(<ConfigProvider>{children}</ConfigProvider>);
+    return wrapOnPrem(<StandaloneShell>{children}</StandaloneShell>);
   }
 
   return wrapOnPrem(<AppShell>{children}</AppShell>);

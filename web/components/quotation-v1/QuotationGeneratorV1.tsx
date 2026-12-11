@@ -9,6 +9,7 @@ import { publicAssetUrl, withBasePath, absolutePublicAssetUrl } from "@/lib/base
 import { useAuth } from "@/components/auth/AuthProvider";
 import { SendToBos } from "@/components/bos-app/SendToBos";
 import { useLiveRefresh, invalidateAdminData, invalidateLiveData } from "@/hooks/useLiveRefresh";
+import { useToolTabSync } from "@/hooks/useToolTabSync";
 import {
   buildTerms,
   CATEGORIES,
@@ -182,7 +183,7 @@ function previewQuoteNo(
 
 export function QuotationGeneratorV1() {
   const { user } = useAuth();
-  const [route, setRoute] = useState<Route>("new");
+  const [route, setRoute] = useToolTabSync<Route>("quotationv1", "new");
   const [company, setCompany] = useState<CompanyProfileV1>({ ...DEFAULT_COMPANY });
   const [sendSettings, setSendSettings] = useState<BusinessProfileSendSettings>(() =>
     normalizeSendSettings(null),

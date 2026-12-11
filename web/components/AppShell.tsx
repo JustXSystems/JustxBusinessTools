@@ -13,6 +13,7 @@ import { SubscriptionProvider } from "@/components/subscription/SubscriptionProv
 import { SidebarLayoutProvider } from "@/components/layout/SidebarLayoutProvider";
 import { PageWidthApplier } from "@/components/layout/PageWidthApplier";
 import { OperatorLayoutChrome } from "@/components/layout/OperatorLayoutChrome";
+import { HostCommandPalette } from "@/components/command-palette/HostCommandPalette";
 import { OPERATOR_SIDEBAR_KEY } from "@/lib/sidebar-layout";
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -36,6 +37,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   <BottomNavigation />
                 </div>
               </OperatorLayoutChrome>
+              <HostCommandPalette />
             </SidebarLayoutProvider>
           </SubscriptionProvider>
         </LocaleProvider>

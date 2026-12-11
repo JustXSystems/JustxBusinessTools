@@ -152,6 +152,7 @@ export function useCommandHotkey(onTrigger: () => void) {
   }, [onTrigger]);
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.defaultPrevented) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         ref.current();

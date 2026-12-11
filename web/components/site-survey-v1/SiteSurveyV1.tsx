@@ -9,6 +9,7 @@ import { buildMailtoHref } from "@/lib/mailto";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { SendToBos } from "@/components/bos-app/SendToBos";
 import { useLiveRefresh, invalidateAdminData } from "@/hooks/useLiveRefresh";
+import { useToolTabSync } from "@/hooks/useToolTabSync";
 import {
   cardTone,
   computeLoadSummary,
@@ -618,7 +619,7 @@ function EstimateReport({ survey, company }: { survey: Survey; company: SurveyCo
 
 export function SiteSurveyV1() {
   const { user } = useAuth();
-  const [route, setRoute] = useState<Route>("new");
+  const [route, setRoute] = useToolTabSync<Route>("sitesurveyv1", "new");
   const [company, setCompany] = useState<SurveyCompanySnapshot>({ ...DEFAULT_COMPANY });
   const [sendSettings, setSendSettings] = useState<BusinessProfileSendSettings>(() => normalizeSendSettings(null));
   const [current, setCurrent] = useState<Survey>(() => newSurveyDraft());
