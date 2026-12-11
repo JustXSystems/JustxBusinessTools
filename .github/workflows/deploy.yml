@@ -237,9 +237,10 @@ jobs:
           ls -lh jbt-release.tgz
           test -f jbt-release.tgz.sha256
 
-      # Hostinger SSH sometimes drops the first dial from Actions (i/o timeout).
-      # Native scp + retries — do NOT wrap appleboy/scp in wretry (multiline
-      # DEPLOY_SSH_KEY breaks the nested YAML `with:` block).
+      # Hostinger SSH sometimes drops the first dial from Actions (i/o timeout),
+      # or SCP hangs after TCP connect with no progress. Native scp + hard
+      # per-attempt timeout + retries — do NOT wrap appleboy/scp in wretry
+      # (multiline DEPLOY_SSH_KEY breaks the nested YAML `with:` block).
       - name: Upload tarball to VPS
         if: ${{ env.DO_DEPLOY == 'true' }}
         env:
@@ -252,18 +253,43 @@ jobs:
           trap 'rm -f "$KEY"' EXIT
           printf '%s\n' "$DEPLOY_SSH_KEY" > "$KEY"
           chmod 600 "$KEY"
-          SSH_OPTS=(-o StrictHostKeyChecking=accept-new -o ConnectTimeout=60 -o ServerAliveInterval=15 -i "$KEY")
-          for i in 1 2 3; do
-            echo "==> SCP attempt $i/3 → ${DEPLOY_USER}@${DEPLOY_HOST}:/tmp/"
-            if scp "${SSH_OPTS[@]}" jbt-release.tgz jbt-release.tgz.sha256 \
-              "${DEPLOY_USER}@${DEPLOY_HOST}:/tmp/"; then
+          # ConnectTimeout alone is not enough — scp can hang mid-transfer.
+          # timeout(1) kills a stuck attempt; ServerAliveCountMax drops dead peers.
+          # ~30MB release: healthy path is usually <90s from Actions; 180s is the hang ceiling.
+          SSH_OPTS=(
+            -o StrictHostKeyChecking=accept-new
+            -o ConnectTimeout=20
+            -o ConnectionAttempts=1
+            -o ServerAliveInterval=10
+            -o ServerAliveCountMax=3
+            -i "$KEY"
+          )
+          echo "==> SSH preflight ${DEPLOY_USER}@${DEPLOY_HOST}"
+          if ! timeout 30 ssh "${SSH_OPTS[@]}" "${DEPLOY_USER}@${DEPLOY_HOST}" "echo preflight-ok && df -h /tmp | tail -1"; then
+            echo "::warning::SSH preflight failed; will still attempt SCP with retries"
+          fi
+          ls -lh jbt-release.tgz jbt-release.tgz.sha256
+          for i in 1 2 3 4 5; do
+            echo "==> SCP attempt $i/5 → ${DEPLOY_USER}@${DEPLOY_HOST}:/tmp/ (hard limit 180s)"
+            set +e
+            timeout --signal=KILL 180 scp "${SSH_OPTS[@]}" \
+              jbt-release.tgz jbt-release.tgz.sha256 \
+              "${DEPLOY_USER}@${DEPLOY_HOST}:/tmp/"
+            rc=$?
+            set -e
+            if [[ "$rc" -eq 0 ]]; then
               echo "SCP ok"
               exit 0
             fi
-            echo "SCP failed (attempt $i); sleeping 20s…"
-            sleep 20
+            if [[ "$rc" -eq 124 || "$rc" -eq 137 ]]; then
+              echo "SCP attempt $i timed out/killed (rc=$rc)"
+            else
+              echo "SCP attempt $i failed (rc=$rc)"
+            fi
+            echo "sleeping 15s before retry…"
+            sleep 15
           done
-          echo "SCP failed after 3 attempts"
+          echo "::error::SCP failed after 5 attempts (host may be unreachable or transfer hung)"
           exit 1
 
       - name: Apply release over SSH

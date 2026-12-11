@@ -471,6 +471,7 @@ DEPLOY_BRANCH=HEAD ./scripts/vps-deploy.sh
 | Actions: `DEPLOY_PATH` / apply fails | Path wrong or clone missing — fix Part 1.3 |
 | Actions: `server/.env missing` | Create `/var/www/jbt/server/.env` (Part 1.5) |
 | Actions: SCP / checksum fail | Re-run workflow; confirm both `.tgz` and `.sha256` uploaded |
+| Actions: SCP hangs until job timeout / cancelled on **Upload tarball to VPS** | OS UFW on this VPS allows `22/tcp` from Anywhere — usually **not** an IP allowlist miss. Check **Hostinger hPanel → VPS → Firewall** (panel firewall is separate from UFW; default-drop if enabled must allow TCP/22). GitHub-hosted runner IPs are dynamic (`https://api.github.com/meta` → `actions`); prefer keeping SSH open or use a pull-based deploy. Workflow kills each SCP attempt after **180s** and retries 5× — if all fail, fix VPS reachability rather than waiting for the 35m job timeout |
 | Actions: rsync `Permission denied` on `deploy/observability` | Release tarball omits `deploy/`; live sync must **preserve** it (`vps-release.sh` excludes `deploy/`). If an older script still deletes it: pull latest scripts, or `sudo chown -R deploy:deploy /var/www/jbt/deploy` |
 | Disk full / preflight | Free space under `/var/www` (need ~3× artifact size); prune `jbt-releases` / backups |
 | Health fail then auto-rollback | Read Actions log; fix app bug; previous live tree restored automatically |
