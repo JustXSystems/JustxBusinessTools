@@ -653,8 +653,8 @@ html:root[data-page-width] .qgv1-tab-panel { --pw-cap: 1200px; }
   padding: 16px;
   border-radius: 12px;
   background: var(--bg-2, #fff);
-  border: 1px solid var(--border-hair-strong, #e7e1d3);
-  box-shadow: var(--shadow-lift, 0 8px 24px rgba(15, 61, 62, 0.08));
+  border: 1px solid var(--border-hair-strong, #e5e8ec);
+  box-shadow: var(--shadow-lift, 0 3px 10px rgba(16, 24, 40, 0.11));
 }
 
 .preview-install-card strong {
@@ -665,7 +665,7 @@ html:root[data-page-width] .qgv1-tab-panel { --pw-cap: 1200px; }
 .preview-install-card p {
   margin: 4px 0 0;
   font-size: 12px;
-  color: var(--text-mid, #5a5750);
+  color: var(--text-mid, #667085);
 }
 
 .preview-install-icon {
@@ -1184,10 +1184,12 @@ body:has(.mobile-menu) .float-dock {
 }
 
 .doc-preview {
-  background: #fff;
-  color: #17213f;
+  color-scheme: light;
+  background: #ffffff;
+  color: #1b1f27;
   border-radius: var(--radius);
   padding: 26px;
+  border: 1px solid #e5e8ec;
   box-shadow: var(--shadow-lift);
 }
 
@@ -1216,7 +1218,7 @@ body:has(.mobile-menu) .float-dock {
 }
 
 .doc-preview .dp-title-bar {
-  background: var(--doc-accent-soft, #eef3ff);
+  background: var(--doc-accent-soft, #eaf0fe);
   color: var(--doc-accent, var(--blue-500));
   text-align: center;
   padding: 8px;
@@ -1236,12 +1238,12 @@ body:has(.mobile-menu) .float-dock {
 
 .doc-preview th,
 .doc-preview td {
-  border: 1px solid #dbe3f5;
+  border: 1px solid #e5e8ec;
   padding: 6px 7px;
 }
 
 .doc-preview th {
-  background: var(--doc-accent-soft, #eef3ff);
+  background: var(--doc-accent-soft, #eaf0fe);
   color: var(--doc-accent, inherit);
   text-align: left;
 }
@@ -1254,7 +1256,7 @@ body:has(.mobile-menu) .float-dock {
 .doc-two-col {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  border: 1px solid #dbe3f5;
+  border: 1px solid #e5e8ec;
   border-radius: 6px;
   overflow: hidden;
   margin-top: 10px;
@@ -1266,7 +1268,7 @@ body:has(.mobile-menu) .float-dock {
 }
 
 .doc-two-col > div:first-child {
-  border-right: 1px solid #dbe3f5;
+  border-right: 1px solid #e5e8ec;
 }
 
 .modal-lines {
@@ -3422,15 +3424,15 @@ body:has(.mobile-menu) .float-dock {
   width: 88px;
   height: 50px;
   padding: 6px;
-  background: #fbf9f4;
-  border: 1px solid var(--border-hair);
+  background: #f5f6f8;
+  border: 1px solid #e5e8ec;
   border-radius: 6px;
 }
 
 .doc-footer-thumb i {
   display: block;
   border-radius: 2px;
-  background: #d9d3c4;
+  background: #d0d5dd;
 }
 
 .doc-footer-thumb i:nth-child(1) {
@@ -3458,7 +3460,7 @@ body:has(.mobile-menu) .float-dock {
   grid-column: 2 / 4;
   background: linear-gradient(
     to bottom,
-    #d9d3c4 0 50%,
+    #d0d5dd 0 50%,
     transparent 50% 68%,
     color-mix(in srgb, var(--accent) 60%, #fff) 68%
   );

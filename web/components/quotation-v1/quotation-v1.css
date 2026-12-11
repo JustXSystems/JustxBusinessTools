@@ -1742,32 +1742,33 @@ html[data-scheme="dark"] .qgv1-cat {
   padding: 12px;
 }
 
-/* Print / PDF sheet — keep light paper for documents.
+/* Print / PDF sheet — always soft-BOS light paper (matches invoice / BOM docs).
    --q-teal-800 is overridden inline from Business Profile documentAccentColor. */
 .qgv1-sheet {
   --q-teal-800: #0f3d3e;
-  --q-amber: #f2a93b;
-  --q-paper: #fbf9f4;
-  --q-line: #e7e1d3;
-  --q-soft: #5a5750;
-  background: #fff;
+  --q-amber: #e5a155;
+  --q-paper: #f5f6f8;
+  --q-line: #e5e8ec;
+  --q-soft: #667085;
+  color-scheme: light;
+  background: #ffffff;
   width: 794px;
   max-width: 100%;
   margin: 0 auto;
   padding: 36px 34px;
   border: 1px solid var(--q-line);
   position: relative;
-  color: #1b1b1b;
+  color: #1b1f27;
   font-size: 12px;
 }
 
 /* Business Profile documentTextTone = "dark": secondary text near-black for on-screen readability. */
 .qgv1-sheet[data-text-tone="dark"] {
-  --q-soft: #1b1b1b;
+  --q-soft: #1b1f27;
 }
 
 .qgv1-sheet[data-text-tone="dark"] .qgv1-qs-foot {
-  color: #3a3a3a;
+  color: #3a3f4a;
 }
 
 .qgv1-stamp {
@@ -1997,7 +1998,7 @@ html[data-scheme="dark"] .qgv1-cat {
 .qgv1-qs-totals tr.grand td {
   font-weight: 700;
   font-size: 13px;
-  background: #fcf8ed;
+  background: var(--doc-accent-soft, #fafbfc);
   color: var(--q-teal-800);
   border-top: 2px solid var(--q-teal-800);
 }
@@ -2073,7 +2074,7 @@ html[data-scheme="dark"] .qgv1-cat {
 .qgv1-qs-contact-nm {
   font-size: 13px;
   font-weight: 700;
-  color: #1b1b1b;
+  color: #1b1f27;
   margin: 1px 0 2px;
 }
 
@@ -2092,7 +2093,7 @@ html[data-scheme="dark"] .qgv1-cat {
 .qgv1-qs-signer-nm {
   font-size: 12.5px;
   font-weight: 700;
-  color: #1b1b1b;
+  color: #1b1f27;
 }
 
 .qgv1-qs-signer-meta {
@@ -2115,7 +2116,7 @@ html[data-scheme="dark"] .qgv1-cat {
   border-left: 3px solid var(--q-teal-800);
   border-radius: 6px;
   padding: 7px 12px;
-  color: #1b1b1b;
+  color: #1b1f27;
 }
 
 .qgv1-qs-contact-strip .nm {
@@ -2125,7 +2126,7 @@ html[data-scheme="dark"] .qgv1-cat {
 .qgv1-qs-foot {
   text-align: center;
   font-size: 10.5px;
-  color: #a39d8c;
+  color: #98a2b3;
   margin-top: 26px;
   border-top: 1px solid var(--q-line);
   padding-top: 10px;
@@ -2311,7 +2312,7 @@ html[data-scheme="light"] .qgv1-root select option {
 }
 
 .qgv1-sheet .pbm-line {
-  border-top: 2px dashed #b8761a;
+  border-top: 2px dashed #b97a34;
   position: relative;
 }
 
@@ -2320,7 +2321,7 @@ html[data-scheme="light"] .qgv1-root select option {
   top: -11px;
   left: 50%;
   transform: translateX(-50%);
-  background: #b8761a;
+  background: #b97a34;
   color: #fff;
   font-size: 10px;
   font-weight: 700;
@@ -2332,12 +2333,12 @@ html[data-scheme="light"] .qgv1-root select option {
 
 .qgv1-sheet .pbm-continued-header {
   margin-top: 6px;
-  background: #fff8ec;
-  border: 1px dashed #b8761a;
+  background: #fdf1e3;
+  border: 1px dashed #b97a34;
   border-radius: 6px;
   padding: 6px 10px;
   font-size: 10.5px;
-  color: #7a5a20;
+  color: #b97a34;
   line-height: 1.5;
 }
 

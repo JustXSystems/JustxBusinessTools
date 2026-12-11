@@ -431,6 +431,12 @@ export async function buildQuotationPdf(
     useCORS: true,
     backgroundColor: "#ffffff",
     ignoreElements: (el) => Boolean(el.classList?.contains("page-break-marker")),
+    onclone: (_doc, cloned) => {
+      // Keep PDF capture on soft-BOS light paper even when the app chrome is dark.
+      cloned.style.colorScheme = "light";
+      cloned.style.backgroundColor = "#ffffff";
+      cloned.style.color = "#1b1f27";
+    },
   });
 
   const pdf = new jsPDF("p", "pt", "a4");
@@ -502,11 +508,12 @@ export async function buildQuotationPdf(
     if (i > 0) {
       pdf.setFont("helvetica", "bold");
       pdf.setFontSize(8.5);
-      pdf.setTextColor(120, 88, 28);
+      // Soft BOS light muted / amber-600 (matches live preview continuation chrome)
+      pdf.setTextColor(185, 122, 52);
       pdf.text(`Continued from page ${i}`, pageWidth / 2, marginTop + 11, { align: "center" });
       pdf.setFont("helvetica", "normal");
       pdf.setFontSize(7.5);
-      pdf.setTextColor(110, 105, 95);
+      pdf.setTextColor(102, 112, 133);
       const headerLine = `Quotation No: ${q.quoteNo || "(unsaved)"}   •   Date: ${fmtDate(q.date)}   •   Page ${i + 1} of ${pagesNeeded}   •   For: ${forLabel}`;
       pdf.text(pdfSafeText(headerLine), pageWidth / 2, marginTop + 22, { align: "center" });
     }
@@ -532,12 +539,12 @@ export async function buildQuotationPdf(
     );
     for (let i = 1; i <= pagesNeeded; i++) {
       pdf.setPage(i);
-      pdf.setDrawColor(220, 220, 220);
+      pdf.setDrawColor(229, 232, 236);
       pdf.setLineWidth(0.5);
       pdf.line(marginX, pageHeight - marginBottom + 4, pageWidth - marginX, pageHeight - marginBottom + 4);
       pdf.setFont("helvetica", "normal");
       pdf.setFontSize(7.5);
-      pdf.setTextColor(90, 87, 80);
+      pdf.setTextColor(102, 112, 133);
       pdf.text(label, marginX, pageHeight - marginBottom + 12);
       pdf.text(`Page ${i} of ${pagesNeeded}`, pageWidth - marginX, pageHeight - marginBottom + 12, {
         align: "right",
@@ -545,7 +552,7 @@ export async function buildQuotationPdf(
       if (i < pagesNeeded) {
         pdf.setFont("helvetica", "bolditalic");
         pdf.setFontSize(7);
-        pdf.setTextColor(120, 88, 28);
+        pdf.setTextColor(185, 122, 52);
         pdf.text("Continued on next page >>", pageWidth / 2, pageHeight - marginBottom + 19, {
           align: "center",
         });
