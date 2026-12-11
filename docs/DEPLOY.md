@@ -471,7 +471,7 @@ DEPLOY_BRANCH=HEAD ./scripts/vps-deploy.sh
 | Actions: `DEPLOY_PATH` / apply fails | Path wrong or clone missing — fix Part 1.3 |
 | Actions: `server/.env missing` | Create `/var/www/jbt/server/.env` (Part 1.5) |
 | Actions: SCP / checksum fail | Re-run workflow; confirm both `.tgz` and `.sha256` uploaded |
-| Actions: Upload hangs / times out while SSH preflight is ok | SSH push from GitHub-hosted runners → Hostinger crawls (~20–30 KB/s). Deploy **publishes a workflow artifact** then the VPS **pulls over HTTPS** from `api.github.com` (fast outbound). If pull fails: confirm VPS `curl` can reach GitHub, job has `actions: write`, and `/tmp` is clean of stale `jbt-release*` partials |
+| Actions: Upload/pull hangs while SSH preflight is ok | SSH push and **Actions artifact** CDN both crawl from this Hostinger VPS (~20–50 KB/s). **GitHub Release assets** are fast (~3 MB/s). Deploy publishes an ephemeral prerelease `jbt-deploy-<sha>`, VPS curls those files, then CI deletes the release. If pull fails: confirm VPS can `curl` `https://github.com/.../releases/download/...`, job has `contents: write`, and `/tmp/jbt-release*` is clean |
 | Actions: rsync `Permission denied` on `deploy/observability` | Release tarball omits `deploy/`; live sync must **preserve** it (`vps-release.sh` excludes `deploy/`). If an older script still deletes it: pull latest scripts, or `sudo chown -R deploy:deploy /var/www/jbt/deploy` |
 | Disk full / preflight | Free space under `/var/www` (need ~3× artifact size); prune `jbt-releases` / backups |
 | Health fail then auto-rollback | Read Actions log; fix app bug; previous live tree restored automatically |

@@ -88,7 +88,7 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: read
+  contents: write
   actions: write
 
 env:
@@ -100,7 +100,7 @@ env:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 45
     env:
       # On push, workflow inputs are empty — `inputs.x != false` wrongly becomes false.
       # Treat push (and any non-dispatch event) as "use defaults": migrate + health + rollback ON.
@@ -237,33 +237,45 @@ jobs:
           ls -lh jbt-release.tgz
           test -f jbt-release.tgz.sha256
 
-      # Actions→Hostinger SSH push crawls (~20–30 KB/s); a 31MB tarball needs ~20+ min
-      # and often dies mid-transfer. Publish as a workflow artifact, then have the VPS
-      # pull over HTTPS from api.github.com (outbound from Hostinger is fast).
-      - name: Publish release artifact
+      # Hostinger↔Actions-artifact CDN crawls (~50 KB/s). GitHub Release asset CDN is
+      # fine from this VPS (~3 MB/s). Publish a short-lived prerelease, VPS curls it,
+      # then delete the release/tag.
+      - name: Publish deploy release assets
         if: ${{ env.DO_DEPLOY == 'true' }}
-        id: release_artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: jbt-release-${{ github.sha }}
-          path: |
-            jbt-release.tgz
-            jbt-release.tgz.sha256
-          retention-days: 1
-          if-no-files-found: error
+        id: deploy_release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="jbt-deploy-${GITHUB_SHA}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "$TAG" \
+            jbt-release.tgz \
+            jbt-release.tgz.sha256 \
+            --title "JBT deploy ${GITHUB_SHA:0:12}" \
+            --notes "Ephemeral CI deploy artifact for ${GITHUB_SHA}. Safe to delete." \
+            --prerelease \
+            --latest=false
+          echo "==> published release ${TAG}"
 
-      - name: Pull artifact onto VPS
+      - name: Pull release assets onto VPS
         if: ${{ env.DO_DEPLOY == 'true' }}
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           GH_TOKEN: ${{ github.token }}
-          ARTIFACT_ID: ${{ steps.release_artifact.outputs.artifact-id }}
+          RELEASE_TAG: ${{ steps.deploy_release.outputs.tag }}
         run: |
           set -euo pipefail
           KEY="$(mktemp)"
-          trap 'rm -f "$KEY"' EXIT
+          cleanup() {
+            rm -f "$KEY"
+            # Always try to drop the ephemeral release (even if pull fails).
+            gh release delete "$RELEASE_TAG" --yes --cleanup-tag 2>/dev/null || true
+          }
+          trap cleanup EXIT
           printf '%s\n' "$DEPLOY_SSH_KEY" > "$KEY"
           chmod 600 "$KEY"
           SSH_OPTS=(
@@ -279,31 +291,34 @@ jobs:
           REMOTE="${DEPLOY_USER}@${DEPLOY_HOST}"
           EXPECTED="$(wc -c < jbt-release.tgz | tr -d ' ')"
           EXPECTED_SUM="$(wc -c < jbt-release.tgz.sha256 | tr -d ' ')"
-          test -n "${ARTIFACT_ID}"
-          echo "==> artifact-id=${ARTIFACT_ID} tgz=${EXPECTED}B sum=${EXPECTED_SUM}B"
+          test -n "${RELEASE_TAG}"
+          echo "==> tag=${RELEASE_TAG} tgz=${EXPECTED}B sum=${EXPECTED_SUM}B"
           echo "==> SSH preflight ${REMOTE}"
-          timeout 30 ssh "${SSH_OPTS[@]}" "$REMOTE" "echo preflight-ok && command -v curl && command -v unzip && df -h /tmp | tail -1"
-          # Pass token only for this remote command; wipe zip after extract.
+          timeout 30 ssh "${SSH_OPTS[@]}" "$REMOTE" "echo preflight-ok && command -v curl && df -h /tmp | tail -1"
+          # Release CDN (not Actions artifacts). Auth header required for private repos.
           # shellcheck disable=SC2029
           timeout 180 ssh "${SSH_OPTS[@]}" "$REMOTE" \
             "set -euo pipefail
              export GH_TOKEN=$(printf '%q' "$GH_TOKEN")
-             ARTIFACT_ID=$(printf '%q' "$ARTIFACT_ID")
              REPO=$(printf '%q' "${{ github.repository }}")
+             TAG=$(printf '%q' "$RELEASE_TAG")
              EXPECTED=$(printf '%q' "$EXPECTED")
              EXPECTED_SUM=$(printf '%q' "$EXPECTED_SUM")
              rm -f /tmp/jbt-release.tgz /tmp/jbt-release.tgz.sha256 /tmp/jbt-release-art.zip /tmp/jbt-release.*.partial
-             echo \"==> curling artifact \${ARTIFACT_ID} from api.github.com\"
+             base=\"https://github.com/\${REPO}/releases/download/\${TAG}\"
+             echo \"==> curling \${base}/jbt-release.tgz\"
              curl -fL --retry 3 --retry-delay 5 --connect-timeout 30 --max-time 120 \
                -H \"Authorization: Bearer \${GH_TOKEN}\" \
-               -H \"Accept: application/vnd.github+json\" \
-               -H \"X-GitHub-Api-Version: 2022-11-28\" \
-               \"https://api.github.com/repos/\${REPO}/actions/artifacts/\${ARTIFACT_ID}/zip\" \
-               -o /tmp/jbt-release-art.zip
-             unzip -o -q /tmp/jbt-release-art.zip -d /tmp
-             rm -f /tmp/jbt-release-art.zip
-             test -f /tmp/jbt-release.tgz
-             test -f /tmp/jbt-release.tgz.sha256
+               -H \"Accept: application/octet-stream\" \
+               -C - \
+               -o /tmp/jbt-release.tgz \
+               \"\${base}/jbt-release.tgz\"
+             curl -fL --retry 3 --retry-delay 5 --connect-timeout 30 --max-time 60 \
+               -H \"Authorization: Bearer \${GH_TOKEN}\" \
+               -H \"Accept: application/octet-stream\" \
+               -C - \
+               -o /tmp/jbt-release.tgz.sha256 \
+               \"\${base}/jbt-release.tgz.sha256\"
              GOT=\$(wc -c < /tmp/jbt-release.tgz | tr -d ' ')
              GOT_SUM=\$(wc -c < /tmp/jbt-release.tgz.sha256 | tr -d ' ')
              echo \"==> got tgz=\${GOT}B sum=\${GOT_SUM}B\"
