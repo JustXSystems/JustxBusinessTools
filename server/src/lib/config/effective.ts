@@ -88,7 +88,7 @@ export async function getEffectiveConfig(): Promise<{
   configVersion: number;
   tools: Array<{ id: string; toolType: string; definition: Record<string, unknown> }>;
   catalog: OrgCatalogTool[];
-  theme: Record<string, string> | null;
+  theme: Record<string, string>;
   themeSource: "profile" | "organization";
   themePreset: string | null;
   clockDisplay: ClockDisplaySettings;

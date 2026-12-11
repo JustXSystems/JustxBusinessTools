@@ -9,8 +9,8 @@ import type { ExperienceSaveHandle } from "@/components/admin/experience-save";
 import {
   applyThemeTokens,
   buildThemeExport,
-  JUSTX_ELECTRIC,
-  JUSTX_LIGHT,
+  JUSTX_BOS_DARK,
+  JUSTX_BOS_LIGHT,
   parseThemeImport,
   type ThemeTokens,
 } from "@/lib/theme";
@@ -37,8 +37,8 @@ export const ThemeStudioPanel = forwardRef<ExperienceSaveHandle>(function ThemeS
   const [themes, setThemes] = useState<Theme[]>([]);
   const [presets, setPresets] = useState<Preset[]>([]);
   const [organizationId, setOrganizationId] = useState<number | null>(null);
-  const [draft, setDraft] = useState<ThemeTokens>({ ...JUSTX_ELECTRIC });
-  const [name, setName] = useState("Justxsystems Electric");
+  const [draft, setDraft] = useState<ThemeTokens>({ ...JUSTX_BOS_LIGHT });
+  const [name, setName] = useState("Justxsystems BOS (Light)");
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
   const [previewFrame, setPreviewFrame] = useState<PreviewFrame>("home");
@@ -50,7 +50,7 @@ export const ThemeStudioPanel = forwardRef<ExperienceSaveHandle>(function ThemeS
     setPresets(data.presets);
     const active = data.themes.find((t) => t.isActive);
     if (active?.tokens) {
-      setDraft({ ...JUSTX_ELECTRIC, ...active.tokens });
+      setDraft({ ...JUSTX_BOS_LIGHT, ...active.tokens, pack: "bos" });
       setName(active.name);
       applyThemeTokens(active.tokens);
     }
@@ -62,7 +62,7 @@ export const ThemeStudioPanel = forwardRef<ExperienceSaveHandle>(function ThemeS
   }, [organizationId]);
 
   function selectPreset(p: Preset) {
-    setDraft({ ...JUSTX_ELECTRIC, ...p.tokens });
+    setDraft({ ...JUSTX_BOS_LIGHT, ...p.tokens, pack: "bos" });
     setName(p.name);
     applyThemeTokens(p.tokens);
   }
@@ -275,36 +275,32 @@ export const ThemeStudioPanel = forwardRef<ExperienceSaveHandle>(function ThemeS
                 value={draft.scheme === "light" ? "light" : "dark"}
                 onChange={(e) => {
                   const scheme = e.target.value === "light" ? "light" : "dark";
-                  const base = scheme === "light" ? JUSTX_LIGHT : JUSTX_ELECTRIC;
+                  const base = scheme === "light" ? JUSTX_BOS_LIGHT : JUSTX_BOS_DARK;
                   updateDraft({
-                    ...draft,
+                    ...base,
                     scheme,
-                    bg0: base.bg0,
-                    bg1: base.bg1,
-                    bg2: base.bg2,
-                    accent: scheme === draft.scheme ? draft.accent : base.accent,
-                    teal: scheme === draft.scheme ? draft.teal : base.teal,
-                    accentStrong: scheme === draft.scheme ? draft.accentStrong : base.accentStrong,
+                    pack: "bos",
                   });
+                  setName(scheme === "light" ? "Justxsystems BOS (Light)" : "Justxsystems BOS (Dark)");
                 }}
               >
-                <option value="dark">Dark</option>
                 <option value="light">Light</option>
+                <option value="dark">Dark</option>
               </SelectField>
               <TextField label="Theme name" value={name} onChange={(e) => setName(e.target.value)} />
             </FormGrid>
             <div className="admin-cc-actions" style={{ justifyContent: "flex-start" }}>
               <Button
                 variant="secondary"
-                onClick={() => selectPreset({ name: "Justxsystems Electric", tokens: JUSTX_ELECTRIC })}
+                onClick={() => selectPreset({ name: "Justxsystems BOS (Light)", tokens: JUSTX_BOS_LIGHT })}
               >
-                Reset Justxsystems Electric
+                Soft BOS Light
               </Button>
               <Button
                 variant="secondary"
-                onClick={() => selectPreset({ name: "Justxsystems Light", tokens: JUSTX_LIGHT })}
+                onClick={() => selectPreset({ name: "Justxsystems BOS (Dark)", tokens: JUSTX_BOS_DARK })}
               >
-                Justxsystems Light
+                Soft BOS Dark
               </Button>
               <Button variant="ghost" onClick={exportTheme}>
                 Export JSON

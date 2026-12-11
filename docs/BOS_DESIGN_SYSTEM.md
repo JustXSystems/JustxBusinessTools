@@ -1,25 +1,39 @@
 # Justxsystems BOS Design System
 
-The company-standard UI/UX system, implemented from `Justxsystems_BOS_Design.html` as a reusable React kit plus a live reference tool (**Justxsystems BOS Design**, `/tools/bosdesign`).
+Soft BOS light/dark is the **sole shipping theme** for all of JBT and every
+tool. Source of truth: `Justxsystems_Core_Design_System.html`.
 
-The working application built on this system, **Justxsystems BOS** (`/tools/bos` and `/bos`), is documented in [BOS_APP.md](BOS_APP.md).
+Quiet, macOS-adjacent calm: opaque surfaces, soft shadows (not glass),
+low-saturation blue accents, IBM Plex, generous rounding. Pastels are
+decorative only (never status or actions). Status uses blue / emerald /
+amber / coral only.
+
+The working application **Justxsystems BOS** (`/tools/bos` and `/bos`) is
+documented in [BOS_APP.md](BOS_APP.md). Live reference: **Justxsystems BOS
+Design** (`/tools/bosdesign`).
 
 | Layer | Location | Purpose |
 |------|----------|---------|
-| Tokens | `web/components/bos/tokens.ts` | Single source of truth for colour, type, radius, spacing and motion (light + dark) |
-| Styles | `web/components/bos/styles/bos.*.css` | Scoped CSS: `tokens` → `components` → `patterns` |
+| Platform pack | `web/styles/bos-pack.css` + `variables.css` | Host chrome + shared `.btn`/`.panel`/nav/forms for every non-kit tool |
+| Tokens | `web/components/bos/tokens.ts` | Kit colour, type, radius, spacing, motion (light + dark) |
+| Styles | `web/components/bos/styles/bos.*.css` | Scoped kit CSS: `tokens` → `components` → `patterns` |
 | Kit | `web/components/bos/` (`index.ts`) | Primitives, overlays, charts and page patterns |
-| Pure logic | `web/lib/bos/` | Invoice math, month grid, chart geometry, theme resolution, clock (unit-tested) |
+| Pure logic | `web/lib/bos/` | Invoice math, month grid, chart geometry, theme resolution, clock |
 | Module engine | `web/components/bos-design/modules/` | Declarative `ModuleSpec` → full module workspace |
 | Reference tool | `web/components/bos-design/` | Design System, Launch & Login, HR, Invoice and Finance samples |
 
-## Isolation contract (why live customers are unaffected)
+## Platform rule (entire JBT)
 
-1. **Opt-in boundary.** Nothing is styled unless it sits inside `<BosRoot>`, which renders `<div class="bos" data-bos-theme="light|dark">`. `BosRoot` is the only file that imports the BOS CSS.
-2. **Scoped selectors.** Every rule starts with `.bos` (or `body.bos-printing` for print). Tokens are `--bos-*`, classes `bos-*`. `web/lib/bos/tokens-sync.test.ts` fails the build if a selector escapes the scope or if CSS and `tokens.ts` drift apart.
-3. **Lazy loading.** The reference tool is loaded with `next/dynamic` (`ssr: false`) from `ToolView`, so no BOS JS/CSS ships on other routes.
-4. **Hidden by default.** `bosdesign` is in `OPT_IN_TOOL_IDS` (`web/config/tools.config.ts`). It never appears on home, in the home-tool picker or in registration defaults. The server seeds its catalog row with `available = 0`; it shows on home only after an admin enables it.
-5. **No writes.** The reference tool uses sample data only — no API calls, no SKU, subscription-exempt.
+1. `applyThemeTokens()` always sets `data-pack="bos"` and maps surfaces to opaque soft BOS tokens.
+2. Presets are only **Justxsystems BOS (Light)** and **(Dark)**; legacy Electric/IMS names alias to these.
+3. Kit tools always resolve to the soft BOS skin (`resolveBosSkin` → `"bos"`).
+4. Primary actions are solid `--bos-blue-btn`; destructive is coral outline (not filled red).
+
+## Kit isolation
+
+1. Kit CSS only applies inside `<BosRoot>` (`class="bos" data-bos-theme="light|dark"`).
+2. Every kit rule starts with `.bos`; tokens are `--bos-*`. `lib/bos/tokens-sync.test.ts` enforces scope + token sync.
+3. The reference tool (`bosdesign`) is opt-in and sample-data only.
 
 ### Enabling the tool for an org
 

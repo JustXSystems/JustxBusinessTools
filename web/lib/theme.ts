@@ -25,6 +25,7 @@ export type ThemeExportPayload = {
   tokens: ThemeTokens;
 };
 
+/** @deprecated Soft BOS is the sole theme. Kept for alias / import tests; applyThemeTokens forces pack=bos. */
 export const JUSTX_ELECTRIC: ThemeTokens = {
   accent: "#00dfff",
   teal: "#00dfff",
@@ -37,7 +38,7 @@ export const JUSTX_ELECTRIC: ThemeTokens = {
   scheme: "dark",
 };
 
-/** Daytime companion to Justxsystems Electric — cool paper surfaces + deep cyan accent. */
+/** @deprecated Use JUSTX_BOS_LIGHT. */
 export const JUSTX_LIGHT: ThemeTokens = {
   accent: "#007a99",
   teal: "#0f766e",
@@ -82,13 +83,7 @@ export const JUSTX_BOS_DARK: ThemeTokens = {
   pack: "bos",
 };
 
-/**
- * Justxsystems IMS — the IMS master theme: periwinkle canvas, frosted-glass panels,
- * blue→cyan gradient actions with an indigo glow, 24px rounding, Inter.
- * The `ims` pack restyles every JBT tool (web/styles/ims-pack.css) and switches
- * kit-based tools (BOS, IMS-Dealer) to the IMS skin. Mirrors
- * server/src/lib/theme-presets.ts — keep in sync.
- */
+/** @deprecated Soft BOS only — IMS pack is retired. */
 export const JUSTX_IMS_LIGHT: ThemeTokens = {
   accent: "#4854EB",
   teal: "#32C7F6",
@@ -102,7 +97,7 @@ export const JUSTX_IMS_LIGHT: ThemeTokens = {
   pack: "ims",
 };
 
-/** Justxsystems IMS Dark — deep indigo night with the same gradient family. */
+/** @deprecated Soft BOS only — IMS pack is retired. */
 export const JUSTX_IMS_DARK: ThemeTokens = {
   accent: "#7B85FF",
   teal: "#45D3FF",
@@ -116,40 +111,52 @@ export const JUSTX_IMS_DARK: ThemeTokens = {
   pack: "ims",
 };
 
-export const DEFAULT_THEME_TOKENS: ThemeTokens = { ...JUSTX_ELECTRIC };
+/** Sole platform default — soft BOS light. */
+export const DEFAULT_THEME_TOKENS: ThemeTokens = { ...JUSTX_BOS_LIGHT };
 
 function schemeOf(tokens: Partial<ThemeTokens>): ColorScheme {
   return tokens.scheme === "light" ? "light" : "dark";
 }
 
+function bosBaseFor(scheme: ColorScheme): ThemeTokens {
+  return scheme === "light" ? JUSTX_BOS_LIGHT : JUSTX_BOS_DARK;
+}
+
+/** Soft BOS surfaces — opaque panels, no glass/frost. Maps onto legacy --glass-* names used by jbt.css. */
 function schemeSurfaceVars(scheme: ColorScheme): Record<string, string> {
   if (scheme === "light") {
     return {
-      "--text-hi": "rgba(12, 22, 38, 0.92)",
-      "--text-mid": "rgba(12, 22, 38, 0.62)",
-      "--text-low": "rgba(12, 22, 38, 0.42)",
-      "--glass-1": "rgba(255, 255, 255, 0.72)",
-      "--glass-2": "rgba(255, 255, 255, 0.88)",
-      "--glass-3": "rgba(255, 255, 255, 0.96)",
-      "--glass-hover": "rgba(0, 0, 0, 0.04)",
-      "--border-hair": "rgba(12, 22, 38, 0.1)",
-      "--border-hair-strong": "rgba(12, 22, 38, 0.18)",
-      "--shadow-soft": "0 10px 28px rgba(12, 22, 38, 0.08)",
-      "--shadow-lift": "0 16px 40px rgba(12, 22, 38, 0.12)",
+      "--text-hi": "#1B1F27",
+      "--text-mid": "#667085",
+      "--text-low": "#98A2B3",
+      "--glass-1": "#FFFFFF",
+      "--glass-2": "#FAFBFC",
+      "--glass-3": "#FFFFFF",
+      "--glass-hover": "#E6F7EF",
+      "--border-hair": "#E5E8EC",
+      "--border-hair-strong": "#EDEFF2",
+      "--shadow-soft": "0 1px 3px rgba(16,24,40,0.08), 0 1px 2px rgba(16,24,40,0.05)",
+      "--shadow-lift": "0 3px 10px rgba(16,24,40,0.11), 0 1px 3px rgba(16,24,40,0.06)",
+      "--success": "#34B27B",
+      "--warning": "#E5A155",
+      "--danger": "#EE8B76",
     };
   }
   return {
-    "--text-hi": "rgba(255, 255, 255, 0.94)",
-    "--text-mid": "rgba(235, 238, 250, 0.62)",
-    "--text-low": "rgba(235, 238, 250, 0.38)",
-    "--glass-1": "rgba(255, 255, 255, 0.04)",
-    "--glass-2": "rgba(255, 255, 255, 0.055)",
-    "--glass-3": "rgba(255, 255, 255, 0.08)",
-    "--glass-hover": "rgba(255, 255, 255, 0.08)",
-    "--border-hair": "rgba(255, 255, 255, 0.09)",
-    "--border-hair-strong": "rgba(255, 255, 255, 0.16)",
-    "--shadow-soft": "0 10px 28px rgba(0, 0, 0, 0.28)",
-    "--shadow-lift": "0 16px 40px rgba(0, 0, 0, 0.4)",
+    "--text-hi": "#F2F2F7",
+    "--text-mid": "#98989D",
+    "--text-low": "#6E6E73",
+    "--glass-1": "#2C2C2E",
+    "--glass-2": "#262628",
+    "--glass-3": "#2C2C2E",
+    "--glass-hover": "#343434",
+    "--border-hair": "#3A3A3D",
+    "--border-hair-strong": "#333335",
+    "--shadow-soft": "0 1px 3px rgba(0,0,0,0.35), 0 1px 2px rgba(0,0,0,0.25)",
+    "--shadow-lift": "0 4px 14px rgba(0,0,0,0.4)",
+    "--success": "#3DCB8F",
+    "--warning": "#F0B36B",
+    "--danger": "#FF9B85",
   };
 }
 
@@ -187,32 +194,17 @@ function darkenHex(hex: string, amount = 0.22): string {
   return `#${ch.map((c) => c.toString(16).padStart(2, "0")).join("")}`;
 }
 
-function lightenHex(hex: string, amount = 0.35): string {
-  const raw = hex.trim().replace("#", "");
-  const full =
-    raw.length === 3
-      ? raw
-          .split("")
-          .map((c) => c + c)
-          .join("")
-      : raw;
-  if (!/^[0-9a-fA-F]{6}$/.test(full)) return hex;
-  const n = Number.parseInt(full, 16);
-  const ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((c) =>
-    Math.max(0, Math.min(255, Math.round(c + (255 - c) * amount))),
-  );
-  return `#${ch.map((c) => c.toString(16).padStart(2, "0")).join("")}`;
-}
-
 /** CSS custom properties for scoped preview frames (does not touch :root). */
 export function themeTokensToCssVars(tokens: ThemeTokens): Record<string, string> {
-  const accent = tokens.accent?.trim() || JUSTX_ELECTRIC.accent;
-  const teal = tokens.teal?.trim() || accent;
-  const accentStrong = tokens.accentStrong?.trim() || darkenHex(accent, 0.18);
-  const rgb = hexToRgbChannels(accent) ?? "0, 223, 255";
-  const highlight = lightenHex(accent, 0.4);
-  const deep = accentStrong;
   const scheme = schemeOf(tokens);
+  const base = bosBaseFor(scheme);
+  const accent = tokens.accent?.trim() || base.accent;
+  const teal = tokens.teal?.trim() || accent;
+  const accentStrong = tokens.accentStrong?.trim() || base.accentStrong || darkenHex(accent, 0.18);
+  const rgb = hexToRgbChannels(accent) ?? hexToRgbChannels(base.accent) ?? "91, 141, 239";
+  const bg0 = tokens.bg0 || base.bg0;
+  const bg1 = tokens.bg1 || base.bg1;
+  const bg2 = tokens.bg2 || base.bg2;
   return {
     "--accent": accent,
     "--accent-rgb": rgb,
@@ -220,27 +212,29 @@ export function themeTokensToCssVars(tokens: ThemeTokens): Record<string, string
     "--teal": teal,
     "--blue-400": accent,
     "--blue-500": accentStrong,
-    "--bg-0": tokens.bg0 || (scheme === "light" ? JUSTX_LIGHT.bg0 : JUSTX_ELECTRIC.bg0),
-    "--bg-1": tokens.bg1 || (scheme === "light" ? JUSTX_LIGHT.bg1 : JUSTX_ELECTRIC.bg1),
-    "--bg-2": tokens.bg2 || (scheme === "light" ? JUSTX_LIGHT.bg2 : JUSTX_ELECTRIC.bg2),
-    "--navy-950": tokens.bg0 || (scheme === "light" ? JUSTX_LIGHT.bg0 : JUSTX_ELECTRIC.bg0),
-    "--radius": tokens.radius || JUSTX_ELECTRIC.radius,
-    "--font-sans": tokens.font || JUSTX_ELECTRIC.font,
-    "--grad": `linear-gradient(135deg, ${deep} 0%, ${accent} 55%, ${highlight} 100%)`,
-    "--grad-soft": `linear-gradient(135deg, rgba(${rgb}, 0.22) 0%, rgba(${rgb}, 0.1) 100%)`,
-    "--panel": tokens.bg1 || (scheme === "light" ? JUSTX_LIGHT.bg1 : JUSTX_ELECTRIC.bg1),
-    "--panel-elevated": tokens.bg2 || (scheme === "light" ? JUSTX_LIGHT.bg2 : JUSTX_ELECTRIC.bg2),
-    "--on-accent": tokens.bg0 || (scheme === "light" ? JUSTX_LIGHT.bg0 : JUSTX_ELECTRIC.bg0),
+    "--bg-0": bg0,
+    "--bg-1": bg1,
+    "--bg-2": bg2,
+    "--navy-950": bg0,
+    "--radius": tokens.radius || base.radius,
+    "--font-sans": tokens.font || base.font,
+    /* Soft BOS: primary actions are solid — keep --grad as solid fill for legacy rules */
+    "--grad": accentStrong,
+    "--grad-soft": `color-mix(in srgb, ${accent} 14%, transparent)`,
+    "--panel": bg1,
+    "--panel-elevated": bg2,
+    "--on-accent": "#FFFFFF",
     ...schemeSurfaceVars(scheme),
   };
 }
 
 export function buildThemeExport(name: string, tokens: ThemeTokens): ThemeExportPayload {
+  const scheme = schemeOf(tokens);
   return {
     version: 1,
     name: name.trim() || "Custom theme",
     exportedAt: new Date().toISOString(),
-    tokens: { ...JUSTX_ELECTRIC, ...tokens, scheme: schemeOf(tokens) },
+    tokens: { ...bosBaseFor(scheme), ...tokens, scheme, pack: "bos" },
   };
 }
 
@@ -260,7 +254,7 @@ export function parseThemeImport(raw: unknown): { name: string; tokens: ThemeTok
       ? (obj.tokens as Record<string, unknown>)
       : obj;
   const scheme: ColorScheme = tokensRaw.scheme === "light" ? "light" : "dark";
-  const base = scheme === "light" ? JUSTX_LIGHT : JUSTX_ELECTRIC;
+  const base = bosBaseFor(scheme);
   const tokens: ThemeTokens = {
     ...base,
     accent: String(tokensRaw.accent ?? base.accent),
@@ -272,27 +266,29 @@ export function parseThemeImport(raw: unknown): { name: string; tokens: ThemeTok
     font: String(tokensRaw.font ?? base.font),
     accentStrong: tokensRaw.accentStrong ? String(tokensRaw.accentStrong) : base.accentStrong,
     scheme,
-    pack: tokensRaw.pack ? String(tokensRaw.pack) : base.pack,
+    pack: "bos",
   };
   const name = String(obj.name ?? "Imported theme").trim() || "Imported theme";
   return { name, tokens };
 }
 
-/** Apply theme tokens to :root (and derived accent vars used across jbt.css). */
+/** Apply theme tokens to :root. Soft BOS is the only shipping pack — always forced. */
 export function applyThemeTokens(tokens: Partial<ThemeTokens> | null | undefined): void {
-  if (typeof document === "undefined" || !tokens) return;
+  if (typeof document === "undefined") return;
   const root = document.documentElement;
-  const scheme = schemeOf(tokens);
+  const scheme = schemeOf(tokens ?? JUSTX_BOS_LIGHT);
+  const base = bosBaseFor(scheme);
   const merged: ThemeTokens = {
-    ...(scheme === "light" ? JUSTX_LIGHT : JUSTX_ELECTRIC),
-    ...tokens,
+    ...base,
+    ...(tokens ?? {}),
     scheme,
-    pack: tokens.pack?.trim() || tokens.pack || (scheme === "light" ? JUSTX_LIGHT.pack : JUSTX_ELECTRIC.pack),
+    pack: "bos",
   };
 
   root.dataset.scheme = scheme;
   root.style.colorScheme = scheme;
-  root.dataset.pack = merged.pack?.trim() || "default";
+  root.dataset.pack = "bos";
+  root.dataset.theme = scheme;
 
   const vars = themeTokensToCssVars(merged);
   for (const [k, v] of Object.entries(vars)) {
@@ -304,7 +300,7 @@ export function applyThemeTokens(tokens: Partial<ThemeTokens> | null | undefined
   // Explicit aliases always mirror surfaces (even if themeTokens omitted them historically).
   root.style.setProperty("--panel", vars["--bg-1"] ?? merged.bg1);
   root.style.setProperty("--panel-elevated", vars["--bg-2"] ?? merged.bg2);
-  root.style.setProperty("--on-accent", vars["--bg-0"] ?? merged.bg0);
+  root.style.setProperty("--on-accent", "#FFFFFF");
 
   if (merged.font) {
     root.style.setProperty("--font-sans", merged.font);

@@ -661,7 +661,7 @@ class ShellBoundary extends Component<{ children: ReactNode }, { error: Error | 
 }
 
 /**
- * Justxsystems IMS — Dealer. Always renders with the IMS skin (glass, gradients, Inter),
+ * Justxsystems IMS — Dealer. Soft BOS skin (sole platform theme); legacy skin="ims" is ignored,
  * whatever theme pack the org uses, and follows the host's light / dark scheme.
  */
 export function ImsApp({ mode, onSignOut }: { mode: ImsAppMode; onSignOut?: () => void }) {

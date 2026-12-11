@@ -1,71 +1,13 @@
 import type { ThemeTokens } from "./theme";
-import {
-  JUSTX_BOS_DARK,
-  JUSTX_BOS_LIGHT,
-  JUSTX_ELECTRIC,
-  JUSTX_IMS_DARK,
-  JUSTX_IMS_LIGHT,
-  JUSTX_LIGHT,
-} from "./theme";
+import { JUSTX_BOS_DARK, JUSTX_BOS_LIGHT } from "./theme";
 
-/** Built-in theme presets — keep in sync with `server/src/lib/theme-presets.ts`. */
+/**
+ * Built-in theme presets — soft BOS light/dark only.
+ * Keep in sync with `server/src/lib/theme-presets.ts`.
+ */
 export const THEME_PRESETS: Array<{ name: string; tokens: ThemeTokens }> = [
-  { name: "Justxsystems Electric", tokens: JUSTX_ELECTRIC },
-  { name: "Justxsystems Light", tokens: JUSTX_LIGHT },
   { name: "Justxsystems BOS (Light)", tokens: JUSTX_BOS_LIGHT },
   { name: "Justxsystems BOS (Dark)", tokens: JUSTX_BOS_DARK },
-  { name: "Justxsystems IMS (Light)", tokens: JUSTX_IMS_LIGHT },
-  { name: "Justxsystems IMS (Dark)", tokens: JUSTX_IMS_DARK },
-  {
-    name: "Midnight Cyan",
-    tokens: {
-      accent: "#00dfff",
-      teal: "#2dd4bf",
-      accentStrong: "#00b8d4",
-      bg0: "#0a0b0f",
-      bg1: "#12141c",
-      bg2: "#1a1d28",
-      radius: "14px",
-      font: "system-ui",
-      scheme: "dark",
-    },
-  },
-  {
-    name: "Royal Indigo",
-    tokens: {
-      ...JUSTX_ELECTRIC,
-      accent: "#818cf8",
-      teal: "#a78bfa",
-      accentStrong: "#6366f1",
-      bg0: "#0b0a12",
-      bg1: "#151322",
-      bg2: "#1e1b2e",
-    },
-  },
-  {
-    name: "Emerald Ledger",
-    tokens: {
-      ...JUSTX_ELECTRIC,
-      accent: "#34d399",
-      teal: "#6ee7b7",
-      accentStrong: "#059669",
-      bg0: "#07110c",
-      bg1: "#0f1c16",
-      bg2: "#16261e",
-    },
-  },
-  {
-    name: "Sunset Gold",
-    tokens: {
-      ...JUSTX_ELECTRIC,
-      accent: "#fbbf24",
-      teal: "#fb923c",
-      accentStrong: "#d97706",
-      bg0: "#120d07",
-      bg1: "#1c150c",
-      bg2: "#2a1f12",
-    },
-  },
 ];
 
 /** Sentinel / empty → inherit Admin (organization) active theme. */
@@ -77,18 +19,29 @@ export function normalizeThemePreset(raw: unknown): string | null {
   return s.slice(0, 120);
 }
 
-/** Old preset labels still stored on profiles before migration 035. */
+/**
+ * Legacy / retired preset labels → soft BOS light or dark.
+ * Electric/IMS/custom palette names all map onto the sole shipping system.
+ */
 const THEME_PRESET_ALIASES: Record<string, string> = {
-  "JustXSystems Electric": "Justxsystems Electric",
-  "JustXSystems Light": "Justxsystems Light",
+  "JustXSystems Electric": "Justxsystems BOS (Dark)",
+  "Justxsystems Electric": "Justxsystems BOS (Dark)",
+  "JustXSystems Light": "Justxsystems BOS (Light)",
+  "Justxsystems Light": "Justxsystems BOS (Light)",
   "JustX BOS (Light)": "Justxsystems BOS (Light)",
   "JustX BOS (Dark)": "Justxsystems BOS (Dark)",
-  "JustX IMS (Light)": "Justxsystems IMS (Light)",
-  "JustX IMS (Dark)": "Justxsystems IMS (Dark)",
   "Justx BOS (Light)": "Justxsystems BOS (Light)",
   "Justx BOS (Dark)": "Justxsystems BOS (Dark)",
-  "Justx IMS (Light)": "Justxsystems IMS (Light)",
-  "Justx IMS (Dark)": "Justxsystems IMS (Dark)",
+  "JustX IMS (Light)": "Justxsystems BOS (Light)",
+  "JustX IMS (Dark)": "Justxsystems BOS (Dark)",
+  "Justx IMS (Light)": "Justxsystems BOS (Light)",
+  "Justx IMS (Dark)": "Justxsystems BOS (Dark)",
+  "Justxsystems IMS (Light)": "Justxsystems BOS (Light)",
+  "Justxsystems IMS (Dark)": "Justxsystems BOS (Dark)",
+  "Midnight Cyan": "Justxsystems BOS (Dark)",
+  "Royal Indigo": "Justxsystems BOS (Dark)",
+  "Emerald Ledger": "Justxsystems BOS (Dark)",
+  "Sunset Gold": "Justxsystems BOS (Dark)",
 };
 
 export function findThemePresetTokens(name: string | null | undefined): ThemeTokens | null {

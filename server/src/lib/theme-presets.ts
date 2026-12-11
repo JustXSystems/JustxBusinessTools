@@ -1,31 +1,10 @@
 import { pool } from "../db.js";
 import { jsonVal } from "./admin/approvals.js";
 
-/** Justxsystems Electric — deep royal blue surfaces + electric cyan (brand strip). */
-export const JUSTX_ELECTRIC = {
-  accent: "#00dfff",
-  teal: "#00dfff",
-  accentStrong: "#1a6fd4",
-  bg0: "#081018",
-  bg1: "#0c1829",
-  bg2: "#122440",
-  radius: "16px",
-  font: "system-ui",
-  scheme: "dark",
-};
-
-export const JUSTX_LIGHT = {
-  accent: "#007a99",
-  teal: "#0f766e",
-  accentStrong: "#1a6fd4",
-  bg0: "#eef3f8",
-  bg1: "#f7fafc",
-  bg2: "#ffffff",
-  radius: "16px",
-  font: "system-ui",
-  scheme: "light",
-};
-
+/**
+ * Soft BOS light/dark — the sole shipping theme for JBT and all tools.
+ * Keep in sync with `web/lib/theme.ts` / `web/lib/theme-presets.ts`.
+ */
 export const JUSTX_BOS_LIGHT = {
   accent: "#5B8DEF",
   teal: "#34B27B",
@@ -52,92 +31,12 @@ export const JUSTX_BOS_DARK = {
   pack: "bos",
 };
 
-export const JUSTX_IMS_LIGHT = {
-  accent: "#4854EB",
-  teal: "#32C7F6",
-  accentStrong: "#3A46DE",
-  bg0: "#D6E1F8",
-  bg1: "#EFF4FD",
-  bg2: "#F7FBFE",
-  radius: "24px",
-  font: "var(--font-inter, 'Inter', system-ui)",
-  scheme: "light",
-  pack: "ims",
-};
+export const DEFAULT_THEME_TOKENS = { ...JUSTX_BOS_LIGHT };
 
-export const JUSTX_IMS_DARK = {
-  accent: "#7B85FF",
-  teal: "#45D3FF",
-  accentStrong: "#5E69F5",
-  bg0: "#0E1430",
-  bg1: "#161E40",
-  bg2: "#18204A",
-  radius: "24px",
-  font: "var(--font-inter, 'Inter', system-ui)",
-  scheme: "dark",
-  pack: "ims",
-};
-
-export const DEFAULT_THEME_TOKENS = { ...JUSTX_ELECTRIC };
-
-/** Built-in theme presets — keep in sync with `web/lib/theme-presets.ts`. */
+/** Built-in theme presets — soft BOS only. Keep in sync with `web/lib/theme-presets.ts`. */
 export const THEME_PRESETS = [
-  { name: "Justxsystems Electric", tokens: JUSTX_ELECTRIC },
-  { name: "Justxsystems Light", tokens: JUSTX_LIGHT },
   { name: "Justxsystems BOS (Light)", tokens: JUSTX_BOS_LIGHT },
   { name: "Justxsystems BOS (Dark)", tokens: JUSTX_BOS_DARK },
-  { name: "Justxsystems IMS (Light)", tokens: JUSTX_IMS_LIGHT },
-  { name: "Justxsystems IMS (Dark)", tokens: JUSTX_IMS_DARK },
-  {
-    name: "Midnight Cyan",
-    tokens: {
-      accent: "#00dfff",
-      teal: "#2dd4bf",
-      accentStrong: "#00b8d4",
-      bg0: "#0a0b0f",
-      bg1: "#12141c",
-      bg2: "#1a1d28",
-      radius: "14px",
-      font: "system-ui",
-      scheme: "dark",
-    },
-  },
-  {
-    name: "Royal Indigo",
-    tokens: {
-      ...DEFAULT_THEME_TOKENS,
-      accent: "#818cf8",
-      teal: "#a78bfa",
-      accentStrong: "#6366f1",
-      bg0: "#0b0a12",
-      bg1: "#151322",
-      bg2: "#1e1b2e",
-    },
-  },
-  {
-    name: "Emerald Ledger",
-    tokens: {
-      ...DEFAULT_THEME_TOKENS,
-      accent: "#34d399",
-      teal: "#6ee7b7",
-      accentStrong: "#059669",
-      bg0: "#07110c",
-      bg1: "#0f1c16",
-      bg2: "#16261e",
-    },
-  },
-  {
-    name: "Sunset Gold",
-    tokens: {
-      ...DEFAULT_THEME_TOKENS,
-      accent: "#fbbf24",
-      teal: "#fb923c",
-      accentStrong: "#d97706",
-      bg0: "#120d07",
-      bg1: "#1c150c",
-      bg2: "#2a1f12",
-    },
-  },
 ] as const;
 
 export type ThemeTokensRecord = Record<string, string>;
@@ -149,18 +48,26 @@ export function normalizeThemePreset(raw: unknown): string | null {
   return s.slice(0, 120);
 }
 
-/** Old preset labels still stored on profiles before migration 035. */
+/** Legacy / retired preset labels → soft BOS light or dark. */
 const THEME_PRESET_ALIASES: Record<string, string> = {
-  "JustXSystems Electric": "Justxsystems Electric",
-  "JustXSystems Light": "Justxsystems Light",
+  "JustXSystems Electric": "Justxsystems BOS (Dark)",
+  "Justxsystems Electric": "Justxsystems BOS (Dark)",
+  "JustXSystems Light": "Justxsystems BOS (Light)",
+  "Justxsystems Light": "Justxsystems BOS (Light)",
   "JustX BOS (Light)": "Justxsystems BOS (Light)",
   "JustX BOS (Dark)": "Justxsystems BOS (Dark)",
-  "JustX IMS (Light)": "Justxsystems IMS (Light)",
-  "JustX IMS (Dark)": "Justxsystems IMS (Dark)",
   "Justx BOS (Light)": "Justxsystems BOS (Light)",
   "Justx BOS (Dark)": "Justxsystems BOS (Dark)",
-  "Justx IMS (Light)": "Justxsystems IMS (Light)",
-  "Justx IMS (Dark)": "Justxsystems IMS (Dark)",
+  "JustX IMS (Light)": "Justxsystems BOS (Light)",
+  "JustX IMS (Dark)": "Justxsystems BOS (Dark)",
+  "Justx IMS (Light)": "Justxsystems BOS (Light)",
+  "Justx IMS (Dark)": "Justxsystems BOS (Dark)",
+  "Justxsystems IMS (Light)": "Justxsystems BOS (Light)",
+  "Justxsystems IMS (Dark)": "Justxsystems BOS (Dark)",
+  "Midnight Cyan": "Justxsystems BOS (Dark)",
+  "Royal Indigo": "Justxsystems BOS (Dark)",
+  "Emerald Ledger": "Justxsystems BOS (Dark)",
+  "Sunset Gold": "Justxsystems BOS (Dark)",
 };
 
 export function findPresetTokens(name: string): ThemeTokensRecord | null {
@@ -225,15 +132,23 @@ async function loadOrgThemeById(
   return (parsed ?? null) as ThemeTokensRecord | null;
 }
 
+function normalizeToBosPack(tokens: ThemeTokensRecord | null): ThemeTokensRecord {
+  if (!tokens) return { ...JUSTX_BOS_LIGHT };
+  const scheme = tokens.scheme === "dark" ? "dark" : "light";
+  const base = scheme === "dark" ? JUSTX_BOS_DARK : JUSTX_BOS_LIGHT;
+  return { ...base, ...tokens, scheme, pack: "bos" };
+}
+
 /**
  * Resolve UI theme for the active Business Profile.
  * Profile override (preset name or saved:{id}) always wins; otherwise Admin active theme.
+ * Soft BOS is always the fallback when nothing is configured.
  */
 export async function resolveEffectiveTheme(opts: {
   orgId: number;
   profileId: number;
 }): Promise<{
-  theme: ThemeTokensRecord | null;
+  theme: ThemeTokensRecord;
   themeSource: "profile" | "organization";
   themePreset: string | null;
 }> {
@@ -250,16 +165,20 @@ export async function resolveEffectiveTheme(opts: {
     if (savedId) {
       const tokens = await loadOrgThemeById(opts.orgId, savedId);
       if (tokens) {
-        return { theme: tokens, themeSource: "profile", themePreset };
+        return { theme: normalizeToBosPack(tokens), themeSource: "profile", themePreset };
       }
     } else {
       const tokens = findPresetTokens(themePreset);
       if (tokens) {
-        return { theme: tokens, themeSource: "profile", themePreset };
+        return { theme: normalizeToBosPack(tokens), themeSource: "profile", themePreset };
       }
     }
   }
 
   const orgTheme = await loadOrgActiveTheme(opts.orgId);
-  return { theme: orgTheme, themeSource: "organization", themePreset: null };
+  return {
+    theme: normalizeToBosPack(orgTheme),
+    themeSource: "organization",
+    themePreset: null,
+  };
 }

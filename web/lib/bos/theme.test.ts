@@ -6,10 +6,10 @@ describe("resolveInitialBosTheme", () => {
     expect(resolveInitialBosTheme({ stored: "dark", hostPack: "bos", hostScheme: "light" })).toBe("dark");
   });
 
-  it("follows the host scheme only when a kit pack (BOS or IMS) is active", () => {
+  it("follows the host scheme (soft BOS is always the pack)", () => {
     expect(resolveInitialBosTheme({ hostPack: "bos", hostScheme: "dark" })).toBe("dark");
     expect(resolveInitialBosTheme({ hostPack: "ims", hostScheme: "dark" })).toBe("dark");
-    expect(resolveInitialBosTheme({ hostPack: "classic", hostScheme: "dark" })).toBe("light");
+    expect(resolveInitialBosTheme({ hostPack: "classic", hostScheme: "dark" })).toBe("dark");
   });
 
   it("ignores garbage values and defaults to light", () => {
@@ -25,13 +25,10 @@ describe("resolveInitialBosTheme", () => {
 });
 
 describe("resolveBosSkin", () => {
-  it("honours an explicit skin over the host pack", () => {
-    expect(resolveBosSkin({ explicit: "ims", hostPack: "bos" })).toBe("ims");
+  it("always returns soft BOS — the only shipping skin", () => {
+    expect(resolveBosSkin({ explicit: "ims", hostPack: "bos" })).toBe("bos");
     expect(resolveBosSkin({ explicit: "bos", hostPack: "ims" })).toBe("bos");
-  });
-
-  it("follows the IMS pack, otherwise stays on the BOS skin", () => {
-    expect(resolveBosSkin({ hostPack: "ims" })).toBe("ims");
+    expect(resolveBosSkin({ hostPack: "ims" })).toBe("bos");
     expect(resolveBosSkin({ hostPack: "bos" })).toBe("bos");
     expect(resolveBosSkin({ hostPack: null })).toBe("bos");
     expect(resolveBosSkin({})).toBe("bos");

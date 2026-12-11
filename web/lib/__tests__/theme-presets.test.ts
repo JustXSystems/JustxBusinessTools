@@ -13,32 +13,37 @@ describe("theme presets", () => {
     expect(normalizeThemePreset("")).toBeNull();
     expect(normalizeThemePreset("default")).toBeNull();
     expect(normalizeThemePreset("__org_default__")).toBeNull();
-    expect(normalizeThemePreset("Justxsystems Electric")).toBe("Justxsystems Electric");
+    expect(normalizeThemePreset("Justxsystems BOS (Light)")).toBe("Justxsystems BOS (Light)");
   });
 
-  it("resolves built-in preset tokens", () => {
-    expect(THEME_PRESETS.length).toBeGreaterThan(3);
-    const tokens = findThemePresetTokens("Justxsystems BOS (Light)");
-    expect(tokens?.scheme).toBe("light");
-    expect(tokens?.pack).toBe("bos");
+  it("ships only soft BOS light and dark", () => {
+    expect(THEME_PRESETS.map((p) => p.name)).toEqual([
+      "Justxsystems BOS (Light)",
+      "Justxsystems BOS (Dark)",
+    ]);
+    const light = findThemePresetTokens("Justxsystems BOS (Light)");
+    const dark = findThemePresetTokens("Justxsystems BOS (Dark)");
+    expect(light).toMatchObject({ scheme: "light", pack: "bos", accent: "#5B8DEF" });
+    expect(dark).toMatchObject({ scheme: "dark", pack: "bos", accent: "#6E9BFF" });
   });
 
-  it("ships the IMS master theme in both schemes with the ims pack", () => {
-    const light = findThemePresetTokens("Justxsystems IMS (Light)");
-    const dark = findThemePresetTokens("Justxsystems IMS (Dark)");
-    expect(light).toMatchObject({ scheme: "light", pack: "ims", accent: "#4854EB", radius: "24px" });
-    expect(dark).toMatchObject({ scheme: "dark", pack: "ims" });
+  it("maps retired Electric / IMS / palette presets onto soft BOS", () => {
+    expect(findThemePresetTokens("Justxsystems Electric")?.pack).toBe("bos");
+    expect(findThemePresetTokens("Justxsystems Electric")?.scheme).toBe("dark");
+    expect(findThemePresetTokens("Justxsystems Light")?.scheme).toBe("light");
+    expect(findThemePresetTokens("Justxsystems IMS (Light)")?.pack).toBe("bos");
+    expect(findThemePresetTokens("Justxsystems IMS (Dark)")?.scheme).toBe("dark");
+    expect(findThemePresetTokens("Midnight Cyan")?.scheme).toBe("dark");
   });
 
   it("resolves legacy JustX* / Justx* preset aliases", () => {
-    expect(findThemePresetTokens("JustXSystems Electric")?.accent).toBeTruthy();
+    expect(findThemePresetTokens("JustXSystems Electric")?.pack).toBe("bos");
     expect(findThemePresetTokens("JustX BOS (Light)")?.pack).toBe("bos");
     expect(findThemePresetTokens("Justx BOS (Light)")?.pack).toBe("bos");
-    expect(findThemePresetTokens("Justx IMS (Dark)")?.pack).toBe("ims");
+    expect(findThemePresetTokens("Justx IMS (Dark)")?.scheme).toBe("dark");
   });
 
   it("matches the server preset list name-for-name and token-for-token", async () => {
-    // Server module reads the DB pool at import, so compare the source text.
     const { readFileSync } = await import("node:fs");
     const path = await import("node:path");
     const src = readFileSync(path.resolve(__dirname, "../../../server/src/lib/theme-presets.ts"), "utf8");
@@ -50,7 +55,7 @@ describe("theme presets", () => {
 
   it("parses saved org theme keys", () => {
     expect(parseSavedThemeId("saved:42")).toBe(42);
-    expect(parseSavedThemeId("Justxsystems Electric")).toBeNull();
+    expect(parseSavedThemeId("Justxsystems BOS (Light)")).toBeNull();
     expect(savedThemePresetKey(7)).toBe("saved:7");
   });
 });

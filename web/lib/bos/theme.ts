@@ -9,7 +9,7 @@ export function isBosTheme(value: unknown): value is BosTheme {
 /**
  * Initial BOS theme, in priority order:
  * 1. explicit user choice persisted for BOS surfaces,
- * 2. the host app scheme when the org runs the BOS theme pack (stay visually in sync),
+ * 2. the host app scheme (soft BOS is always the pack),
  * 3. light — the design system's default.
  */
 export function resolveInitialBosTheme(input: {
@@ -18,17 +18,16 @@ export function resolveInitialBosTheme(input: {
   hostPack?: string | null;
 }): BosTheme {
   if (isBosTheme(input.stored)) return input.stored;
-  if ((input.hostPack === "bos" || input.hostPack === "ims") && isBosTheme(input.hostScheme)) return input.hostScheme;
+  if (isBosTheme(input.hostScheme)) return input.hostScheme;
   return "light";
 }
 
 /**
- * Kit skin: an explicit `skin` prop wins; otherwise kit-based tools follow the
- * org's design pack, so applying the "Justxsystems IMS" preset reskins every one.
+ * Soft BOS is the only shipping skin. Explicit `skin="ims"` is ignored so
+ * every kit tool (BOS, IMS-Dealer, Admin) stays on the soft/calm system.
  */
-export function resolveBosSkin(input: { explicit?: BosSkin | null; hostPack?: string | null }): BosSkin {
-  if (isBosSkin(input.explicit)) return input.explicit;
-  return input.hostPack === "ims" ? "ims" : "bos";
+export function resolveBosSkin(_input: { explicit?: BosSkin | null; hostPack?: string | null }): BosSkin {
+  return "bos";
 }
 
 export function readStoredBosTheme(): string | null {

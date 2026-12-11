@@ -13,14 +13,12 @@ body {
   margin: 0;
   font-family: var(--font-sans, system-ui), -apple-system, BlinkMacSystemFont, "SF Pro Text",
     "Segoe UI Variable", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  background:
-    radial-gradient(900px 560px at 12% -8%, rgba(var(--accent-rgb), 0.1) 0%, transparent 60%),
-    radial-gradient(800px 520px at 108% 6%, rgba(var(--accent-rgb), 0.07) 0%, transparent 55%),
-    var(--bg-0);
+  /* Soft BOS: flat canvas — accent washes live only in retired packs */
+  background: var(--bg-0);
   color: var(--text-hi);
   min-height: 100vh;
   -webkit-font-smoothing: antialiased;
-  letter-spacing: -0.008em;
+  letter-spacing: -0.003em;
 }
 
 /*
@@ -55,13 +53,14 @@ textarea {
 /* Global select chrome — match host scheme so native <option> lists aren't OS-mismatched */
 select {
   background: var(--glass-2);
-  border: 1px solid rgba(var(--accent-rgb), 0.32);
+  border: 1px solid var(--border-hair);
   color: var(--text-hi);
-  font-weight: 600;
+  font-weight: 450;
   border-radius: var(--radius-sm);
   padding: 10px 14px;
   outline: none;
-  color-scheme: dark;
+  color-scheme: light;
+  box-shadow: var(--shadow-soft);
 }
 
 select option,
@@ -76,8 +75,8 @@ select optgroup {
 }
 
 select:focus {
-  box-shadow: 0 0 0 4px rgba(var(--accent-rgb), 0.12);
-  border-color: rgba(var(--accent-rgb), 0.55);
+  box-shadow: 0 0 0 3.5px rgba(var(--accent-rgb), 0.22);
+  border-color: var(--accent);
 }
 
 select:disabled {

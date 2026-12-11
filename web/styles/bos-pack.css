@@ -1,0 +1,385 @@
+/* ==========================================================================
+   Justxsystems BOS design pack — sole shipping look for JBT + all tools.
+   Active when <html data-pack="bos"> (always set by applyThemeTokens).
+   Soft / calm: opaque surfaces, soft shadows (no glass/glow/gradients),
+   solid blue primary actions, IBM Plex, generous rounding.
+   Variables on <body> out-rank inline <html> surface vars where needed.
+   ========================================================================== */
+
+html[data-pack="bos"] body {
+  --radius-sm: 8px;
+  --radius-xl: 16px;
+  --bos-blue: #5B8DEF;
+  --bos-blue-100: #EAF0FE;
+  --bos-blue-600: #4271D6;
+  --bos-blue-btn: #4271D6;
+  --bos-emerald: #34B27B;
+  --bos-emerald-100: #E6F7EF;
+  --bos-emerald-600: #268F62;
+  --bos-amber: #E5A155;
+  --bos-amber-100: #FDF1E3;
+  --bos-amber-600: #B97A34;
+  --bos-coral: #EE8B76;
+  --bos-coral-100: #FCEBE7;
+  --bos-coral-600: #D4664F;
+  --bos-shadow-xs: 0 1px 2px rgba(16, 24, 40, 0.05);
+  --bos-shadow-sm: 0 1px 3px rgba(16, 24, 40, 0.08), 0 1px 2px rgba(16, 24, 40, 0.05);
+  --bos-shadow-md: 0 3px 10px rgba(16, 24, 40, 0.11), 0 1px 3px rgba(16, 24, 40, 0.06);
+  --bos-shadow-lg: 0 14px 32px rgba(16, 24, 40, 0.13), 0 3px 8px rgba(16, 24, 40, 0.07);
+  --bos-shadow-focus-blue: 0 0 0 3.5px rgba(91, 141, 239, 0.22);
+  --bos-surface: #FFFFFF;
+  --bos-surface-2: #FAFBFC;
+  --bos-border: #E5E8EC;
+  --bos-border-soft: #EDEFF2;
+  --bos-hairline: #ECEEF1;
+  --bos-row-hover: #E6F7EF;
+  --bos-topbar-bg: rgba(245, 246, 248, 0.82);
+  --grad: var(--bos-blue-btn);
+  --grad-soft: var(--bos-blue-100);
+  --on-accent: #FFFFFF;
+  --shadow-soft: var(--bos-shadow-sm);
+  --shadow-lift: var(--bos-shadow-md);
+  --danger: var(--bos-coral);
+  --warning: var(--bos-amber);
+  --success: var(--bos-emerald);
+}
+
+html[data-pack="bos"][data-scheme="dark"] body {
+  --bos-blue: #6E9BFF;
+  --bos-blue-100: #22314F;
+  --bos-blue-600: #8FB1FF;
+  --bos-blue-btn: #618DED;
+  --bos-emerald: #3DCB8F;
+  --bos-emerald-100: #123626;
+  --bos-emerald-600: #5BDBA4;
+  --bos-amber: #F0B36B;
+  --bos-amber-100: #3A2A16;
+  --bos-amber-600: #F5C88A;
+  --bos-coral: #FF9B85;
+  --bos-coral-100: #3D211C;
+  --bos-coral-600: #FFB09E;
+  --bos-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --bos-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35), 0 1px 2px rgba(0, 0, 0, 0.25);
+  --bos-shadow-md: 0 4px 14px rgba(0, 0, 0, 0.4);
+  --bos-shadow-lg: 0 16px 32px rgba(0, 0, 0, 0.5);
+  --bos-shadow-focus-blue: 0 0 0 3.5px rgba(110, 155, 255, 0.3);
+  --bos-surface: #2C2C2E;
+  --bos-surface-2: #262628;
+  --bos-border: #3A3A3D;
+  --bos-border-soft: #333335;
+  --bos-hairline: #333335;
+  --bos-row-hover: #343434;
+  --bos-topbar-bg: rgba(28, 28, 30, 0.78);
+}
+
+/* ---------- Canvas: flat soft page, no accent radial wash ---------- */
+html[data-pack="bos"] body {
+  background: var(--bg-0);
+  background-attachment: fixed;
+  letter-spacing: -0.003em;
+  color: var(--text-hi);
+  transition: background-color 200ms cubic-bezier(0.4, 0, 0.2, 1), color 200ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* ---------- Buttons (design system §03) ---------- */
+html[data-pack="bos"] .btn {
+  border-radius: 10px;
+  font-weight: 600;
+  font-size: 13.5px;
+  padding: 9px 18px;
+  letter-spacing: -0.003em;
+  transition:
+    background 200ms cubic-bezier(0.4, 0, 0.2, 1),
+    border-color 200ms cubic-bezier(0.4, 0, 0.2, 1),
+    box-shadow 200ms cubic-bezier(0.4, 0, 0.2, 1),
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+html[data-pack="bos"] .btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+html[data-pack="bos"] .btn-sm {
+  padding: 6px 13px;
+  font-size: 12.5px;
+}
+html[data-pack="bos"] .btn-primary {
+  background: var(--bos-blue-btn);
+  color: #fff;
+  border: 1px solid transparent;
+  box-shadow: var(--bos-shadow-sm);
+  filter: none;
+}
+html[data-pack="bos"] .btn-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--bos-blue-btn) 88%, black 12%);
+  filter: none;
+  box-shadow: var(--bos-shadow-md), 0 0 0 4px color-mix(in srgb, var(--bos-blue-btn) 15%, transparent);
+}
+html[data-pack="bos"] .btn-secondary {
+  background: var(--bos-surface);
+  color: var(--text-hi);
+  border: 1px solid var(--bos-border);
+  box-shadow: var(--bos-shadow-xs);
+}
+html[data-pack="bos"] .btn-secondary:hover:not(:disabled) {
+  border-color: var(--text-low);
+  box-shadow: var(--bos-shadow-sm);
+  background: var(--bos-surface);
+  color: var(--text-hi);
+}
+html[data-pack="bos"] .btn-ghost {
+  background: transparent;
+  color: var(--text-mid);
+  border-radius: 999px;
+  border: 1px solid var(--bos-border);
+  box-shadow: none;
+}
+html[data-pack="bos"] .btn-ghost:hover:not(:disabled) {
+  background: var(--bos-surface-2);
+  color: var(--text-hi);
+  border-color: var(--bos-border);
+}
+html[data-pack="bos"] .btn-danger,
+html[data-pack="bos"] .btn-destructive {
+  background: var(--bos-surface);
+  color: var(--bos-coral-600);
+  border: 1px solid var(--bos-coral);
+  box-shadow: var(--bos-shadow-xs);
+}
+html[data-pack="bos"] .btn-danger:hover:not(:disabled),
+html[data-pack="bos"] .btn-destructive:hover:not(:disabled) {
+  background: var(--bos-coral-100);
+  color: var(--bos-coral-600);
+  border-color: var(--bos-coral);
+  box-shadow: var(--bos-shadow-sm);
+  filter: none;
+}
+
+/* ---------- Panels, cards, modals — opaque + soft shadow ---------- */
+html[data-pack="bos"] .panel,
+html[data-pack="bos"] .tool-card,
+html[data-pack="bos"] .card {
+  background: var(--bos-surface);
+  border: 1px solid var(--bos-border-soft);
+  border-radius: 16px;
+  box-shadow: var(--bos-shadow-md);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+html[data-pack="bos"] .panel-title {
+  text-transform: none;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  opacity: 1;
+  color: var(--text-hi);
+}
+html[data-pack="bos"] .tool-card:hover {
+  background: var(--bos-surface);
+  border-color: var(--bos-border-soft);
+  transform: translateY(-2px);
+  box-shadow: var(--bos-shadow-lg);
+}
+html[data-pack="bos"] .modal-box {
+  background: var(--bos-surface);
+  border: 1px solid var(--bos-border-soft);
+  border-radius: 16px;
+  box-shadow: var(--bos-shadow-lg);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+html[data-pack="bos"] .modal-overlay {
+  background: rgba(16, 20, 28, 0.45);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+/* ---------- Form fields ---------- */
+html[data-pack="bos"] select,
+html[data-pack="bos"] .field input,
+html[data-pack="bos"] .field select,
+html[data-pack="bos"] .field textarea,
+html[data-pack="bos"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+html[data-pack="bos"] textarea {
+  background: var(--bos-surface);
+  border: 1px solid var(--bos-border);
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 450;
+  color: var(--text-hi);
+  box-shadow: var(--bos-shadow-xs);
+  color-scheme: inherit;
+}
+html[data-pack="bos"] select:focus,
+html[data-pack="bos"] .field input:focus,
+html[data-pack="bos"] .field select:focus,
+html[data-pack="bos"] .field textarea:focus,
+html[data-pack="bos"] input:focus,
+html[data-pack="bos"] textarea:focus {
+  border-color: var(--bos-blue);
+  background: var(--bos-surface);
+  box-shadow: var(--bos-shadow-focus-blue);
+  outline: none;
+}
+html[data-pack="bos"][data-scheme="light"] select {
+  color-scheme: light;
+}
+html[data-pack="bos"][data-scheme="dark"] select {
+  color-scheme: dark;
+}
+html[data-pack="bos"] select option,
+html[data-pack="bos"] select optgroup {
+  background-color: var(--bos-surface);
+  color: var(--text-hi);
+}
+html[data-pack="bos"] .field .label,
+html[data-pack="bos"] .field label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-mid);
+}
+
+/* ---------- Sidebar / nav: soft tint active, no glow ---------- */
+html[data-pack="bos"] .desktop-sidebar,
+html[data-pack="bos"] .admin-sidebar {
+  background: var(--bos-surface);
+  border-right: 1px solid var(--bos-hairline);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+html[data-pack="bos"] .ds-brand-panel {
+  background: var(--bos-surface-2);
+  border-color: var(--bos-border-soft);
+  border-radius: 14px;
+  box-shadow: var(--bos-shadow-xs);
+}
+html[data-pack="bos"] .ds-nav-section-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  color: var(--text-low);
+  text-transform: uppercase;
+}
+html[data-pack="bos"] .ds-nav-link {
+  border-radius: 10px;
+  background: transparent;
+  border: 1px solid transparent;
+  box-shadow: none;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-mid);
+}
+html[data-pack="bos"] .ds-nav-link::before {
+  display: none;
+}
+html[data-pack="bos"] .ds-nav-link:hover {
+  background: var(--bos-surface-2);
+  color: var(--text-hi);
+  border-color: transparent;
+}
+html[data-pack="bos"] .ds-nav-link.active {
+  background: var(--bos-blue-100);
+  color: var(--bos-blue-600);
+  border-color: transparent;
+  box-shadow: var(--bos-shadow-xs);
+}
+html[data-pack="bos"] .ds-nav-icon {
+  background: transparent;
+  border-radius: 8px;
+}
+html[data-pack="bos"] .ds-nav-link.active .ds-nav-icon {
+  color: var(--bos-blue-600);
+  background: transparent;
+  border-color: transparent;
+}
+
+/* ---------- Tables ---------- */
+html[data-pack="bos"] table.data-table tbody tr:hover,
+html[data-pack="bos"] .data-table tbody tr:hover,
+html[data-pack="bos"] .table-wrap tbody tr:hover {
+  background: var(--bos-row-hover);
+}
+
+/* ---------- Segmented controls ---------- */
+html[data-pack="bos"] .seg,
+html[data-pack="bos"] .segmented,
+html[data-pack="bos"] .ssv1-seg,
+html[data-pack="bos"] .qgv1-seg {
+  background: var(--bos-surface-2);
+  border: 1px solid var(--bos-border-soft);
+  border-radius: 10px;
+  box-shadow: var(--bos-shadow-xs);
+  gap: 2px;
+  padding: 3px;
+}
+html[data-pack="bos"] .seg .active,
+html[data-pack="bos"] .segment.active,
+html[data-pack="bos"] .ssv1-seg .active,
+html[data-pack="bos"] .qgv1-seg .active {
+  background: var(--bos-blue-100);
+  color: var(--bos-blue-600);
+  box-shadow: var(--bos-shadow-sm);
+  border-radius: 7px;
+}
+
+/* ---------- Tool chrome: Site Survey + Quotation ---------- */
+html[data-pack="bos"] .ssv1-shell {
+  --ssv1-shadow: var(--bos-shadow-sm);
+  --ssv1-shadow-lift: var(--bos-shadow-md);
+}
+html[data-pack="bos"] .ssv1-panel,
+html[data-pack="bos"] .ssv1-card,
+html[data-pack="bos"] .ssv1-popup,
+html[data-pack="bos"] .ssv1-saved-wrap,
+html[data-pack="bos"] .ssv1-saved-filters,
+html[data-pack="bos"] .qgv1-card,
+html[data-pack="bos"] .qgv1-saved-wrap,
+html[data-pack="bos"] .qgv1-saved-filters {
+  background: var(--bos-surface);
+  border-color: var(--bos-border-soft);
+  border-radius: 16px;
+  box-shadow: var(--bos-shadow-sm);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+html[data-pack="bos"] .ssv1-btn,
+html[data-pack="bos"] .ssv1-btn-back,
+html[data-pack="bos"] .ssv1-btn-save,
+html[data-pack="bos"] .ssv1-btn-new,
+html[data-pack="bos"] .ssv1-filter-chip {
+  border-radius: 10px;
+  font-weight: 600;
+  box-shadow: var(--bos-shadow-xs);
+}
+html[data-pack="bos"] .ssv1-btn-next,
+html[data-pack="bos"] .ssv1-btn-submit,
+html[data-pack="bos"] .ssv1-btn-new-primary {
+  border-radius: 10px;
+  background: var(--bos-blue-btn);
+  color: #fff;
+  border-color: transparent;
+  box-shadow: var(--bos-shadow-sm);
+}
+html[data-pack="bos"] .ssv1-btn-next:hover,
+html[data-pack="bos"] .ssv1-btn-submit:hover,
+html[data-pack="bos"] .ssv1-btn-new-primary:hover {
+  background: color-mix(in srgb, var(--bos-blue-btn) 88%, black 12%);
+  box-shadow: var(--bos-shadow-md), 0 0 0 4px color-mix(in srgb, var(--bos-blue-btn) 15%, transparent);
+}
+html[data-pack="bos"] .ssv1-field input,
+html[data-pack="bos"] .ssv1-field select,
+html[data-pack="bos"] .ssv1-field textarea,
+html[data-pack="bos"] .qgv1-root .field input,
+html[data-pack="bos"] .qgv1-root .field select,
+html[data-pack="bos"] .qgv1-root .field textarea,
+html[data-pack="bos"] .qgv1-input,
+html[data-pack="bos"] .qgv1-cat {
+  border-radius: 8px;
+  box-shadow: var(--bos-shadow-xs);
+  background: var(--bos-surface);
+}
+
+/* ---------- Focus ring ---------- */
+html[data-pack="bos"] :focus-visible {
+  outline: 2px solid var(--bos-blue);
+  outline-offset: 2px;
+  border-radius: 8px;
+}

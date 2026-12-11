@@ -2,6 +2,7 @@
 @import "../styles/tool-market.css";
 @import "../styles/onprem-pricing.css";
 @import "../styles/operator-home.css";
-@import "../styles/ims-pack.css";
+@import "../styles/bos-pack.css";
+@import "../styles/ims-pack.css"; /* retired — never activated; pack is always bos */
 @import "../styles/public-home.css";
 @import "../styles/nav-shell.css";

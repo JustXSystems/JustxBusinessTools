@@ -10,10 +10,7 @@ import { DocumentIconSync } from "@/components/branding/DocumentIconSync";
 import { InstallPrompt } from "@/components/pwa/InstallPrompt";
 import { ShellRouter } from "@/components/ShellRouter";
 
-// Self-hosted by Next.js (no runtime request to Google Fonts). Only consumed
-// when the "Justxsystems BOS" theme preset sets --font-sans/--font-mono to these
-// variables — every other preset keeps using system-ui, so this costs
-// nothing for tenants who don't switch themes.
+// Soft BOS is the sole platform theme — IBM Plex is always the UI typeface.
 const plexSans = IBM_Plex_Sans({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
@@ -27,7 +24,7 @@ const plexMono = IBM_Plex_Mono({
   variable: "--font-plex-mono",
   display: "swap",
 });
-// The "Justxsystems IMS" preset and the kit's IMS skin read --font-inter.
+// Kept for legacy IMS skin CSS variable references (skin is retired; pack is always bos).
 const inter = Inter({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700", "800"],
@@ -63,7 +60,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#00dfff",
+  themeColor: "#5B8DEF",
   width: "device-width",
   initialScale: 1,
   minimumScale: 1,
@@ -80,6 +77,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
+      data-pack="bos"
+      data-scheme="light"
+      data-theme="light"
       className={`h-full ${plexSans.variable} ${plexMono.variable} ${inter.variable} ${phSans.variable} ${phDisplay.variable}`}
     >
       <body className="min-h-full">

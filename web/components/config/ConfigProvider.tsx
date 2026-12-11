@@ -187,7 +187,7 @@ function normalizeEffectiveConfig(data: Partial<EffectiveConfig> | null | undefi
     configVersion: Number(data?.configVersion) || 1,
     tools: Array.isArray(data?.tools) ? data.tools : [],
     catalog: Array.isArray(data?.catalog) ? data.catalog : [],
-    theme: data?.theme ?? null,
+    theme: data?.theme ?? undefined,
     themeSource: data?.themeSource === "profile" ? "profile" : "organization",
     themePreset: data?.themePreset ?? null,
     clockDisplay: normalizeClockDisplaySettings(data?.clockDisplay),
