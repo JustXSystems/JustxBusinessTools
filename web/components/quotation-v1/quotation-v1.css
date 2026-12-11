@@ -2145,39 +2145,41 @@ html[data-scheme="dark"] .qgv1-cat {
   border-bottom: none;
 }
 
+/* Legacy local toast — live flashes use AppFlashHost (soft BOS §15). */
 .qgv1-toast {
   position: fixed;
-  bottom: calc(var(--chrome-bottom) + 28px);
-  left: 50%;
-  transform: translateX(-50%);
+  top: max(16px, env(safe-area-inset-top, 0px));
+  right: max(16px, env(safe-area-inset-right, 0px));
+  left: auto;
   z-index: 70;
-  background: var(--bg-2);
-  border: 1px solid var(--border-hair-strong);
+  background: var(--bos-surface, var(--bg-2));
+  border: 1px solid var(--bos-border-soft, var(--border-hair-strong));
   color: var(--text-hi);
-  padding: 12px 18px;
-  border-radius: var(--radius-pill);
-  font-size: 13px;
-  font-weight: 600;
+  padding: 12px 14px;
+  border-radius: 14px;
+  font-size: 12.5px;
+  font-weight: 650;
   display: flex;
   gap: 10px;
-  align-items: center;
-  max-width: min(420px, calc(100vw - 32px));
-  box-shadow: var(--shadow-lift);
+  align-items: flex-start;
+  width: 290px;
+  max-width: 80vw;
+  box-shadow: var(--bos-shadow-lg, var(--shadow-lift));
 }
 
 .qgv1-toast.err {
-  border-color: rgba(239, 147, 147, 0.4);
-  color: var(--danger);
+  /* tone carried by icon chip in AppFlashHost; keep text readable */
+  color: var(--text-hi);
 }
 
 .qgv1-toast.ok {
-  border-color: rgba(127, 224, 179, 0.35);
+  color: var(--text-hi);
 }
 
 .qgv1-toast button {
   border: none;
   background: transparent;
-  color: inherit;
+  color: var(--text-low);
   cursor: pointer;
   opacity: 0.7;
 }

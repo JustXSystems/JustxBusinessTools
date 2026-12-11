@@ -1914,17 +1914,17 @@ body:has(.mobile-menu) .float-dock {
   margin-bottom: 16px;
 }
 
-/* Global flash stack ? visible ?60s for errors (see lib/app-flash.ts) */
+/* Global flash stack — soft BOS toast cards (design-system §15). See lib/app-flash.ts */
 .app-flash-host {
   position: fixed;
-  top: max(12px, env(safe-area-inset-top, 0px));
-  right: max(12px, env(safe-area-inset-right, 0px));
+  top: max(16px, env(safe-area-inset-top, 0px));
+  right: max(16px, env(safe-area-inset-right, 0px));
   left: auto;
   z-index: 12000;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  width: min(420px, calc(100vw - 24px));
+  gap: 8px;
+  align-items: flex-end;
   pointer-events: none;
 }
 
@@ -1933,83 +1933,125 @@ body:has(.mobile-menu) .float-dock {
   display: flex;
   align-items: flex-start;
   gap: 10px;
+  width: 290px;
+  max-width: 80vw;
   padding: 12px 14px;
-  border-radius: var(--radius-sm, 10px);
-  border: 1px solid var(--border-hair-strong, rgba(255, 255, 255, 0.16));
-  background: var(--bg-2);
-  color: var(--text-hi, #f3f5f8);
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
-  animation: app-flash-in 0.22s ease-out;
+  border-radius: 14px;
+  border: 1px solid var(--bos-border-soft, var(--border-hair-strong, #edeff2));
+  background: var(--bos-surface, var(--bg-2, #fff));
+  color: var(--text-hi, #1b1f27);
+  box-shadow: var(--bos-shadow-lg, 0 14px 32px rgba(16, 24, 40, 0.13), 0 3px 8px rgba(16, 24, 40, 0.07));
+  animation: app-flash-slide-in 200ms cubic-bezier(0.4, 0, 0.2, 1) both;
 }
 
-.app-flash-error {
-  border-color: color-mix(in srgb, var(--danger) 55%, transparent);
-  background: color-mix(in srgb, var(--danger) 18%, var(--bg-2));
-  color: var(--danger);
+.app-flash-icon {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  flex-shrink: 0;
+  line-height: 1;
 }
 
-.app-flash-warn {
-  border-color: color-mix(in srgb, var(--warning) 55%, transparent);
-  background: color-mix(in srgb, var(--warning) 16%, var(--bg-2));
-  color: var(--warning);
+.app-flash-ok .app-flash-icon {
+  background: var(--bos-emerald-100, #e6f7ef);
+  color: var(--bos-emerald-600, #268f62);
 }
 
-.app-flash-ok {
-  border-color: color-mix(in srgb, var(--success) 45%, transparent);
-  background: color-mix(in srgb, var(--success) 14%, var(--bg-2));
-  color: var(--success);
+.app-flash-warn .app-flash-icon {
+  background: var(--bos-amber-100, #fdf1e3);
+  color: var(--bos-amber-600, #b97a34);
 }
 
-.app-flash-body {
+.app-flash-error .app-flash-icon {
+  background: var(--bos-coral-100, #fcebe7);
+  color: var(--bos-coral-600, #d4664f);
+}
+
+.app-flash-copy {
   flex: 1;
   min-width: 0;
 }
 
-.app-flash-label {
-  display: inline-block;
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  opacity: 0.85;
-  margin-bottom: 4px;
+.app-flash-title {
+  font-size: 12.5px;
+  font-weight: 650;
+  margin-bottom: 2px;
+  color: var(--text-hi, #1b1f27);
 }
 
 .app-flash-msg {
   margin: 0;
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.45;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--text-mid, #667085);
   word-break: break-word;
   white-space: pre-wrap;
 }
 
 .app-flash-dismiss {
   flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  margin: -2px -4px 0 0;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  border: 1px solid currentColor;
-  border-radius: 999px;
+  justify-content: center;
+  border: none;
+  border-radius: 50%;
   background: transparent;
-  color: inherit;
-  opacity: 0.85;
+  color: var(--text-faint, var(--text-low, #98a2b3));
   cursor: pointer;
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 1;
-  padding: 6px 10px;
-}
-
-.app-flash-dismiss-text {
   font-size: 11px;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
+  line-height: 1;
+  padding: 0;
+  transition: background 200ms cubic-bezier(0.4, 0, 0.2, 1), color 200ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .app-flash-dismiss:hover {
-  opacity: 1;
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--bos-surface-2, var(--bg-1, #fafbfc));
+  color: var(--text-hi, #1b1f27);
+}
+
+@media (max-width: 640px) {
+  .app-flash-host {
+    left: 12px;
+    right: 12px;
+    align-items: stretch;
+  }
+
+  .app-flash {
+    width: auto;
+    max-width: none;
+    animation-name: app-flash-slide-in-mobile;
+  }
+}
+
+@keyframes app-flash-slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes app-flash-slide-in-mobile {
+  from {
+    opacity: 0;
+    transform: translateY(-12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 @keyframes app-flash-in {
@@ -2020,14 +2062,6 @@ body:has(.mobile-menu) .float-dock {
   to {
     opacity: 1;
     transform: translateY(0);
-  }
-}
-
-@media (max-width: 640px) {
-  .app-flash-host {
-    left: 12px;
-    right: 12px;
-    width: auto;
   }
 }
 
@@ -2628,28 +2662,33 @@ body:has(.mobile-menu) .float-dock {
   }
 }
 
+/* Legacy host toast class — AppFlashHost owns live toasts; keep skin for any leftover markup */
 .toast {
   position: fixed;
-  bottom: 88px;
-  left: 50%;
-  transform: translateX(-50%) translateY(12px);
+  top: max(16px, env(safe-area-inset-top, 0px));
+  right: max(16px, env(safe-area-inset-right, 0px));
+  left: auto;
+  transform: translateX(24px);
   z-index: 60;
-  background: var(--bg-2);
-  border: 1px solid var(--border-hair);
+  background: var(--bos-surface, var(--bg-2));
+  border: 1px solid var(--bos-border-soft, var(--border-hair));
   color: var(--text-hi);
-  padding: 12px 16px;
+  padding: 12px 14px;
   border-radius: 14px;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 12.5px;
+  font-weight: 650;
+  width: 290px;
+  max-width: 80vw;
   opacity: 0;
   pointer-events: none;
   transition: opacity 200ms cubic-bezier(0.4, 0, 0.2, 1), transform 200ms cubic-bezier(0.4, 0, 0.2, 1);
-  box-shadow: var(--shadow-lift);
+  box-shadow: var(--bos-shadow-lg, var(--shadow-lift));
 }
 
 .toast.show {
   opacity: 1;
-  transform: translateX(-50%) translateY(0);
+  transform: translateX(0);
+  pointer-events: auto;
 }
 
 .usage-counter {

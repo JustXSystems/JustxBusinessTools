@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, fetchProfile } from "@/lib/api";
+import { flashAppError, flashAppOk } from "@/lib/app-flash";
 import { absolutePublicAssetUrl, publicAssetUrl } from "@/lib/base-path";
 import { buildMailtoHref } from "@/lib/mailto";
 import { useAuth } from "@/components/auth/AuthProvider";
@@ -626,7 +627,6 @@ export function SiteSurveyV1() {
   const [lastSaved, setLastSaved] = useState<string | null>(null);
   const [stepIndex, setStepIndex] = useState(0);
   const [showSuccess, setShowSuccess] = useState(false);
-  const [toast, setToast] = useState<{ msg: string; kind: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [photoBusyKey, setPhotoBusyKey] = useState<string | null>(null);
 
@@ -681,8 +681,8 @@ export function SiteSurveyV1() {
   const activityStatsAll = useMemo(() => surveyActivityStats(activityRows), [activityRows]);
 
   const flash = useCallback((msg: string, kind = "ok") => {
-    setToast({ msg, kind });
-    window.setTimeout(() => setToast(null), 4200);
+    if (kind === "err") flashAppError(msg);
+    else flashAppOk(msg);
   }, []);
 
   const reloadMeta = useCallback(async () => {
@@ -2049,14 +2049,6 @@ export function SiteSurveyV1() {
         </div>
       ) : null}
 
-      {toast ? (
-        <div className={`ssv1-toast is-show ${toast.kind === "err" ? "is-err" : ""}`}>
-          {toast.msg}
-          <button type="button" onClick={() => setToast(null)}>
-            ✕
-          </button>
-        </div>
-      ) : null}
     </div>
   );
 }

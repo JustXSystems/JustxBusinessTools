@@ -23,11 +23,13 @@ const ToastContext = createContext<ToastApi | null>(null);
 const TONE_ICON: Record<BosTone, BosIconName> = {
   emerald: "check",
   amber: "warning",
-  coral: "alert",
+  coral: "x",
   blue: "sparkle",
 };
 
-const EXIT_MS = 220;
+const EXIT_MS = 250;
+/** Matches design-system toast demo (~3.5s) when callers omit duration. */
+const DEFAULT_DURATION_MS = 3500;
 
 /** Fire-and-forget confirmations. Use for outcomes, not for errors that need action. */
 export function useToast(): ToastApi {
@@ -67,7 +69,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       const id = nextId.current++;
       setItems((list) => [...list.slice(-3), { ...toast, id, shown: false }]);
       later(() => setItems((list) => list.map((t) => (t.id === id ? { ...t, shown: true } : t))), 16);
-      const duration = toast.duration ?? 3200;
+      const duration = toast.duration ?? DEFAULT_DURATION_MS;
       if (duration > 0) later(() => dismiss(id), duration);
     },
     [dismiss, later],

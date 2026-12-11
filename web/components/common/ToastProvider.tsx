@@ -1,33 +1,34 @@
 "use client";
 
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useMemo, type ReactNode } from "react";
+import { flashAppError, flashAppOk, flashAppWarn } from "@/lib/app-flash";
 
-type ToastState = { message: string; visible: boolean };
+export type ToastKind = "ok" | "success" | "warn" | "warning" | "error";
 
 type ToastContextValue = {
-  showToast: (message: string) => void;
+  /** Soft-BOS toast via AppFlashHost. Default tone is success. */
+  showToast: (message: string, kind?: ToastKind) => void;
 };
 
 const ToastContext = createContext<ToastContextValue | null>(null);
 
-export function ToastProvider({ children }: { children: ReactNode }) {
-  const [toast, setToast] = useState<ToastState>({ message: "", visible: false });
+function normalizeKind(kind?: ToastKind): "ok" | "warn" | "error" {
+  if (kind === "error") return "error";
+  if (kind === "warn" || kind === "warning") return "warn";
+  return "ok";
+}
 
-  const showToast = useCallback((message: string) => {
-    setToast({ message, visible: true });
-    window.setTimeout(() => setToast({ message: "", visible: false }), 2800);
+export function ToastProvider({ children }: { children: ReactNode }) {
+  const showToast = useCallback((message: string, kind?: ToastKind) => {
+    const tone = normalizeKind(kind);
+    if (tone === "error") flashAppError(message);
+    else if (tone === "warn") flashAppWarn(message);
+    else flashAppOk(message);
   }, []);
 
   const value = useMemo(() => ({ showToast }), [showToast]);
 
-  return (
-    <ToastContext.Provider value={value}>
-      {children}
-      <div className={`toast${toast.visible ? " show" : ""}`} role="status" aria-live="polite">
-        {toast.message}
-      </div>
-    </ToastContext.Provider>
-  );
+  return <ToastContext.Provider value={value}>{children}</ToastContext.Provider>;
 }
 
 export function useToast() {
