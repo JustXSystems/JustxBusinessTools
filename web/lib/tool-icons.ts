@@ -42,9 +42,10 @@ export type ToolIconsMap = Record<string, ToolIconConfig>;
  */
 export const BUILTIN_TOOL_ICON_DEFAULTS: ToolIconsMap = {
   bos: {
-    light: "/icons/BOS/svg/bos-app-light.svg",
-    dark: "/icons/BOS/svg/bos-app-dark.svg",
-    favicon: "/icons/BOS/web/bos-favicon.svg",
+    // Prefer real PNGs — BOS *.svg files are ~1MB PNG-in-base64 wrappers.
+    light: "/icons/BOS/png/app-light/bos-app-light-128.png",
+    dark: "/icons/BOS/png/app-dark/bos-app-dark-128.png",
+    favicon: "/icons/BOS/web/favicon.ico",
     appleTouch: "/icons/BOS/web/apple-touch-icon.png",
     size192: "/icons/BOS/web/android-chrome-192x192.png",
     size512: "/icons/BOS/web/android-chrome-512x512.png",
@@ -53,8 +54,8 @@ export const BUILTIN_TOOL_ICON_DEFAULTS: ToolIconsMap = {
     shape: "circle",
   },
   bosdesign: {
-    light: "/icons/BOS/svg/bos-mark-light.svg",
-    dark: "/icons/BOS/svg/bos-mark-dark.svg",
+    light: "/icons/BOS/png/mark-light/bos-mark-light-128.png",
+    dark: "/icons/BOS/png/mark-dark/bos-mark-dark-128.png",
     favicon: "/icons/BOS/web/favicon-mark.ico",
     appleTouch: "/icons/BOS/web/apple-touch-icon.png",
     shape: "circle",

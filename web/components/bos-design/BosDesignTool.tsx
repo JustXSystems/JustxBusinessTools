@@ -25,8 +25,8 @@ import { HrmView } from "./views/HrmView";
 import { InvoiceView } from "./views/InvoiceView";
 import { LaunchView } from "./views/LaunchView";
 
-const LOGO_LIGHT = "/icons/BOS/svg/bos-mark-light.svg";
-const LOGO_DARK = "/icons/BOS/svg/bos-mark-dark.svg";
+const LOGO_LIGHT = "/icons/BOS/png/mark-light/bos-mark-light-128.png";
+const LOGO_DARK = "/icons/BOS/png/mark-dark/bos-mark-dark-128.png";
 
 function Workbench() {
   const { theme, setTheme, toggleTheme } = useBosTheme();

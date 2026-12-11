@@ -65,7 +65,12 @@ else
   echo "    including Justxsystems-Sync-Agent-win-x64.zip"
 fi
 
-# Exclude bulky / non-runtime trees. web/.next is included (minus cache).
+# BOS "svg/" + bos-favicon.svg are ~1MB PNG-in-base64 wrappers (not real vectors).
+# Runtime uses PNG/ICO under icons/BOS/png and icons/BOS/web. Keep full icon kits
+# in git for design/export; omit native/desktop kits from the slim VPS tarball.
+echo "    excluding BOS svg wrappers + macos/windows/android/mono icon kits"
+
+# Exclude bulky / non-runtime trees. web/.next is included (minus cache/dev).
 tar -czf "$OUT_ABS" \
   --exclude='.git' \
   --exclude='.github' \
@@ -83,7 +88,16 @@ tar -czf "$OUT_ABS" \
   --exclude='server/uploads' \
   --exclude='uploads' \
   --exclude='web/.next/cache' \
+  --exclude='web/.next/dev' \
   --exclude='web/.next/trace' \
+  --exclude='web/**/*.map' \
+  --exclude='web/public/JustX-Sync-Agent-win-x64.zip' \
+  --exclude='web/public/icons/BOS/svg' \
+  --exclude='web/public/icons/BOS/web/bos-favicon.svg' \
+  --exclude='web/public/icons/BOS/macos' \
+  --exclude='web/public/icons/BOS/windows' \
+  --exclude='web/public/icons/BOS/android' \
+  --exclude='web/public/icons/BOS/mono' \
   "${EXCLUDE_WIN[@]}" \
   --exclude='desktop-sync-agent/.runtime-cache' \
   --exclude='jbt-release.tgz' \

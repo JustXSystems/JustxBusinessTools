@@ -17,7 +17,7 @@ export function GET() {
     theme_color: "#0A1348",
     icons: [
       {
-        src: `${base}/icons/BOS/web/bos-favicon.svg`,
+        src: `${base}/icons/BOS/web/android-chrome-192x192.png`,
         sizes: "any",
         type: "image/svg+xml",
         purpose: "any",

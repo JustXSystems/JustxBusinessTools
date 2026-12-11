@@ -38,13 +38,13 @@ describe("tool-icons", () => {
 
   it("provides built-in light/dark defaults for BOS and IMS", () => {
     expect(resolveToolIconSource(BUILTIN_TOOL_ICON_DEFAULTS.bos, "🏢", { theme: "light" })).toBe(
-      "/icons/BOS/svg/bos-app-light.svg",
+      "/icons/BOS/png/app-light/bos-app-light-128.png",
     );
     expect(resolveToolIconSource(BUILTIN_TOOL_ICON_DEFAULTS.bos, "🏢", { theme: "dark" })).toBe(
-      "/icons/BOS/svg/bos-app-dark.svg",
+      "/icons/BOS/png/app-dark/bos-app-dark-128.png",
     );
     expect(resolveToolIconSource(BUILTIN_TOOL_ICON_DEFAULTS.bos, "🏢", { size: "favicon" })).toBe(
-      "/icons/BOS/web/bos-favicon.svg",
+      "/icons/BOS/web/favicon.ico",
     );
     expect(resolveToolIconSource(BUILTIN_TOOL_ICON_DEFAULTS.imsdealer, "📦", { size: "favicon" })).toBe(
       "/icons/IMS/favicon.ico",

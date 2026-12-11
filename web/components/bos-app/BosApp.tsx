@@ -40,7 +40,7 @@ import { workspaceContentWidthPct } from "@/lib/page-layout";
 import { PoweredByFooter } from "@/components/layout/PoweredByFooter";
 import { getToolDefinition } from "@/config/tools.config";
 
-export const BOS_LOGO = "/icons/BOS/svg/bos-app-light.svg";
+export const BOS_LOGO = "/icons/BOS/png/app-light/bos-app-light-128.png";
 const WS_KEYS = new Set<string>(WORKSPACES.map((w) => w.value));
 const BOS_NAV_COLLAPSE_KEY = "bos.nav.collapsed";
 

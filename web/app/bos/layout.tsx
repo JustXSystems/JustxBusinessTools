@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 
 const base = (process.env.NEXT_PUBLIC_BASE_PATH ?? "").replace(/\/$/, "");
-const svgFaviconPath = `${base}/icons/BOS/web/bos-favicon.svg`;
+const svgFaviconPath = `${base}/icons/BOS/web/android-chrome-192x192.png`;
 const icoFaviconPath = `${base}/icons/BOS/web/favicon.ico`;
 const favicon16Path = `${base}/icons/BOS/web/favicon-16x16.png`;
 const favicon32Path = `${base}/icons/BOS/web/favicon-32x32.png`;
