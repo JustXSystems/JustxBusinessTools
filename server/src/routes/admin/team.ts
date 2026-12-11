@@ -10,6 +10,7 @@ import { logAudit } from "../../lib/audit.js";
 import { getActiveOrgId, getActiveSessionId, getActiveUserId } from "../../lib/request-context.js";
 import { isPlatformAdmin, orgEqualsSql, orgScopeParams } from "../../lib/platform-admin.js";
 import { publishNotification } from "../../lib/notification-publish.js";
+import { pendingMemberNotifyTarget } from "../../lib/team-approval-notify.js";
 import { buildMemberProfileAssociations } from "../../lib/admin/member-profile-associations.js";
 import {
   assertOrgMember,
@@ -198,20 +199,43 @@ router.post("/invite", async (req, res) => {
   }
 
   await logAudit("team.invite", "user", String(userId), { email, role, created }, req.ip);
-  await publishNotification({
-    eventType: created ? "team.member_pending" : "team.member_invited",
-    title: created ? "New team member pending approval" : "Team member invited",
-    body: `${email} invited as ${role}.`,
-    href: created ? `/admin/team?filter=pending&user=${userId}` : `/admin/team?user=${userId}`,
-    entityType: "user",
-    entityId: String(userId),
-    organizationId: orgId,
-    businessProfileId: null,
-    targetUserId: userId,
-    dedupeKey: `team-invite:${orgId}:${userId}:${Date.now()}`,
-    meta: { email, role, created },
-    expiresInHours: 336,
-  });
+  if (created) {
+    const notify = pendingMemberNotifyTarget(role);
+    await publishNotification({
+      eventType: "team.member_pending",
+      title: "New team member pending approval",
+      body:
+        role === "admin"
+          ? `${email} invited as org Admin — approve in Admin Console.`
+          : `${email} invited as ${role}. Approve in Business Profile → Team.`,
+      href: role === "admin" ? `${notify.href}&user=${userId}` : notify.href,
+      entityType: "user",
+      entityId: String(userId),
+      organizationId: orgId,
+      businessProfileId: null,
+      targetRoles: notify.targetRoles,
+      targetUserId: notify.targetUserId,
+      actorRole: notify.actorRole,
+      dedupeKey: `team-invite:${orgId}:${userId}:${Date.now()}`,
+      meta: { email, role, created },
+      expiresInHours: 336,
+    });
+  } else {
+    await publishNotification({
+      eventType: "team.member_invited",
+      title: "Team member invited",
+      body: `${email} invited as ${role}.`,
+      href: `/admin/team?user=${userId}`,
+      entityType: "user",
+      entityId: String(userId),
+      organizationId: orgId,
+      businessProfileId: null,
+      targetUserId: userId,
+      dedupeKey: `team-invite:${orgId}:${userId}:${Date.now()}`,
+      meta: { email, role, created },
+      expiresInHours: 336,
+    });
+  }
   res.status(201).json({ userId, email, role, status: created ? "pending" : "existing" });
 });
 

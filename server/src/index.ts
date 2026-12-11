@@ -195,9 +195,10 @@ app.use("/api/clients", clientsRouter);
 app.use("/api/invoices", invoicesRouter);
 app.use("/api/tasks", tasksRouter);
 app.use("/api/expenses", expensesRouter);
-app.use("/api/profile", profileRouter);
+// Mount /team (and /drive) before /profile so nested paths are never shadowed.
 app.use("/api/profile/team", profileTeamRouter);
 app.use("/api/profile/drive", profileDriveRouter);
+app.use("/api/profile", profileRouter);
 app.use("/api/notifications", notificationsRouter);
 app.use("/api/sequences", sequencesRouter);
 app.use("/api/tools", toolsRouter);

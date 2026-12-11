@@ -95,10 +95,11 @@ export function TeamRequestsPanel() {
       hint="Approve people who registered against your GSTIN"
       badge={loading ? undefined : members.length ? `${members.length} pending` : "None pending"}
       badgeTone={members.length ? "warn" : "default"}
+      defaultOpen
     >
       <p className="section-note">
-        People who registered against your GSTIN wait here until you approve them as Staff or Viewer.
-        Justxsystems admins can also approve these from Access Fabric / Users.
+        People who registered against your GSTIN (or were invited as Staff/Viewer) wait here until you
+        approve them. Justxsystems admins can also approve these from Access Fabric / Users.
       </p>
       {loading ? <p className="muted">Loading…</p> : null}
       {error ? <div className="error-banner">{error}</div> : null}

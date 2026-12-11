@@ -2,11 +2,13 @@
 
 import Link from "next/link";
 import { Suspense, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { HomeToolPicker } from "@/components/profile/HomeToolPicker";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { usePlatformConfig } from "@/components/config/ConfigProvider";
 import { ErpEditionsPanel } from "@/components/profile/ErpEditionsPanel";
 import { canEditBusinessProfile, canManageBilling, canManageBusinessTeam } from "@/lib/auth-access";
+import { parseProfileTab, type ProfileTabId } from "@/lib/profile-tabs";
 import {
   EMPTY_PROFILE,
   INDIAN_STATES,
@@ -64,16 +66,7 @@ import {
 } from "@/lib/home-hero-card";
 import { hasValidGstin } from "@/lib/personal-account";
 
-type ProfileTab =
-  | "personal"
-  | "company"
-  | "brand"
-  | "send"
-  | "delivery"
-  | "tools"
-  | "team"
-  | "quotations"
-  | "legal";
+type ProfileTab = ProfileTabId;
 
 const BUSINESS_PROFILE_TABS: Array<{ id: ProfileTab; label: string; hint: string }> = [
   { id: "company", label: "Company", hint: "Identity, address, quote footer" },
@@ -92,6 +85,12 @@ const PERSONAL_PROFILE_TABS: Array<{ id: ProfileTab; label: string; hint: string
   { id: "tools", label: "My Tools", hint: "Licensed tools on Home" },
 ];
 
+const TEAM_TAB: { id: ProfileTab; label: string; hint: string } = {
+  id: "team",
+  label: "Team",
+  hint: "Join requests & access",
+};
+
 /** Tabs with more than one section render them collapsed by default. */
 const TAB_SECTIONS: Record<ProfileTab, string[]> = {
   personal: ["personal"],
@@ -105,8 +104,21 @@ const TAB_SECTIONS: Record<ProfileTab, string[]> = {
   legal: ["bank", "terms"],
 };
 
-export default function ProfilePage() {
+function syncProfileTabInUrl(next: ProfileTab, hasBusinessGstin: boolean) {
+  try {
+    const url = new URL(window.location.href);
+    const fallback = hasBusinessGstin ? "company" : "personal";
+    if (next === fallback) url.searchParams.delete("tab");
+    else url.searchParams.set("tab", next);
+    window.history.replaceState(null, "", url.toString());
+  } catch {
+    /* ignore */
+  }
+}
+
+function ProfilePageInner() {
   const { user, refresh: refreshAuth } = useAuth();
+  const searchParams = useSearchParams();
   const canEdit = canEditBusinessProfile(user);
   const canManageTeam = canManageBusinessTeam(user);
   const { config, refresh: refreshConfig } = usePlatformConfig();
@@ -122,18 +134,20 @@ export default function ProfilePage() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [webhookSecretDraft, setWebhookSecretDraft] = useState("");
-  const [activeTab, setActiveTab] = useState<ProfileTab>("company");
+  const [activeTab, setActiveTab] = useState<ProfileTab>(() => parseProfileTab(searchParams.get("tab")) ?? "company");
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({});
 
   const branchGstin = user?.branches?.find((b) => b.id === user.businessProfileId)?.gstin;
   const hasBusinessGstin = hasValidGstin(profile.gstin) || hasValidGstin(branchGstin);
-  const visibleTabs = useMemo(
-    () =>
-      (hasBusinessGstin ? BUSINESS_PROFILE_TABS : PERSONAL_PROFILE_TABS).filter(
-        (tab) => tab.id !== "team" || canManageTeam,
-      ),
-    [hasBusinessGstin, canManageTeam],
-  );
+  const visibleTabs = useMemo(() => {
+    // Owners/Admins must always reach Team requests (org-wide), even on a no-GSTIN branch.
+    if (hasBusinessGstin) {
+      return BUSINESS_PROFILE_TABS.filter((tab) => tab.id !== "team" || canManageTeam);
+    }
+    const tabs = [...PERSONAL_PROFILE_TABS];
+    if (canManageTeam) tabs.push(TEAM_TAB);
+    return tabs;
+  }, [hasBusinessGstin, canManageTeam]);
   const activeSections = TAB_SECTIONS[activeTab];
   const quoteTermsCustomCount = countCustomQuoteTerms(profile.quoteTerms);
   const quoteTaxonomyCustom = countCustomQuoteTaxonomy(profile.quoteTaxonomy);
@@ -141,10 +155,20 @@ export default function ProfilePage() {
 
   useEffect(() => {
     if (loading) return;
+    const fromUrl = parseProfileTab(searchParams.get("tab"));
+    if (fromUrl && visibleTabs.some((t) => t.id === fromUrl)) {
+      setActiveTab(fromUrl);
+      return;
+    }
     if (!visibleTabs.some((t) => t.id === activeTab)) {
       setActiveTab(visibleTabs[0]?.id ?? (hasBusinessGstin ? "company" : "personal"));
     }
-  }, [loading, visibleTabs, activeTab, hasBusinessGstin]);
+  }, [loading, visibleTabs, activeTab, hasBusinessGstin, searchParams]);
+
+  function selectTab(next: ProfileTab) {
+    setActiveTab(next);
+    syncProfileTabInUrl(next, hasBusinessGstin);
+  }
 
   /**
    * Double-click on a tool in the picker. Opens in its own window/tab (never this one) so unsaved
@@ -396,7 +420,7 @@ export default function ProfilePage() {
                 role="tab"
                 aria-selected={activeTab === tab.id}
                 className={activeTab === tab.id ? "active" : undefined}
-                onClick={() => setActiveTab(tab.id)}
+                onClick={() => selectTab(tab.id)}
               >
                 <span className="profile-tab-label">{tab.label}</span>
                 <span className="profile-tab-hint">{tab.hint}</span>
@@ -947,7 +971,7 @@ export default function ProfilePage() {
       </div>
           ) : null}
 
-          {activeTab === "team" && hasBusinessGstin && canManageTeam ? <TeamMembersPanel /> : null}
+          {activeTab === "team" && canManageTeam ? <TeamMembersPanel /> : null}
 
           {activeTab === "send" && hasBusinessGstin ? (
             <>
@@ -1119,5 +1143,13 @@ export default function ProfilePage() {
         ) : null}
       </div>
     </div>
+  );
+}
+
+export default function ProfilePage() {
+  return (
+    <Suspense fallback={<div className="page"><p className="muted">Loading profile…</p></div>}>
+      <ProfilePageInner />
+    </Suspense>
   );
 }
