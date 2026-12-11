@@ -1,5 +1,6 @@
 "use client";
 
+import { formatAddressLine2WithState } from "@jbt/shared";
 import type { DocumentConfig } from "@/config/tools.config";
 import type { BusinessProfile } from "@/lib/types/business-profile";
 import type { DocumentState } from "@/lib/types/document";
@@ -28,6 +29,11 @@ export function DocumentPreview({ config, state, profile }: Props) {
     logoLarge: profile.logoLarge,
     letterheadLogoMode: profile.letterheadLogoMode,
   });
+  const addressLine2 = formatAddressLine2WithState(
+    profile.addressLine2,
+    profile.state,
+    profile.stateCode,
+  );
 
   return (
     <div className="doc-preview" style={accentStyle}>
@@ -46,7 +52,7 @@ export function DocumentPreview({ config, state, profile }: Props) {
             <div className="dp-company-name">{profile.businessName || "Your Business"}</div>
           ) : null}
           {profile.addressLine1 ? <p>{profile.addressLine1}</p> : null}
-          {profile.addressLine2 ? <p>{profile.addressLine2}</p> : null}
+          {addressLine2 ? <p>{addressLine2}</p> : null}
           {profile.gstin ? <p><b>GSTIN:</b> {profile.gstin}</p> : null}
         </div>
         <div className="text-right">

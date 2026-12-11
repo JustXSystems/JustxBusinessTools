@@ -1,5 +1,6 @@
 import type { Request } from "express";
 import type { Pool, RowDataPacket } from "mysql2/promise";
+import { formatLetterheadAddress } from "@jbt/shared";
 import { pool } from "../../db.js";
 import type { OnPremLicenseClient } from "../../onprem/license-client.js";
 import { isUserAllowedProduct, ONPREM_PRODUCT_FOR_TOOL, requireOnPremWrite } from "../../onprem/auth.js";
@@ -213,14 +214,19 @@ export function createOnPremImsHost(opts: {
 
     async quotationProfile(tenantId: number): Promise<ImsQuotationHostProfile | null> {
       const [rows] = await db.query<RowDataPacket[]>(
-        `SELECT business_name, logo_url, address_line1, address_line2, state, gstin, phone, email,
+        `SELECT business_name, logo_url, address_line1, address_line2, state, state_code, gstin, phone, email,
                 accent, quote_terms_json, document_footer_json, send_settings_json
          FROM onprem_tenants WHERE id = :id LIMIT 1`,
         { id: tenantId },
       );
       const r = Array.isArray(rows) ? rows[0] : null;
       if (!r) return null;
-      const address = [r.address_line1, r.address_line2].filter(Boolean).join(", ");
+      const address = formatLetterheadAddress({
+        addressLine1: r.address_line1 == null ? null : String(r.address_line1),
+        addressLine2: r.address_line2 == null ? null : String(r.address_line2),
+        state: r.state == null ? null : String(r.state),
+        stateCode: r.state_code == null ? null : String(r.state_code),
+      });
       return {
         businessName: r.business_name ? String(r.business_name) : null,
         logoUrl: r.logo_url ? signOnPremFileUrl(String(r.logo_url)) : null,

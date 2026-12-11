@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { formatLetterheadAddress } from "@jbt/shared";
 import {
   DEFAULT_SEND_SETTINGS,
   normalizeSendSettings,
@@ -124,9 +125,13 @@ export function SendViaDefaultsPanel({
           companyPhone={profile.phone}
           companyEmail={profile.email}
           companyGstin={profile.gstin}
-          companyAddress={[profile.addressLine1, profile.addressLine2, profile.state]
-            .filter(Boolean)
-            .join(", ")}
+          companyAddress={formatLetterheadAddress({
+            addressLine1: profile.addressLine1,
+            addressLine2: profile.addressLine2,
+            state: profile.state,
+            stateCode: profile.stateCode,
+            separator: ", ",
+          })}
           logoUrl={profile.logo}
           disabled={!canEdit}
           onChangeTemplateId={(templateId) =>

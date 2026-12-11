@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { randomUUID } from "node:crypto";
+import { formatLetterheadAddress } from "@jbt/shared";
 import { pool } from "../db.js";
 import { publishNotificationAsync } from "../lib/notification-publish.js";
 import { withFileAccessToken } from "../lib/storage.js";
@@ -52,7 +53,7 @@ async function companyForRecord(
   await ensureDocumentAccentColorColumn();
   await ensureDocumentFooterColumn();
   const [rows] = await pool.query(
-    `SELECT business_name, logo_data_url, address_line1, address_line2, state, gstin, phone, email,
+    `SELECT business_name, logo_data_url, address_line1, address_line2, state, state_code, gstin, phone, email,
             document_accent_color, document_text_tone, document_footer
      FROM business_profiles WHERE id = :id LIMIT 1`,
     { id: businessProfileId },
@@ -65,6 +66,7 @@ async function companyForRecord(
             address_line1: string | null;
             address_line2: string | null;
             state: string | null;
+            state_code: string | null;
             gstin: string | null;
             phone: string | null;
             email: string | null;
@@ -81,7 +83,12 @@ async function companyForRecord(
     name: row.business_name || "Your Company",
     logo: withFileAccessToken(row.logo_data_url),
     tagline: "",
-    address: [row.address_line1, row.address_line2].filter(Boolean).join("\n"),
+    address: formatLetterheadAddress({
+      addressLine1: row.address_line1,
+      addressLine2: row.address_line2,
+      state: row.state,
+      stateCode: row.state_code,
+    }),
     state: row.state || "",
     gstin: row.gstin || "",
     phone: row.phone || "",

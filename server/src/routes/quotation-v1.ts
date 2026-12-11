@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { formatLetterheadAddress } from "@jbt/shared";
 import { pool } from "../db.js";
 import { logAudit } from "../lib/audit.js";
 import { jsonVal } from "../lib/admin/approvals.js";
@@ -122,6 +123,7 @@ async function loadActiveBusinessBrand(): Promise<{
   addressLine1: string | null;
   addressLine2: string | null;
   state: string | null;
+  stateCode: string | null;
   gstin: string | null;
   phone: string | null;
   email: string | null;
@@ -134,7 +136,7 @@ async function loadActiveBusinessBrand(): Promise<{
   await ensureLetterheadLogoColumns();
   const [rows] = await pool.query(
     `SELECT business_name, logo_data_url, logo_large_data_url, letterhead_logo_mode,
-            address_line1, address_line2, state, gstin, phone, email,
+            address_line1, address_line2, state, state_code, gstin, phone, email,
             document_accent_color, document_text_tone, document_footer
      FROM business_profiles WHERE id = :id LIMIT 1`,
     { id: getActiveProfileId() },
@@ -149,6 +151,7 @@ async function loadActiveBusinessBrand(): Promise<{
             address_line1: string | null;
             address_line2: string | null;
             state: string | null;
+            state_code: string | null;
             gstin: string | null;
             phone: string | null;
             email: string | null;
@@ -167,6 +170,7 @@ async function loadActiveBusinessBrand(): Promise<{
     addressLine1: row.address_line1,
     addressLine2: row.address_line2,
     state: row.state,
+    stateCode: row.state_code,
     gstin: row.gstin,
     phone: row.phone,
     email: row.email,
@@ -213,10 +217,12 @@ function mergeCompanyWithBusinessBrand(
   }
 
   const name = String(brand.businessName ?? "").trim();
-  const addressFromProfile = [brand.addressLine1, brand.addressLine2]
-    .map((s) => String(s ?? "").trim())
-    .filter(Boolean)
-    .join("\n");
+  const addressFromProfile = formatLetterheadAddress({
+    addressLine1: brand.addressLine1,
+    addressLine2: brand.addressLine2,
+    state: brand.state,
+    stateCode: brand.stateCode,
+  });
   const storedAddress = String(company.address ?? "").trim();
   const storedGstin = String(company.gstin ?? "").trim();
   const storedPhone = String(company.phone ?? "").trim();
@@ -231,7 +237,8 @@ function mergeCompanyWithBusinessBrand(
     logo: brand.logo || company.logo || null,
     logoLarge: brand.logoLarge || company.logoLarge || null,
     letterheadLogoMode: brand.letterheadLogoMode,
-    address: storedAddress || addressFromProfile || company.address,
+    // Profile registered address (incl. State + code on line 2) wins for letterhead.
+    address: addressFromProfile || storedAddress || company.address,
     state: storedState && storedState !== "Karnataka" ? storedState : brand.state || company.state,
     gstin: storedGstin || brand.gstin || company.gstin,
     phone: storedPhone || brand.phone || company.phone,

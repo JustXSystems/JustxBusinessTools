@@ -680,7 +680,17 @@ export function QuotationGeneratorV1() {
       typeof window !== "undefined" && q.approvalToken
         ? `${window.location.origin}${withBasePath(`/q/${q.approvalToken}`)}`
         : "";
-    const address = [company.address, company.state].filter(Boolean).join(", ");
+    const flatAddress = (company.address || "")
+      .replace(/\r\n/g, "\n")
+      .split(/\n+/)
+      .map((s) => s.replace(/\s+/g, " ").trim())
+      .filter(Boolean)
+      .join(", ");
+    const state = (company.state || "").trim();
+    const address =
+      state && flatAddress.toLowerCase().includes(state.toLowerCase())
+        ? flatAddress
+        : [flatAddress, state].filter(Boolean).join(", ");
     const { lineItems, moreItemsCount } = summarizeQuoteLineItems(q.items);
     const placeholders: Record<string, string> = {
       customerName: q.customer.name || "Customer",

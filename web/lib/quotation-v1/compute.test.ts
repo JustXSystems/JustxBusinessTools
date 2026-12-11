@@ -124,4 +124,19 @@ describe("mergeCompanyFromBusinessProfile", () => {
     expect(merged.address).toBe("12 Main St");
     expect(merged.documentAccentColor).toBe("#224466");
   });
+
+  it("appends state and state code onto address line 2 for letterhead", () => {
+    const merged = mergeCompanyFromBusinessProfile(
+      { ...DEFAULT_COMPANY, address: "Stale letterhead address" },
+      {
+        businessName: "JustX",
+        addressLine1: "Flat 102, 51 Cross",
+        addressLine2: "Uttarahalli, Bengaluru",
+        state: "Karnataka",
+        stateCode: "29",
+      },
+    );
+    expect(merged.address).toBe("Flat 102, 51 Cross\nUttarahalli, Bengaluru, Karnataka (29)");
+    expect(merged.state).toBe("Karnataka");
+  });
 });
