@@ -237,17 +237,29 @@ jobs:
           ls -lh jbt-release.tgz
           test -f jbt-release.tgz.sha256
 
-      # Hostinger path from Actions: short SSH ok, but scp/sftp bulk transfer often
-      # stalls or crawls. SIGKILL'd scp leaves remote sftp-server writing the same
-      # /tmp path → retries overlap and the file balloons past the real 31MB.
-      # Fix: IPQoS=none (DSCP retag stalls), ssh|cat single stream (SIGTERM cleans
-      # remote), unique .partial per attempt, atomic rename to final names.
-      - name: Upload tarball to VPS
+      # Actions→Hostinger SSH push crawls (~20–30 KB/s); a 31MB tarball needs ~20+ min
+      # and often dies mid-transfer. Publish as a workflow artifact, then have the VPS
+      # pull over HTTPS from api.github.com (outbound from Hostinger is fast).
+      - name: Publish release artifact
+        if: ${{ env.DO_DEPLOY == 'true' }}
+        id: release_artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: jbt-release-${{ github.sha }}
+          path: |
+            jbt-release.tgz
+            jbt-release.tgz.sha256
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Pull artifact onto VPS
         if: ${{ env.DO_DEPLOY == 'true' }}
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.release_artifact.outputs.artifact-id }}
         run: |
           set -euo pipefail
           KEY="$(mktemp)"
@@ -265,61 +277,40 @@ jobs:
             -i "$KEY"
           )
           REMOTE="${DEPLOY_USER}@${DEPLOY_HOST}"
+          EXPECTED="$(wc -c < jbt-release.tgz | tr -d ' ')"
+          EXPECTED_SUM="$(wc -c < jbt-release.tgz.sha256 | tr -d ' ')"
+          test -n "${ARTIFACT_ID}"
+          echo "==> artifact-id=${ARTIFACT_ID} tgz=${EXPECTED}B sum=${EXPECTED_SUM}B"
           echo "==> SSH preflight ${REMOTE}"
-          if ! timeout 30 ssh "${SSH_OPTS[@]}" "$REMOTE" "echo preflight-ok && df -h /tmp | tail -1"; then
-            echo "::warning::SSH preflight failed; will still attempt upload with retries"
-          fi
-          ls -lh jbt-release.tgz jbt-release.tgz.sha256
-          # Drop orphaned sftp writers + stale partials from prior cancelled runs.
-          # Use pkill -x (exact name) — pkill -f would match this remote shell cmdline.
-          ssh "${SSH_OPTS[@]}" "$REMOTE" \
-            "pkill -x sftp-server 2>/dev/null || true; rm -f /tmp/jbt-release.tgz /tmp/jbt-release.tgz.sha256 /tmp/jbt-release.*.partial"
-          upload_one() {
-            local local_path="$1" remote_final="$2" attempt="$3"
-            local remote_partial="${remote_final}.${GITHUB_SHA}.${attempt}.partial"
-            local expected
-            expected="$(wc -c < "$local_path" | tr -d ' ')"
-            echo "==> stream ${local_path} → ${REMOTE}:${remote_final} (expect ${expected} bytes, limit 300s)"
-            # SIGTERM (default) so remote `cat` gets EOF/SIGPIPE; avoid --signal=KILL.
-            timeout 300 ssh "${SSH_OPTS[@]}" "$REMOTE" \
-              "cat > '${remote_partial}' && mv -f '${remote_partial}' '${remote_final}'" \
-              < "$local_path"
-            local got
-            got="$(ssh "${SSH_OPTS[@]}" "$REMOTE" "wc -c < '${remote_final}' | tr -d ' '")"
-            if [[ "$got" != "$expected" ]]; then
-              echo "size mismatch after upload: remote=${got} expected=${expected}"
-              return 1
-            fi
-          }
-          for i in 1 2 3 4 5; do
-            echo "==> Upload attempt $i/5"
-            set +e
-            upload_one jbt-release.tgz /tmp/jbt-release.tgz "$i"
-            rc1=$?
-            if [[ "$rc1" -eq 0 ]]; then
-              upload_one jbt-release.tgz.sha256 /tmp/jbt-release.tgz.sha256 "$i"
-              rc2=$?
-            else
-              rc2=1
-            fi
-            set -e
-            if [[ "$rc1" -eq 0 && "$rc2" -eq 0 ]]; then
-              echo "Upload ok"
-              exit 0
-            fi
-            if [[ "$rc1" -eq 124 || "$rc2" -eq 124 ]]; then
-              echo "Upload attempt $i timed out (rc tgz=$rc1 sum=$rc2)"
-            else
-              echo "Upload attempt $i failed (rc tgz=$rc1 sum=$rc2)"
-            fi
-            ssh "${SSH_OPTS[@]}" "$REMOTE" \
-              "pkill -x sftp-server 2>/dev/null || true; rm -f /tmp/jbt-release.*.partial" \
-              || true
-            echo "sleeping 15s before retry…"
-            sleep 15
-          done
-          echo "::error::Upload failed after 5 attempts (Actions→Hostinger bulk path stalled)"
-          exit 1
+          timeout 30 ssh "${SSH_OPTS[@]}" "$REMOTE" "echo preflight-ok && command -v curl && command -v unzip && df -h /tmp | tail -1"
+          # Pass token only for this remote command; wipe zip after extract.
+          # shellcheck disable=SC2029
+          timeout 180 ssh "${SSH_OPTS[@]}" "$REMOTE" \
+            "set -euo pipefail
+             export GH_TOKEN=$(printf '%q' "$GH_TOKEN")
+             ARTIFACT_ID=$(printf '%q' "$ARTIFACT_ID")
+             REPO=$(printf '%q' "${{ github.repository }}")
+             EXPECTED=$(printf '%q' "$EXPECTED")
+             EXPECTED_SUM=$(printf '%q' "$EXPECTED_SUM")
+             rm -f /tmp/jbt-release.tgz /tmp/jbt-release.tgz.sha256 /tmp/jbt-release-art.zip /tmp/jbt-release.*.partial
+             echo \"==> curling artifact \${ARTIFACT_ID} from api.github.com\"
+             curl -fL --retry 3 --retry-delay 5 --connect-timeout 30 --max-time 120 \
+               -H \"Authorization: Bearer \${GH_TOKEN}\" \
+               -H \"Accept: application/vnd.github+json\" \
+               -H \"X-GitHub-Api-Version: 2022-11-28\" \
+               \"https://api.github.com/repos/\${REPO}/actions/artifacts/\${ARTIFACT_ID}/zip\" \
+               -o /tmp/jbt-release-art.zip
+             unzip -o -q /tmp/jbt-release-art.zip -d /tmp
+             rm -f /tmp/jbt-release-art.zip
+             test -f /tmp/jbt-release.tgz
+             test -f /tmp/jbt-release.tgz.sha256
+             GOT=\$(wc -c < /tmp/jbt-release.tgz | tr -d ' ')
+             GOT_SUM=\$(wc -c < /tmp/jbt-release.tgz.sha256 | tr -d ' ')
+             echo \"==> got tgz=\${GOT}B sum=\${GOT_SUM}B\"
+             test \"\${GOT}\" = \"\${EXPECTED}\"
+             test \"\${GOT_SUM}\" = \"\${EXPECTED_SUM}\"
+             echo Pull ok"
+          echo "VPS pull ok"
 
       - name: Apply release over SSH
         if: ${{ env.DO_DEPLOY == 'true' }}
