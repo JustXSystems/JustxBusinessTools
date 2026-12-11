@@ -56,6 +56,7 @@ type QuoteRow = {
   customer_company: string | null;
   customer_city: string | null;
   customer_state: string | null;
+  customer_country: string | null;
   customer_gstin: string | null;
   seller_gstin?: string | null;
   series_code?: string | null;
@@ -147,6 +148,7 @@ function mapQuoteRow(r: QuoteRow) {
       address: r.customer_address ?? "",
       city: r.customer_city ?? "",
       state: r.customer_state ?? "",
+      country: r.customer_country ?? "India",
       gstin: r.customer_gstin ?? "",
       phone: r.customer_phone ?? "",
       email: r.customer_email ?? "",
@@ -729,7 +731,7 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
         `INSERT INTO ims_quotations (
            id, tenant_id, quote_no, revision, category, engagement, category_custom_label, status,
            quote_date, valid_until, follow_up_date, party_id,
-           customer_name, customer_company, customer_city, customer_state, customer_gstin, customer_phone, customer_email, customer_address,
+           customer_name, customer_company, customer_city, customer_state, customer_country, customer_gstin, customer_phone, customer_email, customer_address,
            subtotal, discount_total, taxable, cgst, sgst, igst, total_gst, buyback_less, round_off, grand_total,
            lines_json, extra_charge_json, gst_override_json, display_json, notes, company_snapshot_json, history_json,
            prepared_by, prepared_by_phone, prepared_by_email, created_by_user_id,
@@ -737,7 +739,7 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
          ) VALUES (
            :id, :tenantId, :quoteNo, 1, :category, :engagement, :catCustom, :status,
            :quoteDate, :validUntil, :followUpDate, :partyId,
-           :cName, :cCompany, :cCity, :cState, :cGstin, :cPhone, :cEmail, :cAddress,
+           :cName, :cCompany, :cCity, :cState, :cCountry, :cGstin, :cPhone, :cEmail, :cAddress,
            :subtotal, :discountTotal, :taxable, :cgst, :sgst, :igst, :totalGst, :buybackLess, :roundOff, :grandTotal,
            :linesJson, :extraJson, :gstJson, :displayJson, :notes, :snapshotJson, :historyJson,
            :preparedBy, :preparedByPhone, :preparedByEmail, :createdByUserId,
@@ -759,6 +761,7 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
           cCompany: clip(c.company, 200),
           cCity: clip(c.city, 80),
           cState: clip(c.state, 80),
+          cCountry: clip(c.country, 80) ?? "India",
           cGstin: clip(c.gstin, 20)?.toUpperCase() ?? null,
           cPhone: clip(c.phone, 40),
           cEmail: clip(c.email, 180),
@@ -991,6 +994,7 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
         cCompany: clip(customer.company, 200),
         cCity: clip(customer.city, 80),
         cState: clip(customer.state, 80),
+        cCountry: clip(customer.country, 80) ?? "India",
         cGstin: clip(customer.gstin, 20)?.toUpperCase() ?? null,
         cPhone: clip(customer.phone, 40),
         cEmail: clip(customer.email, 180),
@@ -1080,7 +1084,7 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
           `INSERT INTO ims_quotations (
              id, tenant_id, quote_no, revision, category, engagement, category_custom_label, status,
              quote_date, valid_until, follow_up_date, party_id,
-             customer_name, customer_company, customer_city, customer_state, customer_gstin, customer_phone, customer_email, customer_address,
+             customer_name, customer_company, customer_city, customer_state, customer_country, customer_gstin, customer_phone, customer_email, customer_address,
              seller_gstin, series_code,
              subtotal, discount_total, taxable, cgst, sgst, igst, total_gst, buyback_less, round_off, grand_total,
              lines_json, extra_charge_json, gst_override_json, display_json, notes, billing_milestones_json, custom_fields_json, company_snapshot_json, history_json,
@@ -1089,7 +1093,7 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
            ) VALUES (
              :id, :tenantId, :quoteNo, 1, :category, :engagement, :catCustom, :status,
              :quoteDate, :validUntil, :followUpDate, :partyId,
-             :cName, :cCompany, :cCity, :cState, :cGstin, :cPhone, :cEmail, :cAddress,
+             :cName, :cCompany, :cCity, :cState, :cCountry, :cGstin, :cPhone, :cEmail, :cAddress,
              :sellerGstin, :seriesCode,
              :subtotal, :discountTotal, :taxable, :cgst, :sgst, :igst, :totalGst, :buybackLess, :roundOff, :grandTotal,
              :linesJson, :extraJson, :gstJson, :displayJson, :notes, :milestonesJson, :customFieldsJson, :snapshotJson, :historyJson,
@@ -1105,6 +1109,7 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
              category = :category, engagement = :engagement, category_custom_label = :catCustom, status = :status,
              quote_date = :quoteDate, valid_until = :validUntil, follow_up_date = :followUpDate, party_id = :partyId,
              customer_name = :cName, customer_company = :cCompany, customer_city = :cCity, customer_state = :cState,
+             customer_country = :cCountry,
              customer_gstin = :cGstin, customer_phone = :cPhone, customer_email = :cEmail, customer_address = :cAddress,
              seller_gstin = COALESCE(seller_gstin, :sellerGstin),
              series_code = COALESCE(series_code, :seriesCode),
@@ -1255,14 +1260,14 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
         `INSERT INTO ims_quotations (
            id, tenant_id, quote_no, revision, parent_quote_id, category, engagement, category_custom_label, status,
            quote_date, valid_until, follow_up_date, party_id, enquiry_id, enquiry_no,
-           customer_name, customer_company, customer_city, customer_state, customer_gstin, customer_phone, customer_email, customer_address,
+           customer_name, customer_company, customer_city, customer_state, customer_country, customer_gstin, customer_phone, customer_email, customer_address,
            subtotal, discount_total, taxable, cgst, sgst, igst, total_gst, buyback_less, round_off, grand_total,
            lines_json, extra_charge_json, gst_override_json, display_json, notes, company_snapshot_json, history_json,
            prepared_by, prepared_by_phone, prepared_by_email, created_by_user_id, approval_token, finance_sent
          ) VALUES (
            :newId, :tenantId, :newNo, :nextRev, :rootId, :category, :engagement, :catCustom, 'draft',
            :quoteDate, :validUntil, :followUpDate, :partyId, :enquiryId, :enquiryNo,
-           :cName, :cCompany, :cCity, :cState, :cGstin, :cPhone, :cEmail, :cAddress,
+           :cName, :cCompany, :cCity, :cState, :cCountry, :cGstin, :cPhone, :cEmail, :cAddress,
            :subtotal, :discountTotal, :taxable, :cgst, :sgst, :igst, :totalGst, :buybackLess, :roundOff, :grandTotal,
            :linesJson, :extraJson, :gstJson, :displayJson, :notes, :snapshotJson, :historyJson,
            :preparedBy, :preparedByPhone, :preparedByEmail, :createdByUserId, :approvalToken, 0
@@ -1286,6 +1291,7 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
           cCompany: src.customer_company,
           cCity: src.customer_city,
           cState: src.customer_state,
+          cCountry: src.customer_country ?? "India",
           cGstin: src.customer_gstin,
           cPhone: src.customer_phone,
           cEmail: src.customer_email,
@@ -1424,7 +1430,8 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
         partyId = up.id;
       }
 
-      const fullAddress = [q.customer_address, q.customer_city, q.customer_state].filter(Boolean).join(", ") || null;
+      const fullAddress =
+        [q.customer_address, q.customer_city, q.customer_state, q.customer_country].filter(Boolean).join(", ") || null;
       const intraState = isIntraState(settings.state, q.customer_state || settings.state);
       const today = todayISO();
 
@@ -1597,7 +1604,7 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
           docDate: today,
           title: `BOM for ${q.quote_no}`.slice(0, 200),
           customerName: partyName.slice(0, 200),
-          location: [q.customer_city, q.customer_state].filter(Boolean).join(", ") || null,
+          location: [q.customer_city, q.customer_state, q.customer_country].filter(Boolean).join(", ") || null,
           quoteNo: q.quote_no,
           partyId,
           taxPct,

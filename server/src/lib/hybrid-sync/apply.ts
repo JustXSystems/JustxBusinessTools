@@ -699,13 +699,13 @@ async function applyOpenDoc(
   await db.query(
     `INSERT INTO ims_quotations (
        id, tenant_id, quote_no, revision, category, engagement, status, quote_date, valid_until, follow_up_date,
-       party_id, customer_name, customer_company, customer_city, customer_state, customer_gstin, customer_phone, customer_email, customer_address,
+       party_id, customer_name, customer_company, customer_city, customer_state, customer_country, customer_gstin, customer_phone, customer_email, customer_address,
        subtotal, discount_total, taxable, cgst, sgst, igst, total_gst, buyback_less, round_off, grand_total,
        lines_json, extra_charge_json, gst_override_json, display_json, notes, company_snapshot_json, history_json,
        prepared_by, prepared_by_phone, prepared_by_email, approval_token
      ) VALUES (
        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-       ?, ?, ?, ?, ?, ?, ?, ?, ?,
+       ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
        CAST(? AS JSON), CAST(? AS JSON), CAST(? AS JSON), CAST(? AS JSON), ?, CAST(? AS JSON), CAST(? AS JSON),
        ?, ?, ?, ?
@@ -722,6 +722,7 @@ async function applyOpenDoc(
        customer_company = IF(status IN ('draft','sent'), VALUES(customer_company), customer_company),
        customer_city = IF(status IN ('draft','sent'), VALUES(customer_city), customer_city),
        customer_state = IF(status IN ('draft','sent'), VALUES(customer_state), customer_state),
+       customer_country = IF(status IN ('draft','sent'), VALUES(customer_country), customer_country),
        customer_gstin = IF(status IN ('draft','sent'), VALUES(customer_gstin), customer_gstin),
        customer_phone = IF(status IN ('draft','sent'), VALUES(customer_phone), customer_phone),
        customer_email = IF(status IN ('draft','sent'), VALUES(customer_email), customer_email),
@@ -762,6 +763,7 @@ async function applyOpenDoc(
       p.customerCompany ?? null,
       p.customerCity ?? null,
       p.customerState ?? null,
+      p.customerCountry ?? "India",
       p.customerGstin ?? null,
       p.customerMobile ?? null,
       p.customerEmail ?? null,

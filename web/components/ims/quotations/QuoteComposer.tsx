@@ -53,10 +53,13 @@ import {
   DEFAULT_WHATSAPP_MESSAGE,
   engMeta,
   fillSendTemplate,
+  countryHasStates,
+  defaultStateForCountry,
   getMissingRequiredFields,
-  INDIAN_STATES,
+  listCountries,
   mergeCustomerSuggestions,
   money,
+  statesForCountry,
   quotationPdfToBase64,
   sanitizeNumStr,
   sanitizeSignedNumStr,
@@ -215,6 +218,7 @@ export function QuoteComposer({
             address: s.address ?? "",
             city: s.city ?? "",
             state: s.state ?? "",
+            country: s.country ?? "",
             source: "party",
           }));
           setPartySuggestions(list);
@@ -788,20 +792,61 @@ export function QuoteComposer({
                     />
                   )}
                 </Field>
-                <Field label="City">
-                  {({ id }) => <Input id={id} value={quote.customer.city} onChange={(e) => setCustomer("city", e.target.value)} />}
-                </Field>
-                <Field label="State">
+                <Field label="Country">
                   {({ id }) => (
-                    <Select id={id} value={quote.customer.state} onChange={(e) => setCustomer("state", e.target.value)}>
-                      <option value="">Select state…</option>
-                      {INDIAN_STATES.map((st) => (
-                        <option key={st} value={st}>
-                          {st}
+                    <Select
+                      id={id}
+                      value={quote.customer.country || "India"}
+                      onChange={(e) => {
+                        const country = e.target.value;
+                        onChange({
+                          ...quote,
+                          customer: {
+                            ...quote.customer,
+                            country,
+                            state: defaultStateForCountry(country, quote.customer.state),
+                          },
+                        });
+                      }}
+                    >
+                      {listCountries().map((c) => (
+                        <option key={c.code} value={c.name}>
+                          {c.name}
                         </option>
                       ))}
                     </Select>
                   )}
+                </Field>
+                <Field label="State / Province">
+                  {({ id }) =>
+                    countryHasStates(quote.customer.country) ? (
+                      <Select
+                        id={id}
+                        value={
+                          statesForCountry(quote.customer.country).includes(quote.customer.state)
+                            ? quote.customer.state
+                            : defaultStateForCountry(quote.customer.country)
+                        }
+                        onChange={(e) => setCustomer("state", e.target.value)}
+                      >
+                        {statesForCountry(quote.customer.country).map((st) => (
+                          <option key={st} value={st}>
+                            {st}
+                          </option>
+                        ))}
+                      </Select>
+                    ) : (
+                      <Input
+                        id={id}
+                        value={quote.customer.state || ""}
+                        onChange={(e) => setCustomer("state", e.target.value)}
+                        placeholder="State / province / region"
+                      />
+                    )
+                  }
+                </Field>
+                <Field label="City">
+                  {({ id }) => <Input id={id} value={quote.customer.city} onChange={(e) => setCustomer("city", e.target.value)} />}
                 </Field>
                 <Field label="Address">
                   {({ id }) => <Input id={id} value={quote.customer.address} onChange={(e) => setCustomer("address", e.target.value)} />}

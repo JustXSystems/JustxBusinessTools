@@ -101,6 +101,7 @@ export type HybridOpenDocPayload = {
   customerCompany?: string | null;
   customerCity?: string | null;
   customerState?: string | null;
+  customerCountry?: string | null;
   placeOfSupply?: string | null;
   billToAddress?: string | null;
   shipToAddress?: string | null;

@@ -39,6 +39,7 @@ function mapImsQuotationToPublic(row: Record<string, unknown>) {
       address: String(row.customer_address ?? ""),
       city: String(row.customer_city ?? ""),
       state: String(row.customer_state ?? ""),
+      country: String(row.customer_country ?? "India"),
       gstin: String(row.customer_gstin ?? ""),
       phone: String(row.customer_phone ?? ""),
       email: String(row.customer_email ?? ""),

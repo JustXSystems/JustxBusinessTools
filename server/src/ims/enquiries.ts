@@ -2179,14 +2179,14 @@ export function registerEnquiries(router: Router, deps: ImsDeps): void {
         `INSERT INTO ims_quotations (
            id, tenant_id, quote_no, revision, category, engagement, status,
            quote_date, valid_until, party_id, enquiry_id, enquiry_no,
-           customer_name, customer_company, customer_city, customer_state, customer_gstin, customer_phone, customer_email, customer_address,
+           customer_name, customer_company, customer_city, customer_state, customer_country, customer_gstin, customer_phone, customer_email, customer_address,
            subtotal, discount_total, taxable, cgst, sgst, igst, total_gst, buyback_less, round_off, grand_total,
            lines_json, extra_charge_json, gst_override_json, display_json, notes, company_snapshot_json, history_json,
            prepared_by, prepared_by_email, created_by_user_id, approval_token, finance_sent
          ) VALUES (
            :quoteId, :tenantId, :quoteNo, 1, :category, :engagement, 'draft',
            :quoteDate, :validUntil, :partyId, :enquiryId, :enquiryNo,
-           :cName, :cCompany, :cCity, :cState, :cGstin, :cPhone, :cEmail, :cAddress,
+           :cName, :cCompany, :cCity, :cState, :cCountry, :cGstin, :cPhone, :cEmail, :cAddress,
            :subtotal, 0, :taxable, :cgst, :sgst, :igst, :totalGst, 0, :roundOff, :grandTotal,
            :linesJson, :extraJson, :gstJson, :displayJson, :notes, :snapshotJson, :historyJson,
            :preparedBy, :preparedByEmail, :createdByUserId, :approvalToken, 0
@@ -2206,6 +2206,7 @@ export function registerEnquiries(router: Router, deps: ImsDeps): void {
           cCompany: enq.customer_company,
           cCity: enq.customer_city,
           cState: enq.customer_state,
+          cCountry: "India",
           cGstin: enq.customer_gstin,
           cPhone: enq.customer_phone,
           cEmail: enq.customer_email,

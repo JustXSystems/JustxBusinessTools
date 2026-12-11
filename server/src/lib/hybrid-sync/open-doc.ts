@@ -283,6 +283,7 @@ export function quotationOpenDocPayload(mapped: {
     company?: string;
     city?: string;
     state?: string;
+    country?: string;
     gstin?: string;
     phone?: string;
     email?: string;
@@ -328,6 +329,7 @@ export function quotationOpenDocPayload(mapped: {
     customerCompany: mapped.customer.company ?? null,
     customerCity: mapped.customer.city ?? null,
     customerState: mapped.customer.state ?? null,
+    customerCountry: mapped.customer.country ?? null,
     customerGstin: mapped.customer.gstin ?? null,
     customerMobile: mapped.customer.phone ?? null,
     customerEmail: mapped.customer.email ?? null,
