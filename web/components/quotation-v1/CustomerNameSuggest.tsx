@@ -295,7 +295,7 @@ export function CustomerNameSuggest({
             <ul className="qgv1-cs-list">
               {suggestions.map((s, idx) => {
                 const active = idx === activeIndex;
-                const place = [s.city, s.state].filter(Boolean).join(", ");
+                const place = [s.city, s.state, s.country].filter(Boolean).join(", ");
                 return (
                   <li key={s.key} role="presentation">
                     <button

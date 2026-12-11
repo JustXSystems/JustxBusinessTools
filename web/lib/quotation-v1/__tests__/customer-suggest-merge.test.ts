@@ -9,6 +9,7 @@ const base = (over: Partial<SuggestedCustomer>): SuggestedCustomer => ({
   address: "",
   city: "",
   state: "Karnataka",
+  country: "India",
   gstin: "",
   phone: "9876543210",
   email: "",

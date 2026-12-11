@@ -1,6 +1,7 @@
 import itemTemplatesJson from "./item-templates.json";
 import { buildTerms, CATEGORY_ENGAGEMENTS, type ProfileQuoteTerms } from "./catalog";
 import { newApprovalToken, todayISO, uid } from "./compute";
+import { DEFAULT_COUNTRY, DEFAULT_STATE, normalizeCountryName } from "./geo";
 import type {
   BuiltinCategoryKey,
   BuiltinEngagementKey,
@@ -31,7 +32,8 @@ export function blankCustomer(): QuoteCustomer {
     company: "",
     address: "",
     city: "",
-    state: "Karnataka",
+    state: DEFAULT_STATE,
+    country: DEFAULT_COUNTRY,
     gstin: "",
     phone: "",
     email: "",
@@ -58,7 +60,7 @@ export function showGstColumnsOf(q: Pick<QuotationV1, "showGstColumns">): boolea
   return q.showGstColumns !== false;
 }
 
-/** Backfill fields added after v1 (city, followUpDate, gstNote, showGstColumns) on older saved docs. */
+/** Backfill fields added after v1 (city, country, followUpDate, gstNote, showGstColumns) on older saved docs. */
 export function normalizeQuotation(q: QuotationV1): QuotationV1 {
   return {
     ...q,
@@ -69,6 +71,8 @@ export function normalizeQuotation(q: QuotationV1): QuotationV1 {
       ...blankCustomer(),
       ...(q.customer ?? {}),
       city: q.customer?.city ?? "",
+      country: normalizeCountryName(q.customer?.country ?? DEFAULT_COUNTRY),
+      state: q.customer?.state ?? DEFAULT_STATE,
     },
   };
 }

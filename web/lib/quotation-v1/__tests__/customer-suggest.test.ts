@@ -129,6 +129,7 @@ describe("quotation-v1 customer suggest", () => {
       address: "12 Road",
       city: "Hubli",
       state: "Karnataka",
+      country: "India",
       gstin: "29AAAAA0000A1Z5",
       phone: "9000000003",
       email: "a@ex.com",

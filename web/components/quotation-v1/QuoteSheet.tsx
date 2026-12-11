@@ -155,7 +155,9 @@ export function QuoteSheet({ quote: q, company: c, showBreakMarkers, customField
             ) : null}
             {q.customer.address}
             <br />
-            {[q.customer.city, q.customer.state].filter((x) => String(x ?? "").trim()).join(", ") ||
+            {[q.customer.city, q.customer.state, q.customer.country]
+              .filter((x) => String(x ?? "").trim())
+              .join(", ") ||
               (q.customer.state ? `State: ${q.customer.state}` : null)}
             {q.customer.gstin ? (
               <>

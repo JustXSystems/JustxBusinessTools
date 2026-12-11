@@ -38,6 +38,8 @@ export type QuoteCustomer = {
   /** City / locality; list UI falls back to state when blank. */
   city: string;
   state: string;
+  /** ISO country display name (defaults to India). */
+  country: string;
   gstin: string;
   phone: string;
   email: string;

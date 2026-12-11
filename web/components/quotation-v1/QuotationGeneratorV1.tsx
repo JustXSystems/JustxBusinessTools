@@ -22,6 +22,10 @@ import {
   fillSendTemplate,
   getMissingRequiredFields,
   INDIAN_STATES,
+  countryHasStates,
+  defaultStateForCountry,
+  listCountries,
+  statesForCountry,
   mergeCompanyFromBusinessProfile,
   money,
   newQuotationDraft,
@@ -319,6 +323,7 @@ export function QuotationGeneratorV1() {
               address: s.address ?? "",
               city: s.city ?? "",
               state: s.state ?? "",
+              country: s.country ?? "",
               gstin: s.gstin ?? "",
               phone: s.phone ?? "",
               email: s.email ?? "",
@@ -1396,6 +1401,58 @@ export function QuotationGeneratorV1() {
                   />
                 </label>
                 <label className="field">
+                  <span>Country</span>
+                  <select
+                    value={current.customer.country || "India"}
+                    onChange={(e) => {
+                      const country = e.target.value;
+                      patch((q) => ({
+                        ...q,
+                        customer: {
+                          ...q.customer,
+                          country,
+                          state: defaultStateForCountry(country, q.customer.state),
+                        },
+                      }));
+                    }}
+                  >
+                    {listCountries().map((c) => (
+                      <option key={c.code} value={c.name}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="field">
+                  <span>State / Province</span>
+                  {countryHasStates(current.customer.country) ? (
+                    <select
+                      value={
+                        statesForCountry(current.customer.country).includes(current.customer.state)
+                          ? current.customer.state
+                          : defaultStateForCountry(current.customer.country)
+                      }
+                      onChange={(e) =>
+                        patch((q) => ({ ...q, customer: { ...q.customer, state: e.target.value } }))
+                      }
+                    >
+                      {statesForCountry(current.customer.country).map((s) => (
+                        <option key={s} value={s}>
+                          {s}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      value={current.customer.state || ""}
+                      onChange={(e) =>
+                        patch((q) => ({ ...q, customer: { ...q.customer, state: e.target.value } }))
+                      }
+                      placeholder="State / province / region"
+                    />
+                  )}
+                </label>
+                <label className="field">
                   <span>City</span>
                   <input
                     value={current.customer.city || ""}
@@ -1404,19 +1461,6 @@ export function QuotationGeneratorV1() {
                     }
                     placeholder="Falls back to State in Saved list if blank"
                   />
-                </label>
-                <label className="field">
-                  <span>State</span>
-                  <select
-                    value={current.customer.state}
-                    onChange={(e) =>
-                      patch((q) => ({ ...q, customer: { ...q.customer, state: e.target.value } }))
-                    }
-                  >
-                    {INDIAN_STATES.map((s) => (
-                      <option key={s}>{s}</option>
-                    ))}
-                  </select>
                 </label>
                 <label className="field">
                   <span>GSTIN</span>

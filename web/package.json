@@ -22,6 +22,7 @@
     "@capacitor/core": "^7.4.2",
     "@capacitor/status-bar": "^7.0.2",
     "@jbt/shared": "*",
+    "country-region-data": "^4.1.0",
     "fflate": "^0.8.3",
     "html2canvas": "^1.4.1",
     "jspdf": "^4.2.1",
