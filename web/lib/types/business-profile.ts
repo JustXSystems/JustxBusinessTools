@@ -253,6 +253,8 @@ export type BusinessProfile = {
   pan: string | null;
   state: string | null;
   stateCode: string | null;
+  /** PIN / ZIP for letterhead Address line 2 (Live Preview / PDF). */
+  pincode: string | null;
   phone: string | null;
   email: string | null;
   bankName: string | null;
@@ -372,6 +374,7 @@ export const EMPTY_PROFILE: BusinessProfile = {
   pan: null,
   state: null,
   stateCode: null,
+  pincode: null,
   phone: null,
   email: null,
   bankName: null,

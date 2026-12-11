@@ -10,6 +10,7 @@ import {
   normalizeDocumentTextTone,
 } from "../lib/document-accent.js";
 import { ensureDocumentFooterColumn, normalizeDocumentFooter } from "../lib/document-footer.js";
+import { ensureProfilePincodeColumn } from "../lib/profile-pincode.js";
 
 const TOOL_ID = "quotationv1";
 const router = Router();
@@ -52,8 +53,9 @@ async function companyForRecord(
   }
   await ensureDocumentAccentColorColumn();
   await ensureDocumentFooterColumn();
+  await ensureProfilePincodeColumn();
   const [rows] = await pool.query(
-    `SELECT business_name, logo_data_url, address_line1, address_line2, state, state_code, gstin, phone, email,
+    `SELECT business_name, logo_data_url, address_line1, address_line2, state, state_code, pincode, gstin, phone, email,
             document_accent_color, document_text_tone, document_footer
      FROM business_profiles WHERE id = :id LIMIT 1`,
     { id: businessProfileId },
@@ -67,6 +69,7 @@ async function companyForRecord(
             address_line2: string | null;
             state: string | null;
             state_code: string | null;
+            pincode: string | null;
             gstin: string | null;
             phone: string | null;
             email: string | null;
@@ -87,7 +90,7 @@ async function companyForRecord(
       addressLine1: row.address_line1,
       addressLine2: row.address_line2,
       state: row.state,
-      stateCode: row.state_code,
+      pincode: row.pincode,
     }),
     state: row.state || "",
     gstin: row.gstin || "",

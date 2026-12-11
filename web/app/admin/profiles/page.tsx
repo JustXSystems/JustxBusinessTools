@@ -66,6 +66,7 @@ type Profile = {
   addressLine2: string | null;
   state: string | null;
   stateCode: string | null;
+  pincode: string | null;
   phone: string | null;
   email: string | null;
   bankName: string | null;
@@ -171,6 +172,7 @@ const emptyForm = {
   addressLine2: "",
   state: "",
   stateCode: "",
+  pincode: "",
   phone: "",
   email: "",
   bankName: "",
@@ -200,6 +202,7 @@ function fromProfile(p: Profile) {
     addressLine2: p.addressLine2 ?? "",
     state: p.state ?? "",
     stateCode: p.stateCode ?? "",
+    pincode: p.pincode ?? "",
     phone: p.phone ?? "",
     email: p.email ?? "",
     bankName: p.bankName ?? "",
@@ -843,6 +846,14 @@ function AdminProfilesInner() {
                       ))}
                     </SelectField>
                     <TextField label="GST state code" value={form.stateCode} readOnly />
+                    <TextField
+                      label="Pincode"
+                      value={form.pincode}
+                      inputMode="numeric"
+                      maxLength={12}
+                      placeholder="560061"
+                      onChange={(e) => setForm({ ...form, pincode: e.target.value })}
+                    />
                   </FormGrid>
                 ) : null}
 

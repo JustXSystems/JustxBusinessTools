@@ -225,7 +225,8 @@ export function createOnPremImsHost(opts: {
         addressLine1: r.address_line1 == null ? null : String(r.address_line1),
         addressLine2: r.address_line2 == null ? null : String(r.address_line2),
         state: r.state == null ? null : String(r.state),
-        stateCode: r.state_code == null ? null : String(r.state_code),
+        // On-prem tenants may not have a pincode column yet.
+        pincode: null,
       });
       return {
         businessName: r.business_name ? String(r.business_name) : null,

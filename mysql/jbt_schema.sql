@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS business_profiles (
   pan VARCHAR(12) NULL,
   state VARCHAR(80) NULL,
   state_code VARCHAR(4) NULL,
+  pincode VARCHAR(12) NULL,
   phone VARCHAR(40) NULL,
   email VARCHAR(180) NULL,
   bank_name VARCHAR(120) NULL,

@@ -22,6 +22,7 @@ import {
   serializeProfileSendSettings,
 } from "../../lib/profile-send-settings.js";
 import { ensureQuoteTermsColumns, serializeQuoteTerms } from "../../lib/profile-terms.js";
+import { ensureProfilePincodeColumn } from "../../lib/profile-pincode.js";
 import { getActiveUserId } from "../../lib/request-context.js";
 import { orgEqualsSql, orgScopeParams } from "../../lib/platform-admin.js";
 import {
@@ -45,6 +46,7 @@ function mapProfile(r: Record<string, unknown>) {
     addressLine2: (r.address_line2 as string | null) ?? null,
     state: (r.state as string | null) ?? null,
     stateCode: (r.state_code as string | null) ?? null,
+    pincode: (r.pincode as string | null) ?? null,
     phone: (r.phone as string | null) ?? null,
     email: (r.email as string | null) ?? null,
     bankName: (r.bank_name as string | null) ?? null,
@@ -132,9 +134,10 @@ router.get("/", async (_req, res) => {
   await ensureLetterheadLogoColumns();
   await ensureSendSettingsColumn();
   await migrateAllProfileSendSignatures();
+  await ensureProfilePincodeColumn();
   const [rows] = await pool.query(
     `SELECT p.id, p.organization_id, o.name AS organization_name, p.business_name, p.gstin, p.pan, p.address_line1, p.address_line2,
-            p.state, p.state_code, p.phone, p.email, p.is_default, p.home_tool_ids,
+            p.state, p.state_code, p.pincode, p.phone, p.email, p.is_default, p.home_tool_ids,
             p.bank_name, p.bank_branch, p.bank_account, p.bank_ifsc, p.bank_upi, p.terms,
             p.document_accent_color, p.logo_data_url, p.logo_large_data_url, p.letterhead_logo_mode, p.send_settings,
             COALESCE(m.approval_status, 'approved') AS approval_status,
@@ -252,12 +255,13 @@ router.post("/", async (req, res) => {
     return;
   }
   await ensureHomeToolIdsColumn();
+  await ensureProfilePincodeColumn();
   const homeToolIds = normalizeHomeToolIdsInput(req.body?.homeToolIds);
   const [result] = await pool.query(
     `INSERT INTO business_profiles
-      (organization_id, business_name, gstin, pan, address_line1, address_line2, state, state_code, phone, email,
+      (organization_id, business_name, gstin, pan, address_line1, address_line2, state, state_code, pincode, phone, email,
        bank_name, bank_branch, bank_account, bank_ifsc, bank_upi, terms, home_tool_ids, is_default)
-     VALUES (:orgId, :name, :gstin, :pan, :a1, :a2, :state, :stateCode, :phone, :email,
+     VALUES (:orgId, :name, :gstin, :pan, :a1, :a2, :state, :stateCode, :pincode, :phone, :email,
              :bankName, :bankBranch, :bankAccount, :bankIfsc, :bankUpi, :terms, :homeToolIds, 0)`,
     {
       orgId,
@@ -268,6 +272,7 @@ router.post("/", async (req, res) => {
       a2: blankToNull(req.body?.addressLine2),
       state: blankToNull(req.body?.state),
       stateCode: blankToNull(req.body?.stateCode),
+      pincode: blankToNull(req.body?.pincode),
       phone: blankToNull(req.body?.phone),
       email: blankToNull(req.body?.email),
       bankName: blankToNull(req.body?.bankName),
@@ -332,6 +337,7 @@ router.put("/:id", async (req, res) => {
   await ensureDocumentAccentColorColumn();
   await ensureLetterheadLogoColumns();
   await ensureSendSettingsColumn();
+  await ensureProfilePincodeColumn();
   const id = Number(req.params.id);
   const orgResolved = await resolveAdminResourceOrgId("business_profiles", id);
   if (adminResolveError(orgResolved)) {
@@ -407,6 +413,7 @@ router.put("/:id", async (req, res) => {
        address_line2 = :a2,
        state = :state,
        state_code = :stateCode,
+       pincode = :pincode,
        phone = :phone,
        email = :email,
        bank_name = :bankName,
@@ -430,6 +437,7 @@ router.put("/:id", async (req, res) => {
       a2: blankToNull(body.addressLine2),
       state: blankToNull(body.state),
       stateCode: blankToNull(body.stateCode),
+      pincode: blankToNull(body.pincode),
       phone: blankToNull(body.phone),
       email: blankToNull(body.email),
       bankName: blankToNull(body.bankName),
@@ -649,11 +657,12 @@ router.post("/:id/duplicate", async (req, res) => {
     res.status(404).json({ error: "Profile not found" });
     return;
   }
+  await ensureProfilePincodeColumn();
   const [result] = await pool.query(
     `INSERT INTO business_profiles
-      (organization_id, business_name, gstin, pan, address_line1, address_line2, state, state_code, phone, email,
+      (organization_id, business_name, gstin, pan, address_line1, address_line2, state, state_code, pincode, phone, email,
        bank_name, bank_branch, bank_account, bank_ifsc, bank_upi, terms, quote_terms, is_default)
-     VALUES (:orgId, :name, :gstin, :pan, :a1, :a2, :state, :stateCode, :phone, :email,
+     VALUES (:orgId, :name, :gstin, :pan, :a1, :a2, :state, :stateCode, :pincode, :phone, :email,
              :bankName, :bankBranch, :bankAccount, :bankIfsc, :bankUpi, :terms, :quoteTerms, 0)`,
     {
       orgId: Number(src.organization_id) || orgId,
@@ -664,6 +673,7 @@ router.post("/:id/duplicate", async (req, res) => {
       a2: src.address_line2 ?? null,
       state: src.state ?? null,
       stateCode: src.state_code ?? null,
+      pincode: src.pincode ?? null,
       phone: src.phone ?? null,
       email: src.email ?? null,
       bankName: src.bank_name ?? null,

@@ -78,6 +78,7 @@ import {
   serializeQuoteTaxonomy,
   serializeQuoteTerms,
 } from "../lib/profile-terms.js";
+import { ensureProfilePincodeColumn } from "../lib/profile-pincode.js";
 import { getActiveOrgId, getActiveProfileId, getActiveUserId } from "../lib/request-context.js";
 import { gstinTakenByOther, isValidGstin, normalizeGstin } from "../lib/gstin.js";
 import {
@@ -104,6 +105,7 @@ type ProfileRow = {
   pan: string | null;
   state: string | null;
   state_code: string | null;
+  pincode?: string | null;
   phone: string | null;
   email: string | null;
   bank_name: string | null;
@@ -200,6 +202,7 @@ function toApi(
     pan: row.pan,
     state: row.state,
     stateCode: row.state_code,
+    pincode: row.pincode ?? null,
     phone: row.phone,
     email: row.email,
     bankName: row.bank_name,
@@ -262,6 +265,7 @@ async function ensureProfileExtras() {
   await ensureDeliveryConfigColumns();
   await ensureEmailWebhookUrlColumn();
   await ensureQuoteTermsColumns();
+  await ensureProfilePincodeColumn();
 }
 
 /** One-time: copy legacy quotation letterhead send config into profile if empty. */
@@ -532,6 +536,7 @@ router.put("/", requireWriteAccess, requireBusinessProfileOwner, async (req, res
       pan = :pan,
       state = :state,
       state_code = :stateCode,
+      pincode = :pincode,
       phone = :phone,
       email = :email,
       bank_name = :bankName,
@@ -587,6 +592,7 @@ router.put("/", requireWriteAccess, requireBusinessProfileOwner, async (req, res
       pan: body.pan || null,
       state: body.state || null,
       stateCode: body.stateCode || null,
+      pincode: body.pincode || null,
       phone: body.phone || null,
       email: body.email || null,
       bankName: body.bankName || null,

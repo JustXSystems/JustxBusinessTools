@@ -125,7 +125,7 @@ describe("mergeCompanyFromBusinessProfile", () => {
     expect(merged.documentAccentColor).toBe("#224466");
   });
 
-  it("appends state and state code onto address line 2 for letterhead", () => {
+  it("appends state and pincode onto address line 2 for letterhead", () => {
     const merged = mergeCompanyFromBusinessProfile(
       { ...DEFAULT_COMPANY, address: "Stale letterhead address" },
       {
@@ -133,10 +133,10 @@ describe("mergeCompanyFromBusinessProfile", () => {
         addressLine1: "Flat 102, 51 Cross",
         addressLine2: "Uttarahalli, Bengaluru",
         state: "Karnataka",
-        stateCode: "29",
+        pincode: "560061",
       },
     );
-    expect(merged.address).toBe("Flat 102, 51 Cross\nUttarahalli, Bengaluru, Karnataka (29)");
+    expect(merged.address).toBe("Flat 102, 51 Cross\nUttarahalli, Bengaluru, Karnataka - 560061");
     expect(merged.state).toBe("Karnataka");
   });
 });

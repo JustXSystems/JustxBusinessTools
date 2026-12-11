@@ -310,6 +310,7 @@ export type BusinessProfileBrandSource = {
   addressLine2?: string | null;
   state?: string | null;
   stateCode?: string | null;
+  pincode?: string | null;
   gstin?: string | null;
   phone?: string | null;
   email?: string | null;
@@ -351,7 +352,7 @@ export function mergeCompanyFromBusinessProfile(
     addressLine1: profile.addressLine1,
     addressLine2: profile.addressLine2,
     state: profile.state,
-    stateCode: profile.stateCode,
+    pincode: profile.pincode,
   });
   const name = (profile.businessName ?? "").trim();
   const prefixFromName = name.replace(/[^A-Za-z0-9]/g, "").slice(0, 3).toUpperCase();
@@ -364,7 +365,7 @@ export function mergeCompanyFromBusinessProfile(
     letterheadLogoMode: normalizeLetterheadLogoMode(
       profile.letterheadLogoMode ?? base.letterheadLogoMode,
     ),
-    // Profile registered address (incl. State + code on line 2) wins for letterhead.
+    // Profile registered address (incl. State + pincode on line 2) wins for letterhead.
     address: addressFromProfile || base.address,
     state: base.state.trim() && base.state !== DEFAULT_COMPANY.state ? base.state : profile.state || base.state,
     gstin: base.gstin.trim() ? base.gstin : profile.gstin || base.gstin,

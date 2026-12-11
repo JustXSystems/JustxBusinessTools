@@ -32,7 +32,7 @@ export function DocumentPreview({ config, state, profile }: Props) {
   const addressLine2 = formatAddressLine2WithState(
     profile.addressLine2,
     profile.state,
-    profile.stateCode,
+    profile.pincode,
   );
 
   return (

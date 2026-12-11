@@ -737,7 +737,7 @@ function ProfilePageInner() {
       <CollapsibleSection
         {...sectionProps("address")}
         title="Registered address & contact"
-        hint="Address, GSTIN, PAN, state, phone & email"
+        hint="Address, GSTIN, PAN, state, pincode, phone & email"
       >
         <div className="field-row2">
           <label className="field">
@@ -798,6 +798,19 @@ function ProfilePageInner() {
           <label className="field">
             <span className="label">State code</span>
             <input value={profile.stateCode ?? ""} readOnly />
+          </label>
+        </div>
+        <div className="field-row2">
+          <label className="field">
+            <span className="label">Pincode</span>
+            <input
+              value={profile.pincode ?? ""}
+              disabled={!canEdit}
+              inputMode="numeric"
+              maxLength={12}
+              placeholder="560061"
+              onChange={(e) => setProfile({ ...profile, pincode: e.target.value })}
+            />
           </label>
         </div>
         <div className="field-row2">

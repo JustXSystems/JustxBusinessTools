@@ -129,7 +129,7 @@ export function SendViaDefaultsPanel({
             addressLine1: profile.addressLine1,
             addressLine2: profile.addressLine2,
             state: profile.state,
-            stateCode: profile.stateCode,
+            pincode: profile.pincode,
             separator: ", ",
           })}
           logoUrl={profile.logo}

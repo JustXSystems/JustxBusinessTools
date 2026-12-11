@@ -1,6 +1,7 @@
 import type { Request } from "express";
 import { formatLetterheadAddress } from "@jbt/shared";
 import { pool } from "../../db.js";
+import { ensureProfilePincodeColumn } from "../../lib/profile-pincode.js";
 import { jsonVal } from "../../lib/admin/approvals.js";
 import { logAudit } from "../../lib/audit.js";
 import { ensureDocumentAccentColorColumn, normalizeDocumentAccentColor, normalizeDocumentTextTone } from "../../lib/document-accent.js";
@@ -385,6 +386,7 @@ export const jbtImsHost: ImsHost = {
     await ensureProfileTaxonomySeeded(tenantId).catch(() => undefined);
 
     await ensureLetterheadLogoColumns().catch(() => undefined);
+    await ensureProfilePincodeColumn().catch(() => undefined);
     const profileRow = await one<{
       organization_id?: number;
       business_name?: string | null;
@@ -395,6 +397,7 @@ export const jbtImsHost: ImsHost = {
       address_line2?: string | null;
       state?: string | null;
       state_code?: string | null;
+      pincode?: string | null;
       gstin?: string | null;
       phone?: string | null;
       email?: string | null;
@@ -407,7 +410,7 @@ export const jbtImsHost: ImsHost = {
     }>(
       pool,
       `SELECT organization_id, business_name, logo_data_url, logo_large_data_url, letterhead_logo_mode,
-              address_line1, address_line2, state, state_code, gstin, phone, email,
+              address_line1, address_line2, state, state_code, pincode, gstin, phone, email,
               document_accent_color, document_text_tone, document_footer, quote_terms, quote_taxonomy, send_settings
        FROM business_profiles WHERE id = :id LIMIT 1`,
       { id: tenantId },
@@ -442,7 +445,7 @@ export const jbtImsHost: ImsHost = {
       addressLine1: profileRow?.address_line1,
       addressLine2: profileRow?.address_line2,
       state: profileRow?.state,
-      stateCode: profileRow?.state_code,
+      pincode: profileRow?.pincode,
     });
 
     return {
