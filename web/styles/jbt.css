@@ -1617,7 +1617,8 @@ body:has(.mobile-menu) .float-dock {
 }
 
 [data-pack="bos"] .btn-primary:hover:not(:disabled) {
-  filter: brightness(0.9);
+  filter: none;
+  background: color-mix(in srgb, var(--accent-strong) 88%, black 12%);
   box-shadow: var(--bos-shadow-md), 0 0 0 4px rgba(var(--accent-rgb), 0.15);
 }
 

@@ -68,6 +68,29 @@
 }
 .bos .bos-icon-btn:hover { color: var(--bos-text); box-shadow: var(--bos-shadow-sm); transform: translateY(-1px); }
 .bos .bos-icon-btn svg { width: 15px; height: 15px; }
+.bos .bos-icon-btn-sm {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bos-surface);
+  border: 1px solid var(--bos-border);
+  color: var(--bos-text-muted);
+  cursor: pointer;
+  box-shadow: var(--bos-shadow-xs);
+  transition: all var(--bos-dur) var(--bos-ease);
+  flex-shrink: 0;
+}
+.bos .bos-icon-btn-sm:hover { color: var(--bos-text); box-shadow: var(--bos-shadow-sm); transform: translateY(-1px); }
+.bos .bos-icon-btn-sm svg { width: 13px; height: 13px; }
+.bos .bos-header-icon-cluster {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
 .bos .bos-icon-btn-dot {
   position: absolute;
   top: 6px;
@@ -343,7 +366,8 @@
   color: var(--bos-tag-dark-text);
   filter: saturate(1.35);
   border-color: color-mix(in srgb, var(--bos-tag) 45%, transparent);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,0.08), inset 0 -1px 1.5px rgba(0,0,0,0.2);
+  /* Match Core Design System: dark tags keep the light inset shadow recipe */
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.6), inset 0 -1px 1.5px rgba(0,0,0,0.05);
 }
 
 /* ---------- Status lights ---------- */
@@ -389,8 +413,11 @@
   min-width: 0;
   transition: transform var(--bos-dur) var(--bos-ease), box-shadow var(--bos-dur) var(--bos-ease);
 }
+/* Core Design System: cards lift on hover (flat cards opt out) */
+.bos .bos-card:hover,
 .bos .bos-card-interactive:hover { transform: translateY(-2px); box-shadow: var(--bos-shadow-lg); }
 .bos .bos-card-flat { box-shadow: var(--bos-shadow-sm); }
+.bos .bos-card-flat:hover { transform: none; box-shadow: var(--bos-shadow-sm); }
 .bos .bos-card-title { font-family: var(--bos-font-display); font-weight: 650; font-size: 13px; margin-bottom: var(--bos-s-3); }
 .bos .bos-kpi-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--bos-s-3); margin-bottom: var(--bos-s-4); }
 .bos .bos-kpi-label { font-size: 12px; color: var(--bos-text-muted); font-weight: 600; }
@@ -606,6 +633,21 @@
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--bos-emerald) 22%, transparent);
   flex-shrink: 0;
 }
+.bos .bos-time-pill-sm {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--bos-surface);
+  border: 1px solid var(--bos-border);
+  border-radius: var(--bos-r-full);
+  padding: 3px 10px;
+  font-family: var(--bos-font-mono);
+  font-size: 8px;
+  color: var(--bos-text-muted);
+  box-shadow: var(--bos-shadow-xs);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
 
 /* ---------- Progress ---------- */
 .bos .bos-progress { background: var(--bos-surface-2); border-radius: var(--bos-r-full); height: 7px; overflow: hidden; margin-top: 6px; }
@@ -615,6 +657,14 @@
 /* ---------- Divider ---------- */
 .bos .bos-divider { height: 1px; background: var(--bos-hairline); border: none; margin: var(--bos-s-4) 0; }
 .bos .bos-divider-v { width: 1px; height: 16px; background: var(--bos-hairline); flex-shrink: 0; }
+.bos .bos-divider-thin {
+  width: 1px;
+  height: 14px;
+  background: var(--bos-hairline);
+  flex-shrink: 0;
+  border: none;
+  margin: 0;
+}
 
 /* ---------- Shared keyframes ---------- */
 @keyframes bos-fade-up { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }

@@ -468,7 +468,7 @@
   border-radius: var(--bos-r-xl);
   box-shadow: var(--bos-shadow-lg);
   width: 360px;
-  max-width: 100%;
+  max-width: 88%;
   max-height: calc(100dvh - 2 * var(--bos-s-4));
   overflow-y: auto;
   padding: var(--bos-s-6);
@@ -477,7 +477,18 @@
 }
 .bos .bos-dialog-wide { width: 460px; }
 .bos .bos-overlay.is-open .bos-dialog { transform: scale(1) translateY(0); }
-.bos .bos-dialog-icon { width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin-bottom: var(--bos-s-4); font-size: 17px; }
+.bos .bos-dialog-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: var(--bos-s-4);
+  font-size: 17px;
+  background: var(--bos-coral-100);
+  color: var(--bos-coral-600);
+}
 .bos .bos-dialog-icon svg { width: 18px; height: 18px; }
 .bos .bos-dialog-title { font-family: var(--bos-font-display); font-weight: 650; font-size: 16px; margin-bottom: 6px; }
 .bos .bos-dialog-desc { font-size: 12.5px; color: var(--bos-text-muted); line-height: 1.6; margin-bottom: var(--bos-s-5); }

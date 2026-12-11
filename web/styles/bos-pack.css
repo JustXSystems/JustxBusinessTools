@@ -383,3 +383,272 @@ html[data-pack="bos"] :focus-visible {
   outline-offset: 2px;
   border-radius: 8px;
 }
+
+/* ==========================================================================
+   Host chrome parity — neutralize Electric glass / glow leftovers
+   Loaded last in globals.css so these beat nav-shell + operator-home.
+   ========================================================================== */
+
+/* Topbar — soft frosted, not heavy glass */
+html[data-pack="bos"] .app-topbar {
+  background: var(--bos-topbar-bg);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--bos-hairline);
+}
+
+/* Icon buttons (host chrome outside kit) */
+html[data-pack="bos"] .topbar-icon-btn,
+html[data-pack="bos"] .app-topbar .icon-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--bos-surface);
+  border: 1px solid var(--bos-border);
+  color: var(--text-mid);
+  box-shadow: var(--bos-shadow-xs);
+  transition: all 200ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+html[data-pack="bos"] .topbar-icon-btn:hover,
+html[data-pack="bos"] .app-topbar .icon-btn:hover {
+  color: var(--text-hi);
+  box-shadow: var(--bos-shadow-sm);
+  transform: translateY(-1px);
+}
+
+/* Status pills = design-system badges */
+html[data-pack="bos"] .pill {
+  font-family: var(--font-plex-mono, "IBM Plex Mono", ui-monospace, monospace);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  padding: 4px 10px;
+  min-width: 80px;
+  text-align: center;
+  border-radius: 999px;
+}
+html[data-pack="bos"] .pill-success {
+  background: var(--bos-emerald-100);
+  color: var(--bos-emerald-600);
+  border: 1px solid color-mix(in srgb, var(--bos-emerald) 30%, transparent);
+}
+html[data-pack="bos"] .pill-warning {
+  background: var(--bos-amber-100);
+  color: var(--bos-amber-600);
+  border: 1px solid color-mix(in srgb, var(--bos-amber) 30%, transparent);
+}
+html[data-pack="bos"] .pill-danger {
+  background: var(--bos-coral-100);
+  color: var(--bos-coral-600);
+  border: 1px solid color-mix(in srgb, var(--bos-coral) 30%, transparent);
+}
+html[data-pack="bos"] .pill-neutral,
+html[data-pack="bos"] .pill-info {
+  background: var(--bos-blue-100);
+  color: var(--bos-blue-600);
+  border: 1px solid color-mix(in srgb, var(--bos-blue) 30%, transparent);
+}
+
+/* Modal overlay scrim */
+html[data-pack="bos"] .modal-overlay {
+  background: rgba(16, 20, 28, 0.45);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+/* Toast — soft card, not Electric pill */
+html[data-pack="bos"] .toast {
+  background: var(--bos-surface);
+  border: 1px solid var(--bos-border-soft);
+  border-radius: 14px;
+  box-shadow: var(--bos-shadow-lg);
+  color: var(--text-hi);
+  font-weight: 600;
+  font-size: 13px;
+  padding: 12px 16px;
+}
+html[data-pack="bos"] .toast.show {
+  transition: opacity 200ms cubic-bezier(0.4, 0, 0.2, 1), transform 200ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Table zebra + hover */
+html[data-pack="bos"] table tbody tr:nth-child(even),
+html[data-pack="bos"] .data-table tbody tr:nth-child(even),
+html[data-pack="bos"] .table-wrap tbody tr:nth-child(even) {
+  background: var(--bos-surface-2);
+}
+html[data-pack="bos"] table tbody tr:hover,
+html[data-pack="bos"] .data-table tbody tr:hover,
+html[data-pack="bos"] .table-wrap tbody tr:hover {
+  background: var(--bos-row-hover);
+}
+
+/* Operator glass sidebar → soft opaque BOS */
+html[data-pack="bos"] .operator-layout .desktop-sidebar.nx-sidebar {
+  background: var(--bos-surface);
+  border: 1px solid var(--bos-border-soft);
+  border-radius: 16px;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: var(--bos-shadow-md);
+}
+html[data-pack="bos"] .nx-avatar,
+html[data-pack="bos"] .ds-identity-avatar,
+html[data-pack="bos"] .ds-user-avatar,
+html[data-pack="bos"] .hhc-avatar {
+  background: linear-gradient(160deg, var(--bos-blue), color-mix(in srgb, var(--bos-blue) 78%, black 22%));
+  box-shadow: var(--bos-shadow-xs);
+  color: #fff;
+}
+html[data-pack="bos"] .nx-orb-mark,
+html[data-pack="bos"] .nx-orb-mark *,
+html[data-pack="bos"] .nx-orb-monogram {
+  filter: none !important;
+  animation: none !important;
+  box-shadow: var(--bos-shadow-xs) !important;
+  text-shadow: none !important;
+}
+html[data-pack="bos"] .nx-orb-monogram {
+  background: var(--bos-blue-btn) !important;
+  color: #fff !important;
+}
+
+/* Kill Electric brand-panel glow orbs */
+html[data-pack="bos"] .ds-brand-panel::before,
+html[data-pack="bos"] .ds-brand-panel::after,
+html[data-pack="bos"] .admin-brand-panel::before,
+html[data-pack="bos"] .admin-brand-panel::after {
+  display: none !important;
+  content: none !important;
+  background: none !important;
+  box-shadow: none !important;
+}
+
+/* Float dock — soft surface, no accent gradient glow */
+html[data-pack="bos"] .float-dock {
+  background: var(--bos-surface) !important;
+  border: 1px solid var(--bos-border-soft) !important;
+  box-shadow: var(--bos-shadow-md) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html[data-pack="bos"] .float-dock-icon.is-glow,
+html[data-pack="bos"] [data-sidebar-density="mini"] .ds-nav-icon.is-glow {
+  box-shadow: var(--bos-shadow-xs) !important;
+  filter: none !important;
+}
+
+/* Operator home / tool shell heroes — flat soft canvas */
+html[data-pack="bos"] .home-dashboard::before,
+html[data-pack="bos"] .tool-shell-hero-glow,
+html[data-pack="bos"] .home-hero-mesh {
+  display: none !important;
+}
+html[data-pack="bos"] .home-hero-corp,
+html[data-pack="bos"] .tool-shell-hero {
+  background: var(--bos-surface) !important;
+  border: 1px solid var(--bos-border-soft) !important;
+  box-shadow: var(--bos-shadow-md) !important;
+  filter: none !important;
+}
+html[data-pack="bos"] .hhc-card,
+html[data-pack="bos"] [class*="hhc-"][class*="card"] {
+  background: var(--bos-surface);
+  border-color: var(--bos-border-soft);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: var(--bos-shadow-sm);
+}
+
+/* Store cart chrome */
+html[data-pack="bos"] .store-cart-fab,
+html[data-pack="bos"] .store-cart-panel {
+  background: var(--bos-surface) !important;
+  border: 1px solid var(--bos-border-soft) !important;
+  box-shadow: var(--bos-shadow-md) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  filter: none !important;
+}
+html[data-pack="bos"] .store-cart-fab-badge {
+  background: var(--bos-blue-btn) !important;
+  color: #fff !important;
+  box-shadow: var(--bos-shadow-xs) !important;
+}
+
+/* Password / auth shell glow */
+html[data-pack="bos"] .pwd-shell-glow {
+  display: none !important;
+}
+html[data-pack="bos"] .pwd-shell {
+  background: var(--bos-surface) !important;
+  border: 1px solid var(--bos-border-soft) !important;
+  box-shadow: var(--bos-shadow-lg) !important;
+  filter: none !important;
+}
+
+/* Splash — calm soft canvas (no Electric radials / glow) */
+html[data-pack="bos"] .splash-screen {
+  background: var(--bg-0) !important;
+  filter: none !important;
+}
+html[data-pack="bos"] .splash-screen .splash-halo,
+html[data-pack="bos"] .splash-screen .splash-aurora,
+html[data-pack="bos"] .splash-screen .splash-beam,
+html[data-pack="bos"] .splash-screen .splash-scan,
+html[data-pack="bos"] .splash-screen .splash-burst,
+html[data-pack="bos"] .splash-screen .splash-spark,
+html[data-pack="bos"] .splash-screen .splash-streak,
+html[data-pack="bos"] .splash-screen .splash-orb,
+html[data-pack="bos"] .splash-screen .splash-grid {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  animation: none !important;
+  box-shadow: none !important;
+  filter: none !important;
+}
+html[data-pack="bos"] .splash-screen .splash-progress-bar {
+  background: var(--bos-blue-btn) !important;
+  box-shadow: none !important;
+}
+
+/* Tool Market — soft cards, no instrument strip */
+html[data-pack="bos"] .tm-card {
+  background: var(--bos-surface) !important;
+  border: 1px solid var(--bos-border-soft) !important;
+  border-radius: 16px !important;
+  box-shadow: var(--bos-shadow-md) !important;
+  backdrop-filter: none !important;
+}
+html[data-pack="bos"] .tm-status::before {
+  background: var(--bos-blue-btn) !important;
+}
+html[data-pack="bos"] .tm-status-badge {
+  background: var(--bos-blue-100) !important;
+  color: var(--bos-blue-600) !important;
+  border: 1px solid color-mix(in srgb, var(--bos-blue) 30%, transparent) !important;
+}
+
+/* Switches — soft blue track when on */
+html[data-pack="bos"] .integ-switch.is-on,
+html[data-pack="bos"] .clock-display-switch.is-on,
+html[data-pack="bos"] .switch.on,
+html[data-pack="bos"] [role="switch"][aria-checked="true"] {
+  background: var(--bos-blue) !important;
+}
+
+/* Remove leftover filter:brightness on pack primary (jbt thin pack conflict) */
+html[data-pack="bos"] .btn-primary:hover:not(:disabled) {
+  filter: none;
+}
+
+/* Command / nav glass panels in nx shell */
+html[data-pack="bos"] .nx-cmd-panel,
+html[data-pack="bos"] .nx-command-panel,
+html[data-pack="bos"] .operator-layout .nx-panel {
+  background: var(--bos-surface) !important;
+  border: 1px solid var(--bos-border-soft) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: var(--bos-shadow-lg) !important;
+}
