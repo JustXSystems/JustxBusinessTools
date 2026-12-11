@@ -1,9 +1,10 @@
 "use client";
 
 import "./ims-app.css";
+import "@/components/bos-app/bos-app.css";
 
-import { useEffect, type ReactNode } from "react";
-import { BosRoot, Footnote } from "@/components/bos";
+import { useEffect, useState, type ReactNode } from "react";
+import { BosRoot, Button, Footnote } from "@/components/bos";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { useToolIconConfig, useToolName } from "@/components/config/ConfigProvider";
 import { useActiveColorMode, useDynamicToolFavicon } from "@/components/common/ToolIconMark";
@@ -18,20 +19,34 @@ import { clearSubscriptionSnapshot } from "@/lib/subscription-cache";
 import { clearToolCart } from "@/lib/tool-cart";
 import { IMS_LOGO, ImsApp } from "./ImsApp";
 
-function Gate({ children, productName, logoSrc }: { children: ReactNode; productName: string; logoSrc: string }) {
+function Gate({ children }: { children: ReactNode }) {
   return (
-    <BosRoot skin="ims" canvas className="ims-standalone">
-      <main className="ims-gate">
-        {/* eslint-disable-next-line @next/next/no-img-element -- static brand asset under the app base path */}
-        <img className="ims-gate-logo" src={logoSrc} alt={productName} />
+    <BosRoot skin="bos" canvas className="ims-standalone" defaultTheme="light">
+      <main className="bos-app-gate ims-gate">
         {children}
-        <Footnote>{productName} · © 2026 Justxsystems. All Rights Reserved.</Footnote>
+        <div className="bos-app-gate-foot">
+          <Footnote>Justxsystems IMS · © 2026 Justxsystems. All Rights Reserved.</Footnote>
+        </div>
       </main>
     </BosRoot>
   );
 }
 
-/** `/ims` — Justxsystems IMS-Dealer as a full-screen app. Sign-in is the shared JBT login; access is enforced by `/api/ims`. */
+function Splash({ logoSrc, onLogin }: { logoSrc: string; onLogin: () => void }) {
+  return (
+    <>
+      {/* eslint-disable-next-line @next/next/no-img-element -- static brand asset under the app base path */}
+      <img className="bos-splash-logo" src={logoSrc} alt="Justxsystems" />
+      <div className="bos-splash-welcome">Welcome to Justxsystems</div>
+      <div className="bos-splash-sub">Setting up your workspace…</div>
+      <Button variant="primary" className="bos-splash-cta" onClick={onLogin}>
+        Login
+      </Button>
+    </>
+  );
+}
+
+/** `/ims` — Justxsystems IMS-Dealer as a full-screen app. Sign-in uses the shared DS login flow. */
 export function ImsStandalone() {
   const { user, loading, refresh } = useAuth();
   const productName = useToolName("imsdealer", "Justxsystems IMS");
@@ -39,6 +54,7 @@ export function ImsStandalone() {
   const colorMode = useActiveColorMode();
   const resolvedIcon = resolveToolIconSource(iconCfg, IMS_LOGO, { theme: colorMode, size: "lg" });
   const logoSrc = isImageIcon(resolvedIcon) ? resolveIconAssetUrl(resolvedIcon) : publicAssetUrl(IMS_LOGO);
+  const [stage, setStage] = useState<"splash" | "login">("splash");
   useDynamicToolFavicon("imsdealer", "/icons/IMS/favicon.ico");
 
   useEffect(() => {
@@ -57,38 +73,42 @@ export function ImsStandalone() {
 
   if (loading) {
     return (
-      <Gate productName={productName} logoSrc={logoSrc}>
-        <p className="bos-text-muted">Setting up your workspace…</p>
+      <Gate>
+        <Splash logoSrc={logoSrc} onLogin={() => setStage("login")} />
       </Gate>
     );
   }
 
   if (!user) {
     return (
-      <Gate productName={productName} logoSrc={logoSrc}>
-        <div className="ims-gate-card" style={{ display: "grid", gap: 12 }}>
-          <h2 style={{ margin: "0 0 2px", fontSize: 22, fontWeight: 600 }}>
-            Welcome to {productName}
-          </h2>
-          <p className="bos-text-muted" style={{ margin: "0 0 6px" }}>
-            Inventory, purchasing, GST sales and collections for dealers. Sign in to continue.
-          </p>
-          <OnPremSsoButtons redirectTo="/ims" />
-          <a className="bos-btn bos-btn-primary bos-btn-block" href={withBasePath("/login?next=/ims")}>
-            Sign in
-          </a>
-        </div>
+      <Gate>
+        {stage === "splash" ? (
+          <Splash logoSrc={logoSrc} onLogin={() => setStage("login")} />
+        ) : (
+          <div className="bos-login-card">
+            <h2 className="bos-login-title">Welcome to Justxsystems</h2>
+            <p className="bos-login-sub">Sign in to your {productName} workspace.</p>
+            <OnPremSsoButtons redirectTo="/ims" />
+            <a className="bos-btn bos-btn-primary bos-btn-block" href={withBasePath("/login?next=/ims")}>
+              Sign in
+            </a>
+            <div className="bos-login-note" style={{ marginTop: 16 }}>
+              Protected by enterprise-grade encryption
+            </div>
+          </div>
+        )}
       </Gate>
     );
   }
 
   if (user.allowedProducts && !user.allowedProducts.includes("ims")) {
     return (
-      <Gate productName={productName} logoSrc={logoSrc}>
-        <div className="ims-gate-card" style={{ display: "grid", gap: 12 }}>
-          <h2 style={{ margin: "0 0 2px", fontSize: 20, fontWeight: 600 }}>IMS access not assigned</h2>
-          <p className="bos-text-muted" style={{ margin: "0 0 6px" }}>
-            Your account does not have permission to open {productName}. Ask your IT administrator to grant IMS access.
+      <Gate>
+        <div className="bos-login-card">
+          <h2 className="bos-login-title">IMS access not assigned</h2>
+          <p className="bos-login-sub">
+            Your account does not have permission to open {productName}. Ask your IT administrator to grant IMS
+            access.
           </p>
           <div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
             {user.allowedProducts.includes("bos") ? (

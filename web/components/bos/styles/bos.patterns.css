@@ -595,6 +595,9 @@
 .bos .bos-launch-idle-logo { width: 48px; height: 48px; object-fit: contain; margin-bottom: 18px; opacity: .5; }
 .bos .bos-launch-idle-text { font-size: 13px; color: var(--bos-text-muted); margin: 0 0 20px; max-width: 280px; }
 .bos .bos-splash-logo { width: 76px; height: 76px; object-fit: contain; opacity: 0; transform: scale(0.25); animation: bos-splash-scale 820ms cubic-bezier(.34,1.4,.4,1) forwards; }
+.bos .bos-splash-mark { display: inline-flex; opacity: 0; transform: scale(0.25); animation: bos-splash-scale 820ms cubic-bezier(.34,1.4,.4,1) forwards; }
+.bos .bos-splash-mark .platform-brand-logo-frame { width: 76px !important; height: 76px !important; }
+.bos .bos-splash-mark .platform-brand-logo { width: 76px; height: 76px; object-fit: contain; }
 .bos .bos-splash-welcome { font-family: var(--bos-font-display); font-weight: 650; font-size: 23px; margin-top: 22px; opacity: 0; color: var(--bos-text); animation: bos-launch-fade-up 480ms ease 700ms forwards; }
 .bos .bos-splash-sub { font-size: 13px; color: var(--bos-text-muted); margin-top: 6px; opacity: 0; animation: bos-launch-fade-up 480ms ease 850ms forwards; }
 .bos .bos-splash-cta { margin-top: 26px; opacity: 0; animation: bos-launch-fade-up 480ms ease 1250ms forwards; }

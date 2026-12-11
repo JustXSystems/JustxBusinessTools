@@ -1,17 +1,16 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { BosIcon, BosRoot, Card, type BosIconName } from "@/components/bos";
+import { BosIcon, BosRoot, Footnote, type BosIconName } from "@/components/bos";
 import { PlatformBrandMark } from "@/components/branding/PlatformBrandMark";
 import { usePlatformBranding } from "@/components/branding/BrandingProvider";
-import { PoweredByFooter } from "@/components/layout/PoweredByFooter";
 import { ApiHealthBanner } from "@/components/layout/ApiHealthBanner";
-import "@/components/admin/admin-console.css";
+import "@/components/bos-app/bos-app.css";
 import "./password-reset.css";
 
 export type PrTone = "blue" | "emerald" | "amber" | "coral";
 
-/** Glowing status badge shown at the top of every step. */
+/** Status badge shown at the top of every step. */
 export function PrOrb({ tone = "blue", icon, spin }: { tone?: PrTone; icon: BosIconName; spin?: boolean }) {
   return (
     <div className={`pr-orb pr-orb-${tone}${spin ? " is-spinning" : ""}`} aria-hidden="true">
@@ -24,8 +23,7 @@ export function PrOrb({ tone = "blue", icon, spin }: { tone?: PrTone; icon: BosI
 }
 
 /**
- * Shared frame for the on-prem password recovery pages: glass card on an animated grid,
- * a progress rail and a trust footer.
+ * Shared frame for password recovery: soft BOS single-column card matching Login & Onboarding.
  */
 export function PasswordResetShell({
   title,
@@ -46,16 +44,17 @@ export function PasswordResetShell({
   useEffect(() => setMounted(true), []);
   if (!mounted) return <div className="login-page" />;
   return (
-    <BosRoot canvas className="admin-bos" defaultTheme="dark" skin="bos">
-      <div className="admin-cc-login pr-stage">
-        <div className="pr-grid" aria-hidden="true" />
+    <BosRoot canvas className="bos-app-standalone jbt-login-root" defaultTheme="light" skin="bos">
+      <main className="bos-app-gate jbt-login-gate">
         <ApiHealthBanner />
-        <Card className="admin-cc-login-card pr-card">
-          <div className="admin-cc-login-brand">
-            <PlatformBrandMark size="lg" showText={false} />
+        <div className="bos-login-card pr-card">
+          <div className="pr-brand">
+            <PlatformBrandMark size="md" showText={false} />
             <div>
-              <h1>{title}</h1>
-              <p>{subtitle ?? branding.appName}</p>
+              <h2 className="bos-login-title">{title}</h2>
+              <p className="bos-login-sub" style={{ marginBottom: 0 }}>
+                {subtitle ?? branding.appName}
+              </p>
             </div>
           </div>
 
@@ -73,20 +72,18 @@ export function PasswordResetShell({
 
           {children}
 
-          <div className="pr-trust" aria-label="Security">
-            <span>
-              <BosIcon name="lock" /> Encrypted link
-            </span>
-            <span>
-              <BosIcon name="clock" /> Expires fast
-            </span>
-            <span>
-              <BosIcon name="check" /> Single use
-            </span>
+          <div className="bos-login-note" aria-label="Security">
+            <BosIcon name="lock" />
+            Encrypted · expires fast · single use
           </div>
-        </Card>
-        <PoweredByFooter />
-      </div>
+        </div>
+        <div className="bos-app-gate-foot">
+          <Footnote>
+            {branding.appName || "Justxsystems"} · © {new Date().getFullYear()} Justxsystems. All Rights
+            Reserved.
+          </Footnote>
+        </div>
+      </main>
     </BosRoot>
   );
 }

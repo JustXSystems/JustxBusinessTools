@@ -3,7 +3,7 @@
 import "./bos-app.css";
 
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { BosIcon, BosRoot, Button, Field, Footnote, Input, Segmented } from "@/components/bos";
+import { BosIcon, BosRoot, Button, Checkbox, Field, Footnote, Input, Segmented } from "@/components/bos";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { usePlatformConfig, useToolIconConfig } from "@/components/config/ConfigProvider";
 import { useActiveColorMode, useDynamicToolFavicon } from "@/components/common/ToolIconMark";
@@ -37,6 +37,7 @@ function LoginCard({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
   const [phone, setPhone] = useState("");
   const [otp, setOtp] = useState("");
   const [otpSent, setOtpSent] = useState(false);
+  const [remember, setRemember] = useState(true);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -65,7 +66,7 @@ function LoginCard({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim(), password }),
+        body: JSON.stringify({ email: email.trim(), password, remember }),
       });
       const data = (await res.json().catch(() => ({}))) as LoginResponse & { error?: string };
       if (data?.mfaRequired && data.mfaToken) {
@@ -136,8 +137,8 @@ function LoginCard({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
 
   return (
     <form className="bos-login-card" onSubmit={method === "password" ? submitPassword : submitOtp}>
-      <h2 className="bos-login-title">Welcome to Justxsystems BOS</h2>
-      <p className="bos-login-sub">Sign in to your Business Operating System.</p>
+      <h2 className="bos-login-title">Welcome to Justxsystems</h2>
+      <p className="bos-login-sub">Sign in to your Justxsystems BOS workspace.</p>
       <OnPremSsoButtons redirectTo="/bos" />
       {methods.phoneOtp ? (
         <Segmented
@@ -157,15 +158,18 @@ function LoginCard({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
       ) : null}
       {method === "password" ? (
         <>
-          <Field label="Work email">{({ id }) => <Input id={id} type="email" required autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} />}</Field>
+          <Field label="Employee ID or work email">{({ id }) => <Input id={id} type="text" required autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} />}</Field>
           <Field label="Password">{({ id }) => <Input id={id} type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />}</Field>
           {error ? <p className="bos-app-error" role="alert">{error}</p> : null}
           <div className="bos-login-between">
-            <span className="bos-text-faint" style={{ fontSize: 12 }}>
-              Google or other sign-in?
-            </span>
-            <a className="bos-link" href={withBasePath("/login?next=/bos")}>
-              Use JBT sign-in
+            <div className="bos-login-remember">
+              <Checkbox checked={remember} onChange={setRemember} aria-label="Remember this device" />
+              <span role="presentation" onClick={() => setRemember((v) => !v)}>
+                Remember this device
+              </span>
+            </div>
+            <a className="bos-link" href={withBasePath(email.trim() ? `/login/forgot?email=${encodeURIComponent(email.trim())}` : "/login/forgot")}>
+              Forgot password?
             </a>
           </div>
           <Button type="submit" variant="primary" block disabled={busy}>
@@ -210,7 +214,7 @@ function LoginCard({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
 
 function Gate({ children }: { children: ReactNode }) {
   return (
-    <BosRoot canvas className="bos-app-standalone">
+    <BosRoot canvas className="bos-app-standalone" defaultTheme="light" skin="bos">
       <main className="bos-app-gate">
         {children}
         <div className="bos-app-gate-foot">
@@ -227,7 +231,7 @@ function Splash({ logoSrc, sub, onLogin }: { logoSrc: string; sub: string; onLog
       {/* eslint-disable-next-line @next/next/no-img-element -- static brand asset under the app base path */}
       <img className="bos-splash-logo" src={logoSrc} alt="Justxsystems" />
       <div className="bos-splash-welcome">Welcome to Justxsystems</div>
-      <div className="bos-splash-sub">{sub}</div>
+      <div className="bos-splash-sub">{sub || "Setting up your workspace…"}</div>
       {onLogin ? (
         <Button variant="primary" className="bos-splash-cta" onClick={onLogin}>
           Login
@@ -281,7 +285,15 @@ export function BosStandalone() {
   }
 
   if (!user) {
-    return <Gate>{stage === "splash" ? <Splash logoSrc={logoSrc} sub="Your Business Operating System" onLogin={() => setStage("login")} /> : <LoginCard onSignedIn={refresh} />}</Gate>;
+    return (
+      <Gate>
+        {stage === "splash" ? (
+          <Splash logoSrc={logoSrc} sub="Setting up your workspace…" onLogin={() => setStage("login")} />
+        ) : (
+          <LoginCard onSignedIn={refresh} />
+        )}
+      </Gate>
+    );
   }
 
   const runtimeProduct = user.license?.product ?? user.product ?? null;
