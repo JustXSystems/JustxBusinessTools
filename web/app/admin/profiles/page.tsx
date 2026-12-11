@@ -38,7 +38,13 @@ import { HomeToolPicker } from "@/components/profile/HomeToolPicker";
 import { QuotationEmailTemplatePicker } from "@/components/profile/QuotationEmailTemplatePicker";
 import { usePlatformConfig } from "@/components/config/ConfigProvider";
 import { DEFAULT_SEND_SETTINGS, INDIAN_STATES } from "@/lib/types/business-profile";
+import {
+  DEFAULT_LETTERHEAD_LOGO_MODE,
+  normalizeLetterheadLogoMode,
+  type LetterheadLogoMode,
+} from "@/lib/letterhead-logo";
 import { normalizeDocumentAccentColor } from "@/lib/document-accent";
+import { publicAssetUrl } from "@/lib/base-path";
 import {
   DEFAULT_QUOTATION_EMAIL_TEMPLATE,
   normalizeQuotationEmailTemplateId,
@@ -69,6 +75,9 @@ type Profile = {
   bankUpi: string | null;
   terms: string | null;
   documentAccentColor?: string;
+  logo?: string | null;
+  logoLarge?: string | null;
+  letterheadLogoMode?: LetterheadLogoMode;
   emailTemplateId?: QuotationEmailTemplateId;
   isDefault: boolean;
   approvalStatus: string;
@@ -171,6 +180,7 @@ const emptyForm = {
   bankUpi: "",
   terms: "",
   documentAccentColor: normalizeDocumentAccentColor(null),
+  letterheadLogoMode: DEFAULT_LETTERHEAD_LOGO_MODE as LetterheadLogoMode,
   emailTemplateId: DEFAULT_QUOTATION_EMAIL_TEMPLATE as QuotationEmailTemplateId,
 };
 
@@ -199,6 +209,7 @@ function fromProfile(p: Profile) {
     bankUpi: p.bankUpi ?? "",
     terms: p.terms ?? "",
     documentAccentColor: normalizeDocumentAccentColor(p.documentAccentColor),
+    letterheadLogoMode: normalizeLetterheadLogoMode(p.letterheadLogoMode),
     emailTemplateId: normalizeQuotationEmailTemplateId(p.emailTemplateId),
   };
 }
@@ -910,6 +921,62 @@ function AdminProfilesInner() {
                         </div>
                       )}
                     </Field>
+                    <Field label="Letterhead logo (Live Preview / PDF)">
+                      {({ id }) => (
+                        <div className="admin-cc-segmented" role="group" aria-labelledby={id}>
+                          <button
+                            type="button"
+                            className={
+                              normalizeLetterheadLogoMode(form.letterheadLogoMode) === "mark"
+                                ? "is-active"
+                                : undefined
+                            }
+                            aria-pressed={normalizeLetterheadLogoMode(form.letterheadLogoMode) === "mark"}
+                            onClick={() => setForm({ ...form, letterheadLogoMode: "mark" })}
+                          >
+                            Logo (mark)
+                          </button>
+                          <button
+                            type="button"
+                            className={
+                              normalizeLetterheadLogoMode(form.letterheadLogoMode) === "large"
+                                ? "is-active"
+                                : undefined
+                            }
+                            aria-pressed={normalizeLetterheadLogoMode(form.letterheadLogoMode) === "large"}
+                            onClick={() => setForm({ ...form, letterheadLogoMode: "large" })}
+                          >
+                            Large logo
+                          </button>
+                        </div>
+                      )}
+                    </Field>
+                    <p className="admin-cc-note-text">
+                      Large logo prefers the wordmark (logo with company name) when uploaded on Business Profile;
+                      otherwise falls back to the mark. Logo (mark) always uses the compact logo.
+                    </p>
+                    {selected ? (
+                      <div className="admin-cc-logo-preview-row">
+                        <div className="admin-cc-logo-preview">
+                          <span className="admin-cc-note-text">Mark</span>
+                          {selected.logo ? (
+                            // eslint-disable-next-line @next/next/no-img-element -- tenant logo preview
+                            <img src={publicAssetUrl(selected.logo)} alt="" />
+                          ) : (
+                            <span className="admin-cc-note-text">Not uploaded</span>
+                          )}
+                        </div>
+                        <div className="admin-cc-logo-preview">
+                          <span className="admin-cc-note-text">Large</span>
+                          {selected.logoLarge ? (
+                            // eslint-disable-next-line @next/next/no-img-element -- tenant logo preview
+                            <img src={publicAssetUrl(selected.logoLarge)} alt="" />
+                          ) : (
+                            <span className="admin-cc-note-text">Not uploaded</span>
+                          )}
+                        </div>
+                      </div>
+                    ) : null}
                     <QuotationEmailTemplatePicker
                       templateId={normalizeQuotationEmailTemplateId(form.emailTemplateId)}
                       plainMessage={DEFAULT_SEND_SETTINGS.email.message}
@@ -925,7 +992,8 @@ function AdminProfilesInner() {
                     />
                     <p className="admin-cc-note-text">
                       Plain / Corporate message templates and Reply-To are edited on Business Profile → Send Via for
-                      this Business Profile. See <code className="admin-cc-code">docs/EMAIL_WEBHOOK.md</code> for HTML delivery.
+                      this Business Profile. Upload logos on Business Profile → Company. See{" "}
+                      <code className="admin-cc-code">docs/EMAIL_WEBHOOK.md</code> for HTML delivery.
                     </p>
                   </>
                 ) : null}

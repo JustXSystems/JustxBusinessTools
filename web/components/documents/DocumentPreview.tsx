@@ -7,6 +7,7 @@ import { docComputeTotals, wordsTotal } from "@/lib/document-math";
 import { documentAccentCssVars } from "@/lib/document-accent";
 import { fmtDate, fmtINR } from "@/lib/format";
 import { publicAssetUrl } from "@/lib/base-path";
+import { resolveLetterheadLogo } from "@/lib/letterhead-logo";
 import type { CSSProperties } from "react";
 import { useBrandCopy } from "@/lib/use-brand-copy";
 
@@ -22,17 +23,26 @@ export function DocumentPreview({ config, state, profile }: Props) {
     docComputeTotals(state);
   const words = wordsTotal(grand);
   const accentStyle = documentAccentCssVars(profile.documentAccentColor) as CSSProperties;
+  const letterhead = resolveLetterheadLogo({
+    logo: profile.logo,
+    logoLarge: profile.logoLarge,
+    letterheadLogoMode: profile.letterheadLogoMode,
+  });
 
   return (
     <div className="doc-preview" style={accentStyle}>
       <div className="dp-header">
         <div>
-          {profile.logo ? (
-            <img className="dp-logo" src={publicAssetUrl(profile.logo)} alt="" />
+          {letterhead.imageUrl ? (
+            <img
+              className={letterhead.isWordmark ? "dp-logo is-wordmark" : "dp-logo"}
+              src={publicAssetUrl(letterhead.imageUrl)}
+              alt=""
+            />
           ) : (
             <div className="dp-company-name">{profile.businessName || "Your Business"}</div>
           )}
-          {profile.logo ? (
+          {letterhead.imageUrl && letterhead.showName ? (
             <div className="dp-company-name">{profile.businessName || "Your Business"}</div>
           ) : null}
           {profile.addressLine1 ? <p>{profile.addressLine1}</p> : null}

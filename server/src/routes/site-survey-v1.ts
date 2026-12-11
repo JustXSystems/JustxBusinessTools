@@ -19,6 +19,10 @@ import {
   ensureDocumentAccentColorColumn,
   normalizeDocumentAccentColor,
 } from "../lib/document-accent.js";
+import {
+  ensureLetterheadLogoColumns,
+  normalizeLetterheadLogoMode,
+} from "../lib/letterhead-logo.js";
 
 const TOOL_ID = "sitesurveyv1";
 const COMPANY_KEY = "site_survey_v1_company";
@@ -99,6 +103,8 @@ function mapRow(row: Record<string, unknown>, opts?: { stripPhotos?: boolean }) 
 async function loadActiveBusinessBrand(): Promise<{
   businessName: string;
   logo: string | null;
+  logoLarge: string | null;
+  letterheadLogoMode: "mark" | "large";
   addressLine1: string | null;
   addressLine2: string | null;
   phone: string | null;
@@ -106,8 +112,10 @@ async function loadActiveBusinessBrand(): Promise<{
   documentAccentColor: string;
 } | null> {
   await ensureDocumentAccentColorColumn();
+  await ensureLetterheadLogoColumns();
   const [rows] = await pool.query(
-    `SELECT business_name, logo_data_url, address_line1, address_line2, phone, email,
+    `SELECT business_name, logo_data_url, logo_large_data_url, letterhead_logo_mode,
+            address_line1, address_line2, phone, email,
             document_accent_color
      FROM business_profiles WHERE id = :id LIMIT 1`,
     { id: getActiveProfileId() },
@@ -117,6 +125,8 @@ async function loadActiveBusinessBrand(): Promise<{
         | {
             business_name: string;
             logo_data_url: string | null;
+            logo_large_data_url?: string | null;
+            letterhead_logo_mode?: string | null;
             address_line1: string | null;
             address_line2: string | null;
             phone: string | null;
@@ -129,6 +139,8 @@ async function loadActiveBusinessBrand(): Promise<{
   return {
     businessName: row.business_name,
     logo: withFileAccessToken(row.logo_data_url),
+    logoLarge: withFileAccessToken(row.logo_large_data_url ?? null),
+    letterheadLogoMode: normalizeLetterheadLogoMode(row.letterhead_logo_mode),
     addressLine1: row.address_line1,
     addressLine2: row.address_line2,
     phone: row.phone,
@@ -146,6 +158,8 @@ function mergeCompanyWithBusinessBrand(
   const company: Record<string, unknown> = {
     name: "Your Company",
     logo: null,
+    logoLarge: null,
+    letterheadLogoMode: "large",
     tagline: "Solar Site Survey",
     address: "",
     phone: "",
@@ -177,6 +191,8 @@ function mergeCompanyWithBusinessBrand(
     ...company,
     name: name || company.name,
     logo: brand.logo || company.logo || null,
+    logoLarge: brand.logoLarge || company.logoLarge || null,
+    letterheadLogoMode: brand.letterheadLogoMode,
     address: storedAddress || addressFromProfile || company.address,
     phone: storedPhone || brand.phone || company.phone,
     email: storedEmail || brand.email || company.email,

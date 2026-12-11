@@ -1219,6 +1219,11 @@ body:has(.mobile-menu) .float-dock {
   padding-bottom: 12px;
 }
 
+.doc-preview .dp-logo.is-wordmark {
+  height: 56px;
+  max-width: 240px;
+}
+
 .doc-preview .dp-logo {
   height: 42px;
   margin-bottom: 6px;
@@ -1794,6 +1799,72 @@ body:has(.mobile-menu) .float-dock {
   height: 100%;
   object-fit: contain;
   object-position: center;
+}
+
+.profile-logo-slots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-top: 12px;
+}
+
+.profile-logo-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: min(240px, 100%);
+}
+
+.logo-preview-wide {
+  min-height: 56px;
+  max-width: 280px;
+  border-radius: var(--radius);
+  background: var(--glass-2);
+  border: 1px solid var(--border-hair);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 8px 12px;
+  box-sizing: border-box;
+}
+
+.logo-preview-wide img {
+  max-height: 56px;
+  max-width: 100%;
+  object-fit: contain;
+}
+
+.profile-segmented {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--glass-2);
+  border: 1px solid var(--border-hair);
+}
+
+.profile-segmented button {
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 6px 14px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-mid);
+  cursor: pointer;
+}
+
+.profile-segmented button.is-active {
+  background: var(--glass-1, var(--bg-elevated, #fff));
+  color: var(--text-hi);
+  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.08);
+}
+
+.profile-segmented button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .business-name-input {

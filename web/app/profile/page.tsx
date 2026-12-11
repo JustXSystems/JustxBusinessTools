@@ -18,6 +18,10 @@ import {
 } from "@/lib/types/business-profile";
 import { normalizeDocumentAccentColor, normalizeDocumentTextTone } from "@/lib/document-accent";
 import {
+  normalizeLetterheadLogoMode,
+  type LetterheadLogoMode,
+} from "@/lib/letterhead-logo";
+import {
   DOCUMENT_FOOTER_TEMPLATE_OPTIONS,
   normalizeDocumentFooter,
 } from "@/lib/document-footer";
@@ -215,6 +219,9 @@ function ProfilePageInner() {
         setProfile({
           ...EMPTY_PROFILE,
           ...p,
+          logo: p.logo ?? null,
+          logoLarge: p.logoLarge ?? null,
+          letterheadLogoMode: normalizeLetterheadLogoMode(p.letterheadLogoMode),
           quoteTaxonomy: normalizeQuoteTaxonomy(p.quoteTaxonomy),
           documentAccentColor: normalizeDocumentAccentColor(p.documentAccentColor),
           documentTextTone: normalizeDocumentTextTone(p.documentTextTone),
@@ -313,6 +320,9 @@ function ProfilePageInner() {
       setProfile({
         ...EMPTY_PROFILE,
         ...saved,
+        logo: saved.logo ?? null,
+        logoLarge: saved.logoLarge ?? null,
+        letterheadLogoMode: normalizeLetterheadLogoMode(saved.letterheadLogoMode),
         quoteTaxonomy: normalizeQuoteTaxonomy(saved.quoteTaxonomy),
         documentAccentColor: normalizeDocumentAccentColor(saved.documentAccentColor),
         documentTextTone: normalizeDocumentTextTone(saved.documentTextTone),
@@ -350,13 +360,13 @@ function ProfilePageInner() {
     }
   }
 
-  function handleLogoUpload(e: React.ChangeEvent<HTMLInputElement>) {
+  function handleLogoUpload(e: React.ChangeEvent<HTMLInputElement>, field: "logo" | "logoLarge") {
     if (!canEdit) return;
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
-      setProfile((p) => ({ ...p, logo: String(reader.result) }));
+      setProfile((p) => ({ ...p, [field]: String(reader.result) }));
     };
     reader.readAsDataURL(file);
   }
@@ -513,7 +523,7 @@ function ProfilePageInner() {
         {...sectionProps("identity")}
         className="profile-hero"
         title="Business identity"
-        hint={profile.businessName.trim() || "Business name, logo & document accent color"}
+        hint={profile.businessName.trim() || "Business name, logos & document accent color"}
       >
         <div className="flex-row-wrap">
           <div className="logo-preview-lg">
@@ -531,24 +541,107 @@ function ProfilePageInner() {
               onChange={(e) => setProfile({ ...profile, businessName: e.target.value })}
               placeholder="Your Business Name"
             />
-            <p className="section-note">This name and logo appear at the top of every document you create.</p>
-            {canEdit ? (
-              <div className="btn-row">
-                <label className="btn btn-secondary btn-sm">
-                  🖼 Upload Logo
-                  <input type="file" accept="image/*" hidden onChange={handleLogoUpload} />
-                </label>
-                {profile.logo ? (
-                  <button
-                    type="button"
-                    className="btn btn-destructive btn-sm"
-                    onClick={() => setProfile({ ...profile, logo: null })}
-                  >
-                    Remove
-                  </button>
+            <p className="section-note">
+              Compact logo is used as the icon/mark (nav). Large logo (wordmark with company name) is preferred on
+              document Live Preview / PDF when selected.
+            </p>
+            <div className="profile-logo-slots">
+              <div className="profile-logo-slot">
+                <span className="label">Logo (icon / mark)</span>
+                {canEdit ? (
+                  <div className="btn-row">
+                    <label className="btn btn-secondary btn-sm">
+                      Upload mark
+                      <input
+                        type="file"
+                        accept="image/*"
+                        hidden
+                        onChange={(e) => handleLogoUpload(e, "logo")}
+                      />
+                    </label>
+                    {profile.logo ? (
+                      <button
+                        type="button"
+                        className="btn btn-destructive btn-sm"
+                        onClick={() => setProfile({ ...profile, logo: null })}
+                      >
+                        Remove
+                      </button>
+                    ) : null}
+                  </div>
                 ) : null}
               </div>
-            ) : null}
+              <div className="profile-logo-slot">
+                <span className="label">Large logo (letterhead)</span>
+                <div className="logo-preview-wide">
+                  {profile.logoLarge ? (
+                    <img src={publicAssetUrl(profile.logoLarge)} alt="Large logo" />
+                  ) : (
+                    <span className="section-note" style={{ margin: 0 }}>
+                      Optional wordmark
+                    </span>
+                  )}
+                </div>
+                {canEdit ? (
+                  <div className="btn-row">
+                    <label className="btn btn-secondary btn-sm">
+                      Upload large logo
+                      <input
+                        type="file"
+                        accept="image/*"
+                        hidden
+                        onChange={(e) => handleLogoUpload(e, "logoLarge")}
+                      />
+                    </label>
+                    {profile.logoLarge ? (
+                      <button
+                        type="button"
+                        className="btn btn-destructive btn-sm"
+                        onClick={() => setProfile({ ...profile, logoLarge: null })}
+                      >
+                        Remove
+                      </button>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
+            </div>
+            <div className="profile-accent-field" style={{ marginTop: 16 }}>
+              <label className="label" id="letterheadLogoModeLabel">
+                Letterhead logo on documents
+              </label>
+              <div
+                className="profile-segmented"
+                role="group"
+                aria-labelledby="letterheadLogoModeLabel"
+              >
+                {(
+                  [
+                    { id: "mark", label: "Logo (mark)" },
+                    { id: "large", label: "Large logo" },
+                  ] as Array<{ id: LetterheadLogoMode; label: string }>
+                ).map((opt) => {
+                  const active = normalizeLetterheadLogoMode(profile.letterheadLogoMode) === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      className={active ? "is-active" : undefined}
+                      aria-pressed={active}
+                      disabled={!canEdit}
+                      onClick={() => setProfile({ ...profile, letterheadLogoMode: opt.id })}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="section-note">
+                Large logo uses the wordmark when uploaded (hides duplicate business name on the sheet); otherwise
+                falls back to the mark. Admins can also set this per profile under Admin → Business Profiles →
+                Branding.
+              </p>
+            </div>
             <div className="profile-accent-field" style={{ marginTop: 16 }}>
               <label className="label" htmlFor="documentAccentColor">
                 Document accent color

@@ -463,6 +463,8 @@ function BillBody({ detail }: { detail: BillDetail }) {
               seller={{ label: "From", name: b.supplierName, gstin: b.supplierGstin, phone: b.supplierMobile, email: b.supplierEmail }}
               party={{ ...sellerOf(session), label: "Billed to" }}
               brandLogoUrl={session.brand?.logoUrl ?? null}
+              brandLogoLargeUrl={session.brand?.logoLargeUrl ?? null}
+              brandLetterheadLogoMode={session.brand?.letterheadLogoMode}
               meta={[
                 { label: "Bill no.", value: b.billNo },
                 { label: "Supplier bill", value: b.supplierBillNo || "—" },

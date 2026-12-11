@@ -41,6 +41,8 @@ export type ImsBrand = {
   email: string | null;
   phone: string | null;
   logoUrl: string | null;
+  logoLargeUrl?: string | null;
+  letterheadLogoMode?: "mark" | "large";
   accent: string | null;
   bankName?: string | null;
   bankBranch?: string | null;
@@ -113,6 +115,8 @@ export type ImsWhatsAppSendResult = {
 export type ImsQuotationHostProfile = {
   businessName?: string | null;
   logoUrl?: string | null;
+  logoLargeUrl?: string | null;
+  letterheadLogoMode?: "mark" | "large";
   address?: string | null;
   state?: string | null;
   gstin?: string | null;

@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { publicAssetUrl } from "@/lib/base-path";
+import { resolveLetterheadLogo } from "@/lib/letterhead-logo";
 import { moneyFmt, qtyText, rupeesInWords, type ImsLine, type ImsTotals } from "@/lib/ims/format";
 
 export type PaperParty = {
@@ -14,6 +15,8 @@ export type PaperParty = {
   email?: string | null;
   /** Customer/tenant logo (business profile). Shown like Quotation sheets. */
   logoUrl?: string | null;
+  logoLargeUrl?: string | null;
+  letterheadLogoMode?: "mark" | "large";
 };
 
 /**
@@ -22,25 +25,41 @@ export type PaperParty = {
 export function PaperBrandHead({
   name,
   logoUrl,
+  logoLargeUrl,
+  letterheadLogoMode,
   detail,
 }: {
   name: string;
   logoUrl?: string | null;
+  logoLargeUrl?: string | null;
+  letterheadLogoMode?: "mark" | "large";
   detail?: string | null;
 }) {
+  const letterhead = resolveLetterheadLogo({
+    logo: logoUrl,
+    logoLarge: logoLargeUrl,
+    letterheadLogoMode,
+  });
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   useEffect(() => {
     setFailedSrc(null);
-  }, [logoUrl]);
-  const raw = logoUrl?.trim() || "";
+  }, [letterhead.imageUrl]);
+  const raw = letterhead.imageUrl?.trim() || "";
   const src = raw && raw !== failedSrc ? publicAssetUrl(raw) : "";
   return (
     <div>
       {src ? (
         // eslint-disable-next-line @next/next/no-img-element -- tenant logo from /api/files or data URL
-        <img className="ims-paper-logo" src={src} alt="" onError={() => setFailedSrc(raw)} />
+        <img
+          className={letterhead.isWordmark ? "ims-paper-logo is-wordmark" : "ims-paper-logo"}
+          src={src}
+          alt=""
+          onError={() => setFailedSrc(raw)}
+        />
       ) : null}
-      <div className="bos-inv-paper-brand">{name || "Your business"}</div>
+      {letterhead.showName || !src ? (
+        <div className="bos-inv-paper-brand">{name || "Your business"}</div>
+      ) : null}
       {detail ? <div className="ims-paper-seller">{detail}</div> : null}
     </div>
   );
@@ -97,6 +116,8 @@ export function DocumentPaper({
   showReceived,
   /** Own-company logo when `seller` is a counterparty (e.g. purchase bills). */
   brandLogoUrl,
+  brandLogoLargeUrl,
+  brandLetterheadLogoMode,
   /** Document currency; non-INR amounts print with their ISO code. */
   currencyCode,
   /** Business Profile accent for the Classic template header bar. */
@@ -117,6 +138,8 @@ export function DocumentPaper({
   footer?: ReactNode;
   showReceived?: boolean;
   brandLogoUrl?: string | null;
+  brandLogoLargeUrl?: string | null;
+  brandLetterheadLogoMode?: "mark" | "large";
   currencyCode?: string | null;
   accent?: string | null;
   density?: "compact" | "comfort" | null;
@@ -125,6 +148,8 @@ export function DocumentPaper({
   const inrDoc = !currencyCode || currencyCode.trim().toUpperCase() === "INR";
   const lines: ImsLine[] = totals.lines;
   const logoUrl = brandLogoUrl ?? seller.logoUrl ?? null;
+  const logoLargeUrl = brandLogoLargeUrl ?? seller.logoLargeUrl ?? null;
+  const letterheadLogoMode = brandLetterheadLogoMode ?? seller.letterheadLogoMode;
   const accentColor = accent?.trim() || null;
   const densityClass = density === "compact" ? " bos-inv-paper--compact" : "";
   const block = (p: PaperParty) => (
@@ -148,7 +173,13 @@ export function DocumentPaper({
     >
       <div className="bos-inv-paper-accent" aria-hidden="true" />
       <div className="bos-inv-paper-top">
-        <PaperBrandHead name={seller.name} logoUrl={logoUrl} detail={sellerDetail(seller)} />
+        <PaperBrandHead
+          name={seller.name}
+          logoUrl={logoUrl}
+          logoLargeUrl={logoLargeUrl}
+          letterheadLogoMode={letterheadLogoMode}
+          detail={sellerDetail(seller)}
+        />
         <div style={{ textAlign: "right" }}>
           <div className="bos-inv-paper-title">{title}</div>
           {stamp ? (

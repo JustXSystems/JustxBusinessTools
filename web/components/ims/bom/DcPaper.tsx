@@ -57,6 +57,8 @@ function sellerOf(session: ReturnType<typeof useIms>["session"]): PaperParty {
     phone: s.phone ?? b?.phone ?? null,
     email: s.email ?? b?.email ?? null,
     logoUrl: b?.logoUrl ?? null,
+    logoLargeUrl: b?.logoLargeUrl ?? null,
+    letterheadLogoMode: b?.letterheadLogoMode,
   };
 }
 

@@ -832,6 +832,57 @@
   font-family: var(--bos-font-mono);
 }
 
+.bos.admin-bos .admin-cc-segmented {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--bos-surface-2, var(--bos-bg));
+  border: 1px solid var(--bos-border-soft);
+}
+
+.bos.admin-bos .admin-cc-segmented button {
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 6px 14px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--bos-text-muted);
+  cursor: pointer;
+}
+
+.bos.admin-bos .admin-cc-segmented button.is-active {
+  background: var(--bos-surface, #fff);
+  color: var(--bos-text);
+  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.08);
+}
+
+.bos.admin-bos .admin-cc-logo-preview-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin: 8px 0 4px;
+}
+
+.bos.admin-bos .admin-cc-logo-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 120px;
+}
+
+.bos.admin-bos .admin-cc-logo-preview img {
+  max-height: 48px;
+  max-width: 180px;
+  object-fit: contain;
+  background: var(--bos-surface, #fff);
+  border: 1px solid var(--bos-border-soft);
+  border-radius: 8px;
+  padding: 6px;
+}
+
 .bos.admin-bos .admin-cc-checklist {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));

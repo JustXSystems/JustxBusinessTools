@@ -32,6 +32,10 @@ import {
   normalizeDocumentAccentColor,
   normalizeDocumentTextTone,
 } from "../lib/document-accent.js";
+import {
+  ensureLetterheadLogoColumns,
+  normalizeLetterheadLogoMode,
+} from "../lib/letterhead-logo.js";
 import { ensureDocumentFooterColumn, normalizeDocumentFooter } from "../lib/document-footer.js";
 import {
   ensureThemePresetColumn,
@@ -91,6 +95,8 @@ const router = Router();
 type ProfileRow = {
   id: number;
   logo_data_url: string | null;
+  logo_large_data_url?: string | null;
+  letterhead_logo_mode?: string | null;
   business_name: string;
   address_line1: string | null;
   address_line2: string | null;
@@ -185,6 +191,8 @@ function toApi(
   return {
     id: row.id,
     logo: withFileAccessToken(row.logo_data_url),
+    logoLarge: withFileAccessToken(row.logo_large_data_url ?? null),
+    letterheadLogoMode: normalizeLetterheadLogoMode(row.letterhead_logo_mode),
     businessName: row.business_name,
     addressLine1: row.address_line1,
     addressLine2: row.address_line2,
@@ -242,6 +250,7 @@ async function ensureProfileExtras() {
   await ensureSendSettingsColumn();
   await migrateAllProfileSendSignatures();
   await ensureDocumentAccentColorColumn();
+  await ensureLetterheadLogoColumns();
   await ensureDocumentFooterColumn();
   await ensureThemePresetColumn();
   await ensureClockDisplayColumns();
@@ -345,11 +354,14 @@ router.put("/", requireWriteAccess, requireBusinessProfileOwner, async (req, res
   }
 
   const [currentRows] = await pool.query(
-    `SELECT logo_data_url, send_settings FROM business_profiles WHERE id = :id`,
+    `SELECT logo_data_url, logo_large_data_url, letterhead_logo_mode, send_settings
+     FROM business_profiles WHERE id = :id`,
     { id: profileId },
   );
   const current = (Array.isArray(currentRows) ? currentRows[0] : null) as {
     logo_data_url: string | null;
+    logo_large_data_url: string | null;
+    letterhead_logo_mode: string | null;
     send_settings: unknown;
   } | null;
 
@@ -363,6 +375,22 @@ router.put("/", requireWriteAccess, requireBusinessProfileOwner, async (req, res
       logo = await saveImageUpload(String(body.logo), "logos");
     }
   }
+
+  let logoLarge = current?.logo_large_data_url ?? null;
+  if (body.logoLarge === null) {
+    logoLarge = null;
+  } else if (typeof body.logoLarge === "string" && body.logoLarge.trim()) {
+    if (isStoredImageUrl(body.logoLarge.trim())) {
+      logoLarge = canonicalizeStoredImageUrl(body.logoLarge.trim());
+    } else {
+      logoLarge = await saveImageUpload(String(body.logoLarge), "logos");
+    }
+  }
+
+  const letterheadLogoMode =
+    body.letterheadLogoMode !== undefined
+      ? normalizeLetterheadLogoMode(body.letterheadLogoMode)
+      : normalizeLetterheadLogoMode(current?.letterhead_logo_mode);
 
   const homeToolIds =
     body.homeToolIds === undefined ? undefined : normalizeHomeToolIdsInput(body.homeToolIds);
@@ -495,6 +523,8 @@ router.put("/", requireWriteAccess, requireBusinessProfileOwner, async (req, res
   await pool.query(
     `UPDATE business_profiles SET
       logo_data_url = :logo,
+      logo_large_data_url = :logoLarge,
+      letterhead_logo_mode = :letterheadLogoMode,
       business_name = :businessName,
       address_line1 = :addressLine1,
       address_line2 = :addressLine2,
@@ -548,6 +578,8 @@ router.put("/", requireWriteAccess, requireBusinessProfileOwner, async (req, res
     {
       id: profileId,
       logo,
+      logoLarge,
+      letterheadLogoMode,
       businessName,
       addressLine1: body.addressLine1 || null,
       addressLine2: body.addressLine2 || null,

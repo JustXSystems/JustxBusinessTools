@@ -110,6 +110,8 @@ export function mergeCompanyFromBusinessProfile(
   profile: {
     businessName?: string | null;
     logo?: string | null;
+    logoLarge?: string | null;
+    letterheadLogoMode?: string | null;
     addressLine1?: string | null;
     addressLine2?: string | null;
     phone?: string | null;
@@ -124,8 +126,9 @@ export function mergeCompanyFromBusinessProfile(
     .filter(Boolean)
     .join("\n");
   const name = String(profile.businessName ?? "").trim();
-  // Business Profile logo always wins when set (same as Quotation V1).
+  // Business Profile logos always win when set (same as Quotation V1).
   const logo = String(profile.logo ?? "").trim() || stored.logo || null;
+  const logoLarge = String(profile.logoLarge ?? "").trim() || stored.logoLarge || null;
   const prefixFromName = name.replace(/[^A-Za-z0-9]/g, "").slice(0, 3).toUpperCase();
   return {
     ...DEFAULT_COMPANY,
@@ -133,6 +136,13 @@ export function mergeCompanyFromBusinessProfile(
     // Business Profile is source of truth for letterhead on survey PDFs.
     name: name || stored.name || DEFAULT_COMPANY.name,
     logo: logo || null,
+    logoLarge: logoLarge || null,
+    letterheadLogoMode:
+      String(profile.letterheadLogoMode ?? "").trim().toLowerCase() === "mark"
+        ? "mark"
+        : String(stored.letterheadLogoMode ?? "").trim().toLowerCase() === "mark"
+          ? "mark"
+          : "large",
     address: address || stored.address?.trim() || stored.address,
     phone: String(profile.phone ?? "").trim() || stored.phone,
     email: String(profile.email ?? "").trim() || stored.email,

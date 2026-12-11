@@ -234,6 +234,9 @@ export async function loadQuotationConfig(deps: ImsDeps, tenantId: number, setti
   const company = {
     name,
     logo: hostProfile?.logoUrl ?? brand?.logoUrl ?? null,
+    logoLarge: hostProfile?.logoLargeUrl ?? brand?.logoLargeUrl ?? null,
+    letterheadLogoMode:
+      hostProfile?.letterheadLogoMode ?? brand?.letterheadLogoMode ?? "large",
     tagline: qs.tagline || String(legacyCompany.tagline ?? "Quotations · Service · Sales"),
     address: settings.address || addressFromProfile || String(legacyCompany.address ?? ""),
     state: settings.state || hostProfile?.state || brand?.state || String(legacyCompany.state ?? "Karnataka"),

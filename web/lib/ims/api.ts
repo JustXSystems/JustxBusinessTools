@@ -419,6 +419,8 @@ export type ImsSourceRef = { id: string; label: string; icon: string; href: stri
 export type ImsBrand = {
   name: string;
   logoUrl: string | null;
+  logoLargeUrl?: string | null;
+  letterheadLogoMode?: "mark" | "large";
   /** Business Profile document accent (`#rrggbb`) for printable papers. */
   accent?: string | null;
   gstin: string | null;

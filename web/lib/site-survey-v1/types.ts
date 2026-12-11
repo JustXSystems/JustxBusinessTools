@@ -85,6 +85,8 @@ export type SurveyEstimate = {
 export type SurveyCompanySnapshot = {
   name: string;
   logo: string | null;
+  logoLarge?: string | null;
+  letterheadLogoMode?: "mark" | "large";
   tagline: string;
   address: string;
   phone: string;

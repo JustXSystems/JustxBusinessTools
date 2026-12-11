@@ -2687,14 +2687,24 @@ export function QuotationGeneratorV1() {
             </div>
             <div className="qgv1-brand-sync qgv1-brand-sync-compact">
               {company.logo ? (
-                <img className="qgv1-brand-sync-logo" src={publicAssetUrl(company.logo)} alt="" />
+                <img className="qgv1-brand-sync-logo" src={publicAssetUrl(company.logo)} alt="" title="Mark" />
               ) : (
-                <div className="qgv1-brand-sync-logo is-empty">No logo</div>
+                <div className="qgv1-brand-sync-logo is-empty">No mark</div>
               )}
+              {company.logoLarge ? (
+                <img
+                  className="qgv1-brand-sync-logo qgv1-brand-sync-logo-wide"
+                  src={publicAssetUrl(company.logoLarge)}
+                  alt=""
+                  title="Large logo"
+                />
+              ) : null}
               <div>
                 <div className="qgv1-brand-sync-name">{company.name}</div>
                 <p className="muted" style={{ margin: "4px 0 0" }}>
-                  Edit name &amp; logo in Business Profile — they update here automatically.
+                  Letterhead uses{" "}
+                  {company.letterheadLogoMode === "mark" ? "Logo (mark)" : "Large logo (preferred)"}
+                  . Edit logos &amp; switch in Business Profile (or Admin → Branding).
                 </p>
               </div>
             </div>

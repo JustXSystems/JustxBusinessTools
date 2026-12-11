@@ -1864,6 +1864,12 @@ html[data-scheme="dark"] .qgv1-cat {
   margin-bottom: 8px;
 }
 
+.qgv1-qs-logo.is-wordmark {
+  height: 64px;
+  max-width: 280px;
+  margin-bottom: 10px;
+}
+
 .qgv1-brand-sync {
   display: flex;
   align-items: center;
@@ -1890,6 +1896,12 @@ html[data-scheme="dark"] .qgv1-cat {
   place-items: center;
   font-size: 11px;
   color: var(--text-low);
+}
+
+.qgv1-brand-sync-logo-wide {
+  width: auto;
+  max-width: 160px;
+  height: 48px;
 }
 
 .qgv1-brand-sync-name {

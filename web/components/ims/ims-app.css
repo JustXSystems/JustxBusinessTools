@@ -817,6 +817,10 @@
   object-position: left center;
   margin: 0 0 8px;
 }
+.bos .ims-paper-logo.is-wordmark {
+  height: 64px;
+  max-width: 280px;
+}
 @media print {
   .bos .ims-paper-logo {
     -webkit-print-color-adjust: exact;

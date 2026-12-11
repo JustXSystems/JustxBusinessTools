@@ -3,6 +3,10 @@ import { pool } from "../../db.js";
 import { jsonVal } from "../../lib/admin/approvals.js";
 import { logAudit } from "../../lib/audit.js";
 import { ensureDocumentAccentColorColumn, normalizeDocumentAccentColor, normalizeDocumentTextTone } from "../../lib/document-accent.js";
+import {
+  ensureLetterheadLogoColumns,
+  normalizeLetterheadLogoMode,
+} from "../../lib/letterhead-logo.js";
 import { ensureDocumentFooterColumn, normalizeDocumentFooter } from "../../lib/document-footer.js";
 import { createEmailOutbox, emailWebhookConfigured, mapOutboxPublic, postEmailWebhookPayload } from "../../lib/email-outbox.js";
 import { getOrgFeatureSwitches, isFeatureSwitchKey } from "../../lib/feature-switches.js";
@@ -379,10 +383,13 @@ export const jbtImsHost: ImsHost = {
     await ensureSendSettingsColumn().catch(() => undefined);
     await ensureProfileTaxonomySeeded(tenantId).catch(() => undefined);
 
+    await ensureLetterheadLogoColumns().catch(() => undefined);
     const profileRow = await one<{
       organization_id?: number;
       business_name?: string | null;
       logo_data_url?: string | null;
+      logo_large_data_url?: string | null;
+      letterhead_logo_mode?: string | null;
       address_line1?: string | null;
       address_line2?: string | null;
       state?: string | null;
@@ -397,7 +404,8 @@ export const jbtImsHost: ImsHost = {
       send_settings?: unknown;
     }>(
       pool,
-      `SELECT organization_id, business_name, logo_data_url, address_line1, address_line2, state, gstin, phone, email,
+      `SELECT organization_id, business_name, logo_data_url, logo_large_data_url, letterhead_logo_mode,
+              address_line1, address_line2, state, gstin, phone, email,
               document_accent_color, document_text_tone, document_footer, quote_terms, quote_taxonomy, send_settings
        FROM business_profiles WHERE id = :id LIMIT 1`,
       { id: tenantId },
@@ -436,6 +444,10 @@ export const jbtImsHost: ImsHost = {
     return {
       businessName: profileRow?.business_name ?? null,
       logoUrl: profileRow?.logo_data_url ? withFileAccessToken(profileRow.logo_data_url) : null,
+      logoLargeUrl: profileRow?.logo_large_data_url
+        ? withFileAccessToken(profileRow.logo_large_data_url)
+        : null,
+      letterheadLogoMode: normalizeLetterheadLogoMode(profileRow?.letterhead_logo_mode),
       address: addressFromProfile || null,
       state: profileRow?.state ?? null,
       gstin: profileRow?.gstin ?? null,
@@ -462,12 +474,13 @@ export const jbtImsHost: ImsHost = {
 
   async brand(tenantId: number): Promise<ImsBrand> {
     await ensureDocumentAccentColorColumn().catch(() => undefined);
+    await ensureLetterheadLogoColumns().catch(() => undefined);
     const params = { id: tenantId };
     let r: Record<string, string | null> | null = null;
     try {
       const [rows] = await pool.query(
         `SELECT business_name, gstin, state, state_code, address_line1, address_line2, email, phone,
-                logo_data_url, document_accent_color,
+                logo_data_url, logo_large_data_url, letterhead_logo_mode, document_accent_color,
                 bank_name, bank_branch, bank_account, bank_ifsc, bank_upi
          FROM business_profiles WHERE id = :id LIMIT 1`,
         params,
@@ -502,6 +515,10 @@ export const jbtImsHost: ImsHost = {
       email: r?.email ?? null,
       phone: r?.phone ?? null,
       logoUrl: r?.logo_data_url ? withBrowserFileAccessToken(r.logo_data_url) : null,
+      logoLargeUrl: r?.logo_large_data_url
+        ? withBrowserFileAccessToken(r.logo_large_data_url)
+        : null,
+      letterheadLogoMode: normalizeLetterheadLogoMode(r?.letterhead_logo_mode),
       accent: r?.document_accent_color ?? null,
       bankName: r?.bank_name ?? null,
       bankBranch: r?.bank_branch ?? null,

@@ -3,6 +3,8 @@
 CREATE TABLE IF NOT EXISTS business_profiles (
   id INT UNSIGNED NOT NULL AUTO_INCREMENT,
   logo_data_url LONGTEXT NULL,
+  logo_large_data_url LONGTEXT NULL,
+  letterhead_logo_mode VARCHAR(16) NULL,
   business_name VARCHAR(200) NOT NULL DEFAULT '',
   address_line1 VARCHAR(255) NULL,
   address_line2 VARCHAR(255) NULL,

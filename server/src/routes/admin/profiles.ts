@@ -11,6 +11,10 @@ import {
 } from "../../lib/home-tools.js";
 import { ensureDocumentAccentColorColumn, normalizeDocumentAccentColor } from "../../lib/document-accent.js";
 import {
+  ensureLetterheadLogoColumns,
+  normalizeLetterheadLogoMode,
+} from "../../lib/letterhead-logo.js";
+import {
   ensureSendSettingsColumn,
   migrateAllProfileSendSignatures,
   normalizeProfileSendSettings,
@@ -26,6 +30,7 @@ import {
   resolveAdminResourceOrgId,
 } from "../../lib/admin/tenant-guard.js";
 import { publishNotification } from "../../lib/notification-publish.js";
+import { withFileAccessToken } from "../../lib/storage.js";
 
 const router = Router();
 
@@ -49,6 +54,9 @@ function mapProfile(r: Record<string, unknown>) {
     bankUpi: (r.bank_upi as string | null) ?? null,
     terms: (r.terms as string | null) ?? null,
     documentAccentColor: normalizeDocumentAccentColor(r.document_accent_color),
+    logo: withFileAccessToken((r.logo_data_url as string | null) ?? null),
+    logoLarge: withFileAccessToken((r.logo_large_data_url as string | null) ?? null),
+    letterheadLogoMode: normalizeLetterheadLogoMode(r.letterhead_logo_mode),
     emailTemplateId: send.email.templateId,
     isDefault: Boolean(r.is_default),
     organizationId: r.organization_id == null ? null : Number(r.organization_id),
@@ -121,13 +129,14 @@ async function assertGstinAvailable(body: Record<string, unknown>, excludeProfil
 router.get("/", async (_req, res) => {
   await ensureHomeToolIdsColumn();
   await ensureDocumentAccentColorColumn();
+  await ensureLetterheadLogoColumns();
   await ensureSendSettingsColumn();
   await migrateAllProfileSendSignatures();
   const [rows] = await pool.query(
     `SELECT p.id, p.organization_id, o.name AS organization_name, p.business_name, p.gstin, p.pan, p.address_line1, p.address_line2,
             p.state, p.state_code, p.phone, p.email, p.is_default, p.home_tool_ids,
             p.bank_name, p.bank_branch, p.bank_account, p.bank_ifsc, p.bank_upi, p.terms,
-            p.document_accent_color, p.send_settings,
+            p.document_accent_color, p.logo_data_url, p.logo_large_data_url, p.letterhead_logo_mode, p.send_settings,
             COALESCE(m.approval_status, 'approved') AS approval_status,
             m.review_note, m.archived_at,
             COALESCE(s.plan_id, 'free') AS plan_id,
@@ -162,6 +171,7 @@ router.get("/", async (_req, res) => {
 router.get("/:id", async (req, res) => {
   await ensureHomeToolIdsColumn();
   await ensureDocumentAccentColorColumn();
+  await ensureLetterheadLogoColumns();
   await ensureSendSettingsColumn();
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id < 1) {
@@ -320,6 +330,7 @@ router.post("/", async (req, res) => {
 router.put("/:id", async (req, res) => {
   await ensureHomeToolIdsColumn();
   await ensureDocumentAccentColorColumn();
+  await ensureLetterheadLogoColumns();
   await ensureSendSettingsColumn();
   const id = Number(req.params.id);
   const orgResolved = await resolveAdminResourceOrgId("business_profiles", id);
@@ -367,6 +378,11 @@ router.put("/:id", async (req, res) => {
       ? normalizeDocumentAccentColor(body.documentAccentColor)
       : undefined;
 
+  const letterheadLogoMode =
+    body.letterheadLogoMode !== undefined
+      ? normalizeLetterheadLogoMode(body.letterheadLogoMode)
+      : undefined;
+
   let sendSettingsJson: string | undefined;
   if (body.emailTemplateId !== undefined) {
     const [curRows] = await pool.query(
@@ -401,6 +417,7 @@ router.put("/:id", async (req, res) => {
        terms = :terms
        ${homeToolIds !== undefined ? ", home_tool_ids = :homeToolIds" : ""}
        ${documentAccentColor !== undefined ? ", document_accent_color = :documentAccentColor" : ""}
+       ${letterheadLogoMode !== undefined ? ", letterhead_logo_mode = :letterheadLogoMode" : ""}
        ${sendSettingsJson !== undefined ? ", send_settings = :sendSettings" : ""}
      WHERE id = :id AND ${orgEqualsSql("organization_id")}`,
     {
@@ -425,6 +442,7 @@ router.put("/:id", async (req, res) => {
       terms: blankToNull(body.terms),
       ...(homeToolIds !== undefined ? { homeToolIds: JSON.stringify(homeToolIds) } : {}),
       ...(documentAccentColor !== undefined ? { documentAccentColor } : {}),
+      ...(letterheadLogoMode !== undefined ? { letterheadLogoMode } : {}),
       ...(sendSettingsJson !== undefined ? { sendSettings: sendSettingsJson } : {}),
     },
   );

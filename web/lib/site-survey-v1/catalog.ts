@@ -24,6 +24,8 @@ export const COST_PER_KW: Record<string, number> = {
 export const DEFAULT_COMPANY: SurveyCompanySnapshot = {
   name: "Your Company",
   logo: null,
+  logoLarge: null,
+  letterheadLogoMode: "large",
   tagline: "Solar Site Survey",
   address: "",
   phone: "",

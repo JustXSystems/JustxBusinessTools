@@ -13,6 +13,7 @@ import {
 } from "@/lib/quotation-v1";
 import { docVisibleCustomFields, type CustomFieldDef } from "@/lib/ims/custom-fields";
 import { documentAccentCssVars } from "@/lib/document-accent";
+import { resolveLetterheadLogo } from "@/lib/letterhead-logo";
 import { publicAssetUrl } from "@/lib/base-path";
 import type { CSSProperties } from "react";
 import { QuoteSheetFooter } from "./QuoteSheetFooter";
@@ -28,6 +29,11 @@ type Props = {
 export function QuoteSheet({ quote: q, company: c, showBreakMarkers, customFieldDefs }: Props) {
   const t = computeTotals(q, c);
   const showGstCols = showGstColumnsOf(q);
+  const letterhead = resolveLetterheadLogo({
+    logo: c.logo,
+    logoLarge: c.logoLarge,
+    letterheadLogoMode: c.letterheadLogoMode,
+  });
   const docCustom = docVisibleCustomFields(customFieldDefs ?? [], q.customFields);
   const gstNoteLines = gstNoteOf(q)
     .split("\n")
@@ -81,8 +87,14 @@ export function QuoteSheet({ quote: q, company: c, showBreakMarkers, customField
 
       <div className="qgv1-qs-head">
         <div className="qgv1-qs-brand">
-          {c.logo ? <img className="qgv1-qs-logo" src={publicAssetUrl(c.logo)} alt="" /> : null}
-          <div className="name">{c.name}</div>
+          {letterhead.imageUrl ? (
+            <img
+              className={letterhead.isWordmark ? "qgv1-qs-logo is-wordmark" : "qgv1-qs-logo"}
+              src={publicAssetUrl(letterhead.imageUrl)}
+              alt=""
+            />
+          ) : null}
+          {letterhead.showName ? <div className="name">{c.name}</div> : null}
           {c.tagline ? <div className="tagline">{c.tagline}</div> : null}
           <div className="line">
             {(c.address || "").split("\n").map((l, i) => (

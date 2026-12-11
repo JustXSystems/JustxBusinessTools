@@ -131,8 +131,12 @@ export type QuotationGoogleDriveSettings = BusinessProfileSendSettings["googleDr
 
 export type CompanyProfileV1 = {
   name: string;
-  /** Business Profile logo URL (source of truth for brand mark). */
+  /** Business Profile logo URL (compact mark / letterhead fallback). */
   logo: string | null;
+  /** Optional wordmark for letterheads when mode prefers large. */
+  logoLarge?: string | null;
+  /** Prefer large wordmark (`large`) or always use mark (`mark`). */
+  letterheadLogoMode?: "mark" | "large";
   tagline: string;
   address: string;
   state: string;

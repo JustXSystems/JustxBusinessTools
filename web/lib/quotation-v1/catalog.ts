@@ -7,6 +7,7 @@ import type {
 } from "./types";
 import { normalizeDocumentAccentColor, normalizeDocumentTextTone } from "@/lib/document-accent";
 import { DEFAULT_DOCUMENT_FOOTER, normalizeDocumentFooter } from "@/lib/document-footer";
+import { normalizeLetterheadLogoMode } from "@/lib/letterhead-logo";
 import {
   DEFAULT_SEND_SETTINGS,
   DEFAULT_WHATSAPP_MESSAGE,
@@ -259,6 +260,8 @@ export const INDIAN_STATES = [
 export const DEFAULT_COMPANY: CompanyProfileV1 = {
   name: "Your Company",
   logo: null,
+  logoLarge: null,
+  letterheadLogoMode: "large",
   tagline: "Quotations · Service · Sales",
   address: "",
   state: "Karnataka",
@@ -280,6 +283,8 @@ export const DEFAULT_COMPANY: CompanyProfileV1 = {
 export type BusinessProfileBrandSource = {
   businessName?: string | null;
   logo?: string | null;
+  logoLarge?: string | null;
+  letterheadLogoMode?: string | null;
   addressLine1?: string | null;
   addressLine2?: string | null;
   state?: string | null;
@@ -292,7 +297,7 @@ export type BusinessProfileBrandSource = {
 };
 
 /**
- * Business Profile name + logo always win. Other letterhead fields fill from
+ * Business Profile name + logos always win. Other letterhead fields fill from
  * the profile only when the quotation company record still has blanks.
  */
 export function mergeCompanyFromBusinessProfile(
@@ -304,6 +309,8 @@ export function mergeCompanyFromBusinessProfile(
       ...DEFAULT_COMPANY,
       ...company,
       logo: company.logo ?? null,
+      logoLarge: company.logoLarge ?? null,
+      letterheadLogoMode: normalizeLetterheadLogoMode(company.letterheadLogoMode),
       documentAccentColor: normalizeDocumentAccentColor(
         company.documentAccentColor ?? DEFAULT_COMPANY.documentAccentColor,
       ),
@@ -316,6 +323,7 @@ export function mergeCompanyFromBusinessProfile(
     ...DEFAULT_COMPANY,
     ...company,
     logo: company.logo ?? null,
+    logoLarge: company.logoLarge ?? null,
   };
   const addressFromProfile = [profile.addressLine1, profile.addressLine2]
     .map((s) => (s ?? "").trim())
@@ -328,6 +336,10 @@ export function mergeCompanyFromBusinessProfile(
     ...base,
     name: name || base.name,
     logo: profile.logo || base.logo || null,
+    logoLarge: profile.logoLarge || base.logoLarge || null,
+    letterheadLogoMode: normalizeLetterheadLogoMode(
+      profile.letterheadLogoMode ?? base.letterheadLogoMode,
+    ),
     address: base.address.trim() ? base.address : addressFromProfile || base.address,
     state: base.state.trim() && base.state !== DEFAULT_COMPANY.state ? base.state : profile.state || base.state,
     gstin: base.gstin.trim() ? base.gstin : profile.gstin || base.gstin,

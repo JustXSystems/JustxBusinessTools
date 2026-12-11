@@ -288,6 +288,8 @@ export function registerWorkspace(router: Router, deps: ImsDeps): void {
         ? {
             name: brand.name,
             logoUrl: brand.logoUrl,
+            logoLargeUrl: brand.logoLargeUrl ?? null,
+            letterheadLogoMode: brand.letterheadLogoMode ?? "large",
             accent: brand.accent,
             gstin: brand.gstin,
             state: brand.state,

@@ -5,6 +5,7 @@ import { ALL_FIELDS, flowForType } from "./catalog";
 import { fmtRs, val, withFreshEstimate } from "./compute";
 import type { SiteSurveyV1, SurveyCompanySnapshot, SurveyPhoto } from "./types";
 import { documentAccentPdfPalette } from "@/lib/document-accent";
+import { resolveLetterheadLogo } from "@/lib/letterhead-logo";
 
 type PdfDoc = jsPDF & { lastAutoTable?: { finalY: number } };
 
@@ -297,6 +298,8 @@ function drawCorporateHeader(
     reportNo: string;
     generatedLabel: string;
     logo: ResolvedLogo | null;
+    showName?: boolean;
+    isWordmark?: boolean;
   },
 ): number {
   const y = 12;
@@ -304,9 +307,10 @@ function drawCorporateHeader(
   const address = String(opts.address ?? "")
     .trim()
     .replace(/\n+/g, ", ");
+  const showName = opts.showName !== false;
 
-  const maxLogoW = 36;
-  const maxLogoH = 18;
+  const maxLogoW = opts.isWordmark ? 55 : 36;
+  const maxLogoH = opts.isWordmark ? 22 : 18;
   let logoW = 0;
   let logoH = 0;
   if (opts.logo) {
@@ -323,7 +327,9 @@ function drawCorporateHeader(
   const productLineH = 4.2;
   doc.setFont("helvetica", "bold");
   doc.setFontSize(13.5);
-  const nameLines = (doc.splitTextToSize(opts.businessName, nameMaxW) as string[]).slice(0, 2);
+  const nameLines = showName
+    ? (doc.splitTextToSize(opts.businessName, nameMaxW) as string[]).slice(0, 2)
+    : [];
   const nameBlockH = nameLines.length * nameLineH;
   const extraH = (tagline ? 3.6 : 0) + (address ? 3.4 : 0);
   const textBlockH = nameBlockH + productLineH + extraH;
@@ -345,12 +351,14 @@ function drawCorporateHeader(
     }
   }
 
-  let ty = textTop + nameLineH * 0.82;
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(13.5);
-  doc.setTextColor(...C.ink);
-  doc.text(nameLines, textX, ty);
-  ty += nameBlockH - nameLineH * 0.1;
+  let ty = textTop + (showName ? nameLineH * 0.82 : productLineH * 0.7);
+  if (showName) {
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(13.5);
+    doc.setTextColor(...C.ink);
+    doc.text(nameLines, textX, ty);
+    ty += nameBlockH - nameLineH * 0.1;
+  }
 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(8.5);
@@ -592,6 +600,9 @@ export async function buildSurveyPdf(
         ...company,
         name: company.name || survey.companySnapshot.name || "Site Survey Report",
         logo: company.logo || survey.companySnapshot.logo || null,
+        logoLarge: company.logoLarge || survey.companySnapshot.logoLarge || null,
+        letterheadLogoMode:
+          company.letterheadLogoMode || survey.companySnapshot.letterheadLogoMode || "large",
         documentAccentColor:
           company.documentAccentColor ||
           survey.companySnapshot.documentAccentColor,
@@ -613,7 +624,12 @@ export async function buildSurveyPdf(
     val(survey.values, "sv2_date") ||
     new Date().toLocaleDateString("en-IN");
 
-  const logo = await resolveLogo(brand.logo);
+  const letterhead = resolveLetterheadLogo({
+    logo: brand.logo,
+    logoLarge: brand.logoLarge,
+    letterheadLogoMode: brand.letterheadLogoMode,
+  });
+  const logo = await resolveLogo(letterhead.imageUrl);
   let y = drawCorporateHeader(doc, {
     businessName,
     tagline: brand.tagline,
@@ -622,6 +638,8 @@ export async function buildSurveyPdf(
     reportNo,
     generatedLabel: new Date().toLocaleString("en-IN"),
     logo,
+    showName: letterhead.showName,
+    isWordmark: letterhead.isWordmark,
   });
   y = drawContactStrip(doc, brand, y);
 

@@ -109,6 +109,8 @@ describe("mergeCompanyFromBusinessProfile", () => {
       {
         businessName: "Acme Solar",
         logo: "/uploads/logo.png",
+        logoLarge: "/uploads/wordmark.png",
+        letterheadLogoMode: "large",
         phone: "111",
         addressLine1: "12 Main St",
         documentAccentColor: "#224466",
@@ -116,6 +118,8 @@ describe("mergeCompanyFromBusinessProfile", () => {
     );
     expect(merged.name).toBe("Acme Solar");
     expect(merged.logo).toBe("/uploads/logo.png");
+    expect(merged.logoLarge).toBe("/uploads/wordmark.png");
+    expect(merged.letterheadLogoMode).toBe("large");
     expect(merged.phone).toBe("999");
     expect(merged.address).toBe("12 Main St");
     expect(merged.documentAccentColor).toBe("#224466");

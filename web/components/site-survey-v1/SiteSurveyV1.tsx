@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, fetchProfile } from "@/lib/api";
 import { flashAppError, flashAppOk } from "@/lib/app-flash";
 import { absolutePublicAssetUrl, publicAssetUrl } from "@/lib/base-path";
+import { resolveLetterheadLogo } from "@/lib/letterhead-logo";
 import { buildMailtoHref } from "@/lib/mailto";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { SendToBos } from "@/components/bos-app/SendToBos";
@@ -1300,19 +1301,36 @@ export function SiteSurveyV1() {
           <div ref={popupRef} className="ssv1-popup">
             <aside className="ssv1-popup-header">
               <div className="ssv1-brand-row">
-                {company.logo ? (
-                  <div className="ssv1-brand-icon">
-                    <img src={publicAssetUrl(company.logo)} alt="" />
-                  </div>
-                ) : (
-                  <div className="ssv1-brand-icon ssv1-brand-icon-empty" aria-hidden>
-                    SS
-                  </div>
-                )}
-                <div className="ssv1-brand-text">
-                  <h1>{company.name}</h1>
-                  <p>{company.tagline || "Solar Site Survey"}</p>
-                </div>
+                {(() => {
+                  const letterhead = resolveLetterheadLogo({
+                    logo: company.logo,
+                    logoLarge: company.logoLarge,
+                    letterheadLogoMode: company.letterheadLogoMode,
+                  });
+                  return (
+                    <>
+                      {letterhead.imageUrl ? (
+                        <div
+                          className={
+                            letterhead.isWordmark
+                              ? "ssv1-brand-icon is-wordmark"
+                              : "ssv1-brand-icon"
+                          }
+                        >
+                          <img src={publicAssetUrl(letterhead.imageUrl)} alt="" />
+                        </div>
+                      ) : (
+                        <div className="ssv1-brand-icon ssv1-brand-icon-empty" aria-hidden>
+                          SS
+                        </div>
+                      )}
+                      <div className="ssv1-brand-text">
+                        {letterhead.showName ? <h1>{company.name}</h1> : null}
+                        <p>{company.tagline || "Solar Site Survey"}</p>
+                      </div>
+                    </>
+                  );
+                })()}
               </div>
 
               <div className="ssv1-brand-sync">

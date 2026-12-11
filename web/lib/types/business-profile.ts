@@ -27,6 +27,12 @@ import {
 } from "@/lib/home-hero-card";
 import { DEFAULT_DOCUMENT_FOOTER, type DocumentFooterSettings } from "@/lib/document-footer";
 import type { QuoteTaxonomy } from "@/lib/ims/quote-taxonomy";
+import {
+  DEFAULT_LETTERHEAD_LOGO_MODE,
+  type LetterheadLogoMode,
+} from "@/lib/letterhead-logo";
+
+export type { LetterheadLogoMode };
 
 export type BusinessProfileSendSettings = {
   whatsappNumbers: Array<{ id: string; label: string; phone: string }>;
@@ -231,7 +237,15 @@ ${DEFAULT_SEND_SIGNATURE}`,
 
 export type BusinessProfile = {
   id: number;
+  /** Compact company mark (nav / icon / letterhead fallback). */
   logo: string | null;
+  /** Optional wordmark (logo + company name) for document letterheads. */
+  logoLarge: string | null;
+  /**
+   * Admin/owner switch for Live Preview / PDF letterheads:
+   * `large` prefers logoLarge when set; `mark` always uses logo.
+   */
+  letterheadLogoMode: LetterheadLogoMode;
   businessName: string;
   addressLine1: string | null;
   addressLine2: string | null;
@@ -349,6 +363,8 @@ export type BusinessProfile = {
 export const EMPTY_PROFILE: BusinessProfile = {
   id: 1,
   logo: null,
+  logoLarge: null,
+  letterheadLogoMode: DEFAULT_LETTERHEAD_LOGO_MODE,
   businessName: "",
   addressLine1: null,
   addressLine2: null,
