@@ -1,5 +1,5 @@
 import itemTemplatesJson from "./item-templates.json";
-import { buildTerms, CATEGORY_ENGAGEMENTS, type ProfileQuoteTerms } from "./catalog";
+import { buildTerms, CATEGORY_ENGAGEMENTS, isOtherEngagement, type ProfileQuoteTerms } from "./catalog";
 import { newApprovalToken, todayISO, uid } from "./compute";
 import { DEFAULT_COUNTRY, DEFAULT_STATE, normalizeCountryName } from "./geo";
 import type {
@@ -60,13 +60,14 @@ export function showGstColumnsOf(q: Pick<QuotationV1, "showGstColumns">): boolea
   return q.showGstColumns !== false;
 }
 
-/** Backfill fields added after v1 (city, country, followUpDate, gstNote, showGstColumns) on older saved docs. */
+/** Backfill fields added after v1 (city, country, followUpDate, gstNote, showGstColumns, engagementCustomLabel) on older saved docs. */
 export function normalizeQuotation(q: QuotationV1): QuotationV1 {
   return {
     ...q,
     followUpDate: q.followUpDate ?? "",
     gstNote: q.gstNote ?? DEFAULT_GST_NOTE,
     showGstColumns: q.showGstColumns !== false,
+    engagementCustomLabel: q.engagementCustomLabel ?? "",
     customer: {
       ...blankCustomer(),
       ...(q.customer ?? {}),
@@ -110,6 +111,7 @@ export function newQuotationDraft(
     category,
     engagement: eng,
     categoryCustomLabel: "",
+    engagementCustomLabel: "",
     status: "draft",
     quoteNo: null,
     date: todayISO(),
@@ -137,6 +139,9 @@ export function getMissingRequiredFields(q: QuotationV1): string[] {
   const missing: string[] = [];
   if (!q.category) missing.push("Category");
   if (!q.engagement) missing.push('"For" (Service Type)');
+  if (isOtherEngagement(q.engagement) && !q.engagementCustomLabel?.trim()) {
+    missing.push('"For" details (Other)');
+  }
   if (!q.preparedBy?.trim()) missing.push("Prepared By");
   if (!q.customer.name?.trim()) missing.push("Customer Name");
   if (!q.customer.phone?.trim()) missing.push("Customer Phone");

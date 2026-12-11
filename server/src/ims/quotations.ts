@@ -106,6 +106,7 @@ type DisplayJson = {
   showGstColumns?: boolean;
   gstNote?: string;
   buybackLabel?: string;
+  engagementCustomLabel?: string;
 };
 
 const clip = (v: unknown, max: number): string | null => {
@@ -131,6 +132,7 @@ function mapQuoteRow(r: QuoteRow) {
     category: normalizeQuoteCategory(r.category),
     engagement: normalizeQuoteEngagement(r.engagement),
     categoryCustomLabel: r.category_custom_label ?? "",
+    engagementCustomLabel: display.engagementCustomLabel ?? "",
     status: normalizeQuoteStatus(r.status),
     date: isoOf(r.quote_date),
     validTill: r.valid_until ? isoOf(r.valid_until) : "",
@@ -783,6 +785,7 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
             showGstColumns: typeof d.showGstColumns === "boolean" ? d.showGstColumns : true,
             gstNote: typeof d.gstNote === "string" ? d.gstNote : undefined,
             buybackLabel: typeof d.buybackLabel === "string" ? d.buybackLabel : undefined,
+            engagementCustomLabel: clip(d.engagementCustomLabel, 120) ?? undefined,
           }),
           notes: clip(d.notes, 8000),
           snapshotJson: d.companySnapshot ? JSON.stringify(d.companySnapshot) : null,
@@ -975,6 +978,7 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
         showGstColumns: typeof body.showGstColumns === "boolean" ? body.showGstColumns : settings.quoteSettings.defaultShowGstColumns,
         gstNote: typeof body.gstNote === "string" ? body.gstNote : undefined,
         buybackLabel: typeof body.buybackLabel === "string" ? body.buybackLabel : undefined,
+        engagementCustomLabel: clip(body.engagementCustomLabel, 120) ?? undefined,
       };
       const snapshot = body.companySnapshot && typeof body.companySnapshot === "object" ? body.companySnapshot : company;
 

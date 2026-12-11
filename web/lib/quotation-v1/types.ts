@@ -65,6 +65,8 @@ export type QuotationV1 = {
   category: CategoryKey;
   engagement: EngagementKey;
   categoryCustomLabel: string;
+  /** Free-text details when For is Other (`misc` / custom Other). */
+  engagementCustomLabel: string;
   status: QuoteStatus;
   quoteNo: string | null;
   date: string;

@@ -90,10 +90,22 @@ export function engMeta(category: CategoryKey, engKey: EngagementKey) {
   return override ? { ...base, ...override } : base;
 }
 
+/**
+ * Built-in For key `misc` ("Other"), custom key `other`, or a resolved label that starts with "Other".
+ */
+export function isOtherEngagement(engagement: EngagementKey | string, resolvedLabel?: string): boolean {
+  const key = String(engagement ?? "")
+    .trim()
+    .toLowerCase();
+  if (key === "misc" || key === "other") return true;
+  return /^other\b/i.test(String(resolvedLabel ?? "").trim());
+}
+
 export function typeLabel(q: {
   category: CategoryKey;
   engagement: EngagementKey;
   categoryCustomLabel?: string;
+  engagementCustomLabel?: string;
 }) {
   const catLabel =
     q.category === "other" && q.categoryCustomLabel
@@ -101,7 +113,12 @@ export function typeLabel(q: {
       : q.category in CATEGORIES
         ? CATEGORIES[q.category as BuiltinCategoryKey].label
         : q.category;
-  return `${catLabel} — ${engMeta(q.category, q.engagement).label}`;
+  const baseEng = engMeta(q.category, q.engagement).label;
+  const engLabel =
+    isOtherEngagement(q.engagement, baseEng) && q.engagementCustomLabel?.trim()
+      ? q.engagementCustomLabel.trim()
+      : baseEng;
+  return `${catLabel} — ${engLabel}`;
 }
 
 export const WARRANTY_TEXT: Record<BuiltinCategoryKey, string> = {

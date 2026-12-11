@@ -25,6 +25,13 @@ describe("quote taxonomy", () => {
     expect(taxonomyTypeLabel(tax, "solar", "amc")).toMatch(/PV Solar/);
   });
 
+  it("substitutes Other For free-text details in the type label", () => {
+    const tax = defaultQuoteTaxonomy();
+    expect(taxonomyTypeLabel(tax, "other", "misc", "Website Development", "Landing page")).toBe(
+      "Website Development — Landing page",
+    );
+  });
+
   it("resolve falls back when settings omit taxonomy", () => {
     expect(resolveQuoteTaxonomy(undefined).categories.length).toBe(5);
     expect(resolveQuoteTaxonomy({}).categories.length).toBe(5);

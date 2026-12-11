@@ -343,18 +343,34 @@ export function taxonomyEngMeta(
   };
 }
 
+/** Built-in For key `misc` ("Other"), custom key `other`, or a resolved label that starts with "Other". */
+export function isOtherEngagement(engagement: QuoteEngagement | string, resolvedLabel?: string): boolean {
+  const key = String(engagement ?? "")
+    .trim()
+    .toLowerCase();
+  if (key === "misc" || key === "other") return true;
+  return /^other\b/i.test(String(resolvedLabel ?? "").trim());
+}
+
 export function taxonomyTypeLabel(
   tax: QuoteTaxonomy,
   category: QuoteCategory,
   engagement: QuoteEngagement,
   categoryCustomLabel?: string,
+  engagementCustomLabel?: string,
 ): string {
   const cat = normalizeQuoteCategory(category, tax);
+  const eng = normalizeQuoteEngagement(engagement, tax);
   const catMeta =
     tax.categories.find((c) => c.key === cat) ??
     (isBuiltinQuoteCategory(cat) ? QUOTE_CATEGORY_META[cat] : { label: cat, code: cat.slice(0, 3).toUpperCase() });
+  const engResolved = taxonomyEngMeta(tax, cat, eng);
   const catLabel = cat === "other" && categoryCustomLabel?.trim() ? categoryCustomLabel.trim() : catMeta.label;
-  return `${catLabel} — ${taxonomyEngMeta(tax, cat, engagement).label}`;
+  const engLabel =
+    isOtherEngagement(eng, engResolved.label) && engagementCustomLabel?.trim()
+      ? engagementCustomLabel.trim()
+      : engResolved.label;
+  return `${catLabel} — ${engLabel}`;
 }
 
 export type QuoteLineInput = {

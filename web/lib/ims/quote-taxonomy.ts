@@ -8,9 +8,12 @@ import {
   CATEGORY_ENGAGEMENTS,
   ENGAGEMENTS,
   engMeta,
+  isOtherEngagement,
   typeLabel as catalogTypeLabel,
 } from "@/lib/quotation-v1/catalog";
 import type { CategoryKey, EngagementKey } from "@/lib/quotation-v1/types";
+
+export { isOtherEngagement };
 
 export type QuoteTaxonomyCategory = {
   key: CategoryKey;
@@ -288,19 +291,30 @@ export function taxonomyTypeLabel(
   category: CategoryKey | string,
   engagement: EngagementKey | string,
   categoryCustomLabel?: string,
+  engagementCustomLabel?: string,
 ): string {
   const cat = normalizeQuoteCategory(category, tax);
   const eng = normalizeQuoteEngagement(engagement, tax);
   const catMeta =
     tax.categories.find((c) => c.key === cat) ??
     (isBuiltinCategory(cat) ? CATEGORIES[cat] : { label: cat, code: cat.slice(0, 3).toUpperCase() });
+  const engResolved = taxonomyEngMeta(tax, cat, eng);
+  const engLabel =
+    isOtherEngagement(eng, engResolved.label) && engagementCustomLabel?.trim()
+      ? engagementCustomLabel.trim()
+      : engResolved.label;
   if (cat === "other" && categoryCustomLabel?.trim()) {
-    return `${categoryCustomLabel.trim()} — ${taxonomyEngMeta(tax, cat, eng).label}`;
+    return `${categoryCustomLabel.trim()} — ${engLabel}`;
   }
   if (isBuiltinCategory(cat) && catMeta.label === CATEGORIES[cat].label && isBuiltinEngagement(eng)) {
-    return catalogTypeLabel({ category: cat, engagement: eng, categoryCustomLabel });
+    return catalogTypeLabel({
+      category: cat,
+      engagement: eng,
+      categoryCustomLabel,
+      engagementCustomLabel,
+    });
   }
-  return `${catMeta.label} — ${taxonomyEngMeta(tax, cat, eng).label}`;
+  return `${catMeta.label} — ${engLabel}`;
 }
 
 export function isCustomQuoteTaxonomy(raw: unknown): boolean {

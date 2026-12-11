@@ -4,11 +4,14 @@ import {
   buildTerms,
   DEFAULT_GST_NOTE,
   ENGAGEMENTS,
+  getMissingRequiredFields,
   gstNoteOf,
+  isOtherEngagement,
   newQuotationDraft,
   normalizeQuotation,
   quoteTermsForOptions,
   showGstColumnsOf,
+  typeLabel,
 } from "@/lib/quotation-v1";
 
 describe("buildTerms with Business Profile terms per For", () => {
@@ -77,5 +80,40 @@ describe("quoteTermsForOptions", () => {
       categories: "Solar, UPS",
     });
     expect(options.find((o) => o.key === "setup")?.categories).toBe("UPS, Inverter");
+  });
+});
+
+describe("Other For free-text details", () => {
+  it("detects misc / other engagement keys", () => {
+    expect(isOtherEngagement("misc")).toBe(true);
+    expect(isOtherEngagement("other")).toBe(true);
+    expect(isOtherEngagement("sale")).toBe(false);
+    expect(isOtherEngagement("custom", "Other scope")).toBe(true);
+  });
+
+  it("uses engagementCustomLabel in the type line", () => {
+    expect(
+      typeLabel({
+        category: "other",
+        engagement: "misc",
+        categoryCustomLabel: "Website Development",
+        engagementCustomLabel: "Landing page redesign",
+      }),
+    ).toBe("Website Development — Landing page redesign");
+  });
+
+  it("requires Other details before save", () => {
+    const q = newQuotationDraft("other", "misc", "Alex");
+    q.customer.name = "Customer";
+    q.customer.phone = "9999999999";
+    expect(getMissingRequiredFields(q)).toContain('"For" details (Other)');
+    q.engagementCustomLabel = "Custom scope";
+    expect(getMissingRequiredFields(q)).not.toContain('"For" details (Other)');
+  });
+
+  it("backfills engagementCustomLabel on older docs", () => {
+    const q = newQuotationDraft();
+    delete (q as { engagementCustomLabel?: string }).engagementCustomLabel;
+    expect(normalizeQuotation(q).engagementCustomLabel).toBe("");
   });
 });

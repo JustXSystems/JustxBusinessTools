@@ -79,6 +79,7 @@ import {
 import {
   enabledQuoteCategories,
   engagementsForCategory,
+  isOtherEngagement,
   resolveQuoteTaxonomy,
   taxonomyEngMeta,
 } from "@/lib/ims/quote-taxonomy";
@@ -251,18 +252,23 @@ export function QuoteComposer({
     const tax = resolveQuoteTaxonomy(quoteSettings);
     const engs = engagementsForCategory(tax, cat);
     const nextEng = engs.includes(quote.engagement) ? quote.engagement : engs[0];
+    const engLabel = taxonomyEngMeta(tax, cat, nextEng).label;
     onChange({
       ...quote,
       category: cat,
       engagement: nextEng,
+      engagementCustomLabel: isOtherEngagement(nextEng, engLabel) ? quote.engagementCustomLabel : "",
       notes: buildTerms(cat, nextEng, profileTerms),
     });
   };
 
   const setEngagement = (eng: EngagementKey) => {
+    const tax = resolveQuoteTaxonomy(quoteSettings);
+    const engLabel = taxonomyEngMeta(tax, quote.category, eng).label;
     onChange({
       ...quote,
       engagement: eng,
+      engagementCustomLabel: isOtherEngagement(eng, engLabel) ? quote.engagementCustomLabel : "",
       notes: buildTerms(quote.category, eng, profileTerms),
     });
   };
@@ -729,6 +735,21 @@ export function QuoteComposer({
                         value={quote.categoryCustomLabel}
                         placeholder="e.g. CCTV / Networking"
                         onChange={(e) => setField("categoryCustomLabel", e.target.value)}
+                      />
+                    )}
+                  </Field>
+                ) : null}
+                {isOtherEngagement(
+                  quote.engagement,
+                  taxonomyEngMeta(taxonomy, quote.category, quote.engagement).label,
+                ) ? (
+                  <Field label="Other details *" hint="Required when For is Other">
+                    {({ id }) => (
+                      <Input
+                        id={id}
+                        value={quote.engagementCustomLabel}
+                        placeholder="Describe the work / scope…"
+                        onChange={(e) => setField("engagementCustomLabel", e.target.value)}
                       />
                     )}
                   </Field>

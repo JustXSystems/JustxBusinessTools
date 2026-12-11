@@ -78,6 +78,7 @@ import {
   defaultQuoteTaxonomy,
   enabledQuoteCategories,
   engagementsForCategory,
+  isOtherEngagement,
   normalizeQuoteTaxonomy,
   taxonomyEngMeta,
   taxonomyTypeLabel,
@@ -421,13 +422,16 @@ export function QuotationGeneratorV1() {
       flash("This quotation is already saved/sent. Create a new one to change its type.", "err");
       return;
     }
-    const allowed = engagementsForCategory(quoteTaxonomyRef.current, category);
+    const tax = quoteTaxonomyRef.current;
+    const allowed = engagementsForCategory(tax, category);
     const eng = allowed.includes(engagement) ? engagement : allowed[0]!;
+    const engLabel = taxonomyEngMeta(tax, category, eng).label;
     setCurrent((q) => ({
       ...q,
       category,
       engagement: eng,
       categoryCustomLabel: category !== "other" ? "" : q.categoryCustomLabel,
+      engagementCustomLabel: isOtherEngagement(eng, engLabel) ? q.engagementCustomLabel : "",
       items: templateItems(category, eng),
       notes: buildTerms(category, eng, profileTermsRef.current),
       gstOverride: { mode: "manual", cgst: 0, sgst: 0, igst: null },
@@ -644,6 +648,7 @@ export function QuotationGeneratorV1() {
         q.category,
         q.engagement,
         q.categoryCustomLabel,
+        q.engagementCustomLabel,
       ),
       date: q.date,
       validTill: q.validTill,
@@ -1243,6 +1248,20 @@ export function QuotationGeneratorV1() {
                     ))}
                   </div>
                 </div>
+                {isOtherEngagement(
+                  current.engagement,
+                  taxonomyEngMeta(quoteTaxonomy, current.category, current.engagement).label,
+                ) ? (
+                  <label className="field qgv1-compose-type-custom">
+                    <span>Other details *</span>
+                    <input
+                      className="qgv1-input"
+                      placeholder="Describe the work / scope…"
+                      value={current.engagementCustomLabel}
+                      onChange={(e) => patch((q) => ({ ...q, engagementCustomLabel: e.target.value }))}
+                    />
+                  </label>
+                ) : null}
               </div>
             </section>
 
