@@ -27,6 +27,7 @@ function mapImsQuotationToPublic(row: Record<string, unknown>) {
     engagement: String(row.engagement ?? "sale"),
     categoryCustomLabel: String(row.category_custom_label ?? ""),
     engagementCustomLabel: typeof display.engagementCustomLabel === "string" ? display.engagementCustomLabel : "",
+    typeDisplayLabel: typeof display.typeDisplayLabel === "string" ? display.typeDisplayLabel : undefined,
     status: String(row.status ?? "draft"),
     date: row.quote_date ? String(row.quote_date).slice(0, 10) : "",
     validTill: row.valid_until ? String(row.valid_until).slice(0, 10) : "",

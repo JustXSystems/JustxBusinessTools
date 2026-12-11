@@ -106,13 +106,16 @@ export function typeLabel(q: {
   engagement: EngagementKey;
   categoryCustomLabel?: string;
   engagementCustomLabel?: string;
+  /** Frozen taxonomy label (custom Category/For display names). */
+  typeDisplayLabel?: string;
 }) {
+  if (q.typeDisplayLabel?.trim()) return q.typeDisplayLabel.trim();
   const catLabel =
     q.category === "other" && q.categoryCustomLabel
       ? q.categoryCustomLabel
       : q.category in CATEGORIES
         ? CATEGORIES[q.category as BuiltinCategoryKey].label
-        : q.category;
+        : q.categoryCustomLabel?.trim() || q.category;
   const baseEng = engMeta(q.category, q.engagement).label;
   const engLabel =
     isOtherEngagement(q.engagement, baseEng) && q.engagementCustomLabel?.trim()

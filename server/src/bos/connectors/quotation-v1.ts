@@ -24,7 +24,10 @@ function toRecord(row: DocumentRow & { payload: Record<string, unknown> }): Conn
   if (num(extra.amount) > 0) {
     lines.push({ description: str(extra.label) || "Additional charges", quantity: 1, rate: num(extra.amount), taxRate: num(extra.gst) });
   }
-  const category = str(q.categoryCustomLabel) || str(q.category);
+  const category =
+    str(q.typeDisplayLabel)?.split("—")[0]?.trim() ||
+    str(q.categoryCustomLabel) ||
+    str(q.category);
   return {
     ref: row.id,
     docNo: row.doc_no,

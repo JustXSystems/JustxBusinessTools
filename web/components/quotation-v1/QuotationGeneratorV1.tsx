@@ -108,6 +108,19 @@ import "./quotation-v1.css";
 type Route = "new" | "list" | "notifications" | "history" | "company";
 type SendChannel = "whatsapp" | "email";
 
+function withTypeDisplayLabel(q: QuotationV1, tax: QuoteTaxonomy): QuotationV1 {
+  return {
+    ...q,
+    typeDisplayLabel: taxonomyTypeLabel(
+      tax,
+      q.category,
+      q.engagement,
+      q.categoryCustomLabel,
+      q.engagementCustomLabel,
+    ),
+  };
+}
+
 function waDigits(raw: string) {
   let digits = raw.replace(/\D/g, "");
   if (!digits) return "";
@@ -450,14 +463,17 @@ export function QuotationGeneratorV1() {
     }
     setBusy(true);
     try {
-      const payload: QuotationV1 = {
-        ...current,
-        status: markStatus ?? current.status,
-        companySnapshot: company,
-        history: markStatus
-          ? [...current.history, { ts: new Date().toISOString(), event: `Status set to ${markStatus}` }]
-          : current.history,
-      };
+      const payload: QuotationV1 = withTypeDisplayLabel(
+        {
+          ...current,
+          status: markStatus ?? current.status,
+          companySnapshot: company,
+          history: markStatus
+            ? [...current.history, { ts: new Date().toISOString(), event: `Status set to ${markStatus}` }]
+            : current.history,
+        },
+        quoteTaxonomyRef.current,
+      );
       const isCreate = !current.quoteNo;
       const historyAction = isCreate
         ? "create"
@@ -510,7 +526,7 @@ export function QuotationGeneratorV1() {
     const node = document.getElementById("quote-sheet");
     if (!node) return;
     const timer = window.setTimeout(() => {
-      renderPageBreakMarkers(node, current);
+      renderPageBreakMarkers(node, withTypeDisplayLabel(current, quoteTaxonomyRef.current));
     }, 60);
     return () => {
       window.clearTimeout(timer);
@@ -531,14 +547,15 @@ export function QuotationGeneratorV1() {
     try {
       // Refresh markers after forced export width so geometry matches the PDF.
       await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 30)));
-      renderPageBreakMarkers(node, q);
-      return await quotationPdfToBase64(q, company);
+      const stamped = withTypeDisplayLabel(q, quoteTaxonomyRef.current);
+      renderPageBreakMarkers(node, stamped);
+      return await quotationPdfToBase64(stamped, company);
     } finally {
       fit?.classList.remove("is-exporting");
       // Restore preview markers at live layout width.
       window.setTimeout(() => {
         const live = document.getElementById("quote-sheet");
-        if (live) renderPageBreakMarkers(live, q);
+        if (live) renderPageBreakMarkers(live, withTypeDisplayLabel(q, quoteTaxonomyRef.current));
       }, 40);
     }
   }
@@ -1935,7 +1952,7 @@ export function QuotationGeneratorV1() {
               </div>
               <div className="qgv1-preview-scroll preview-pane-scroll" ref={sheetRef}>
                 <PaperFit>
-                  <QuoteSheet quote={current} company={company} />
+                  <QuoteSheet quote={withTypeDisplayLabel(current, quoteTaxonomy)} company={company} />
                 </PaperFit>
               </div>
             </aside>
@@ -3093,7 +3110,7 @@ export function QuotationGeneratorV1() {
       {pdfHostQuote ? (
         <div className="qgv1-pdf-host" aria-hidden="true">
           <div className="qgv1-preview-fit">
-            <QuoteSheet quote={pdfHostQuote} company={company} />
+            <QuoteSheet quote={withTypeDisplayLabel(pdfHostQuote, quoteTaxonomy)} company={company} />
           </div>
         </div>
       ) : null}

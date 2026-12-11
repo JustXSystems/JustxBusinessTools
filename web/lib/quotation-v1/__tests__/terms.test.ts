@@ -102,6 +102,16 @@ describe("Other For free-text details", () => {
     ).toBe("Website Development — Landing page redesign");
   });
 
+  it("prefers frozen typeDisplayLabel over category keys", () => {
+    expect(
+      typeLabel({
+        category: "justxsystems_busines",
+        engagement: "sale",
+        typeDisplayLabel: "Justxsystems Business Tool — Sales",
+      }),
+    ).toBe("Justxsystems Business Tool — Sales");
+  });
+
   it("requires Other details before save", () => {
     const q = newQuotationDraft("other", "misc", "Alex");
     q.customer.name = "Customer";

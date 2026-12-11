@@ -68,6 +68,7 @@ export function normalizeQuotation(q: QuotationV1): QuotationV1 {
     gstNote: q.gstNote ?? DEFAULT_GST_NOTE,
     showGstColumns: q.showGstColumns !== false,
     engagementCustomLabel: q.engagementCustomLabel ?? "",
+    typeDisplayLabel: q.typeDisplayLabel?.trim() || undefined,
     customer: {
       ...blankCustomer(),
       ...(q.customer ?? {}),

@@ -67,6 +67,11 @@ export type QuotationV1 = {
   categoryCustomLabel: string;
   /** Free-text details when For is Other (`misc` / custom Other). */
   engagementCustomLabel: string;
+  /**
+   * Frozen "Category — For" line for preview/PDF when taxonomy is unavailable
+   * (public approve link, older clients). Prefer live taxonomy labels when editing.
+   */
+  typeDisplayLabel?: string;
   status: QuoteStatus;
   quoteNo: string | null;
   date: string;

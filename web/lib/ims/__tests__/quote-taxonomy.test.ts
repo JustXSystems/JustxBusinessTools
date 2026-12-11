@@ -32,6 +32,13 @@ describe("quote taxonomy", () => {
     );
   });
 
+  it("uses custom category display labels (not slug keys) in the type line", () => {
+    let tax = addTaxonomyCategory(defaultQuoteTaxonomy(), "Justxsystems Business Tool", "JBT");
+    const key = tax.categories.find((c) => c.label === "Justxsystems Business Tool")!.key;
+    expect(key).toBe("justxsystems_busines");
+    expect(taxonomyTypeLabel(tax, key, "sale")).toBe("Justxsystems Business Tool — Sale");
+  });
+
   it("resolve falls back when settings omit taxonomy", () => {
     expect(resolveQuoteTaxonomy(undefined).categories.length).toBe(5);
     expect(resolveQuoteTaxonomy({}).categories.length).toBe(5);

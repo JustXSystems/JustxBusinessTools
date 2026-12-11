@@ -24,6 +24,7 @@ import {
   QUOTE_CATEGORIES,
   QUOTE_ENGAGEMENTS,
   QUOTE_STATUSES,
+  taxonomyTypeLabel,
   type ImsQuoteSettings,
   type QuoteCategory,
   type QuoteEngagement,
@@ -107,6 +108,8 @@ type DisplayJson = {
   gstNote?: string;
   buybackLabel?: string;
   engagementCustomLabel?: string;
+  /** Frozen "Category — For" display line (user-defined taxonomy labels). */
+  typeDisplayLabel?: string;
 };
 
 const clip = (v: unknown, max: number): string | null => {
@@ -133,6 +136,7 @@ function mapQuoteRow(r: QuoteRow) {
     engagement: normalizeQuoteEngagement(r.engagement),
     categoryCustomLabel: r.category_custom_label ?? "",
     engagementCustomLabel: display.engagementCustomLabel ?? "",
+    typeDisplayLabel: display.typeDisplayLabel?.trim() || undefined,
     status: normalizeQuoteStatus(r.status),
     date: isoOf(r.quote_date),
     validTill: r.valid_until ? isoOf(r.valid_until) : "",
@@ -786,6 +790,7 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
             gstNote: typeof d.gstNote === "string" ? d.gstNote : undefined,
             buybackLabel: typeof d.buybackLabel === "string" ? d.buybackLabel : undefined,
             engagementCustomLabel: clip(d.engagementCustomLabel, 120) ?? undefined,
+            typeDisplayLabel: clip(d.typeDisplayLabel, 160) ?? undefined,
           }),
           notes: clip(d.notes, 8000),
           snapshotJson: d.companySnapshot ? JSON.stringify(d.companySnapshot) : null,
@@ -867,9 +872,9 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
     }
 
     const settings = await getSettings(deps, actor.tenantId);
-    const { company } = await loadQuotationConfig(deps, actor.tenantId, settings);
-    const category = normalizeQuoteCategory(body.category);
-    const engagement = normalizeQuoteEngagement(body.engagement);
+    const { company, quoteSettings } = await loadQuotationConfig(deps, actor.tenantId, settings);
+    const category = normalizeQuoteCategory(body.category, quoteSettings.taxonomy);
+    const engagement = normalizeQuoteEngagement(body.engagement, quoteSettings.taxonomy);
     const status = normalizeQuoteStatus(body.status);
     const quoteDate = clip(body.date, 10) ?? todayISO();
     const validTill = clip(body.validTill, 10) ?? (settings.quoteSettings.defaultValidityDays > 0 ? addDaysISO(quoteDate, settings.quoteSettings.defaultValidityDays) : null);
@@ -974,11 +979,23 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
         });
       }
 
+      const engagementCustomLabel = clip(body.engagementCustomLabel, 120) ?? undefined;
+      const categoryCustomLabel = clip(body.categoryCustomLabel, 120) ?? undefined;
+      const typeDisplayLabel =
+        clip(body.typeDisplayLabel, 160) ||
+        taxonomyTypeLabel(
+          quoteSettings.taxonomy,
+          category,
+          engagement,
+          categoryCustomLabel ?? undefined,
+          engagementCustomLabel,
+        );
       const display: DisplayJson = {
         showGstColumns: typeof body.showGstColumns === "boolean" ? body.showGstColumns : settings.quoteSettings.defaultShowGstColumns,
         gstNote: typeof body.gstNote === "string" ? body.gstNote : undefined,
         buybackLabel: typeof body.buybackLabel === "string" ? body.buybackLabel : undefined,
-        engagementCustomLabel: clip(body.engagementCustomLabel, 120) ?? undefined,
+        engagementCustomLabel,
+        typeDisplayLabel,
       };
       const snapshot = body.companySnapshot && typeof body.companySnapshot === "object" ? body.companySnapshot : company;
 
@@ -988,7 +1005,7 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
         quoteNo,
         category,
         engagement,
-        catCustom: clip(body.categoryCustomLabel, 120),
+        catCustom: categoryCustomLabel,
         status,
         quoteDate,
         validUntil: validTill,
@@ -1162,7 +1179,15 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
       payload: {
         quoteNo: mapped.quoteNo,
         customerName: mapped.customer.company || mapped.customer.name,
-        typeLabel: `${mapped.category} · ${mapped.engagement}`,
+        typeLabel:
+          (typeof mapped.typeDisplayLabel === "string" && mapped.typeDisplayLabel.trim()) ||
+          taxonomyTypeLabel(
+            quoteSettings.taxonomy,
+            mapped.category,
+            mapped.engagement,
+            mapped.categoryCustomLabel,
+            mapped.engagementCustomLabel,
+          ),
         status: mapped.status,
         grand: mapped._grandTotal,
         action: actionLabel,

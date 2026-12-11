@@ -454,6 +454,7 @@ export async function runFollowUpRemindersForProfile(
           customerPhone: String(customer.phone ?? "").trim(),
           customerEmail: String(customer.email ?? "").trim(),
           typeLabel:
+            String(data.typeDisplayLabel ?? "").trim() ||
             String(data.categoryCustomLabel ?? "").trim() ||
             [category.toUpperCase(), engagement.toUpperCase()].filter(Boolean).join(" · "),
           date: fmtDisplayDate(toIsoDate(q.doc_date)),

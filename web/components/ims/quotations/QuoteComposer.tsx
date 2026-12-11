@@ -82,6 +82,7 @@ import {
   isOtherEngagement,
   resolveQuoteTaxonomy,
   taxonomyEngMeta,
+  taxonomyTypeLabel,
 } from "@/lib/ims/quote-taxonomy";
 import { type BusinessProfileSendSettings } from "@/lib/types/business-profile";
 import { api } from "@/lib/api";
@@ -381,6 +382,13 @@ export function QuoteComposer({
       ];
       const payload: ImsQuotation = {
         ...quote,
+        typeDisplayLabel: taxonomyTypeLabel(
+          resolveQuoteTaxonomy(quoteSettings),
+          quote.category,
+          quote.engagement,
+          quote.categoryCustomLabel,
+          quote.engagementCustomLabel,
+        ),
         status: statusToSave,
         history: nextHistory,
         companySnapshot: company,
@@ -403,7 +411,17 @@ export function QuoteComposer({
   };
 
   const generatePdfBase64 = async (savedQuote: ImsQuotation) => {
-    const { pdfBase64 } = await quotationPdfToBase64(savedQuote, company);
+    const stamped: ImsQuotation = {
+      ...savedQuote,
+      typeDisplayLabel: taxonomyTypeLabel(
+        resolveQuoteTaxonomy(quoteSettings),
+        savedQuote.category,
+        savedQuote.engagement,
+        savedQuote.categoryCustomLabel,
+        savedQuote.engagementCustomLabel,
+      ),
+    };
+    const { pdfBase64 } = await quotationPdfToBase64(stamped, company);
     return pdfBase64;
   };
 
@@ -460,7 +478,16 @@ export function QuoteComposer({
       validTill: saved.validTill || "",
       grandTotal: `₹${money(totals.grand)}`,
       grandTotalWords: "",
-      typeLabel: typeLabel(saved),
+      typeLabel: typeLabel({
+        ...saved,
+        typeDisplayLabel: taxonomyTypeLabel(
+          resolveQuoteTaxonomy(quoteSettings),
+          saved.category,
+          saved.engagement,
+          saved.categoryCustomLabel,
+          saved.engagementCustomLabel,
+        ),
+      }),
       quoteLink: approvalUrl,
       LoggedinUserName: saved.preparedBy || session.actor.name || "",
       LogginUserPhonenumber: saved.preparedByPhone || company.phone || "",
@@ -484,7 +511,18 @@ export function QuoteComposer({
     setEmailTo(saved.customer.email || "");
     setEmailCc(sendSettings.email?.cc || company.salesEmail || "");
     setEmailReplyTo(sendSettings.email?.replyTo || saved.preparedByEmail || company.email || "");
-    setEmailSubject(`Quotation ${saved.quoteNo || ""} — ${typeLabel(saved)} (${company.name})`.trim());
+    setEmailSubject(
+      `Quotation ${saved.quoteNo || ""} — ${typeLabel({
+        ...saved,
+        typeDisplayLabel: taxonomyTypeLabel(
+          resolveQuoteTaxonomy(quoteSettings),
+          saved.category,
+          saved.engagement,
+          saved.categoryCustomLabel,
+          saved.engagementCustomLabel,
+        ),
+      })} (${company.name})`.trim(),
+    );
     setEmailTemplate(built.text);
     setEmailOpen(true);
   };
@@ -595,6 +633,14 @@ export function QuoteComposer({
   const taxonomy = resolveQuoteTaxonomy(quoteSettings);
   const categoryOptions = enabledQuoteCategories(taxonomy);
   const engagementsForCat = engagementsForCategory(taxonomy, quote.category);
+  const quoteTypeDisplayLabel = taxonomyTypeLabel(
+    taxonomy,
+    quote.category,
+    quote.engagement,
+    quote.categoryCustomLabel,
+    quote.engagementCustomLabel,
+  );
+  const quoteForSheet = { ...quote, typeDisplayLabel: quoteTypeDisplayLabel };
 
   return (
     <div style={{ display: "grid", gap: 14 }}>
@@ -1300,7 +1346,7 @@ export function QuoteComposer({
         <div className="ims-q-preview-sticky">
           <div ref={sheetRef}>
             <PaperFit>
-              <QuoteSheet quote={quote} company={company} customFieldDefs={quoteCustomDefs.data ?? []} />
+              <QuoteSheet quote={quoteForSheet} company={company} customFieldDefs={quoteCustomDefs.data ?? []} />
             </PaperFit>
           </div>
         </div>
