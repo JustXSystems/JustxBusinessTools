@@ -652,3 +652,117 @@ html[data-pack="bos"] .operator-layout .nx-panel {
   -webkit-backdrop-filter: none !important;
   box-shadow: var(--bos-shadow-lg) !important;
 }
+
+/* ---------- Deep parity: kill remaining Electric glow / glass ---------- */
+html[data-pack="bos"] .nx-icon-btn:hover,
+html[data-pack="bos"] .nx-icon-btn.is-danger:hover {
+  box-shadow: var(--bos-shadow-sm) !important;
+}
+html[data-pack="bos"] .nx-chip-dot,
+html[data-pack="bos"] .nx-presence {
+  box-shadow: none !important;
+}
+html[data-pack="bos"] .nx-orb-mark,
+html[data-pack="bos"] .nx-orb-mark * {
+  animation: none !important;
+  filter: none !important;
+}
+html[data-pack="bos"] .nx-orb-halo {
+  display: none !important;
+}
+html[data-pack="bos"] .nx-orb-mark.is-ring .nx-orb-frame,
+html[data-pack="bos"] .nx-orb-mark.is-square .nx-orb-frame,
+html[data-pack="bos"] .nx-orb-mark.is-logo .nx-orb-face {
+  box-shadow: var(--bos-shadow-xs) !important;
+  border-color: var(--bos-border) !important;
+  background: var(--bos-surface) !important;
+}
+html[data-pack="bos"] .nx-orb-glyph i {
+  box-shadow: none !important;
+}
+
+/* Kit nav + orb panel */
+html[data-pack="bos"] .bos .bos-nav.bos-nav-nx {
+  background: var(--bos-surface) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+  border-right: 1px solid var(--bos-hairline) !important;
+}
+html[data-pack="bos"] .bos .bos-orb-panel {
+  background: var(--bos-surface) !important;
+  border: 1px solid var(--bos-border-soft) !important;
+  box-shadow: var(--bos-shadow-lg) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* IMS product surfaces that still referenced gradient heroes */
+html[data-pack="bos"] .bos .ims-cmd,
+html[data-pack="bos"] .bos .ims-hero {
+  background: var(--bos-surface) !important;
+  color: var(--text-hi) !important;
+  border: 1px solid var(--bos-border-soft) !important;
+  box-shadow: var(--bos-shadow-md) !important;
+}
+html[data-pack="bos"] .bos .ims-cmd-grid,
+html[data-pack="bos"] .bos .ims-hero::after {
+  display: none !important;
+}
+html[data-pack="bos"] .bos .ims-focus-card::before,
+html[data-pack="bos"] .bos .ims-lp-section-dot,
+html[data-pack="bos"] .bos .ims-cmd-live {
+  box-shadow: none !important;
+  animation: none !important;
+}
+html[data-pack="bos"] .bos .ims-set-rail-tab-glow {
+  display: none !important;
+  animation: none !important;
+}
+
+/* CRM / settings soft overrides */
+html[data-pack="bos"] .bos [class*="crm-"][class*="hero"],
+html[data-pack="bos"] .bos .crm-hero,
+html[data-pack="bos"] .bos .crm-set-hero {
+  background: var(--bos-surface) !important;
+  box-shadow: var(--bos-shadow-md) !important;
+  backdrop-filter: none !important;
+}
+
+/* Bottom nav + admin topbar soft */
+html[data-pack="bos"] .bottom-nav,
+html[data-pack="bos"] .admin-topbar {
+  background: var(--bos-topbar-bg) !important;
+  border-color: var(--bos-hairline) !important;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: none !important;
+}
+
+/* Enter / splash calm */
+html[data-pack="bos"] .enter-page {
+  background: var(--bg-0) !important;
+}
+
+/* Segmented host tabs that miss .seg class */
+html[data-pack="bos"] .tabs,
+html[data-pack="bos"] .tab-row,
+html[data-pack="bos"] .admin-tabs,
+html[data-pack="bos"] .tool-tabs {
+  background: var(--bos-surface-2);
+  border: 1px solid var(--bos-border-soft);
+  border-radius: 10px;
+  padding: 3px;
+  gap: 2px;
+}
+html[data-pack="bos"] .tabs .active,
+html[data-pack="bos"] .tab-row .active,
+html[data-pack="bos"] .admin-tabs .active,
+html[data-pack="bos"] .tool-tabs .active,
+html[data-pack="bos"] .tabs [aria-selected="true"],
+html[data-pack="bos"] .tab-row [aria-selected="true"] {
+  background: var(--bos-blue-100);
+  color: var(--bos-blue-600);
+  box-shadow: var(--bos-shadow-sm);
+  border-radius: 7px;
+}

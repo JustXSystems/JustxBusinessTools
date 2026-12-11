@@ -151,10 +151,9 @@
   align-items: start;
   padding: 18px 20px;
   border-radius: 16px;
-  border: 1px solid color-mix(in srgb, var(--crm-accent) 22%, transparent);
-  background:
-    radial-gradient(420px 180px at 0% 0%, color-mix(in srgb, var(--crm-accent) 14%, transparent), transparent 70%),
-    var(--ims-grad-soft, var(--bos-ims-grad-soft, linear-gradient(165deg, var(--crm-accent-100), var(--bos-surface, #fff))));
+  border: 1px solid var(--bos-border-soft, #EDEFF2);
+  background: var(--bos-surface, #fff);
+  box-shadow: var(--bos-shadow-md, 0 3px 10px rgba(16, 24, 40, 0.11));
 }
 
 .ims-crm-nba {
@@ -334,24 +333,20 @@
   align-items: stretch;
   padding: 20px 22px;
   margin-bottom: 16px;
-  border-radius: var(--bos-r-lg, 18px);
-  border: 1px solid color-mix(in srgb, var(--crm-set-accent) 24%, transparent);
-  background:
-    radial-gradient(520px 220px at 0% -10%, color-mix(in srgb, var(--crm-set-accent) 18%, transparent), transparent 68%),
-    radial-gradient(380px 160px at 100% 110%, color-mix(in srgb, var(--crm-set-accent-600) 12%, transparent), transparent 70%),
-    var(--ims-grad-soft, var(--bos-ims-grad-soft, linear-gradient(165deg, var(--crm-set-accent-100), var(--bos-surface, #fff))));
+  border-radius: var(--bos-r-xl, 16px);
+  border: 1px solid var(--bos-border-soft, #EDEFF2);
+  background: var(--bos-surface, #fff);
+  box-shadow: var(--bos-shadow-md, 0 3px 10px rgba(16, 24, 40, 0.11));
   transition: border-color 180ms ease, box-shadow 180ms ease;
 }
 
 .ims-crm-set-hero.is-live {
-  box-shadow: var(--ims-glow, 0 18px 40px -28px color-mix(in srgb, var(--crm-set-accent) 55%, transparent));
+  box-shadow: var(--bos-shadow-md, 0 3px 10px rgba(16, 24, 40, 0.11));
 }
 
 .ims-crm-set-hero.is-paused {
-  border-color: var(--bos-border-soft, rgba(148, 163, 184, 0.28));
-  background:
-    radial-gradient(420px 180px at 0% 0%, color-mix(in srgb, var(--bos-text-faint, #94a3b8) 18%, transparent), transparent 70%),
-    var(--bos-surface, #fff);
+  border-color: var(--bos-border-soft, #EDEFF2);
+  background: var(--bos-surface-2, #FAFBFC);
   box-shadow: none;
 }
 

@@ -78,23 +78,14 @@
   outline-offset: 2px;
 }
 .bos .ims-set-rail-tab.is-active {
-  color: #fff;
-  background: var(--bos-ims-grad, linear-gradient(135deg, var(--bos-blue, #2563eb), color-mix(in srgb, var(--bos-blue, #2563eb) 70%, #0f172a)));
-  box-shadow: var(--bos-ims-glow, 0 8px 20px -12px color-mix(in srgb, var(--bos-blue, #2563eb) 70%, transparent));
-  transform: translateY(-0.5px);
+  color: var(--bos-blue-600);
+  background: var(--bos-blue-100);
+  box-shadow: var(--bos-shadow-xs);
+  transform: none;
 }
 .bos .ims-set-rail-tab-label { position: relative; z-index: 1; }
 .bos .ims-set-rail-tab-glow {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: radial-gradient(120% 80% at 20% 0%, rgba(255, 255, 255, 0.28), transparent 55%);
-  pointer-events: none;
-  animation: ims-set-rail-glow 1.8s ease-out;
-}
-@keyframes ims-set-rail-glow {
-  from { opacity: 0; transform: scale(0.92); }
-  to { opacity: 1; transform: scale(1); }
+  display: none;
 }
 .bos .ims-set-rail-nav,
 .bos .ims-set-rail-more {

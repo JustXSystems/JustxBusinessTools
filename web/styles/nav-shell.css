@@ -1,7 +1,6 @@
 /* =============================================================================
-   Operator navigation — glass sidebar (expanded) + floating launcher & command panel (minimized).
+   Operator navigation — soft BOS sidebar + floating launcher & command panel.
    Launcher look (ring / square / breathing logo) is a Business Profile setting (Brand & UI → Navigation launcher).
-   Loaded after jbt.css so these rules replace the legacy sidebar chrome for the operator app only (.nx-*).
    ============================================================================= */
 
 @property --nx-angle {
@@ -10,7 +9,7 @@
   initial-value: 0deg;
 }
 
-/* ---------- Expanded: glass sidebar ---------- */
+/* ---------- Expanded: soft opaque sidebar ---------- */
 .operator-layout .desktop-sidebar.nx-sidebar {
   position: sticky;
   top: 10px;
@@ -19,17 +18,12 @@
   margin: 10px 0 10px 10px;
   padding: 0;
   gap: 0;
-  border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--border-hair));
-  border-radius: 22px;
-  background:
-    radial-gradient(420px 220px at 0% 0%, rgba(var(--accent-rgb), 0.16), transparent 70%),
-    radial-gradient(360px 260px at 100% 100%, rgba(var(--accent-rgb), 0.08), transparent 70%),
-    linear-gradient(180deg, color-mix(in srgb, var(--bg-1) 90%, transparent), color-mix(in srgb, var(--bg-0) 94%, transparent));
-  backdrop-filter: blur(18px) saturate(140%);
-  -webkit-backdrop-filter: blur(18px) saturate(140%);
-  box-shadow:
-    0 18px 50px rgba(0, 0, 0, 0.28),
-    inset 0 1px 0 color-mix(in srgb, #fff 7%, transparent);
+  border: 1px solid var(--border-hair);
+  border-radius: 16px;
+  background: var(--bg-2);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: var(--shadow-lift);
   overflow: hidden;
 }
 
@@ -95,8 +89,8 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--success, #3ddc97);
-  box-shadow: 0 0 8px var(--success, #3ddc97);
+  background: var(--success, #34B27B);
+  box-shadow: none;
 }
 
 .nx-icon-btn {
@@ -106,33 +100,36 @@
   width: 32px;
   height: 32px;
   padding: 0;
-  border-radius: 10px;
+  border-radius: 50%;
   border: 1px solid var(--border-hair);
-  background: var(--glass-1, rgba(255, 255, 255, 0.04));
+  background: var(--bg-2);
   color: var(--text-mid);
   cursor: pointer;
+  box-shadow: var(--shadow-soft);
   transition:
-    color 0.15s ease,
-    border-color 0.15s ease,
-    box-shadow 0.15s ease,
-    transform 0.15s ease;
+    color 200ms cubic-bezier(0.4, 0, 0.2, 1),
+    border-color 200ms cubic-bezier(0.4, 0, 0.2, 1),
+    box-shadow 200ms cubic-bezier(0.4, 0, 0.2, 1),
+    transform 200ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 .nx-icon-btn svg {
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
 }
 .nx-icon-btn:hover {
   color: var(--text-hi);
-  border-color: rgba(var(--accent-rgb), 0.55);
-  box-shadow: 0 0 14px rgba(var(--accent-rgb), 0.28);
+  border-color: var(--border-hair);
+  box-shadow: var(--shadow-lift);
+  transform: translateY(-1px);
 }
 .nx-icon-btn:active {
   transform: scale(0.94);
 }
 .nx-icon-btn.is-danger:hover {
-  color: var(--danger, #ef6b6b);
-  border-color: color-mix(in srgb, var(--danger, #ef6b6b) 55%, transparent);
-  box-shadow: 0 0 14px color-mix(in srgb, var(--danger, #ef6b6b) 30%, transparent);
+  color: var(--danger, #D4664F);
+  border-color: color-mix(in srgb, var(--danger, #EE8B76) 55%, transparent);
+  background: color-mix(in srgb, var(--danger, #EE8B76) 12%, var(--bg-2));
+  box-shadow: var(--shadow-soft);
 }
 
 .nx-side-branch {
@@ -269,10 +266,10 @@
   height: 34px;
   border-radius: 50%;
   font-size: 12px;
-  font-weight: 800;
-  color: #04141a;
-  background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #7aa7ff));
-  box-shadow: 0 0 14px rgba(var(--accent-rgb), 0.35);
+  font-weight: 650;
+  color: #fff;
+  background: linear-gradient(160deg, var(--accent), color-mix(in srgb, var(--accent) 78%, black 22%));
+  box-shadow: var(--shadow-soft);
 }
 .nx-who {
   display: flex;
@@ -343,55 +340,24 @@ body.is-float-dock-dragging .nx-orb {
 .nx-orb-mark.is-ring .nx-orb-frame {
   inset: 7px;
   border-radius: 50%;
-  border: 2px solid rgba(var(--accent-rgb), 0.9);
-  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--bg-2) 85%, transparent), color-mix(in srgb, var(--bg-0) 92%, transparent));
-  box-shadow:
-    0 0 14px rgba(var(--accent-rgb), 0.65),
-    inset 0 0 12px rgba(var(--accent-rgb), 0.35);
+  border: 2px solid var(--border-hair);
+  background: var(--bg-2);
+  box-shadow: var(--shadow-soft);
 }
 .nx-orb-mark.is-ring .nx-orb-halo {
-  inset: 0;
-  border-radius: 50%;
-  background: conic-gradient(
-    from var(--nx-angle),
-    transparent 0 55%,
-    rgba(var(--accent-rgb), 0.95) 72%,
-    transparent 88%
-  );
-  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
-  mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
-  animation: nx-spin 3.2s linear infinite;
+  display: none;
 }
 
 /* Square */
 .nx-orb-mark.is-square .nx-orb-frame {
   inset: 5px;
   border-radius: 15px;
-  border: 1.5px solid rgba(var(--accent-rgb), 0.85);
-  background: linear-gradient(145deg, color-mix(in srgb, var(--bg-2) 88%, transparent), color-mix(in srgb, var(--bg-0) 94%, transparent));
-  box-shadow:
-    0 0 16px rgba(var(--accent-rgb), 0.55),
-    inset 0 0 10px rgba(var(--accent-rgb), 0.25);
+  border: 1.5px solid var(--border-hair);
+  background: var(--bg-2);
+  box-shadow: var(--shadow-soft);
 }
 .nx-orb-mark.is-square .nx-orb-halo {
-  inset: 0;
-  border-radius: 19px;
-  padding: 2px;
-  background: conic-gradient(
-    from var(--nx-angle),
-    transparent 0 50%,
-    rgba(var(--accent-rgb), 0.95) 70%,
-    transparent 90%
-  );
-  -webkit-mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  mask-composite: exclude;
-  animation: nx-spin 3.6s linear infinite;
+  display: none;
 }
 
 /* Ring + square share the 2x2 "apps" glyph */
@@ -407,21 +373,18 @@ body.is-float-dock-dragging .nx-orb {
   height: 6px;
   border-radius: 2px;
   background: var(--accent);
-  box-shadow: 0 0 6px rgba(var(--accent-rgb), 0.8);
+  box-shadow: none;
 }
 .nx-orb-mark.is-ring .nx-orb-glyph i {
   border-radius: 50%;
 }
 .nx-orb-mark:not(.is-preview) {
-  animation: nx-glow 3.6s ease-in-out infinite;
+  animation: none;
 }
 
-/* Breathing company logo */
+/* Company logo — calm mark */
 .nx-orb-mark.is-logo .nx-orb-halo {
-  inset: 0;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(var(--accent-rgb), 0.55), transparent 70%);
-  animation: nx-breathe-halo 3.6s ease-in-out infinite;
+  display: none;
 }
 .nx-orb-mark.is-logo .nx-orb-face {
   inset: 5px;
@@ -430,9 +393,9 @@ body.is-float-dock-dragging .nx-orb {
   overflow: hidden;
   border-radius: 50%;
   background: #fff;
-  border: 1.5px solid rgba(var(--accent-rgb), 0.7);
-  box-shadow: 0 0 14px rgba(var(--accent-rgb), 0.45);
-  animation: nx-breathe 3.6s ease-in-out infinite;
+  border: 1.5px solid var(--border-hair);
+  box-shadow: var(--shadow-soft);
+  animation: none;
 }
 .nx-orb-logo {
   width: 78%;
@@ -446,15 +409,15 @@ body.is-float-dock-dragging .nx-orb {
   width: 100%;
   height: 100%;
   font-size: calc(var(--orb-size, 56px) * 0.32);
-  font-weight: 800;
+  font-weight: 650;
   letter-spacing: -0.02em;
-  color: #04141a;
-  background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #7aa7ff));
+  color: #fff;
+  background: linear-gradient(160deg, var(--accent), color-mix(in srgb, var(--accent) 78%, black 22%));
 }
 
-/* Panel open: steady, brighter */
+/* Panel open: steady */
 .nx-orb-mark.is-active .nx-orb-frame {
-  background: rgba(var(--accent-rgb), 0.22);
+  background: color-mix(in srgb, var(--accent) 12%, var(--bg-2));
 }
 .nx-orb-mark.is-active,
 .nx-orb-mark.is-active .nx-orb-halo,
@@ -517,17 +480,12 @@ body.is-float-dock-dragging .nx-orb {
   display: flex;
   flex-direction: column;
   max-height: calc(100vh - 24px);
-  border-radius: 20px;
-  border: 1px solid rgba(var(--accent-rgb), 0.28);
-  background:
-    radial-gradient(380px 200px at 0% 0%, rgba(var(--accent-rgb), 0.16), transparent 70%),
-    color-mix(in srgb, var(--bg-1) 88%, transparent);
-  backdrop-filter: blur(22px) saturate(150%);
-  -webkit-backdrop-filter: blur(22px) saturate(150%);
-  box-shadow:
-    0 24px 64px rgba(0, 0, 0, 0.45),
-    0 0 40px rgba(var(--accent-rgb), 0.14),
-    inset 0 1px 0 color-mix(in srgb, #fff 7%, transparent);
+  border-radius: 16px;
+  border: 1px solid var(--border-hair);
+  background: var(--bg-2);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: var(--shadow-lift);
   overflow: hidden;
   animation: nx-pop 0.16s cubic-bezier(0.2, 0.8, 0.2, 1);
 }

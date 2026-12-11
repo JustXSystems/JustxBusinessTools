@@ -1175,15 +1175,13 @@ html.jbt-force-phone .bos:not(.admin-bos) .bos-shell.has-bos-mnav .bos-shell-mai
 }
 
 .bos .bos-nav.bos-nav-nx {
-  --bos-nx-rgb: 59, 130, 246;
+  --bos-nx-rgb: 91, 141, 239;
   --bos-nx-accent: var(--bos-blue);
-  background:
-    radial-gradient(280px 180px at 0% 0%, color-mix(in srgb, var(--bos-nx-accent) 14%, transparent), transparent 72%),
-    radial-gradient(240px 200px at 100% 100%, color-mix(in srgb, var(--bos-nx-accent) 7%, transparent), transparent 72%),
-    color-mix(in srgb, var(--bos-surface-2) 86%, var(--bos-surface));
-  border-right: 1px solid color-mix(in srgb, var(--bos-nx-accent) 18%, var(--bos-border-soft));
-  box-shadow: inset -1px 0 0 color-mix(in srgb, #fff 18%, transparent);
-  backdrop-filter: blur(18px) saturate(1.15);
+  background: var(--bos-surface);
+  border-right: 1px solid var(--bos-hairline);
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   padding: 16px 12px 14px;
   gap: 3px;
 }
@@ -1218,9 +1216,10 @@ html.jbt-force-phone .bos:not(.admin-bos) .bos-shell.has-bos-mnav .bos-shell-mai
 }
 
 .bos .bos-nav.bos-nav-nx .bos-nav-collapse:hover {
-  color: var(--bos-nx-accent);
-  border-color: color-mix(in srgb, var(--bos-nx-accent) 60%, transparent);
-  box-shadow: 0 0 14px -3px color-mix(in srgb, var(--bos-nx-accent) 45%, transparent);
+  color: var(--bos-text);
+  border-color: var(--bos-border);
+  box-shadow: var(--bos-shadow-sm);
+  transform: translateY(-1px);
 }
 
 .bos .bos-nav.bos-nav-nx .bos-nav-search {
@@ -1267,7 +1266,7 @@ html.jbt-force-phone .bos:not(.admin-bos) .bos-shell.has-bos-mnav .bos-shell-mai
 .bos .bos-orb-scope,
 .bos .nx-launcher-options {
   --accent: var(--bos-blue);
-  --accent-rgb: 59, 130, 246;
+  --accent-rgb: 91, 141, 239;
   --bg-0: var(--bos-bg);
   --bg-1: var(--bos-surface);
   --bg-2: var(--bos-surface-2);
@@ -1275,7 +1274,9 @@ html.jbt-force-phone .bos:not(.admin-bos) .bos-shell.has-bos-mnav .bos-shell-mai
   --text-mid: var(--bos-text-muted);
   --text-low: var(--bos-text-faint);
   --border-hair: var(--bos-border-soft);
-  --glass-1: color-mix(in srgb, var(--bos-surface) 72%, transparent);
+  --glass-1: var(--bos-surface);
+  --shadow-soft: var(--bos-shadow-sm);
+  --shadow-lift: var(--bos-shadow-md);
 }
 
 .bos[data-bos-skin="ims"] .bos-orb-scope,
@@ -1300,16 +1301,12 @@ html.jbt-force-phone .bos:not(.admin-bos) .bos-shell.has-bos-mnav .bos-shell-mai
   max-height: min(560px, calc(100dvh - 24px));
   display: flex;
   flex-direction: column;
-  border-radius: 20px;
-  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--bos-border));
-  background:
-    radial-gradient(320px 180px at 0% 0%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 72%),
-    color-mix(in srgb, var(--bos-surface) 92%, var(--bos-bg));
-  box-shadow:
-    0 24px 64px -16px rgba(15, 23, 42, 0.42),
-    0 0 36px -8px color-mix(in srgb, var(--accent) 26%, transparent),
-    inset 0 1px 0 color-mix(in srgb, #fff 24%, transparent);
-  backdrop-filter: blur(24px) saturate(1.25);
+  border-radius: 16px;
+  border: 1px solid var(--bos-border-soft);
+  background: var(--bos-surface);
+  box-shadow: var(--bos-shadow-lg);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   overflow: hidden;
   animation: nx-pop 0.18s cubic-bezier(0.2, 0.9, 0.25, 1);
 }
@@ -1365,8 +1362,8 @@ html.jbt-force-phone .bos:not(.admin-bos) .bos-shell.has-bos-mnav .bos-shell-mai
 }
 
 .bos .bos-orb-search:focus-within {
-  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
+  border-color: var(--bos-blue);
+  box-shadow: var(--bos-shadow-focus-blue);
 }
 
 .bos .bos-orb-search input {

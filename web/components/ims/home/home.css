@@ -7,7 +7,7 @@
 .bos .ims-home-sub { margin: 3px 0 0; font-size: 12px; color: var(--bos-text-faint); }
 .bos .ims-home-anchor { scroll-margin-top: 90px; }
 
-/* ---------- Command deck hero ---------- */
+/* ---------- Command deck hero (soft BOS surface card) ---------- */
 .bos .ims-cmd {
   position: relative;
   overflow: hidden;
@@ -18,31 +18,18 @@
   align-items: center;
   padding: 26px 28px;
   border-radius: var(--bos-r-xl);
-  color: #fff;
-  background:
-    radial-gradient(520px 260px at 0% 0%, rgba(255, 255, 255, 0.22), transparent 70%),
-    radial-gradient(420px 260px at 100% 120%, rgba(56, 220, 255, 0.35), transparent 70%),
-    var(--ims-grad);
-  box-shadow: var(--ims-glow), 0 22px 50px -28px rgba(20, 30, 90, 0.55);
+  color: var(--bos-text);
+  background: var(--bos-surface);
+  border: 1px solid var(--bos-border-soft);
+  box-shadow: var(--bos-shadow-md);
 }
 .bos .ims-cmd-grid {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background-image:
-    linear-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.07) 1px, transparent 1px);
-  background-size: 28px 28px;
-  mask-image: radial-gradient(ellipse 80% 90% at 70% 40%, #000 30%, transparent 75%);
-  -webkit-mask-image: radial-gradient(ellipse 80% 90% at 70% 40%, #000 30%, transparent 75%);
-  animation: ims-cmd-drift 24s linear infinite;
+  display: none;
 }
-@keyframes ims-cmd-drift { to { background-position: 28px 28px, 28px 28px; } }
 
 .bos .ims-cmd-main { min-width: 0; }
-.bos .ims-cmd-greet { font-size: 13px; opacity: 0.88; }
-.bos .ims-cmd-title { margin: 4px 0 0; font-size: 26px; line-height: 1.15; font-weight: 780; letter-spacing: -0.025em; overflow-wrap: anywhere; }
+.bos .ims-cmd-greet { font-size: 13px; color: var(--bos-text-muted); }
+.bos .ims-cmd-title { margin: 4px 0 0; font-size: 26px; line-height: 1.15; font-weight: 650; letter-spacing: -0.025em; overflow-wrap: anywhere; color: var(--bos-text); }
 .bos .ims-cmd-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .bos .ims-cmd-chip {
   display: inline-flex;
@@ -52,14 +39,25 @@
   border-radius: 999px;
   font-size: 12px;
   font-weight: 600;
-  background: rgba(255, 255, 255, 0.16);
-  border: 1px solid rgba(255, 255, 255, 0.24);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: var(--bos-blue-100);
+  color: var(--bos-blue-600);
+  border: 1px solid color-mix(in srgb, var(--bos-blue) 30%, transparent);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
-.bos .ims-cmd-chip.is-alert { background: rgba(255, 120, 110, 0.32); border-color: rgba(255, 180, 170, 0.5); }
-.bos .ims-cmd-live { width: 7px; height: 7px; border-radius: 50%; background: #5dffb0; box-shadow: 0 0 0 0 rgba(93, 255, 176, 0.7); animation: ims-cmd-pulse 2s ease-out infinite; }
-@keyframes ims-cmd-pulse { to { box-shadow: 0 0 0 8px rgba(93, 255, 176, 0); } }
+.bos .ims-cmd-chip.is-alert {
+  background: var(--bos-coral-100);
+  color: var(--bos-coral-600);
+  border-color: color-mix(in srgb, var(--bos-coral) 30%, transparent);
+}
+.bos .ims-cmd-live {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--bos-emerald);
+  box-shadow: none;
+  animation: none;
+}
 
 .bos .ims-cmd-bar { display: flex; gap: 10px; margin-top: 18px; max-width: 640px; }
 .bos .ims-cmd-search {
@@ -69,22 +67,25 @@
   align-items: center;
   gap: 10px;
   padding: 11px 14px;
-  border-radius: 14px;
-  border: 1px solid rgba(255, 255, 255, 0.32);
-  background: rgba(255, 255, 255, 0.95);
-  color: #1d2340;
+  border-radius: 10px;
+  border: 1px solid var(--bos-border);
+  background: var(--bos-surface);
+  color: var(--bos-text);
   font: inherit;
   font-size: 13.5px;
   text-align: left;
   cursor: pointer;
-  box-shadow: 0 10px 30px -14px rgba(10, 16, 60, 0.6);
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  box-shadow: var(--bos-shadow-xs);
+  transition: border-color 200ms var(--bos-ease), box-shadow 200ms var(--bos-ease);
 }
-.bos .ims-cmd-search:hover { transform: translateY(-1px); box-shadow: 0 14px 36px -14px rgba(10, 16, 60, 0.7); }
+.bos .ims-cmd-search:hover {
+  border-color: var(--bos-blue);
+  box-shadow: var(--bos-shadow-focus-blue);
+}
 .bos .ims-cmd-search:focus-visible,
-.bos .ims-cmd-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-.bos .ims-cmd-search > span[aria-hidden] { font-size: 17px; opacity: 0.6; }
-.bos .ims-cmd-search-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #5a6185; }
+.bos .ims-cmd-btn:focus-visible { outline: 2px solid var(--bos-blue); outline-offset: 2px; }
+.bos .ims-cmd-search > span[aria-hidden] { font-size: 17px; color: var(--bos-text-faint); }
+.bos .ims-cmd-search-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--bos-text-faint); }
 .bos .ims-cmd-search .bos-kbd { flex: none; }
 .bos .ims-cmd-btn {
   flex: none;
@@ -92,26 +93,30 @@
   align-items: center;
   gap: 4px;
   padding: 0 14px;
-  border-radius: 14px;
-  border: 1px solid rgba(255, 255, 255, 0.35);
-  background: rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: var(--bos-blue-btn);
   color: #fff;
   font: inherit;
   font-size: 13px;
-  font-weight: 650;
+  font-weight: 600;
   cursor: pointer;
-  transition: background 0.15s ease;
+  box-shadow: var(--bos-shadow-sm);
+  transition: background 200ms var(--bos-ease), box-shadow 200ms var(--bos-ease);
 }
-.bos .ims-cmd-btn:hover { background: rgba(255, 255, 255, 0.24); }
+.bos .ims-cmd-btn:hover {
+  background: color-mix(in srgb, var(--bos-blue-btn) 88%, black 12%);
+  box-shadow: var(--bos-shadow-md), 0 0 0 4px color-mix(in srgb, var(--bos-blue-btn) 15%, transparent);
+}
 
 .bos .ims-cmd-side { display: flex; align-items: center; gap: 22px; }
 .bos .ims-cmd-ring { position: relative; width: 104px; height: 104px; flex: none; }
 .bos .ims-cmd-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
-.bos .ims-cmd-ring-track { fill: none; stroke: rgba(255, 255, 255, 0.2); stroke-width: 8; }
-.bos .ims-cmd-ring-fill { fill: none; stroke-width: 8; stroke-linecap: round; filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.45)); transition: stroke-dasharray 0.6s ease; }
-.bos .ims-cmd-ring-val { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; line-height: 1.1; }
-.bos .ims-cmd-ring-val b { font-size: 22px; font-weight: 780; }
-.bos .ims-cmd-ring-val small { font-size: 10.5px; opacity: 0.85; text-transform: uppercase; letter-spacing: 0.08em; }
+.bos .ims-cmd-ring-track { fill: none; stroke: var(--bos-border); stroke-width: 8; }
+.bos .ims-cmd-ring-fill { fill: none; stroke: var(--bos-blue); stroke-width: 8; stroke-linecap: round; filter: none; transition: stroke-dasharray 0.6s ease; }
+.bos .ims-cmd-ring-val { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; line-height: 1.1; color: var(--bos-text); }
+.bos .ims-cmd-ring-val b { font-size: 22px; font-weight: 650; }
+.bos .ims-cmd-ring-val small { font-size: 10.5px; color: var(--bos-text-muted); text-transform: uppercase; letter-spacing: 0.08em; }
 .bos .ims-cmd-stats { display: grid; grid-template-columns: repeat(2, minmax(110px, auto)); gap: 10px; }
 .bos .ims-cmd-stat {
   display: flex;
@@ -119,13 +124,13 @@
   gap: 2px;
   padding: 10px 14px;
   border-radius: 14px;
-  background: rgba(255, 255, 255, 0.12);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  background: var(--bos-surface-2);
+  border: 1px solid var(--bos-border-soft);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
-.bos .ims-cmd-stat b { font-size: 19px; font-weight: 760; font-variant-numeric: tabular-nums; }
-.bos .ims-cmd-stat span { font-size: 11.5px; opacity: 0.85; }
+.bos .ims-cmd-stat b { font-size: 19px; font-weight: 650; font-variant-numeric: tabular-nums; color: var(--bos-text); }
+.bos .ims-cmd-stat span { font-size: 11.5px; color: var(--bos-text-muted); }
 
 /* ---------- Quick actions (extends .ims-quick) ---------- */
 .bos .ims-quick-nx { grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); }
@@ -165,7 +170,7 @@
   overflow: hidden;
   transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
 }
-.bos .ims-focus-card::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--tone); box-shadow: 0 0 12px var(--tone); }
+.bos .ims-focus-card::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--tone); box-shadow: none; border-radius: 2px; }
 .bos .ims-focus-card[data-tone="coral"] { --tone: var(--bos-coral); }
 .bos .ims-focus-card[data-tone="amber"] { --tone: var(--bos-amber); }
 .bos .ims-focus-card[data-tone="emerald"] { --tone: var(--bos-emerald); }
@@ -273,7 +278,7 @@
   background: linear-gradient(180deg, color-mix(in srgb, var(--tone) 7%, transparent), transparent 70%), var(--bos-surface);
 }
 .bos .ims-lp-section-head { display: flex; align-items: center; gap: 8px; padding: 0 4px 8px; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--bos-text-muted); }
-.bos .ims-lp-section-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--tone); box-shadow: 0 0 8px var(--tone); }
+.bos .ims-lp-section-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--tone); box-shadow: none; }
 .bos .ims-lp-section-count { margin-left: auto; font-size: 11px; color: var(--bos-text-faint); font-weight: 600; }
 .bos .ims-lp-links { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .bos .ims-lp-links li { display: flex; align-items: center; gap: 2px; }
@@ -323,7 +328,7 @@
   font-weight: 600;
   cursor: pointer;
 }
-.bos .ims-hc-qa.is-on { background: var(--ims-grad, var(--bos-blue)); color: #fff; border-color: transparent; box-shadow: var(--ims-glow, none); }
+.bos .ims-hc-qa.is-on { background: var(--bos-blue-100); color: var(--bos-blue-600); border-color: transparent; box-shadow: var(--bos-shadow-xs); }
 .bos .ims-hc-qa-check { font-size: 11px; opacity: 0.85; }
 
 /* ---------- Responsive & motion ---------- */

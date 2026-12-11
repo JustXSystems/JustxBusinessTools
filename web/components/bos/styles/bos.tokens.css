@@ -53,6 +53,26 @@
   --bos-z-sticky: 50;
   --bos-z-overlay: 1200;
   --bos-z-toast: 1300;
+
+  /* Soft BOS aliases for retired IMS skin token names (gradient/glow/glass → solid/calm) */
+  --bos-ims-grad: var(--bos-blue-btn);
+  --bos-ims-grad-hover: color-mix(in srgb, var(--bos-blue-btn) 88%, black 12%);
+  --bos-ims-grad-soft: var(--bos-blue-100);
+  --bos-ims-grad-success: var(--bos-emerald);
+  --bos-ims-grad-danger: var(--bos-coral);
+  --bos-ims-grad-warn: var(--bos-amber);
+  --bos-ims-glow: none;
+  --bos-ims-glow-success: none;
+  --bos-ims-glow-danger: none;
+  --bos-ims-well: var(--bos-surface-2);
+  --bos-ims-well-2: var(--bos-surface-2);
+  --bos-ims-tile: var(--bos-surface);
+  --bos-ims-tile-border: var(--bos-border-soft);
+  --bos-ims-surface-solid: var(--bos-surface);
+  --bos-ims-nav-bg: var(--bos-topbar-bg);
+  --bos-ims-canvas: var(--bos-bg);
+  --bos-ims-blur: 0px;
+  --bos-ims-glass-blur: none;
 }
 
 /* ---- LIGHT (default) ---- */

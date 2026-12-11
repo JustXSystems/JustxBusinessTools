@@ -4,7 +4,19 @@
  * Fallbacks keep the layouts readable under the plain BOS skin.
  */
 
-.bos .ims-app { --ims-grad: var(--bos-ims-grad, linear-gradient(90deg, var(--bos-blue-600), var(--bos-blue))); --ims-grad-soft: var(--bos-ims-grad-soft, var(--bos-blue-100)); --ims-well: var(--bos-ims-well, var(--bos-surface-2)); --ims-tile: var(--bos-ims-tile, var(--bos-surface)); --ims-tile-border: var(--bos-ims-tile-border, var(--bos-border-soft)); --ims-glow: var(--bos-ims-glow, none); }
+/* Soft BOS sole theme: solid blue actions, no IMS gradient/glow/glass fallbacks */
+.bos .ims-app {
+  --ims-grad: var(--bos-blue-btn);
+  --ims-grad-soft: var(--bos-blue-100);
+  --ims-well: var(--bos-surface-2);
+  --ims-tile: var(--bos-surface);
+  --ims-tile-border: var(--bos-border-soft);
+  --ims-glow: none;
+  --bos-ims-grad: var(--bos-blue-btn);
+  --bos-ims-grad-soft: var(--bos-blue-100);
+  --bos-ims-glow: none;
+  --bos-ims-glass-blur: none;
+}
 
 /* Standalone (/ims) — use admin-configured viewport share (default 90%), not the 1180px kit cap */
 .bos.ims-standalone { min-height: 100dvh; padding-top: 16px; }
@@ -133,27 +145,41 @@
 .bos .ims-note-at { font-size: 11px; color: var(--bos-text-faint); white-space: nowrap; }
 
 /* Dashboard hero */
-.bos .ims-hero { position: relative; overflow: hidden; display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap; padding: 22px 24px; border-radius: var(--bos-r-xl); background: var(--ims-grad); color: #fff; box-shadow: var(--ims-glow); }
-.bos .ims-hero::after { content: ""; position: absolute; right: -60px; top: -80px; width: 260px; height: 260px; border-radius: 50%; background: rgba(255, 255, 255, 0.12); pointer-events: none; }
-.bos .ims-hero-greet { font-size: 13px; opacity: 0.85; }
-.bos .ims-hero-title { margin: 4px 0 0; font-size: 24px; font-weight: 750; letter-spacing: -0.02em; }
-.bos .ims-hero-sub { margin-top: 6px; font-size: 13px; opacity: 0.9; }
+.bos .ims-hero {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+  padding: 22px 24px;
+  border-radius: var(--bos-r-xl);
+  background: var(--bos-surface);
+  color: var(--bos-text);
+  border: 1px solid var(--bos-border-soft);
+  box-shadow: var(--bos-shadow-md);
+}
+.bos .ims-hero::after { display: none; content: none; }
+.bos .ims-hero-greet { font-size: 13px; color: var(--bos-text-muted); }
+.bos .ims-hero-title { margin: 4px 0 0; font-size: 24px; font-weight: 650; letter-spacing: -0.02em; color: var(--bos-text); }
+.bos .ims-hero-sub { margin-top: 6px; font-size: 13px; color: var(--bos-text-muted); }
 .bos .ims-hero-stats { display: flex; gap: 22px; flex-wrap: wrap; position: relative; z-index: 1; }
 .bos .ims-hero-stat { display: flex; flex-direction: column; gap: 2px; min-width: 90px; }
-.bos .ims-hero-stat b { font-size: 20px; font-weight: 750; }
-.bos .ims-hero-stat span { font-size: 11.5px; opacity: 0.85; }
+.bos .ims-hero-stat b { font-size: 20px; font-weight: 650; color: var(--bos-text); }
+.bos .ims-hero-stat span { font-size: 11.5px; color: var(--bos-text-muted); }
 
 /* Quick action pills */
 .bos .ims-quick { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
 .bos .ims-quick-btn { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: var(--bos-r-lg); border: 1px solid var(--ims-tile-border); background: var(--ims-tile); color: var(--bos-text); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; text-align: left; transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease; }
-.bos .ims-quick-btn:hover { transform: translateY(-1px); border-color: var(--bos-blue); box-shadow: var(--ims-glow); }
+.bos .ims-quick-btn:hover { transform: translateY(-1px); border-color: var(--bos-border); box-shadow: var(--bos-shadow-md); }
 .bos .ims-quick-btn:focus-visible { outline: 2px solid var(--bos-blue); outline-offset: 2px; }
 .bos .ims-quick-ic { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 12px; font-size: 16px; background: var(--ims-grad-soft); }
 
 /* More actions tiles */
 .bos .ims-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
 .bos .ims-tile { position: relative; display: flex; align-items: flex-start; gap: 12px; padding: 14px; border-radius: var(--bos-r-lg); border: 1px solid var(--ims-tile-border); background: var(--ims-tile); color: var(--bos-text); font: inherit; text-align: left; cursor: pointer; transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease; }
-.bos .ims-tile:hover { transform: translateY(-1px); border-color: var(--bos-blue); box-shadow: var(--ims-glow); }
+.bos .ims-tile:hover { transform: translateY(-1px); border-color: var(--bos-border-soft); box-shadow: var(--bos-shadow-md); }
 .bos .ims-tile:focus-visible { outline: 2px solid var(--bos-blue); outline-offset: 2px; }
 .bos .ims-tile.is-editing { border-style: dashed; }
 .bos .ims-tile.is-fav { border-color: var(--bos-amber); }
