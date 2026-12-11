@@ -50,3 +50,10 @@ jbt_deploy
 jbt_deploy.pub
 *_deploy
 *_deploy.pub
+
+# Design-reference HTML prototypes (live reference is /tools/bosdesign; not shipped)
+Justxsystems_Core_Design_System.html
+IMS_Distributor.html
+/Justx*_Design_System*.html
+/IMS_*.html
+SolarSample.html

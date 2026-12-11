@@ -17,9 +17,9 @@ const basePath = normalizeBasePath(process.env.NEXT_PUBLIC_BASE_PATH);
 const nextConfig: NextConfig = {
   ...(basePath ? { basePath } : {}),
   ...(process.env.NEXT_STANDALONE === "1" ? { output: "standalone" as const } : {}),
-  // Surface real file/component names in production console stacks (React 19
-  // "i is not a function" effect-cleanup bugs are otherwise unreadable).
-  productionBrowserSourceMaps: true,
+  // Sourcemaps bloat web/.next by ~100MB+. Opt in only when debugging prod stacks:
+  //   NEXT_PROD_SOURCEMAPS=1 npm run build -w web
+  productionBrowserSourceMaps: process.env.NEXT_PROD_SOURCEMAPS === "1",
   transpilePackages: ["@jbt/shared"],
   turbopack: {
     root: path.join(__dirname, ".."),

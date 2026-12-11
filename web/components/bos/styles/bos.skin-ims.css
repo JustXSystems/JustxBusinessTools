@@ -6,7 +6,7 @@
    layer of component rules change, so any tool built on the kit can switch
    between the calm BOS look and the IMS look with one prop.
 
-   Visual language (from IMS_Distributor.html):
+   Visual language (legacy IMS distributor reference UI):
    • Blue → cyan gradient actions (#4854EB → #32C7F6) with an indigo glow.
    • Frosted-glass surfaces (white 74% + 24px blur) on a soft periwinkle canvas.
    • Generous rounding: 24px cards, pills and nav, 16px chips, 12px inputs.

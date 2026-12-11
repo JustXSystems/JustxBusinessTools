@@ -16,7 +16,7 @@ On-call / incident runbooks: [`PRODUCTION_SUPPORT.md`](PRODUCTION_SUPPORT.md).
 ```
 git push master
   → GitHub Actions build (npm + Next + agent Node caches)
-  → pack slim jbt-release.tgz (source + web/.next, **no** node_modules; omits BOS svg wrappers + native icon kits)
+  → pack slim jbt-release.tgz (`web/.next` + `web/public` + server/shared; **no** node_modules, **no** web TS source, **no** design HTML / unused BOS icon kits)
   → scp to VPS + checksum verify
   → scripts/vps-release.sh
        ├─ extract stage

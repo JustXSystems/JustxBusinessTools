@@ -1,7 +1,10 @@
 # Justxsystems BOS Design System
 
 Soft BOS light/dark is the **sole shipping theme** for all of JBT and every
-tool. Source of truth: `Justxsystems_Core_Design_System.html`.
+tool. Source of truth in-repo: `web/styles/bos-pack.css` + `web/components/bos/`
+(tokens, kit CSS, primitives). The old standalone HTML prototypes
+(`Justxsystems_Core_Design_System.html`, `IMS_Distributor.html`) are **not**
+shipped or tracked — use the live **Justxsystems BOS Design** tool instead.
 
 Quiet, macOS-adjacent calm: opaque surfaces, soft shadows (not glass),
 low-saturation blue accents, IBM Plex, generous rounding. Pastels are
