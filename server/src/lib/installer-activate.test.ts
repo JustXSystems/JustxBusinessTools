@@ -54,6 +54,32 @@ describe("activateInstalledErp (zero-touch post-install activation)", () => {
     expect(f.calls).toHaveLength(1);
   });
 
+  it("self-heals LICENSE_SERVER_UNREACHABLE and other transient license failures", async () => {
+    const f = fakeFetch([
+      { status: 403, body: { code: "LICENSE_SERVER_UNREACHABLE", error: "Cannot reach Justxsystems License Server to activate: This operation was aborted" } },
+      { status: 503, body: { code: "LICENSE_SERVER_BAD_RESPONSE", error: "temporary license response" } },
+      { status: 201, body: {} },
+    ]);
+    const r = await activateInstalledErp({ ...base, fetchImpl: f.fn });
+    expect(r).toMatchObject({ activated: true, alreadySetUp: false });
+    expect(f.calls).toHaveLength(3);
+  });
+
+  it("accepts setup completed later by the ERP self-heal", async () => {
+    const f = fakeFetch([
+      { status: 503, body: { code: "LICENSE_SERVER_UNREACHABLE", error: "This operation was aborted" } },
+      { status: 503, body: { code: "LICENSE_SERVER_UNREACHABLE", error: "This operation was aborted" } },
+      { status: 503, body: { code: "LICENSE_SERVER_UNREACHABLE", error: "This operation was aborted" } },
+      { status: 503, body: { code: "LICENSE_SERVER_UNREACHABLE", error: "This operation was aborted" } },
+      { status: 503, body: { code: "LICENSE_SERVER_UNREACHABLE", error: "This operation was aborted" } },
+      { status: 503, body: { code: "LICENSE_SERVER_UNREACHABLE", error: "This operation was aborted" } },
+      { status: 200, body: { setupCompleted: true } },
+    ]);
+    const r = await activateInstalledErp({ ...base, attempts: 6, fetchImpl: f.fn });
+    expect(r.activated).toBe(true);
+    expect(f.calls.at(-1)?.url).toContain("/api/onprem/status");
+  });
+
   it("explains when the subscription has no license key", async () => {
     const r = await activateInstalledErp({ ...base, manifest: { ...manifest, activation: { licenseKey: null } }, fetchImpl: fakeFetch([]).fn });
     expect(r.activated).toBe(false);

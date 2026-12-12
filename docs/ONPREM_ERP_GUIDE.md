@@ -244,7 +244,7 @@ npm run tenant:import -w server -- --in ./acme.jbt-tenant.enc --target-tenant 1 
 | `LICENSE_REVOKED` / `LICENSE_SUSPENDED` | License revoked or suspended by Justxsystems | Contact Justxsystems support/billing to reactivate. |
 | `SEAT_LIMIT_EXCEEDED` | Active users exceed `max_users` | Disable unused users in `/onprem-admin` or request a seat upgrade in JBT. |
 | `LICENSE_ALREADY_BOUND` / `INSTALLATION_MISMATCH` | Key bound to another server's hardware ID | Ask JBT Platform Admin to click **Reset Hardware Binding**. |
-| `LICENSE_SERVER_UNREACHABLE` | Cannot reach `justxsystems.com` over HTTPS 443 | Check firewall/proxy rules (`HTTPS_PROXY`) and DNS resolution. |
+| `LICENSE_SERVER_UNREACHABLE` | Cannot reach `justxsystems.com` over HTTPS 443 | The ERP retries activation and license checks automatically. If it still fails, check firewall/proxy rules (`HTTPS_PROXY`) and DNS resolution. |
 | `LICENSE_GRACE_EXPIRED` | Offline outage exceeded `grace_hours` | Restore outbound HTTPS access to `justxsystems.com`. |
 | `CLOCK_TAMPER_DETECTED` | Host server clock moved backwards | Enable NTP sync (`timedatectl set-ntp true`) and retry login. |
 | `SSO_GROUP_NOT_AUTHORIZED` | User lacks any mapped IdP group (`requireMappedGroup`) | Add user to an authorized AD/Entra/Okta group. |

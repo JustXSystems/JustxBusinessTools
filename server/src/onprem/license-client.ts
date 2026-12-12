@@ -123,6 +123,9 @@ export type LicenseClientOptions = {
   pinnedPublicKeyPem?: string | null;
   appVersion?: string;
   timeoutMs?: number;
+  /** Attempts for a transient license-server failure (timeout, abort, 5xx, network). */
+  networkAttempts?: number;
+  retryDelayMs?: number;
   fetchImpl?: typeof fetch;
   now?: () => number;
   encryptionKey?: string;
@@ -139,6 +142,8 @@ export class OnPremLicenseClient {
   private readonly pinnedPublicKeyPem: string | null;
   private readonly appVersion: string;
   private readonly timeoutMs: number;
+  private readonly networkAttempts: number;
+  private readonly retryDelayMs: number;
   private readonly fetchImpl: typeof fetch;
   private readonly now: () => number;
   private readonly encryptionKey?: string;
@@ -161,6 +166,12 @@ export class OnPremLicenseClient {
         : decodePemEnv(process.env.JBT_LICENSE_PUBLIC_KEY_PEM);
     this.appVersion = opts.appVersion ?? process.env.JBT_IMAGE_VERSION ?? process.env.APP_VERSION ?? "2026.12.0";
     this.timeoutMs = opts.timeoutMs ?? Number(process.env.JBT_LICENSE_TIMEOUT_MS ?? DEFAULT_VERIFY_TIMEOUT_MS);
+    this.networkAttempts = Math.max(1, opts.networkAttempts ?? Number(process.env.JBT_LICENSE_RETRY_ATTEMPTS ?? 3));
+    this.retryDelayMs =
+      opts.retryDelayMs ??
+      (process.env.VITEST || process.env.NODE_ENV === "test"
+        ? 0
+        : Number(process.env.JBT_LICENSE_RETRY_DELAY_MS ?? 800));
     this.fetchImpl = opts.fetchImpl ?? fetch;
     this.now = opts.now ?? (() => Date.now());
     this.encryptionKey = opts.encryptionKey;
@@ -301,8 +312,8 @@ export class OnPremLicenseClient {
 
     const counts = await this.countActiveUsersAndBranches();
     const currentLogoSha256 = await this.getCurrentSyncedLogoSha(false);
-    const nonce = randomBytes(16).toString("hex");
-    const response = await this.callJbtOnline(serverUrl, "activate", {
+    let nonce = randomBytes(16).toString("hex");
+    let response = await this.callJbtOnline(serverUrl, "activate", {
       licenseKey,
       installationId: inst.installationId,
       fingerprintHash: inst.fingerprintHash,
@@ -323,6 +334,35 @@ export class OnPremLicenseClient {
         error: `Cannot reach Justxsystems License Server (${serverUrl}) to activate: ${response.networkError}`,
         status: "unactivated",
       };
+    }
+
+    // A proxy or a restarting license server can answer once with HTML / an empty body. Retry that.
+    for (let attempt = 1; attempt < this.networkAttempts; attempt++) {
+      const missingLicenseBody = !response.body.valid && !response.body.code && !response.body.error;
+      if (!missingLicenseBody) break;
+      await this.delay(this.retryDelayMs * attempt);
+      nonce = randomBytes(16).toString("hex");
+      response = await this.callJbtOnline(serverUrl, "activate", {
+        licenseKey,
+        installationId: inst.installationId,
+        fingerprintHash: inst.fingerprintHash,
+        hostname: os.hostname(),
+        product: this.product,
+        activeUserCount: Math.max(1, counts.activeUsers),
+        branchCount: Math.max(1, counts.branchCount),
+        appVersion: this.appVersion,
+        ...(currentLogoSha256 ? { currentLogoSha256 } : {}),
+        ...(installerToken ? { installerToken } : {}),
+        nonce,
+      });
+      if (!response.reachable) {
+        return {
+          allowed: false,
+          code: "LICENSE_SERVER_UNREACHABLE",
+          error: `Cannot reach Justxsystems License Server (${serverUrl}) to activate: ${response.networkError}`,
+          status: "unactivated",
+        };
+      }
     }
 
     if (!response.body.valid) {
@@ -397,38 +437,48 @@ export class OnPremLicenseClient {
     serverUrl: string,
     token: string,
   ): Promise<{ ok: true; licenseKey: string } | { ok: false; code: string; error: string }> {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
-    try {
-      const res = await this.fetchImpl(`${serverUrl}/api/installer/v1/manifest`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify({ token, os: os.platform(), arch: os.arch(), hostname: os.hostname() }),
-        signal: controller.signal,
-      });
-      const body = (await res.json().catch(() => ({}))) as {
-        error?: string;
-        code?: string;
-        manifest?: { activation?: { licenseKey?: string | null } };
-      };
-      const key = body.manifest?.activation?.licenseKey;
-      if (res.ok && key) return { ok: true, licenseKey: String(key) };
-      return {
-        ok: false,
-        code: body.code ?? "INSTALLER_TOKEN_REJECTED",
-        error:
-          body.error ??
-          "That is an installer token, not a license key, and it could not be exchanged. Generate a fresh kit in JBT, or paste the license key (JBT-...).",
-      };
-    } catch (err) {
-      return {
-        ok: false,
-        code: "LICENSE_SERVER_UNREACHABLE",
-        error: `Cannot reach the license server (${serverUrl}): ${err instanceof Error ? err.message : "network error"}`,
-      };
-    } finally {
-      clearTimeout(timer);
+    let lastNetworkError = "network error";
+    for (let attempt = 1; attempt <= this.networkAttempts; attempt++) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), Math.max(this.timeoutMs, this.timeoutMs * 2));
+      try {
+        const res = await this.fetchImpl(`${serverUrl}/api/installer/v1/manifest`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify({ token, os: os.platform(), arch: os.arch(), hostname: os.hostname() }),
+          signal: controller.signal,
+        });
+        const body = (await res.json().catch(() => ({}))) as {
+          error?: string;
+          code?: string;
+          manifest?: { activation?: { licenseKey?: string | null } };
+        };
+        const key = body.manifest?.activation?.licenseKey;
+        if (res.ok && key) return { ok: true, licenseKey: String(key) };
+        if (res.status >= 500 && attempt < this.networkAttempts) {
+          lastNetworkError = `HTTP ${res.status} from JBT License Server`;
+          await this.delay(this.retryDelayMs * attempt);
+          continue;
+        }
+        return {
+          ok: false,
+          code: body.code ?? "INSTALLER_TOKEN_REJECTED",
+          error:
+            body.error ??
+            "That is an installer token, not a license key, and it could not be exchanged. Generate a fresh kit in JBT, or paste the license key (JBT-...).",
+        };
+      } catch (err) {
+        lastNetworkError = err instanceof Error ? err.message : "network error";
+        if (attempt < this.networkAttempts) await this.delay(this.retryDelayMs * attempt);
+      } finally {
+        clearTimeout(timer);
+      }
     }
+    return {
+      ok: false,
+      code: "LICENSE_SERVER_UNREACHABLE",
+      error: `Cannot reach the license server (${serverUrl}): ${lastNetworkError}`,
+    };
   }
 
   /**
@@ -923,6 +973,11 @@ export class OnPremLicenseClient {
       .catch(() => undefined);
   }
 
+  private delay(ms: number): Promise<void> {
+    if (ms <= 0) return Promise.resolve();
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
   private async callJbtOnline(
     serverUrl: string,
     action: "activate" | "verify" | "heartbeat" | "deactivate",
@@ -931,8 +986,33 @@ export class OnPremLicenseClient {
     | { reachable: true; status: number; body: Record<string, unknown> }
     | { reachable: false; networkError: string }
   > {
+    const attempts = action === "deactivate" ? 1 : this.networkAttempts;
+    let lastError = "Network error";
+    for (let attempt = 1; attempt <= attempts; attempt++) {
+      const result = await this.callJbtOnlineOnce(serverUrl, action, payload);
+      if (result.reachable) return result;
+      lastError = result.networkError;
+      if (attempt < attempts) {
+        console.warn(
+          `[onprem-license] ${action} attempt ${attempt}/${attempts} failed (${lastError}); retrying`,
+        );
+        await this.delay(this.retryDelayMs * attempt);
+      }
+    }
+    return { reachable: false, networkError: lastError };
+  }
+
+  private async callJbtOnlineOnce(
+    serverUrl: string,
+    action: "activate" | "verify" | "heartbeat" | "deactivate",
+    payload: Record<string, unknown>,
+  ): Promise<
+    | { reachable: true; status: number; body: Record<string, unknown> }
+    | { reachable: false; networkError: string }
+  > {
+    const timeoutMs = action === "activate" ? Math.max(this.timeoutMs, this.timeoutMs * 2) : this.timeoutMs;
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
       const res = await this.fetchImpl(`${serverUrl}/api/license/v1/${action}`, {
         method: "POST",
@@ -1068,6 +1148,41 @@ export class OnPremLicenseClient {
       graceUntilMs,
     };
     return snap.lease;
+  }
+
+  /**
+   * Recheck sooner than the normal heartbeat while the cached license is in grace,
+   * unreachable, or grace-expired, so connectivity recovery restores online mode automatically.
+   */
+  startLicenseSelfHeal(intervalMs = Number(process.env.ONPREM_LICENSE_SELF_HEAL_MS ?? 60_000)): NodeJS.Timeout {
+    const ms = Math.max(15_000, intervalMs);
+    const tick = () => {
+      void this.healConnectivity().catch((err) => {
+        console.warn("[onprem-license] connectivity self-heal failed:", err instanceof Error ? err.message : err);
+      });
+    };
+    const timer = setInterval(tick, ms);
+    timer.unref?.();
+    const kick = setTimeout(tick, Math.min(ms, 20_000));
+    kick.unref?.();
+    return timer;
+  }
+
+  private async healConnectivity(): Promise<void> {
+    const snap = await this.getStatus();
+    if (!snap.activated) return;
+    const needsHeal =
+      snap.mode === "grace" ||
+      snap.status === "grace" ||
+      snap.lastErrorCode === "LICENSE_SERVER_UNREACHABLE" ||
+      snap.lastErrorCode === "LICENSE_GRACE_EXPIRED" ||
+      snap.status === "grace_expired";
+    if (!needsHeal) return;
+    const result = await this.verifyForLogin("heartbeat");
+    if (result.allowed && result.mode === "online") {
+      console.log("[onprem-license] connectivity self-heal restored online license verification");
+      await this.syncHybridIfEnabled().catch(() => undefined);
+    }
   }
 
   /** Periodic background re-verification against JBT Online (default every 4 hours). */

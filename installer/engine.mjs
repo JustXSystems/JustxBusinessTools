@@ -1080,10 +1080,43 @@ export function resolveAdminPassword(value) {
   return { password: `Jbt#${crypto.randomBytes(9).toString("base64url")}`, source: "generated" };
 }
 
+const TRANSIENT_ACTIVATION_CODES = new Set([
+  "LICENSE_SERVER_UNREACHABLE",
+  "LICENSE_SERVER_BAD_RESPONSE",
+]);
+
+function isTransientActivationFailure(status, code, reason) {
+  if (code && TRANSIENT_ACTIVATION_CODES.has(code)) return true;
+  if (status === 429 || status === 502 || status === 503 || status === 504 || (status >= 500 && status < 600)) return true;
+  return /aborted|timeout|timed out|ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ENETUNREACH|fetch failed|network/i.test(
+    String(reason || ""),
+  );
+}
+
+async function waitForHealedSetup(apiBaseUrl, fetchImpl, attempts, retryDelayMs) {
+  for (let i = 1; i <= attempts; i++) {
+    try {
+      const res = await fetchImpl(`${apiBaseUrl}/api/onprem/status`, {
+        method: "GET",
+        headers: { Accept: "application/json", Connection: "close" },
+      });
+      if (res.ok) {
+        const body = await res.json().catch(() => ({}));
+        if (body?.setupCompleted) return true;
+      }
+    } catch {
+      /* API may still be restarting while self-heal runs */
+    }
+    if (i < attempts) await new Promise((r) => setTimeout(r, retryDelayMs));
+  }
+  return false;
+}
+
 /**
  * Zero-touch activation of a running ERP: POSTs the subscription's license key + organization to the ERP's
  * `/api/onprem/setup`, creating the break-glass admin. Retries transient failures (API still warming up, 5xx,
- * rate limits); stops immediately on definitive rejections. Treats "already set up" as success.
+ * rate limits, license-server timeouts); stops immediately on definitive rejections. Treats "already set up" as success.
+ * After transient failures it waits for the ERP's own self-heal to finish setup.
  */
 export async function activateInstalledErp(params) {
   const {
@@ -1094,16 +1127,19 @@ export async function activateInstalledErp(params) {
     adminName = "ERP Administrator",
     adminPassword,
     fetchImpl = fetch,
-    attempts = 5,
+    attempts = 6,
     retryDelayMs = 3000,
+    onRetry,
   } = params;
   const key = manifest?.activation?.licenseKey;
   if (!key) {
     return { activated: false, reason: "This subscription has no license key to auto-activate yet (issue one in JBT Admin)." };
   }
   let reason = "unknown error";
+  let transient = false;
   for (let i = 1; i <= attempts; i++) {
     let definitive = false;
+    transient = false;
     try {
       const res = await fetchImpl(`${apiBaseUrl}/api/onprem/setup`, {
         method: "POST",
@@ -1123,12 +1159,20 @@ export async function activateInstalledErp(params) {
       const body = await res.json().catch(() => ({}));
       if (res.status === 409 && body.code === "SETUP_ALREADY_COMPLETED") return { activated: true, alreadySetUp: true };
       reason = `${body.code ? `${body.code}: ` : ""}${body.error || `HTTP ${res.status}`}`;
-      definitive = res.status >= 400 && res.status < 500 && res.status !== 429;
+      transient = isTransientActivationFailure(res.status, body.code, reason);
+      definitive = !transient && res.status >= 400 && res.status < 500 && res.status !== 429;
     } catch (err) {
       reason = err instanceof Error ? err.message : String(err);
+      transient = true;
     }
     if (definitive) break;
-    if (i < attempts) await new Promise((r) => setTimeout(r, retryDelayMs));
+    if (i < attempts) {
+      onRetry?.(i, reason);
+      await new Promise((r) => setTimeout(r, retryDelayMs * i));
+    }
+  }
+  if (transient && (await waitForHealedSetup(apiBaseUrl, fetchImpl, 8, retryDelayMs))) {
+    return { activated: true, alreadySetUp: false };
   }
   return { activated: false, reason };
 }
@@ -1426,6 +1470,7 @@ export async function runInstallationPipeline(params) {
       adminPassword: effectiveAdminPassword,
       fetchImpl,
       retryDelayMs: Math.min(3000, healthPollIntervalMs * 2 || 3000),
+      onRetry: (attempt, reason) => log(`License activation self-heal retry ${attempt}: ${reason}`, "warn"),
     });
     const activated = act.activated;
     if (activated) {

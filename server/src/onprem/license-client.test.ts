@@ -225,6 +225,35 @@ describe("setup-wizard activation robustness", () => {
     }
   });
 
+  it("retries a timed-out activation and succeeds when the license server answers", async () => {
+    const authority = startMockLicenseAuthority();
+    const state: InMemoryOnPremState = { instance: null, cache: null, activeUsers: 1, activeBranches: 1 };
+    let calls = 0;
+    const client = new OnPremLicenseClient({
+      db: makeOnPremDb(state),
+      product: "ims",
+      licenseServerUrl: authority.url,
+      pinnedPublicKeyPem: authority.publicKeyPem,
+      retryDelayMs: 0,
+      fetchImpl: async (input, init) => {
+        calls += 1;
+        if (calls === 1) {
+          const err = new Error("This operation was aborted");
+          err.name = "AbortError";
+          throw err;
+        }
+        return fetch(input, { ...init, headers: { ...(init?.headers as Record<string, string>), Connection: "close" } });
+      },
+    });
+    try {
+      const r = await client.activate({ licenseKey: authority.key });
+      expect(r.allowed).toBe(true);
+      expect(calls).toBeGreaterThan(1);
+    } finally {
+      await authority.close();
+    }
+  });
+
   it("reports a clear error when an installer token cannot be exchanged", async () => {
     const state: InMemoryOnPremState = { instance: null, cache: null, activeUsers: 0, activeBranches: 0 };
     const client = new OnPremLicenseClient({

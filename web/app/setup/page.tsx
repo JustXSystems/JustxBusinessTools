@@ -80,25 +80,35 @@ export default function OnPremSetupPage() {
     }
     setSubmitting(true);
     try {
-      const res = await fetch(apiUrl("/api/onprem/setup"), {
+      const setupBody = JSON.stringify({
+        licenseKey: licenseKey.trim(),
+        licenseServerUrl: licenseServerUrl.trim() || undefined,
+        organizationName: organizationName.trim(),
+        businessName: businessName.trim() || organizationName.trim(),
+        gstin: gstin.trim() || null,
+        state: stateName.trim() || null,
+        addressLine1: addressLine1.trim() || null,
+        phone: phone.trim() || null,
+        businessEmail: businessEmail.trim() || null,
+        adminName: adminName.trim(),
+        adminEmail: adminEmail.trim(),
+        adminPassword,
+      });
+      let res = await fetch(apiUrl("/api/onprem/setup"), {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          licenseKey: licenseKey.trim(),
-          licenseServerUrl: licenseServerUrl.trim() || undefined,
-          organizationName: organizationName.trim(),
-          businessName: businessName.trim() || organizationName.trim(),
-          gstin: gstin.trim() || null,
-          state: stateName.trim() || null,
-          addressLine1: addressLine1.trim() || null,
-          phone: phone.trim() || null,
-          businessEmail: businessEmail.trim() || null,
-          adminName: adminName.trim(),
-          adminEmail: adminEmail.trim(),
-          adminPassword,
-        }),
+        body: setupBody,
       });
+      for (let attempt = 1; attempt < 4 && (res.status === 503 || res.status === 429); attempt++) {
+        await new Promise((resolve) => setTimeout(resolve, 1500 * attempt));
+        res = await fetch(apiUrl("/api/onprem/setup"), {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: setupBody,
+        });
+      }
       const data = (await res.json().catch(() => ({}))) as {
         code?: string;
         error?: string;

@@ -20,7 +20,7 @@ async function main(): Promise<void> {
   const tracks = tracksForOnPremProduct(product);
   await runPendingMigrations({ tracks, db: pool });
 
-  const { app, licenseClient, updateManager } = createOnPremApp({ db: pool, product });
+  const { app, licenseClient, updateManager, startSelfHeal } = createOnPremApp({ db: pool, product });
   await licenseClient.ensureInstance();
   await updateManager.ensureLoaded();
 
@@ -57,6 +57,7 @@ async function main(): Promise<void> {
       `[onprem] listening on port ${port} (configured=${product}, active=${existingEffective ?? "pending-activation"}, v=${updateManager.buildInfo.version}, sha=${updateManager.buildInfo.buildSha?.slice(0, 7) ?? "dev"})`,
     );
     licenseClient.startHeartbeatScheduler();
+    startSelfHeal();
     updateManager.startScheduler();
   });
 }

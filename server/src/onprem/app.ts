@@ -47,6 +47,12 @@ import {
   verifyLocalPassword,
 } from "./auth.js";
 import { OnPremLicenseClient } from "./license-client.js";
+import {
+  clearPendingSetup,
+  isTransientLicenseFailure,
+  loadPendingSetup,
+  savePendingSetup,
+} from "./license-self-heal.js";
 import { OnPremUpdateManager } from "./update-manager.js";
 import {
   MIGRATION_MIN_PASSPHRASE,
@@ -212,6 +218,8 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
   licenseClient: OnPremLicenseClient;
   updateManager: OnPremUpdateManager;
   product: OnPremProductMode;
+  startSelfHeal: () => void;
+  healPendingSetup: () => Promise<boolean>;
 } {
   const db = opts.db ?? pool;
   const product = resolveProduct(opts.product);
@@ -430,27 +438,25 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
     }
   });
 
-  // ── 2. First-Run Setup & License Activation Wizard ─────────────────────────────────────
-  app.post("/api/onprem/setup", authRateLimit, async (req, res) => {
-    const inst = await licenseClient.ensureInstance();
-    if (inst.setupCompletedAt) {
-      res.status(409).json({
-        code: "SETUP_ALREADY_COMPLETED",
-        error: "This on-premise server has already completed initial setup.",
-      });
-      return;
-    }
+  type SetupData = z.infer<typeof SetupBodySchema>;
+  type SetupFinish =
+    | { ok: true; userId: number; tenantId: number }
+    | { ok: false; status: number; body: Record<string, unknown>; transient: boolean };
 
-    const parsed = SetupBodySchema.safeParse(req.body ?? {});
-    if (!parsed.success) {
-      res.status(400).json({
-        error: "Invalid setup payload",
-        details: parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`),
-      });
-      return;
-    }
+  let setupChain: Promise<unknown> = Promise.resolve();
+  const withSetupLock = <T>(fn: () => Promise<T>): Promise<T> => {
+    const run = setupChain.then(fn, fn);
+    setupChain = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
+  };
 
-    const data = parsed.data;
+  const finishFirstRunSetup = async (
+    data: SetupData,
+    meta: { ip?: string | null; installationId: string },
+  ): Promise<SetupFinish> => {
     const activation = await licenseClient.activate({
       licenseKey: data.licenseKey,
       installerToken: data.installerToken ?? undefined,
@@ -458,15 +464,20 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
       organizationName: data.organizationName,
     });
     if (!activation.allowed) {
-      res.status(403).json({
-        code: activation.code,
-        error: activation.error,
-        licenseBlocked: true,
-      });
-      return;
+      const transient = isTransientLicenseFailure(activation.code, activation.error);
+      return {
+        ok: false,
+        transient,
+        status: transient ? 503 : 403,
+        body: {
+          code: activation.code,
+          error: activation.error,
+          licenseBlocked: true,
+          retryable: transient,
+        },
+      };
     }
 
-    // Create default company/branch tenant if none exists
     const [existingTenants] = await db.query<RowDataPacket[]>(`SELECT id FROM onprem_tenants LIMIT 1`);
     let tenantId: number;
     if (Array.isArray(existingTenants) && existingTenants.length > 0) {
@@ -490,24 +501,31 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
       tenantId = Number((tRes as { insertId: number }).insertId);
     }
 
-    // Apply company logo & profile fields pushed by JBT Online during license activation
     await licenseClient.syncPushedCompanyProfileToTenant(tenantId, { force: false }).catch(() => undefined);
 
-    // Create initial local break-glass Owner user
     const passwordHash = await hashLocalPassword(data.adminPassword);
     const adminEmail = data.adminEmail.trim().toLowerCase();
-    const [uRes] = await db.query(
-      `INSERT INTO onprem_users
-         (email, name, role, password_hash, is_local_admin, auth_source, active)
-       VALUES
-         (:email, :name, 'owner', :passwordHash, 1, 'local', 1)`,
-      {
-        email: adminEmail,
-        name: data.adminName.trim(),
-        passwordHash,
-      },
+    const [existingUsers] = await db.query<RowDataPacket[]>(
+      `SELECT id FROM onprem_users WHERE email = :email LIMIT 1`,
+      { email: adminEmail },
     );
-    const userId = Number((uRes as { insertId: number }).insertId);
+    let userId: number;
+    if (Array.isArray(existingUsers) && existingUsers[0]?.id) {
+      userId = Number(existingUsers[0].id);
+    } else {
+      const [uRes] = await db.query(
+        `INSERT INTO onprem_users
+           (email, name, role, password_hash, is_local_admin, auth_source, active)
+         VALUES
+           (:email, :name, 'owner', :passwordHash, 1, 'local', 1)`,
+        {
+          email: adminEmail,
+          name: data.adminName.trim(),
+          passwordHash,
+        },
+      );
+      userId = Number((uRes as { insertId: number }).insertId);
+    }
 
     await db.query(
       `INSERT IGNORE INTO onprem_user_tenants (user_id, tenant_id) VALUES (:userId, :tenantId)`,
@@ -525,17 +543,106 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
       actorEmail: adminEmail,
       action: "onprem.setup.completed",
       entityType: "onprem_instance",
-      entityId: inst.installationId,
+      entityId: meta.installationId,
       diff: { product, organizationName: data.organizationName, businessName: data.businessName },
-      ip: req.ip ?? null,
+      ip: meta.ip ?? null,
     });
+
+    await clearPendingSetup();
+    return { ok: true, userId, tenantId };
+  };
+
+  const healPendingSetup = async (): Promise<boolean> =>
+    withSetupLock(async () => {
+      const inst = await licenseClient.ensureInstance();
+      if (inst.setupCompletedAt) {
+        await clearPendingSetup();
+        return true;
+      }
+      const pending = await loadPendingSetup<SetupData>(opts.encryptionKey);
+      if (!pending) return false;
+      const parsed = SetupBodySchema.safeParse(pending);
+      if (!parsed.success) {
+        await clearPendingSetup();
+        return false;
+      }
+      const result = await finishFirstRunSetup(parsed.data, {
+        installationId: inst.installationId,
+        ip: null,
+      });
+      if (result.ok) {
+        console.log("[onprem-license] pending setup self-heal completed activation");
+        return true;
+      }
+      if (!result.transient) {
+        console.warn("[onprem-license] pending setup self-heal stopped:", result.body.code ?? result.body.error);
+        await clearPendingSetup();
+      }
+      return false;
+    });
+
+  let selfHealStarted = false;
+  const startSelfHeal = () => {
+    if (selfHealStarted) return;
+    selfHealStarted = true;
+    licenseClient.startLicenseSelfHeal();
+    const delays = [5_000, 15_000, 30_000];
+    let step = 0;
+    const run = () => {
+      void healPendingSetup()
+        .catch((err) => {
+          console.warn("[onprem-license] pending setup self-heal failed:", err instanceof Error ? err.message : err);
+        })
+        .finally(() => {
+          const wait = step < delays.length ? delays[step++] : 60_000;
+          const timer = setTimeout(run, wait);
+          timer.unref?.();
+        });
+    };
+    const kick = setTimeout(run, 2_000);
+    kick.unref?.();
+  };
+
+  // ── 2. First-Run Setup & License Activation Wizard ─────────────────────────────────────
+  app.post("/api/onprem/setup", authRateLimit, async (req, res) => {
+    const inst = await licenseClient.ensureInstance();
+    if (inst.setupCompletedAt) {
+      res.status(409).json({
+        code: "SETUP_ALREADY_COMPLETED",
+        error: "This on-premise server has already completed initial setup.",
+      });
+      return;
+    }
+
+    const parsed = SetupBodySchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      res.status(400).json({
+        error: "Invalid setup payload",
+        details: parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`),
+      });
+      return;
+    }
+
+    const data = parsed.data;
+    const finished = await withSetupLock(() =>
+      finishFirstRunSetup(data, { ip: req.ip ?? null, installationId: inst.installationId }),
+    );
+    if (!finished.ok) {
+      if (finished.transient) {
+        await savePendingSetup(data, opts.encryptionKey).catch((err) => {
+          console.warn("[onprem-license] could not persist pending setup for self-heal:", err instanceof Error ? err.message : err);
+        });
+      }
+      res.status(finished.status).json(finished.body);
+      return;
+    }
 
     const issued = await issueOnPremSession({
       db,
       licenseClient,
-      userId,
+      userId: finished.userId,
       authMethod: "local",
-      preferredTenantId: tenantId,
+      preferredTenantId: finished.tenantId,
       ip: req.ip ?? null,
       userAgent: req.get("user-agent") ?? null,
     });
@@ -975,7 +1082,13 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
     }
     const result = await licenseClient.activate({ licenseKey, licenseServerUrl });
     if (!result.allowed) {
-      res.status(403).json({ code: result.code, error: result.error, licenseBlocked: true });
+      const transient = isTransientLicenseFailure(result.code, result.error);
+      res.status(transient ? 503 : 403).json({
+        code: result.code,
+        error: result.error,
+        licenseBlocked: true,
+        retryable: transient,
+      });
       return;
     }
     res.json({ ok: true, lease: result.lease });
@@ -2845,5 +2958,5 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
 
   startTenantMigrationJobScheduler(db);
 
-  return { app, licenseClient, updateManager, product };
+  return { app, licenseClient, updateManager, product, startSelfHeal, healPendingSetup };
 }
