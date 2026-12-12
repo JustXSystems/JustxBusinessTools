@@ -9,7 +9,7 @@ import { generateEd25519KeyPair } from "./onprem-license-crypto.js";
 import { generateInstallerKitToken, readInstallerEngineAsset } from "./onprem-installer.js";
 import { createPublicInstallerRouter } from "../routes/public-installer.js";
 // @ts-expect-error ESM zero-dependency installer engine outside server/src
-import { createDockerPullFilter, createInstallerServer, generateEnvFile, runInstallationPipeline, verifyManifestEd25519 } from "../../../installer/engine.mjs";
+import { createDockerPullFilter, createInstallerServer, generateEnvFile, isTransientDockerPullFailure, pullComposeImages, runInstallationPipeline, verifyManifestEd25519 } from "../../../installer/engine.mjs";
 
 function makeMinimalDb() {
   const tokens: Array<Record<string, unknown>> = [];
@@ -338,6 +338,40 @@ describe("Futuristic Local Interactive Installer Engine (Issue #80)", () => {
       delete process.env.ONPREM_REGISTRY_USER;
       delete process.env.ONPREM_REGISTRY_TOKEN;
     }
+  });
+
+  it("retries a timed-out registry pull and then succeeds", async () => {
+    expect(
+      isTransientDockerPullFailure(
+        'failed to copy: httpReadSeeker: failed open: Get "https://ghcr.io/v2/justxsystems/justx-onprem-web/blobs/sha256:abc": dial tcp 20.207.73.86:443: connectex: A connection attempt failed because the connected party did not properly respond after a period of time',
+      ),
+    ).toBe(true);
+    expect(isTransientDockerPullFailure("error from registry: denied")).toBe(false);
+
+    let pulls = 0;
+    const result = await pullComposeImages({
+      installDir: tmpDir,
+      composeArgsBase: ["compose", "pull"],
+      retryDelayMs: 0,
+      execCommand: async (_cmd: string, args: string[]) => {
+        if (args.includes("pull") && args[0] === "compose") {
+          pulls += 1;
+          if (pulls === 1) {
+            return {
+              code: 1,
+              stdout: "",
+              stderr: "failed to copy: dial tcp 20.207.73.86:443: connectex: A connection attempt failed because the connected party did not properly respond after a period of time",
+            };
+          }
+          return { code: 0, stdout: "Pulled", stderr: "" };
+        }
+        if (args[0] === "pull") return { code: 0, stdout: "", stderr: "" };
+        if (args.includes("--images")) return { code: 0, stdout: "ghcr.io/justxsystems/justx-onprem-web:suite-latest\n", stderr: "" };
+        return { code: 0, stdout: "", stderr: "" };
+      },
+    });
+    expect(result.ok).toBe(true);
+    expect(pulls).toBeGreaterThan(1);
   });
 
   it("collapses docker pull firehose into readable milestones + one progress stream", () => {

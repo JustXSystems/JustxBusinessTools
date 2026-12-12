@@ -85,6 +85,92 @@ export function formatBytes(n) {
  *
  * @param {{ log: (line: string, level?: string) => void, progress: (p: object) => void, now?: () => number }} sink
  */
+export function isTransientDockerPullFailure(text) {
+  const detail = String(text || "");
+  if (/denied|unauthorized|forbidden|manifest unknown|not found|pull access denied/i.test(detail) && !/timeout|timed out|connection attempt failed|dial tcp|TLS handshake/i.test(detail)) {
+    return false;
+  }
+  return /timeout|timed out|connection attempt failed|failed to respond|dial tcp|connectex|TLS handshake|connection reset|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|temporary failure|toomanyrequests|too many requests|429|502|503|504|EOF|i\/o timeout|network is unreachable|no such host|server misbehaving|unexpected EOF|failed to copy|failed to do request/i.test(
+    detail,
+  );
+}
+
+function dockerFailureDetail(result) {
+  return `${result?.stderr || ""}\n${result?.stdout || ""}`.trim();
+}
+
+function summarizeDockerFailure(result) {
+  const lines = dockerFailureDetail(result)
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => /fail|error|timeout|denied|unauthorized/i.test(line));
+  return (lines.slice(-4).join(" | ") || dockerFailureDetail(result).slice(-400)).slice(0, 700);
+}
+
+/**
+ * Pull compose images, retrying transient registry/network failures. A later attempt resumes
+ * layers Docker already downloaded. If the registry stays unreachable, continue only when every
+ * required image is already present locally.
+ */
+export async function pullComposeImages(params) {
+  const {
+    execCommand,
+    composeArgsBase,
+    installDir,
+    onLine,
+    log = () => {},
+    attempts = 5,
+    retryDelayMs = 4000,
+  } = params;
+
+  let last = { code: 1, stdout: "", stderr: "docker compose pull did not run" };
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    last = await execCommand("docker", [...composeArgsBase, "pull"], {
+      cwd: installDir,
+      onLine,
+    });
+    if (last.code === 0) return { ok: true, result: last, attempts: attempt };
+    const detail = dockerFailureDetail(last);
+    if (!isTransientDockerPullFailure(detail) || attempt === attempts) break;
+    log(`Image pull self-heal retry ${attempt}/${attempts - 1}: ${summarizeDockerFailure(last)}`, "warn");
+    if (retryDelayMs > 0) await new Promise((r) => setTimeout(r, retryDelayMs * attempt));
+
+    const listed = await execCommand("docker", [...composeArgsBase, "config", "--images"], { cwd: installDir }).catch(() => null);
+    const images = String(listed?.stdout || "")
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+    for (const image of images) {
+      const one = await execCommand("docker", ["pull", image], { cwd: installDir, onLine });
+      if (one.code !== 0 && !isTransientDockerPullFailure(dockerFailureDetail(one))) {
+        last = one;
+        break;
+      }
+    }
+  }
+
+  const listed = await execCommand("docker", [...composeArgsBase, "config", "--images"], { cwd: installDir }).catch(() => null);
+  const images = String(listed?.stdout || "")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (images.length > 0) {
+    let allPresent = true;
+    for (const image of images) {
+      const inspected = await execCommand("docker", ["image", "inspect", image]).catch(() => null);
+      if (!inspected || inspected.code !== 0) {
+        allPresent = false;
+        break;
+      }
+    }
+    if (allPresent) {
+      log("Registry pull did not finish, but every required image is already present locally.", "warn");
+      return { ok: true, result: last, attempts, usedLocalImages: true };
+    }
+  }
+  return { ok: false, result: last, attempts };
+}
+
 export function createDockerPullFilter(sink) {
   const now = sink.now || (() => Date.now());
   const layers = new Map(); // id -> { status, bytes }
@@ -1395,29 +1481,42 @@ export async function runInstallationPipeline(params) {
         log: (line, level) => log(`[docker pull] ${line}`, level),
         progress: (p) => emit("pull", { progress: p }),
       });
-      const pullRes = await execCommand("docker", [...composeArgsBase, "pull"], {
-        cwd: installDir,
+      const pulled = await pullComposeImages({
+        execCommand,
+        composeArgsBase,
+        installDir,
         onLine: (l) => pullFilter.push(l),
+        log,
+        retryDelayMs: Math.min(4000, Math.max(0, healthPollIntervalMs * 2 || 4000)),
       });
+      const pullRes = pulled.result;
       pullFilter.flush();
       if (loggedIn) await execCommand("docker", ["logout", reg.server]).catch(() => undefined);
-      if (pullRes.code !== 0) {
+      if (!pulled.ok) {
         if (pullFilter.deniedImages.size > 0) {
           throw new Error(
             `Container registry denied access to: ${[...pullFilter.deniedImages].join(", ")}. ` +
               "The images are private (or not published yet) and this installer has no registry credentials - contact Justxsystems support, then retry.",
           );
         }
-        throw new Error(`docker compose pull failed (exit ${pullRes.code}): ${pullRes.stderr.slice(0, 260)}`);
+        throw new Error(`docker compose pull failed (exit ${pullRes.code}): ${summarizeDockerFailure(pullRes)}`);
       }
       await stage("pull", "done", 70, "Container images pulled & ready");
 
       // ── Stage 6: Start stack ───────────────────────────────────────────────────
       await stage("bringup", "running", 76, "Starting MySQL, ERP API & Web containers...");
-      const upRes = await execCommand("docker", [...composeArgsBase, "up", "-d"], {
+      let upRes = await execCommand("docker", [...composeArgsBase, "up", "-d"], {
         cwd: installDir,
         onLine: (l) => log(`[docker up] ${l}`),
       });
+      for (let attempt = 1; attempt <= 3 && upRes.code !== 0 && isTransientDockerPullFailure(dockerFailureDetail(upRes)); attempt++) {
+        log(`Container start self-heal retry ${attempt}/3: ${summarizeDockerFailure(upRes)}`, "warn");
+        await new Promise((r) => setTimeout(r, Math.min(4000, Math.max(0, healthPollIntervalMs * 2 || 4000)) * attempt));
+        upRes = await execCommand("docker", [...composeArgsBase, "up", "-d"], {
+          cwd: installDir,
+          onLine: (l) => log(`[docker up] ${l}`),
+        });
+      }
       if (upRes.code !== 0) {
         const tail = (s) => String(s || "").trim().split(/\r?\n/).slice(-8).join(" | ").slice(0, 700);
         const apiLogs = await execCommand("docker", [...composeArgsBase, "logs", "--tail", "12", "api"]).catch(() => null);
