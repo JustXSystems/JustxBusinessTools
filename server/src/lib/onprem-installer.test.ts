@@ -130,6 +130,18 @@ function createInMemoryInstallerDb(opts: {
         return [{ insertId: id }, []];
       }
 
+      if (s.includes("from onprem_installer_tokens") && s.includes("license_id =") && s.includes("license_key_enc")) {
+        const prior = tokenRows
+          .filter((r) => r.license_id === params?.licenseId && r.id !== params?.tokenId && r.license_key_enc)
+          .sort((a, b) => Number(b.id) - Number(a.id));
+        return [prior[0] ? [{ license_key_enc: prior[0].license_key_enc }] : [], []];
+      }
+      if (s.startsWith("update onprem_installer_tokens set license_key_enc")) {
+        const row = tokenRows.find((r) => r.id === params?.tokenId);
+        if (row) row.license_key_enc = params?.enc ?? null;
+        return [{ affectedRows: row ? 1 : 0 }, []];
+      }
+
       // SELECT token by hash (manifest or telemetry)
       if (s.includes("from onprem_installer_tokens") && s.includes("token_hash =")) {
         const row = tokenRows.find((r) => r.token_hash === params?.hash);
@@ -342,6 +354,39 @@ describe("onprem-installer control plane (Issue #79)", () => {
     const orgSessions = await listOrgInstallerSessions(5, 10, db);
     expect(orgSessions).toHaveLength(1);
     expect(orgSessions[0].status).toBe("completed");
+    expect(tokenRows[0].license_key_enc).toBeTruthy();
+
+    const again = await exchangeBootstrapTokenForManifest({
+      token: issued.token,
+      baseUrl: "https://jbt.example.com",
+      db,
+      keyPair,
+      encryptionKey: encKey,
+    });
+    expect(again.ok).toBe(true);
+    if (again.ok) expect(again.manifest.activation.licenseKey).toMatch(/^JBT-SUITE-/);
+
+    const savedKey = tokenRows[0].license_key_enc;
+    tokenRows.push({
+      ...tokenRows[0],
+      id: 99,
+      license_key_enc: savedKey,
+    });
+    tokenRows[0].license_key_enc = null;
+    const healed = await exchangeBootstrapTokenForManifest({
+      token: issued.token,
+      baseUrl: "https://jbt.example.com",
+      db,
+      keyPair,
+      encryptionKey: encKey,
+    });
+    expect(healed.ok).toBe(true);
+    if (healed.ok) {
+      expect(healed.manifest.activation.autoActivate).toBe(true);
+      expect(healed.manifest.activation.licenseKey).toMatch(/^JBT-SUITE-/);
+    }
+    expect(tokenRows[0].license_key_enc).toBeTruthy();
+    tokenRows.pop();
     expect(orgSessions[0].progressPct).toBe(100);
     expect(orgSessions[0].installedUrl).toBe("http://192.168.1.50:3000");
 

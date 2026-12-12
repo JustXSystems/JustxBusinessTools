@@ -604,6 +604,7 @@ export async function exchangeBootstrapTokenForManifest(input: {
   ]);
 
   let licenseKey: string | null = null;
+  let recoveredPrefix: string | null = null;
   if (row.license_key_enc) {
     try {
       licenseKey = decryptOnPremSecret(String(row.license_key_enc), input.encryptionKey);
@@ -611,8 +612,65 @@ export async function exchangeBootstrapTokenForManifest(input: {
       licenseKey = null;
     }
   }
+  if (!licenseKey) {
+    const recovered = await recoverInstallerLicenseKey(row, db, input.encryptionKey);
+    if (recovered) {
+      licenseKey = recovered.licenseKey;
+      recoveredPrefix = recovered.licenseKeyPrefix;
+    }
+  }
 
   const origin = input.baseUrl.replace(/\/+$/, "");
+
+  async function recoverInstallerLicenseKey(
+    tokenRow: RowDataPacket,
+    conn: Pool,
+    encryptionKey?: string,
+  ): Promise<{ licenseKey: string; licenseKeyPrefix: string | null } | null> {
+    const licenseId = tokenRow.license_id == null ? null : Number(tokenRow.license_id);
+    if (!licenseId) return null;
+    try {
+      const [priorTok] = await conn.query<RowDataPacket[]>(
+        `SELECT license_key_enc
+         FROM onprem_installer_tokens
+         WHERE license_id = :licenseId
+           AND id <> :tokenId
+           AND license_key_enc IS NOT NULL
+           AND license_key_enc <> ''
+         ORDER BY id DESC
+         LIMIT 1`,
+        { licenseId, tokenId: Number(tokenRow.id) },
+      );
+      const enc = Array.isArray(priorTok) ? priorTok[0]?.license_key_enc : null;
+      if (enc) {
+        try {
+          const licenseKey = decryptOnPremSecret(String(enc), encryptionKey);
+          if (licenseKey) {
+            await conn.query(`UPDATE onprem_installer_tokens SET license_key_enc = :enc WHERE id = :tokenId`, {
+              enc,
+              tokenId: Number(tokenRow.id),
+            });
+            return {
+              licenseKey,
+              licenseKeyPrefix: tokenRow.license_key_prefix == null ? null : String(tokenRow.license_key_prefix),
+            };
+          }
+        } catch {
+          /* sibling ciphertext unreadable; rotate below */
+        }
+      }
+      const rotated = await rotateOnPremLicenseKey(licenseId, { db: conn });
+      if (!rotated) return null;
+      const freshEnc = encryptOnPremSecret(rotated.licenseKey, encryptionKey);
+      await conn.query(`UPDATE onprem_installer_tokens SET license_key_enc = :enc WHERE id = :tokenId`, {
+        enc: freshEnc,
+        tokenId: Number(tokenRow.id),
+      });
+      return { licenseKey: rotated.licenseKey, licenseKeyPrefix: rotated.license.licenseKeyPrefix };
+    } catch {
+      return null;
+    }
+  }
   const unsigned: Omit<InstallerReleaseManifest, "signature"> = {
     manifestVersion: 1,
     generatedAt: new Date().toISOString(),
@@ -633,7 +691,7 @@ export async function exchangeBootstrapTokenForManifest(input: {
     },
     activation: {
       licenseKey,
-      licenseKeyPrefix: row.license_key_prefix == null ? null : String(row.license_key_prefix),
+      licenseKeyPrefix: recoveredPrefix ?? (row.license_key_prefix == null ? null : String(row.license_key_prefix)),
       autoActivate: Boolean(licenseKey),
     },
     dockerImages: {
@@ -733,7 +791,7 @@ export async function recordInstallerTelemetry(input: {
          target_hostname = COALESCE(:hostname, target_hostname),
          installed_url = COALESCE(:installedUrl, installed_url),
          last_error = :lastError,
-         license_key_enc = CASE WHEN :isCompleted = 1 THEN NULL ELSE license_key_enc END,
+         license_key_enc = license_key_enc,
          completed_at = CASE WHEN :isCompleted = 1 THEN CURRENT_TIMESTAMP ELSE completed_at END
      WHERE id = :tokenId`,
     {

@@ -85,4 +85,17 @@ describe("activateInstalledErp (zero-touch post-install activation)", () => {
     expect(r.activated).toBe(false);
     expect(r.reason).toMatch(/no license key/i);
   });
+
+  it("self-heals a missing manifest license key by activating with the kit token", async () => {
+    const f = fakeFetch([{ status: 201, body: {} }]);
+    const r = await activateInstalledErp({
+      ...base,
+      installerToken: "jbt_inst_abc1234567890000",
+      manifest: { ...manifest, activation: { licenseKey: null } },
+      fetchImpl: f.fn,
+    });
+    expect(r.activated).toBe(true);
+    expect(f.calls[0].body.licenseKey).toBe("jbt_inst_abc1234567890000");
+    expect(f.calls[0].body.installerToken).toBe("jbt_inst_abc1234567890000");
+  });
 });

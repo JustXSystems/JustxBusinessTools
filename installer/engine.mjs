@@ -1131,7 +1131,8 @@ export async function activateInstalledErp(params) {
     retryDelayMs = 3000,
     onRetry,
   } = params;
-  const key = manifest?.activation?.licenseKey;
+  // A reused kit can lose the stored plaintext key after an earlier run. The ERP can exchange the kit token for a fresh key.
+  const key = manifest?.activation?.licenseKey || (installerToken ? String(installerToken) : "");
   if (!key) {
     return { activated: false, reason: "This subscription has no license key to auto-activate yet (issue one in JBT Admin)." };
   }
