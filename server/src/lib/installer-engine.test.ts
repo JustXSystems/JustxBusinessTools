@@ -228,6 +228,104 @@ describe("Futuristic Local Interactive Installer Engine (Issue #80)", () => {
     expect(telemetryLog.some((t) => t.stage === "completed" && t.pct === 100)).toBe(true);
   });
 
+  it("runs Docker self-heal during preflight before downloading the bundle", async () => {
+    const issued = await generateInstallerKitToken({
+      organizationId: 5,
+      businessProfileId: 10,
+      actorUserId: 1,
+      product: "suite",
+      db,
+      encryptionKey: encKey,
+    });
+    let ensureCalls = 0;
+    let bundleFetched = false;
+    const order: string[] = [];
+
+    const summary = await runInstallationPipeline({
+      jbtUrl: jbtBaseUrl,
+      token: issued.token,
+      installDir: path.join(tmpDir, "erp-docker-ensure"),
+      webPort: 3110,
+      apiPort: erpPort,
+      dbPort: 3308,
+      adminEmail: "ops@vertex.test",
+      adminPassword: "StrongPassword#2026",
+      execCommand: async () => ({ code: 0, stdout: "Docker version 27.0.0", stderr: "" }),
+      ensureDocker: async () => {
+        ensureCalls += 1;
+        order.push("ensure");
+        return {
+          ready: true,
+          installed: true,
+          composeOk: true,
+          daemonOk: true,
+          versionOk: true,
+          version: "27.0.0",
+          composeVersion: "2.29.0",
+          minVersion: "24.0.0",
+          needsInstall: false,
+          needsUpgrade: false,
+          needsStart: false,
+          detail: "Docker 27.0.0 · Compose 2.29.0 ready (min 24.0.0)",
+          clientOutput: "Docker version 27.0.0",
+          composeOutput: "Docker Compose version v2.29.0",
+        };
+      },
+      fetchImpl: async (url: string | URL, init?: RequestInit) => {
+        const href = String(url);
+        if (href.includes("/bundle")) {
+          bundleFetched = true;
+          order.push("bundle");
+        }
+        return fetch(url, init);
+      },
+      healthPollIntervalMs: 25,
+      healthMaxAttempts: 5,
+    });
+
+    expect(summary.ok).toBe(true);
+    expect(ensureCalls).toBe(1);
+    expect(bundleFetched).toBe(true);
+    expect(order.indexOf("ensure")).toBeGreaterThanOrEqual(0);
+    expect(order.indexOf("bundle")).toBeGreaterThan(order.indexOf("ensure"));
+  });
+
+  it("aborts on-prem installation when Docker self-heal fails", async () => {
+    const issued = await generateInstallerKitToken({
+      organizationId: 5,
+      businessProfileId: 10,
+      actorUserId: 1,
+      product: "ims",
+      db,
+      encryptionKey: encKey,
+    });
+    let bundleFetched = false;
+
+    await expect(
+      runInstallationPipeline({
+        jbtUrl: jbtBaseUrl,
+        token: issued.token,
+        installDir: path.join(tmpDir, "erp-docker-fail"),
+        webPort: 3111,
+        apiPort: erpPort,
+        dbPort: 3309,
+        adminEmail: "ops@vertex.test",
+        adminPassword: "StrongPassword#2026",
+        ensureDocker: async () => {
+          throw new Error("Docker prerequisite could not be satisfied (simulated)");
+        },
+        fetchImpl: async (url: string | URL, init?: RequestInit) => {
+          if (String(url).includes("/bundle")) bundleFetched = true;
+          return fetch(url, init);
+        },
+        healthPollIntervalMs: 25,
+        healthMaxAttempts: 3,
+      }),
+    ).rejects.toThrow(/Docker prerequisite could not be satisfied/);
+
+    expect(bundleFetched).toBe(false);
+  });
+
   describe("break-glass admin password", () => {
     const okExec = async () => ({ code: 0, stdout: "Docker version 27.0.0", stderr: "" });
     const run = async (name: string, adminPassword: string | undefined) => {

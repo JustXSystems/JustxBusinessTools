@@ -22,7 +22,7 @@ Instead of forcing customers to download multi-gigabyte archives, manually craft
         ▼
 [4] 8-Stage Automated Setup Pipeline (`installer/engine.mjs`)
         1. Exchanges bootstrap token -> Ed25519-signed Release Manifest (signature verified!)
-        2. Runs System & Docker Preflight Diagnostics (OS, CPU, RAM, Disk, Ports, Docker)
+        2. Runs System Preflight + Docker self-heal (detect availability/readiness/version; auto-install or upgrade to >= 24.0 with Compose V2; start daemon; re-verify before continuing)
         3. Downloads Deployment Bundle (`docker-compose.yml`, Caddy, Nginx, upgrade.sh) + SHA-256 verify
         4. Generates cryptographic secrets (`ONPREM_ENCRYPTION_KEY`, DB passwords, `APP_PRODUCT=auto`)
         5. Pulls container images (`docker compose pull`) with live SSE terminal logs
@@ -52,7 +52,7 @@ When a customer clicks **Download Slim Kit** (or generates the 1-line command), 
 ## 3. Quick Start by Operating System
 
 ### Windows (Windows 10 / 11 / Windows Server)
-- **ZIP Kit:** Right-click `Justxsystems-ERP-<EDITION>-windows-Setup.zip` → **Extract All** (do not run from inside the zip), then double-click **`Install-Justxsystems-ERP.cmd`** (SmartScreen: More info → Run anyway). Docker Desktop must be running.
+- **ZIP Kit:** Right-click `Justxsystems-ERP-<EDITION>-windows-Setup.zip` → **Extract All** (do not run from inside the zip), then double-click **`Install-Justxsystems-ERP.cmd`** (SmartScreen: More info → Run anyway). If Docker Desktop is missing or outdated, the installer auto-installs/upgrades it (admin/UAC may prompt) and waits until the daemon is ready.
 - **1-Line (Command Prompt or PowerShell):**
   ```bat
   powershell -NoProfile -ExecutionPolicy Bypass -Command "irm 'https://<jbt-host>/jbt/api/installer/v1/bootstrap.ps1?token=<YOUR_TOKEN>' | iex"
@@ -69,12 +69,13 @@ When a customer clicks **Download Slim Kit** (or generates the 1-line command), 
   ```bash
   curl -fsSL "https://<jbt-host>/api/installer/v1/bootstrap.sh?token=<YOUR_TOKEN>" | bash
   ```
+- If Docker Engine / Compose is missing or below the required version, the installer runs the official `get.docker.com` script (sudo/root required once), enables the daemon, then continues.
 - Automatically detects whether a graphical session (`DISPLAY`/`WAYLAND_DISPLAY`) is present:
   - **Desktop Linux:** Launches the dark-glass interactive browser wizard.
   - **Headless SSH Server:** Automatically switches to `--headless` unattended CLI installation and prints the live ERP URL & Break-Glass Admin credentials when done.
 
 ### macOS (Apple Silicon & Intel)
-- **ZIP Kit:** Unzip `Justxsystems-ERP-<EDITION>-macos-Setup.zip`, then **right-click `Justxsystems-ERP-Setup.command` → Open → Open** (a plain double-click is blocked by Gatekeeper for downloaded files). Docker Desktop must be running.
+- **ZIP Kit:** Unzip `Justxsystems-ERP-<EDITION>-macos-Setup.zip`, then **right-click `Justxsystems-ERP-Setup.command` → Open → Open** (a plain double-click is blocked by Gatekeeper for downloaded files). If Docker Desktop is missing or outdated, the installer auto-installs/upgrades it (Homebrew cask or DMG) and waits until the daemon is ready.
 - **1-Line Terminal:**
   ```bash
   curl -fsSL "https://<jbt-host>/api/installer/v1/bootstrap.sh?token=<YOUR_TOKEN>" | bash
@@ -149,6 +150,6 @@ Both modes first **release the license's hardware binding** on JBT Online (`POST
 
 ## 6. Troubleshooting
 
-- **"Docker Engine / Docker Desktop not detected":** Install and start [Docker Desktop](https://www.docker.com/products/docker-desktop/) (Windows/macOS) or Docker Engine (`curl -fsSL https://get.docker.com | sh` on Linux), then click **Retry Automated Installation** in the wizard.
+- **"Docker prerequisite could not be satisfied" / version too old:** The installer normally auto-installs or upgrades Docker (>= 24.0 with Compose V2) and starts the daemon. If that fails (no admin/sudo, blocked download, or first Desktop launch still pending), approve the UAC/`sudo` prompt (or install [Docker Desktop](https://www.docker.com/products/docker-desktop/) / `curl -fsSL https://get.docker.com | sh` yourself), wait until `docker version` works, then click **Retry Automated Installation**.
 - **"Installation kit token expired" (HTTP 410):** Tokens expire after 24 hours for security. Visit `/subscription` or `/install-kit` to download a fresh slim kit in one click.
 - **Port already in use (`3000`, `4000`, or `3306`):** Edit the Web/API/MySQL ports directly inside the interactive wizard (or pass `--web-port 3080 --api-port 4080 --db-port 3307` in headless mode).

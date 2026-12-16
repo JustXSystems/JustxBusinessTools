@@ -6,7 +6,7 @@
  * Downloaded on-demand & SHA-256 verified by the slim OS launcher kit.
  * Orchestrates:
  *   1. Signed Release Manifest fetch & Ed25519 signature verification
- *   2. Live Host Preflight Diagnostics (CPU, RAM, Disk, Ports, Docker, Cloud)
+ *   2. Live Host Preflight + Docker self-heal (detect / install / upgrade / start / verify)
  *   3. SHA-256 Verified Deployment Bundle Download
  *   4. Cryptographic Secret Generation & .env Provisioning (APP_PRODUCT=auto)
  *   5. Docker Compose Pull & Stack Bringup with Live SSE Log Streaming
@@ -27,7 +27,10 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-export const INSTALLER_ENGINE_VERSION = "1.0.0";
+export const INSTALLER_ENGINE_VERSION = "1.1.0";
+
+/** Minimum Docker Engine / Desktop version required for the on-prem stack (Compose V2 plugin also required). */
+export const MIN_DOCKER_VERSION = "24.0.0";
 
 export const PIPELINE_STAGES = [
   { id: "manifest", label: "Verify JBT Subscription & Manifest", pct: 12 },
@@ -334,6 +337,7 @@ export async function runPreflightChecks(opts = {}) {
   const dbPort = Number(opts.dbPort || 3306);
   const installDir = opts.installDir || defaultInstallDir();
   const cmdRunner = opts.execCommand || runCommand;
+  const minVersion = opts.minDockerVersion || MIN_DOCKER_VERSION;
 
   const cpus = os.cpus()?.length || 1;
   const totalMemGb = Number((os.totalmem() / 1024 ** 3).toFixed(1));
@@ -348,21 +352,12 @@ export async function runPreflightChecks(opts = {}) {
     freeDiskGb = null;
   }
 
-  const [webFree, apiFree, dbFree, dockerVer, composeVer] = await Promise.all([
+  const [webFree, apiFree, dbFree] = await Promise.all([
     isPortFree(webPort),
     isPortFree(apiPort),
     isPortFree(dbPort),
-    cmdRunner("docker", ["--version"]),
-    cmdRunner("docker", ["compose", "version"]),
   ]);
-
-  const dockerOk = dockerVer.code === 0;
-  const composeOk = composeVer.code === 0;
-  let dockerDaemonOk = false;
-  if (dockerOk) {
-    const info = await cmdRunner("docker", ["info", "--format", "{{.ServerVersion}}"]);
-    dockerDaemonOk = info.code === 0;
-  }
+  const dockerProbe = await probeDockerRuntime({ execCommand: cmdRunner, minVersion });
 
   const checks = [
     {
@@ -392,13 +387,8 @@ export async function runPreflightChecks(opts = {}) {
     {
       id: "docker",
       label: "Docker Engine & Compose",
-      status: dockerOk && composeOk && dockerDaemonOk ? "ok" : dockerOk ? "warn" : "error",
-      detail:
-        dockerOk && composeOk && dockerDaemonOk
-          ? `${dockerVer.stdout.trim()} · Compose Ready`
-          : dockerOk && !dockerDaemonOk
-            ? "Docker installed but daemon is not running — start Docker Desktop / dockerd"
-            : "Docker Desktop / Docker Engine not detected",
+      status: dockerProbe.ready ? "ok" : dockerProbe.installed ? "warn" : "error",
+      detail: dockerProbe.detail,
     },
   ];
 
@@ -408,7 +398,8 @@ export async function runPreflightChecks(opts = {}) {
     platform: os.platform(),
     arch: os.arch(),
     hostname: os.hostname(),
-    dockerAvailable: dockerOk && composeOk && dockerDaemonOk,
+    dockerAvailable: dockerProbe.ready,
+    docker: dockerProbe,
     checks,
   };
 }
@@ -617,6 +608,286 @@ export async function tryStartDocker() {
     /* ignore */
   }
   return false;
+}
+
+/** Extract the first x.y.z semver from Docker / Compose version output. */
+export function parseSemver(text) {
+  const m = String(text || "").match(/v?(\d+)\.(\d+)\.(\d+)/i);
+  if (!m) return null;
+  return { major: Number(m[1]), minor: Number(m[2]), patch: Number(m[3]), raw: `${m[1]}.${m[2]}.${m[3]}` };
+}
+
+/** Compare two parsed semver objects (or strings). Returns -1 / 0 / 1. */
+export function compareSemver(a, b) {
+  const left = typeof a === "string" ? parseSemver(a) : a;
+  const right = typeof b === "string" ? parseSemver(b) : b;
+  if (!left || !right) return !left && !right ? 0 : !left ? -1 : 1;
+  if (left.major !== right.major) return left.major < right.major ? -1 : 1;
+  if (left.minor !== right.minor) return left.minor < right.minor ? -1 : 1;
+  if (left.patch !== right.patch) return left.patch < right.patch ? -1 : 1;
+  return 0;
+}
+
+/**
+ * Probe Docker CLI, Compose V2 plugin, daemon readiness, and minimum version.
+ * Pure diagnostics — does not install or start anything.
+ */
+export async function probeDockerRuntime(opts = {}) {
+  const cmdRunner = opts.execCommand || runCommand;
+  const minVersion = opts.minVersion || MIN_DOCKER_VERSION;
+
+  const dockerVer = await cmdRunner("docker", ["--version"]).catch((e) => ({
+    code: -1,
+    stdout: "",
+    stderr: String(e?.message || e),
+  }));
+  const composeVer = await cmdRunner("docker", ["compose", "version"]).catch((e) => ({
+    code: -1,
+    stdout: "",
+    stderr: String(e?.message || e),
+  }));
+
+  const installed = dockerVer.code === 0;
+  const composeOk = composeVer.code === 0;
+  let daemonOk = false;
+  let serverVersion = null;
+  if (installed) {
+    const server = await cmdRunner("docker", ["version", "--format", "{{.Server.Version}}"]).catch((e) => ({
+      code: -1,
+      stdout: "",
+      stderr: String(e?.message || e),
+    }));
+    daemonOk = server.code === 0 && Boolean(String(server.stdout || "").trim());
+    serverVersion = parseSemver(server.stdout);
+  }
+
+  const clientVersion = parseSemver(dockerVer.stdout);
+  const version = serverVersion || clientVersion;
+  const versionOk = Boolean(version && compareSemver(version, minVersion) >= 0);
+  const composeVersion = parseSemver(composeVer.stdout);
+  const ready = installed && composeOk && daemonOk && versionOk;
+
+  let detail;
+  if (ready) {
+    detail = `Docker ${version.raw} · Compose ${composeVersion?.raw || "V2"} ready (min ${minVersion})`;
+  } else if (!installed) {
+    detail = "Docker Desktop / Docker Engine not detected — will auto-install";
+  } else if (!composeOk) {
+    detail = "Docker found but Compose V2 plugin missing — will repair/upgrade";
+  } else if (!versionOk) {
+    detail = `Docker ${version?.raw || "unknown"} is below required ${minVersion} — will upgrade`;
+  } else if (!daemonOk) {
+    detail = "Docker installed but daemon is not running — will start Docker Desktop / dockerd";
+  } else {
+    detail = "Docker prerequisite not ready";
+  }
+
+  return {
+    installed,
+    composeOk,
+    daemonOk,
+    versionOk,
+    version: version?.raw || null,
+    composeVersion: composeVersion?.raw || null,
+    minVersion,
+    ready,
+    needsInstall: !installed || !composeOk,
+    needsUpgrade: installed && composeOk && !versionOk,
+    needsStart: installed && !daemonOk,
+    detail,
+    clientOutput: String(dockerVer.stdout || "").trim(),
+    composeOutput: String(composeVer.stdout || "").trim(),
+  };
+}
+
+async function commandAvailable(execCommand, cmd) {
+  const probe =
+    process.platform === "win32"
+      ? await execCommand("cmd", ["/c", `where ${cmd}`]).catch(() => ({ code: 1 }))
+      : await execCommand("sh", ["-c", `command -v ${cmd}`]).catch(() => ({ code: 1 }));
+  return probe.code === 0;
+}
+
+/**
+ * Install or upgrade Docker Engine / Desktop + Compose V2 for the current OS.
+ * Uses winget (Windows), Homebrew (macOS), or get.docker.com (Linux). Requires admin/sudo.
+ */
+export async function installOrUpgradeDocker(opts = {}) {
+  const platform = opts.platform || process.platform;
+  const arch = opts.arch || os.arch();
+  const execCommand = opts.execCommand || runCommand;
+  const log = opts.log || (() => {});
+  const mode = opts.mode === "upgrade" ? "upgrade" : "install";
+  const onLine = (line) => log(`[docker-${mode}] ${line}`, "info");
+
+  if (platform === "win32") {
+    if (await commandAvailable(execCommand, "winget")) {
+      log("Installing/upgrading Docker Desktop via winget (admin approval may be required)...", "info");
+      const r = await execCommand(
+        "winget",
+        [
+          "install",
+          "-e",
+          "--id",
+          "Docker.DockerDesktop",
+          "--accept-package-agreements",
+          "--accept-source-agreements",
+          "--disable-interactivity",
+        ],
+        { onLine },
+      );
+      // winget returns 0 on success; -1978335189 (already installed) is also fine for upgrades.
+      if (r.code === 0 || /already installed|no available upgrade|no newer package/i.test(`${r.stdout}\n${r.stderr}`)) {
+        return { ok: true, method: "winget", code: r.code };
+      }
+      throw new Error(`winget Docker Desktop install failed (exit ${r.code}): ${summarizeDockerFailure(r)}`);
+    }
+
+    log("winget not found — downloading Docker Desktop installer...", "info");
+    const installerUrl = "https://desktop.docker.com/win/main/amd64/Docker%20Desktop%20Installer.exe";
+    const ps = [
+      "$ErrorActionPreference='Stop'",
+      `$out = Join-Path $env:TEMP 'DockerDesktopInstaller.exe'`,
+      `Invoke-WebRequest -Uri '${installerUrl}' -OutFile $out -UseBasicParsing`,
+      `Start-Process -FilePath $out -ArgumentList 'install --quiet --accept-license' -Wait -Verb RunAs`,
+    ].join("; ");
+    const r = await execCommand("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps], { onLine });
+    if (r.code !== 0) {
+      throw new Error(`Docker Desktop installer failed (exit ${r.code}): ${summarizeDockerFailure(r)}`);
+    }
+    return { ok: true, method: "installer-exe", code: r.code };
+  }
+
+  if (platform === "darwin") {
+    if (await commandAvailable(execCommand, "brew")) {
+      log("Installing/upgrading Docker Desktop via Homebrew...", "info");
+      const r = await execCommand("brew", ["install", "--cask", "docker"], { onLine });
+      if (r.code !== 0 && !/already installed|already up-to-date/i.test(`${r.stdout}\n${r.stderr}`)) {
+        throw new Error(`Homebrew Docker install failed (exit ${r.code}): ${summarizeDockerFailure(r)}`);
+      }
+      return { ok: true, method: "brew-cask", code: r.code };
+    }
+
+    const dmgArch = arch === "arm64" ? "arm64" : "amd64";
+    const dmgUrl = `https://desktop.docker.com/mac/main/${dmgArch}/Docker.dmg`;
+    log(`Homebrew not found — downloading Docker Desktop (${dmgArch})...`, "info");
+    const script = [
+      "set -e",
+      `DMG="$TMPDIR/Docker.dmg"`,
+      `curl -fsSL "${dmgUrl}" -o "$DMG"`,
+      'hdiutil attach "$DMG" -nobrowse -quiet',
+      'VOL=$(ls /Volumes | grep -i "^Docker" | head -1)',
+      'test -n "$VOL"',
+      'ditto "/Volumes/$VOL/Docker.app" /Applications/Docker.app',
+      'hdiutil detach "/Volumes/$VOL" -quiet || true',
+      'rm -f "$DMG"',
+      'open -a Docker',
+    ].join("; ");
+    const r = await execCommand("sh", ["-c", script], { onLine });
+    if (r.code !== 0) {
+      throw new Error(`Docker Desktop DMG install failed (exit ${r.code}): ${summarizeDockerFailure(r)}`);
+    }
+    return { ok: true, method: "dmg", code: r.code };
+  }
+
+  // Linux: official convenience script installs Engine + Compose plugin.
+  log("Installing/upgrading Docker Engine + Compose via get.docker.com (sudo required)...", "info");
+  const script = [
+    "set -e",
+    "if command -v sudo >/dev/null 2>&1 && [ \"$(id -u)\" -ne 0 ]; then SUDO=sudo; else SUDO=; fi",
+    "curl -fsSL https://get.docker.com | $SUDO sh",
+    "$SUDO systemctl enable --now docker 2>/dev/null || $SUDO service docker start 2>/dev/null || true",
+    // Allow the installing user to talk to the daemon without a full re-login when possible.
+    "if [ \"$(id -u)\" -ne 0 ] && command -v sudo >/dev/null 2>&1; then $SUDO usermod -aG docker \"$USER\" 2>/dev/null || true; fi",
+  ].join("; ");
+  const r = await execCommand("sh", ["-c", script], { onLine });
+  if (r.code !== 0) {
+    throw new Error(
+      `Docker Engine install failed (exit ${r.code}). Re-run the installer with sudo/root, or install Docker >= ${MIN_DOCKER_VERSION} manually. ${summarizeDockerFailure(r)}`,
+    );
+  }
+  return { ok: true, method: "get.docker.com", code: r.code };
+}
+
+/**
+ * Ensure Docker is installed, Compose V2 is present, version meets the minimum, and the daemon is running.
+ * Self-heals by installing/upgrading and starting Docker before the on-prem pipeline continues.
+ */
+export async function ensureDockerRuntime(opts = {}) {
+  const execCommand = opts.execCommand || runCommand;
+  const log = opts.log || (() => {});
+  const startDocker = opts.startDocker || tryStartDocker;
+  const installDocker = opts.installDocker || installOrUpgradeDocker;
+  const minVersion = opts.minVersion || MIN_DOCKER_VERSION;
+  const waitMs = Number.isFinite(opts.waitMs) ? opts.waitMs : 300_000;
+  const pollMs = Number.isFinite(opts.pollMs) ? opts.pollMs : 3_000;
+  const platform = opts.platform || process.platform;
+  const arch = opts.arch || os.arch();
+
+  let probe = await probeDockerRuntime({ execCommand, minVersion });
+  if (probe.ready) {
+    log(`Docker prerequisite OK: ${probe.detail}`, "ok");
+    return probe;
+  }
+
+  log(`Docker prerequisite not ready: ${probe.detail}`, "warn");
+
+  if (probe.needsInstall || probe.needsUpgrade) {
+    log(
+      probe.needsUpgrade
+        ? `Upgrading Docker to >= ${minVersion}...`
+        : "Installing Docker Engine / Desktop + Compose V2 automatically...",
+      "info",
+    );
+    await installDocker({
+      platform,
+      arch,
+      execCommand,
+      log,
+      mode: probe.needsUpgrade ? "upgrade" : "install",
+    });
+    probe = await probeDockerRuntime({ execCommand, minVersion });
+  }
+
+  if (probe.installed && !probe.daemonOk) {
+    log("Starting Docker daemon / Docker Desktop (first launch can take a few minutes)...", "info");
+    await startDocker();
+  }
+
+  const deadline = Date.now() + waitMs;
+  let startedAgain = false;
+  while (!probe.ready && Date.now() < deadline) {
+    await sleep(pollMs);
+    probe = await probeDockerRuntime({ execCommand, minVersion });
+    if (!probe.ready && (probe.needsInstall || probe.needsUpgrade) && !startedAgain) {
+      // Install may have partially completed; one more repair attempt then wait for daemon.
+      startedAgain = true;
+      log("Docker still incomplete after install — retrying repair...", "warn");
+      await installDocker({
+        platform,
+        arch,
+        execCommand,
+        log,
+        mode: probe.needsUpgrade ? "upgrade" : "install",
+      });
+      probe = await probeDockerRuntime({ execCommand, minVersion });
+    }
+    if (probe.installed && !probe.daemonOk) {
+      await startDocker();
+    } else if (probe.ready) {
+      break;
+    }
+  }
+
+  if (!probe.ready) {
+    throw new Error(
+      `Docker prerequisite could not be satisfied (${probe.detail}). ` +
+        `Install Docker Desktop / Engine >= ${minVersion} with Compose V2, ensure it is running, then retry.`,
+    );
+  }
+
+  log(`Docker verified and ready: ${probe.detail}`, "ok");
+  return probe;
 }
 
 /** Detached helper that deletes folders still locked when this process ends (Windows file locks, etc.). */
@@ -1341,8 +1612,10 @@ export async function runInstallationPipeline(params) {
     onEvent = () => {},
     fetchImpl = fetch,
     execCommand = runCommand,
+    ensureDocker = ensureDockerRuntime,
     healthPollIntervalMs = 2000,
     healthMaxAttempts = 45,
+    dockerWaitMs,
   } = params;
 
   const origin = String(jbtUrl || "").replace(/\/+$/, "");
@@ -1396,15 +1669,27 @@ export async function runInstallationPipeline(params) {
     });
     await stage("manifest", "done", 12, `Verified ${String(manifest.product).toUpperCase()} subscription for ${manifest.organization?.businessName || "Organization"}`);
 
-    // ── Stage 2: Preflight checks ────────────────────────────────────────────────
-    await stage("preflight", "running", 18, "Running host preflight & Docker diagnostics...");
+    // ── Stage 2: Preflight checks + Docker self-heal ─────────────────────────────
+    await stage("preflight", "running", 16, "Running host preflight & Docker diagnostics...");
+    if (!skipDocker) {
+      await stage("preflight", "running", 18, "Ensuring Docker Engine / Desktop meets the required version...");
+      const dockerReady = await ensureDocker({
+        execCommand,
+        log,
+        waitMs: dockerWaitMs,
+      });
+      log(`Docker self-heal complete: ${dockerReady.detail}`, "ok");
+    }
     const preflight = await runPreflightChecks({ webPort, apiPort, dbPort, installDir, execCommand });
     emit("preflight", { preflight });
     if (!skipDocker && !preflight.dockerAvailable) {
-      throw new Error("Docker Engine / Docker Desktop is required and must be running to launch the ERP stack.");
+      throw new Error(
+        preflight.docker?.detail ||
+          "Docker Engine / Docker Desktop is required, must be running, and must meet the minimum version to launch the ERP stack.",
+      );
     }
     log(`Preflight passed on ${preflight.platform}/${preflight.arch} (${preflight.hostname})`, "ok");
-    await stage("preflight", "done", 22, "Host preflight checks passed");
+    await stage("preflight", "done", 22, "Host preflight & Docker prerequisite verified");
 
     // ── Stage 3: Download & SHA-256 verify deployment bundle ─────────────────────
     await stage("download", "running", 28, "Downloading verified ERP deployment bundle from JBT Online...");
