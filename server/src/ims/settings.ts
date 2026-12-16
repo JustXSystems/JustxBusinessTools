@@ -16,6 +16,7 @@ import {
   type ImsEnquirySettings,
 } from "./enquiry-logic.js";
 import {
+  ensureGstinQuoteTaxonomy,
   normalizeImsQuoteSettings,
   normalizeQuoteTaxonomy,
   QUOTE_CATEGORIES,
@@ -538,17 +539,17 @@ async function withSharedQuoteTaxonomy(
   settings: ImsSettings,
 ): Promise<ImsSettings> {
   try {
-    const row = await one<{ quote_taxonomy: unknown }>(
+    const row = await one<{ quote_taxonomy: unknown; gstin?: string | null }>(
       db,
-      `SELECT quote_taxonomy FROM business_profiles WHERE id = :tenantId LIMIT 1`,
+      `SELECT quote_taxonomy, gstin FROM business_profiles WHERE id = :tenantId LIMIT 1`,
       { tenantId },
     );
-    if (row?.quote_taxonomy == null) return settings;
+    if (row?.quote_taxonomy == null && !row?.gstin) return settings;
     return {
       ...settings,
       quoteSettings: {
         ...settings.quoteSettings,
-        taxonomy: normalizeQuoteTaxonomy(row.quote_taxonomy),
+        taxonomy: ensureGstinQuoteTaxonomy(row?.gstin, row?.quote_taxonomy),
       },
     };
   } catch {

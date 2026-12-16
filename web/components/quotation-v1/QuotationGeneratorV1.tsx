@@ -86,6 +86,8 @@ import {
   taxonomyTypeLabel,
   type QuoteTaxonomy,
 } from "@/lib/ims/quote-taxonomy";
+import { ensureGstinQuoteTaxonomy } from "@/lib/ims/justx-software-quote-taxonomy";
+import { SearchableSelect } from "@/components/quote/SearchableSelect";
 import {
   resolveCorporateEmailMessage,
   type BusinessProfileSendSettings,
@@ -387,7 +389,7 @@ export function QuotationGeneratorV1() {
       const prevTerms = profileTermsRef.current;
       const nextTerms: ProfileQuoteTerms = profile.quoteTerms ?? {};
       profileTermsRef.current = nextTerms;
-      const nextTax = normalizeQuoteTaxonomy(profile.quoteTaxonomy);
+      const nextTax = ensureGstinQuoteTaxonomy(profile.gstin, profile.quoteTaxonomy);
       quoteTaxonomyRef.current = nextTax;
       setQuoteTaxonomy(nextTax);
       // Align unsaved Type with enabled Category/For (hidden built-ins otherwise leave
@@ -1267,20 +1269,37 @@ export function QuotationGeneratorV1() {
 
             <section className="qgv1-card qgv1-card-compact">
               <h3>Type</h3>
-              <div className="qgv1-compose-type">
+              <div className="qgv1-compose-type qgv1-compose-type-dropdowns">
                 <label className="field qgv1-compose-type-cat">
                   <span>Category *</span>
-                  <select
-                    className="qgv1-cat"
+                  <SearchableSelect
+                    aria-label="Category"
+                    className="qgv1-search-select"
+                    inputClassName="qgv1-cat"
+                    placeholder="Search category…"
                     value={current.category}
-                    onChange={(e) => switchType(e.target.value as CategoryKey, current.engagement)}
-                  >
-                    {enabledQuoteCategories(quoteTaxonomy).map((c) => (
-                      <option key={c.key} value={c.key}>
-                        {c.label}
-                      </option>
-                    ))}
-                  </select>
+                    options={enabledQuoteCategories(quoteTaxonomy).map((c) => ({
+                      value: c.key,
+                      label: c.label,
+                      searchText: c.code,
+                    }))}
+                    onChange={(key) => switchType(key as CategoryKey, current.engagement)}
+                  />
+                </label>
+                <label className="field qgv1-compose-type-for">
+                  <span>For *</span>
+                  <SearchableSelect
+                    aria-label="Quotation For"
+                    className="qgv1-search-select"
+                    inputClassName="qgv1-cat"
+                    placeholder="Search quotation for…"
+                    value={current.engagement}
+                    options={engagementsForCategory(quoteTaxonomy, current.category).map((k) => {
+                      const meta = taxonomyEngMeta(quoteTaxonomy, current.category, k);
+                      return { value: k, label: meta.label, searchText: meta.code };
+                    })}
+                    onChange={(key) => switchType(current.category, key as EngagementKey)}
+                  />
                 </label>
                 {current.category === "other" ? (
                   <label className="field qgv1-compose-type-custom">
@@ -1293,21 +1312,6 @@ export function QuotationGeneratorV1() {
                     />
                   </label>
                 ) : null}
-                <div className="qgv1-compose-engagements">
-                  <span className="qgv1-compose-engagements-label">For *</span>
-                  <div className="qgv1-compose-engagements-row" role="group" aria-label="Engagement type">
-                    {engagementsForCategory(quoteTaxonomy, current.category).map((k) => (
-                      <button
-                        key={k}
-                        type="button"
-                        className={`qgv1-eng-chip ${current.engagement === k ? "is-on" : ""}`}
-                        onClick={() => switchType(current.category, k)}
-                      >
-                        {taxonomyEngMeta(quoteTaxonomy, current.category, k).label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
                 {isOtherEngagement(
                   current.engagement,
                   taxonomyEngMeta(quoteTaxonomy, current.category, current.engagement).label,

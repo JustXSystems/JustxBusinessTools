@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
+import { JUSTX_SOFTWARE_CATEGORIES } from "@jbt/shared";
 import {
   assertMilestoneNotBilled,
   billedMilestoneSeqsFromJson,
   computeQuoteTotals,
   DEFAULT_IMS_QUOTE_SETTINGS,
+  enabledQuoteCategories,
+  ensureGstinQuoteTaxonomy,
   formatV1QuoteNo,
+  justxSoftwareQuoteTaxonomy,
   milestoneBySeq,
   normalizeBillingMilestones,
   normalizeImsQuoteSettings,
@@ -16,6 +20,15 @@ import {
 } from "./quote-logic.js";
 
 describe("IMS quote-logic (V1 parity)", () => {
+  it("seeds JustX software Category/For catalog for GSTIN 29AAXFJ3720F1Z1", () => {
+    const tax = ensureGstinQuoteTaxonomy("29AAXFJ3720F1Z1", null);
+    expect(enabledQuoteCategories(tax)).toHaveLength(JUSTX_SOFTWARE_CATEGORIES.length);
+    expect(enabledQuoteCategories(tax).map((c) => c.key)).toContain("digital_marketing");
+    expect(justxSoftwareQuoteTaxonomy().engagements.filter((e) => e.enabled).map((e) => e.key)).toContain(
+      "subscription",
+    );
+  });
+
   it("computes intra-state CGST + SGST and extra charge identically to Quotation V1", () => {
     const t = computeQuoteTotals({
       items: [

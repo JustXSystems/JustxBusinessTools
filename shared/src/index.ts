@@ -4,3 +4,4 @@ export * from "./formula/index";
 export * from "./brand";
 export * from "./letterhead-address";
 export * from "./gmap2mappls/index";
+export * from "./quote-taxonomy-presets";

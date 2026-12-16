@@ -85,6 +85,7 @@ import {
   taxonomyEngMeta,
   taxonomyTypeLabel,
 } from "@/lib/ims/quote-taxonomy";
+import { SearchableSelect } from "@/components/quote/SearchableSelect";
 import { type BusinessProfileSendSettings } from "@/lib/types/business-profile";
 import { api } from "@/lib/api";
 import { useIms, useImsData } from "../core";
@@ -775,24 +776,33 @@ export function QuoteComposer({
               <FormGrid>
                 <Field label="Category">
                   {({ id }) => (
-                    <Select id={id} value={quote.category} onChange={(e) => setCategory(e.target.value as CategoryKey)}>
-                      {categoryOptions.map((c) => (
-                        <option key={c.key} value={c.key}>
-                          {c.label}
-                        </option>
-                      ))}
-                    </Select>
+                    <SearchableSelect
+                      id={id}
+                      aria-label="Category"
+                      placeholder="Search category…"
+                      value={quote.category}
+                      options={categoryOptions.map((c) => ({
+                        value: c.key,
+                        label: c.label,
+                        searchText: c.code,
+                      }))}
+                      onChange={(key) => setCategory(key as CategoryKey)}
+                    />
                   )}
                 </Field>
                 <Field label="For (Engagement)">
                   {({ id }) => (
-                    <Select id={id} value={quote.engagement} onChange={(e) => setEngagement(e.target.value as EngagementKey)}>
-                      {engagementsForCat.map((eng) => (
-                        <option key={eng} value={eng}>
-                          {taxonomyEngMeta(taxonomy, quote.category, eng).label}
-                        </option>
-                      ))}
-                    </Select>
+                    <SearchableSelect
+                      id={id}
+                      aria-label="Quotation For"
+                      placeholder="Search quotation for…"
+                      value={quote.engagement}
+                      options={engagementsForCat.map((eng) => {
+                        const meta = taxonomyEngMeta(taxonomy, quote.category, eng);
+                        return { value: eng, label: meta.label, searchText: meta.code };
+                      })}
+                      onChange={(key) => setEngagement(key as EngagementKey)}
+                    />
                   )}
                 </Field>
                 {quote.category === "other" ? (

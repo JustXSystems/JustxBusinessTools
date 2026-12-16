@@ -3,6 +3,11 @@
  * and settings parity with Quotation Generator V1, plus IMS-native helpers.
  */
 
+import {
+  JUSTX_SOFTWARE_CATEGORIES,
+  JUSTX_SOFTWARE_ENGAGEMENTS,
+  isJustxSoftwareGstin,
+} from "@jbt/shared";
 import { round2 } from "./logic.js";
 
 export const QUOTE_CATEGORIES = ["solar", "ups", "battery", "inverter", "other"] as const;
@@ -202,7 +207,7 @@ export function normalizeQuoteTaxonomy(raw: unknown): QuoteTaxonomy {
   const obj = raw as Record<string, unknown>;
 
   const catByKey = new Map(base.categories.map((c) => [c.key, { ...c }]));
-  const customCatOrder: string[] = [];
+  const inputCatOrder: string[] = [];
   if (Array.isArray(obj.categories)) {
     for (const row of obj.categories) {
       if (!row || typeof row !== "object") continue;
@@ -212,7 +217,7 @@ export function normalizeQuoteTaxonomy(raw: unknown): QuoteTaxonomy {
       const prev = catByKey.get(key);
       const fallbackLabel = prev?.label || key.replace(/_/g, " ");
       const fallbackCode = prev?.code || key.slice(0, 3).toUpperCase() || "CAT";
-      if (!prev && !isBuiltinQuoteCategory(key)) customCatOrder.push(key);
+      if (!inputCatOrder.includes(key)) inputCatOrder.push(key);
       catByKey.set(key, {
         key,
         label: clipTaxLabel(r.label, 40, fallbackLabel),
@@ -221,18 +226,26 @@ export function normalizeQuoteTaxonomy(raw: unknown): QuoteTaxonomy {
       });
     }
   }
-  const categories = [
-    ...QUOTE_CATEGORIES.map((k) => catByKey.get(k)!),
-    ...customCatOrder.map((k) => catByKey.get(k)!).filter(Boolean),
-  ];
-  // Also include any custom keys that appeared only in byCategory.
-  for (const [k, c] of catByKey) {
-    if (!categories.some((x) => x.key === k)) categories.push(c);
+  const categories: QuoteTaxonomy["categories"] = [];
+  const seenCat = new Set<string>();
+  const pushCat = (key: string) => {
+    const row = catByKey.get(key);
+    if (!row || seenCat.has(key)) return;
+    seenCat.add(key);
+    categories.push(row);
+  };
+  if (inputCatOrder.length) {
+    for (const key of inputCatOrder) pushCat(key);
+    for (const key of QUOTE_CATEGORIES) pushCat(key);
+    for (const key of catByKey.keys()) pushCat(key);
+  } else {
+    for (const key of QUOTE_CATEGORIES) pushCat(key);
+    for (const key of catByKey.keys()) pushCat(key);
   }
   if (!categories.some((c) => c.enabled)) categories[0]!.enabled = true;
 
   const engByKey = new Map(base.engagements.map((e) => [e.key, { ...e }]));
-  const customEngOrder: string[] = [];
+  const inputEngOrder: string[] = [];
   if (Array.isArray(obj.engagements)) {
     for (const row of obj.engagements) {
       if (!row || typeof row !== "object") continue;
@@ -242,7 +255,7 @@ export function normalizeQuoteTaxonomy(raw: unknown): QuoteTaxonomy {
       const prev = engByKey.get(key);
       const fallbackLabel = prev?.label || key.replace(/_/g, " ");
       const fallbackCode = prev?.code || key.slice(0, 3).toUpperCase() || "FOR";
-      if (!prev && !isBuiltinQuoteEngagement(key)) customEngOrder.push(key);
+      if (!inputEngOrder.includes(key)) inputEngOrder.push(key);
       engByKey.set(key, {
         key,
         label: clipTaxLabel(r.label, 60, fallbackLabel),
@@ -251,12 +264,21 @@ export function normalizeQuoteTaxonomy(raw: unknown): QuoteTaxonomy {
       });
     }
   }
-  const engagements = [
-    ...QUOTE_ENGAGEMENTS.map((k) => engByKey.get(k)!),
-    ...customEngOrder.map((k) => engByKey.get(k)!).filter(Boolean),
-  ];
-  for (const [k, e] of engByKey) {
-    if (!engagements.some((x) => x.key === k)) engagements.push(e);
+  const engagements: QuoteTaxonomy["engagements"] = [];
+  const seenEng = new Set<string>();
+  const pushEng = (key: string) => {
+    const row = engByKey.get(key);
+    if (!row || seenEng.has(key)) return;
+    seenEng.add(key);
+    engagements.push(row);
+  };
+  if (inputEngOrder.length) {
+    for (const key of inputEngOrder) pushEng(key);
+    for (const key of QUOTE_ENGAGEMENTS) pushEng(key);
+    for (const key of engByKey.keys()) pushEng(key);
+  } else {
+    for (const key of QUOTE_ENGAGEMENTS) pushEng(key);
+    for (const key of engByKey.keys()) pushEng(key);
   }
   if (!engagements.some((e) => e.enabled)) engagements[0]!.enabled = true;
 
@@ -304,6 +326,57 @@ export function normalizeQuoteTaxonomy(raw: unknown): QuoteTaxonomy {
   }
 
   return { categories, engagements, byCategory, labelOverrides };
+}
+
+const JUSTX_ENG_KEYS = new Set(JUSTX_SOFTWARE_ENGAGEMENTS.map((e) => e.key));
+const JUSTX_CAT_KEYS = new Set(JUSTX_SOFTWARE_CATEGORIES.map((c) => c.key));
+
+/** Software-services catalog for JustX GSTIN 29AAXFJ3720F1Z1. */
+export function justxSoftwareQuoteTaxonomy(): QuoteTaxonomy {
+  const def = defaultQuoteTaxonomy();
+  const engKeys = JUSTX_SOFTWARE_ENGAGEMENTS.map((e) => e.key);
+  const categories = [
+    ...JUSTX_SOFTWARE_CATEGORIES.map((c) => ({
+      key: c.key,
+      label: c.label,
+      code: c.code,
+      enabled: true,
+    })),
+    ...QUOTE_CATEGORIES.filter((k) => !JUSTX_CAT_KEYS.has(k)).map((key) => {
+      const base = def.categories.find((c) => c.key === key)!;
+      return { key, label: base.label, code: base.code, enabled: false };
+    }),
+  ];
+  const engagements = [
+    ...JUSTX_SOFTWARE_ENGAGEMENTS.map((e) => ({
+      key: e.key,
+      label: e.label,
+      code: e.code,
+      enabled: true,
+    })),
+    ...QUOTE_ENGAGEMENTS.filter((k) => !JUSTX_ENG_KEYS.has(k)).map((key) => {
+      const base = def.engagements.find((e) => e.key === key)!;
+      return { key, label: base.label, code: base.code, enabled: false };
+    }),
+  ];
+  const byCategory: Record<string, QuoteEngagement[]> = {};
+  for (const cat of categories) {
+    byCategory[cat.key] = cat.enabled ? [...engKeys] : ["sale"];
+  }
+  return normalizeQuoteTaxonomy({
+    categories,
+    engagements,
+    byCategory,
+    labelOverrides: {},
+  });
+}
+
+/** Seed JustX software Category/For lists when that GSTIN still lacks Website. */
+export function ensureGstinQuoteTaxonomy(gstin: string | null | undefined, raw: unknown): QuoteTaxonomy {
+  const tax = normalizeQuoteTaxonomy(raw);
+  if (!isJustxSoftwareGstin(gstin)) return tax;
+  if (tax.categories.some((c) => c.key === "website" && c.enabled)) return tax;
+  return justxSoftwareQuoteTaxonomy();
 }
 
 /** Enabled categories for pickers. */

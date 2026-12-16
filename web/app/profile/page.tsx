@@ -47,6 +47,7 @@ import {
   QuoteTaxonomyEditor,
 } from "@/components/quote/QuoteTaxonomyEditor";
 import { defaultQuoteTaxonomy, normalizeQuoteTaxonomy } from "@/lib/ims/quote-taxonomy";
+import { ensureGstinQuoteTaxonomy } from "@/lib/ims/justx-software-quote-taxonomy";
 import { DownloadFolderPanel } from "@/components/profile/DownloadFolderPanel";
 import { ChangePasswordPanel } from "@/components/profile/ChangePasswordPanel";
 import { MfaSettingsPanel } from "@/components/profile/MfaSettingsPanel";
@@ -222,7 +223,7 @@ function ProfilePageInner() {
           logo: p.logo ?? null,
           logoLarge: p.logoLarge ?? null,
           letterheadLogoMode: normalizeLetterheadLogoMode(p.letterheadLogoMode),
-          quoteTaxonomy: normalizeQuoteTaxonomy(p.quoteTaxonomy),
+          quoteTaxonomy: ensureGstinQuoteTaxonomy(p.gstin, p.quoteTaxonomy),
           documentAccentColor: normalizeDocumentAccentColor(p.documentAccentColor),
           documentTextTone: normalizeDocumentTextTone(p.documentTextTone),
           documentFooter: normalizeDocumentFooter(p.documentFooter),
@@ -294,7 +295,7 @@ function ProfilePageInner() {
         ...profile,
         // Personal accounts may self-serve a valid GSTIN to unlock Business Profile tabs.
         gstin: profile.gstin ?? "",
-        quoteTaxonomy: normalizeQuoteTaxonomy(profile.quoteTaxonomy),
+        quoteTaxonomy: ensureGstinQuoteTaxonomy(profile.gstin, profile.quoteTaxonomy),
         documentAccentColor: normalizeDocumentAccentColor(profile.documentAccentColor),
         documentTextTone: normalizeDocumentTextTone(profile.documentTextTone),
         documentFooter: normalizeDocumentFooter(profile.documentFooter),
@@ -323,7 +324,7 @@ function ProfilePageInner() {
         logo: saved.logo ?? null,
         logoLarge: saved.logoLarge ?? null,
         letterheadLogoMode: normalizeLetterheadLogoMode(saved.letterheadLogoMode),
-        quoteTaxonomy: normalizeQuoteTaxonomy(saved.quoteTaxonomy),
+        quoteTaxonomy: ensureGstinQuoteTaxonomy(saved.gstin, saved.quoteTaxonomy),
         documentAccentColor: normalizeDocumentAccentColor(saved.documentAccentColor),
         documentTextTone: normalizeDocumentTextTone(saved.documentTextTone),
         documentFooter: normalizeDocumentFooter(saved.documentFooter),
@@ -1146,6 +1147,7 @@ function ProfilePageInner() {
                 <QuoteTaxonomyEditor
                   value={profile.quoteTaxonomy ?? defaultQuoteTaxonomy()}
                   disabled={!canEdit}
+                  hint="Add, rename, hide, or remove Category and Quotation For options. Quotation V1 uses searchable dropdowns from this catalog (Domain, Hosting, Email, Server Setup, Networking, Social Media, and Digital Marketing stay independent categories)."
                   onChange={(quoteTaxonomy) =>
                     setProfile({ ...profile, quoteTaxonomy: normalizeQuoteTaxonomy(quoteTaxonomy) })
                   }

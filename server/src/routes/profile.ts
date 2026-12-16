@@ -212,7 +212,7 @@ function toApi(
     bankUpi: row.bank_upi,
     terms: row.terms,
     quoteTerms: normalizeQuoteTerms(row.quote_terms),
-    quoteTaxonomy: normalizeProfileQuoteTaxonomy(row.quote_taxonomy),
+    quoteTaxonomy: normalizeProfileQuoteTaxonomy(row.quote_taxonomy, row.gstin),
     documentAccentColor: normalizeDocumentAccentColor(row.document_accent_color),
     documentTextTone: normalizeDocumentTextTone(row.document_text_tone),
     documentFooter: normalizeDocumentFooter(row.document_footer),

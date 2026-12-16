@@ -1,6 +1,7 @@
 import { pool } from "../db.js";
 import {
   defaultQuoteTaxonomy,
+  ensureGstinQuoteTaxonomy,
   normalizeImsQuoteSettings,
   normalizeQuoteTaxonomy,
   type QuoteTaxonomy,
@@ -42,8 +43,8 @@ export function ensureQuoteTermsColumns(): Promise<void> {
 }
 
 /** Normalize profile/IMS taxonomy JSON; always returns a full taxonomy. */
-export function normalizeProfileQuoteTaxonomy(raw: unknown): QuoteTaxonomy {
-  return normalizeQuoteTaxonomy(raw);
+export function normalizeProfileQuoteTaxonomy(raw: unknown, gstin?: string | null): QuoteTaxonomy {
+  return ensureGstinQuoteTaxonomy(gstin, raw);
 }
 
 /** Column value for `quote_taxonomy`: JSON text (always stores a complete taxonomy). */

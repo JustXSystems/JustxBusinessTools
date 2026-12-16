@@ -20,6 +20,43 @@ describe("quote taxonomy", () => {
     expect(tax.engagements.length).toBeGreaterThanOrEqual(9);
   });
 
+  it("preserves custom Category and For order from saved taxonomy", () => {
+    const tax = normalizeQuoteTaxonomy({
+      categories: [
+        { key: "website", label: "Website", code: "WEB", enabled: true },
+        { key: "domain", label: "Domain", code: "DOM", enabled: true },
+        { key: "other", label: "Other", code: "OTH", enabled: true },
+        { key: "solar", label: "Solar", code: "SOL", enabled: false },
+        { key: "ups", label: "UPS", code: "UPS", enabled: false },
+        { key: "battery", label: "Battery", code: "BAT", enabled: false },
+        { key: "inverter", label: "Inverter", code: "INV", enabled: false },
+      ],
+      engagements: [
+        { key: "sale", label: "Sale", code: "SEL", enabled: true },
+        { key: "subscription", label: "Subscription", code: "SUB", enabled: true },
+        { key: "misc", label: "Other", code: "OTH", enabled: true },
+        { key: "epc", label: "EPC", code: "EPC", enabled: false },
+        { key: "amc", label: "AMC", code: "AMC", enabled: false },
+        { key: "srv", label: "Repair", code: "RPR", enabled: false },
+        { key: "setup", label: "Setup", code: "STP", enabled: false },
+        { key: "pm", label: "PM", code: "PM", enabled: false },
+        { key: "stin", label: "STIN", code: "STIN", enabled: false },
+        { key: "gsr", label: "GSR", code: "GSR", enabled: false },
+      ],
+      byCategory: { website: ["sale", "subscription", "misc"], domain: ["sale"], other: ["misc"] },
+    });
+    expect(tax.categories.filter((c) => c.enabled).map((c) => c.key)).toEqual([
+      "website",
+      "domain",
+      "other",
+    ]);
+    expect(tax.engagements.filter((e) => e.enabled).map((e) => e.key)).toEqual([
+      "sale",
+      "subscription",
+      "misc",
+    ]);
+  });
+
   it("renames and resolves labels", () => {
     const tax = normalizeQuoteTaxonomy({
       categories: [{ key: "solar", label: "PV Solar", code: "SOL", enabled: true }],

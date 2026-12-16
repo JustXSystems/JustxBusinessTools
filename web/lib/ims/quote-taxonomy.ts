@@ -145,7 +145,7 @@ export function normalizeQuoteTaxonomy(raw: unknown): QuoteTaxonomy {
   const obj = raw as Record<string, unknown>;
 
   const catByKey = new Map(base.categories.map((c) => [c.key, { ...c }]));
-  const customCatOrder: string[] = [];
+  const inputCatOrder: string[] = [];
   if (Array.isArray(obj.categories)) {
     for (const row of obj.categories) {
       if (!row || typeof row !== "object") continue;
@@ -155,7 +155,7 @@ export function normalizeQuoteTaxonomy(raw: unknown): QuoteTaxonomy {
       const prev = catByKey.get(key);
       const fallbackLabel = prev?.label || key.replace(/_/g, " ");
       const fallbackCode = prev?.code || key.slice(0, 3).toUpperCase() || "CAT";
-      if (!prev && !isBuiltinCategory(key)) customCatOrder.push(key);
+      if (!inputCatOrder.includes(key)) inputCatOrder.push(key);
       catByKey.set(key, {
         key,
         label: String(r.label ?? "").trim().slice(0, 40) || fallbackLabel,
@@ -164,17 +164,27 @@ export function normalizeQuoteTaxonomy(raw: unknown): QuoteTaxonomy {
       });
     }
   }
-  const categories: QuoteTaxonomyCategory[] = [
-    ...BUILTIN_CATEGORY_KEYS.map((k) => catByKey.get(k)!),
-    ...customCatOrder.map((k) => catByKey.get(k)!).filter(Boolean),
-  ];
-  for (const [k, c] of catByKey) {
-    if (!categories.some((x) => x.key === k)) categories.push(c);
+  // Prefer the saved/custom order when provided; otherwise builtins then remaining customs.
+  const categories: QuoteTaxonomyCategory[] = [];
+  const seenCat = new Set<string>();
+  const pushCat = (key: string) => {
+    const row = catByKey.get(key);
+    if (!row || seenCat.has(key)) return;
+    seenCat.add(key);
+    categories.push(row);
+  };
+  if (inputCatOrder.length) {
+    for (const key of inputCatOrder) pushCat(key);
+    for (const key of BUILTIN_CATEGORY_KEYS) pushCat(key);
+    for (const key of catByKey.keys()) pushCat(key);
+  } else {
+    for (const key of BUILTIN_CATEGORY_KEYS) pushCat(key);
+    for (const key of catByKey.keys()) pushCat(key);
   }
   if (!categories.some((c) => c.enabled)) categories[0]!.enabled = true;
 
   const engByKey = new Map(base.engagements.map((e) => [e.key, { ...e }]));
-  const customEngOrder: string[] = [];
+  const inputEngOrder: string[] = [];
   if (Array.isArray(obj.engagements)) {
     for (const row of obj.engagements) {
       if (!row || typeof row !== "object") continue;
@@ -184,7 +194,7 @@ export function normalizeQuoteTaxonomy(raw: unknown): QuoteTaxonomy {
       const prev = engByKey.get(key);
       const fallbackLabel = prev?.label || key.replace(/_/g, " ");
       const fallbackCode = prev?.code || key.slice(0, 3).toUpperCase() || "FOR";
-      if (!prev && !isBuiltinEngagement(key)) customEngOrder.push(key);
+      if (!inputEngOrder.includes(key)) inputEngOrder.push(key);
       engByKey.set(key, {
         key,
         label: String(r.label ?? "").trim().slice(0, 60) || fallbackLabel,
@@ -193,12 +203,21 @@ export function normalizeQuoteTaxonomy(raw: unknown): QuoteTaxonomy {
       });
     }
   }
-  const engagements: QuoteTaxonomyEngagement[] = [
-    ...BUILTIN_ENGAGEMENT_KEYS.map((k) => engByKey.get(k)!),
-    ...customEngOrder.map((k) => engByKey.get(k)!).filter(Boolean),
-  ];
-  for (const [k, e] of engByKey) {
-    if (!engagements.some((x) => x.key === k)) engagements.push(e);
+  const engagements: QuoteTaxonomyEngagement[] = [];
+  const seenEng = new Set<string>();
+  const pushEng = (key: string) => {
+    const row = engByKey.get(key);
+    if (!row || seenEng.has(key)) return;
+    seenEng.add(key);
+    engagements.push(row);
+  };
+  if (inputEngOrder.length) {
+    for (const key of inputEngOrder) pushEng(key);
+    for (const key of BUILTIN_ENGAGEMENT_KEYS) pushEng(key);
+    for (const key of engByKey.keys()) pushEng(key);
+  } else {
+    for (const key of BUILTIN_ENGAGEMENT_KEYS) pushEng(key);
+    for (const key of engByKey.keys()) pushEng(key);
   }
   if (!engagements.some((e) => e.enabled)) engagements[0]!.enabled = true;
 
