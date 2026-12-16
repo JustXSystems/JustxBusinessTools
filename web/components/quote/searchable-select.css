@@ -1,0 +1,56 @@
+.qss {
+  width: 100%;
+  min-width: 0;
+}
+
+.qss-input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.qss-panel {
+  overflow: auto;
+  border-radius: 10px;
+  border: 1px solid var(--border-hair, rgba(148, 163, 184, 0.28));
+  background: var(--glass-1, #0f172a);
+  box-shadow: 0 12px 32px rgba(2, 6, 23, 0.35);
+  padding: 4px;
+  color: var(--text-hi, #e2e8f0);
+}
+
+.qss-empty {
+  padding: 10px 12px;
+  font-size: 12.5px;
+  color: var(--text-low, #94a3b8);
+}
+
+.qss-option {
+  display: block;
+  width: 100%;
+  text-align: left;
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 13px;
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.qss-option:hover,
+.qss-option.is-active {
+  background: rgba(var(--accent-rgb, 34, 211, 238), 0.14);
+}
+
+.qss-option.is-selected {
+  font-weight: 700;
+}
+
+html[data-scheme="light"] .qss-panel {
+  background: #fff;
+  color: #0f172a;
+  border-color: rgba(15, 23, 42, 0.12);
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.12);
+}
