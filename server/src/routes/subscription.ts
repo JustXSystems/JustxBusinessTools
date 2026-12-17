@@ -39,7 +39,11 @@ import {
   quoteBundleCart,
   type BundleCartQuote,
 } from "../lib/product-bundles.js";
-import { listOrgCatalog } from "../lib/home-tools.js";
+import {
+  filterMarketCatalogByPlacementLive,
+  listOrgCatalog,
+  liveOrgCatalogToolIds,
+} from "../lib/home-tools.js";
 import { type CartQuote } from "../lib/tool-skus.js";
 import {
   normalizeBillingCycle,
@@ -357,14 +361,14 @@ router.get("/", async (_req, res) => {
 
     const licensed = new Set(licenses.map((l) => l.toolId));
     const erpEditions = await loadErpEditions(orgId, licenses);
-    // Org Placement "Hidden" tools stay out of Tool Market unless already licensed (My Tools).
-    let hiddenFromOrgCatalog = new Set<string>();
+    // Tool Market shows only Admin → Tools → Visible on home → Live (plus already-held for My Tools).
+    let orgCat: Awaited<ReturnType<typeof listOrgCatalog>> = [];
     try {
-      const orgCat = await listOrgCatalog(orgId);
-      hiddenFromOrgCatalog = new Set(orgCat.filter((t) => !t.available).map((t) => t.id));
+      orgCat = await listOrgCatalog(orgId);
     } catch {
       /* catalog table optional */
     }
+    const livePlacementIds = liveOrgCatalogToolIds(orgCat);
     const pendingClaim =
       claim && (claim.status === "pending" || claim.status === "rejected")
         ? publicPendingClaimPayload(claim)
@@ -376,9 +380,7 @@ router.get("/", async (_req, res) => {
       erpEditions,
       pricingPolicy: pricingOptsFromPolicy(commercePolicy),
     });
-    const marketCatalog = fullCatalog.filter(
-      (row) => !hiddenFromOrgCatalog.has(row.toolId) || Boolean(row.licenseHeld) || Boolean(row.licensed && !row.includedFree),
-    );
+    const marketCatalog = filterMarketCatalogByPlacementLive(fullCatalog, orgCat);
 
     res.json({
       ...subscription,
@@ -390,13 +392,15 @@ router.get("/", async (_req, res) => {
       plans: plans.filter((p) => p.available).map(publicPlanPayload),
       catalog: marketCatalog,
       erpEditions,
-      packs: packs.map((p) =>
-        publicBundlePayload(p, {
-          skus,
-          personalUsageMap,
-          policy: pricingOptsFromPolicy(commercePolicy),
-        }),
-      ),
+      packs: packs
+        .map((p) =>
+          publicBundlePayload(p, {
+            skus,
+            personalUsageMap,
+            policy: pricingOptsFromPolicy(commercePolicy),
+          }),
+        )
+        .filter((p) => p.toolIds.every((id) => livePlacementIds.has(id) || licensed.has(id))),
       licenses,
       licensedToolIds: [...licensed],
       billingItems: items,
@@ -1110,11 +1114,21 @@ router.post("/trial", requireBilling, async (req, res) => {
     const byId = new Map(skus.map((s) => [s.toolId, s]));
     const eligible: string[] = [];
     const rejected: Array<{ toolId: string; reason: string }> = [];
+    let trialLiveIds = new Set<string>();
+    try {
+      trialLiveIds = liveOrgCatalogToolIds(await listOrgCatalog(orgId));
+    } catch {
+      /* catalog optional */
+    }
 
     for (const toolId of toolIds) {
       const sku = byId.get(toolId);
       if (!sku || !sku.available) {
         rejected.push({ toolId, reason: "Tool is not available" });
+        continue;
+      }
+      if (!trialLiveIds.has(toolId)) {
+        rejected.push({ toolId, reason: "Tool is not Live in Placement" });
         continue;
       }
       if (sku.includedFree) {
@@ -1184,6 +1198,19 @@ router.post("/trial", requireBilling, async (req, res) => {
     });
     const licensedSet = new Set(freshLicenses.map((l) => l.toolId));
     const erpEditions = await loadErpEditions(orgId, freshLicenses);
+    let trialOrgCat: Awaited<ReturnType<typeof listOrgCatalog>> = [];
+    try {
+      trialOrgCat = await listOrgCatalog(orgId);
+    } catch {
+      /* catalog optional */
+    }
+    const trialLivePlacement = liveOrgCatalogToolIds(trialOrgCat);
+    const trialFullCatalog = catalogPayload(freshSkus, licensedSet, freshConsumed, {
+      personalUsageMap,
+      usageByTool: usageTelemetry.byTool,
+      erpEditions,
+      pricingPolicy: pricingOptsFromPolicy(commercePolicy),
+    });
 
     res.json({
       granted: result.granted,
@@ -1195,20 +1222,17 @@ router.post("/trial", requireBilling, async (req, res) => {
         hasGstin: profileMeta.hasGstin,
         gstin: profileMeta.gstin,
         branchCount: profileMeta.branchCount,
-        catalog: catalogPayload(freshSkus, licensedSet, freshConsumed, {
-          personalUsageMap,
-          usageByTool: usageTelemetry.byTool,
-          erpEditions,
-          pricingPolicy: pricingOptsFromPolicy(commercePolicy),
-        }),
+        catalog: filterMarketCatalogByPlacementLive(trialFullCatalog, trialOrgCat),
         erpEditions,
-        packs: packs.map((p) =>
-          publicBundlePayload(p, {
-            skus: freshSkus,
-            personalUsageMap,
-            policy: pricingOptsFromPolicy(commercePolicy),
-          }),
-        ),
+        packs: packs
+          .map((p) =>
+            publicBundlePayload(p, {
+              skus: freshSkus,
+              personalUsageMap,
+              policy: pricingOptsFromPolicy(commercePolicy),
+            }),
+          )
+          .filter((p) => p.toolIds.every((id) => trialLivePlacement.has(id) || licensedSet.has(id))),
         licenses: freshLicenses,
         licensedToolIds: [...licensedSet],
         billingItems: items,
@@ -1230,19 +1254,29 @@ router.post("/trial", requireBilling, async (req, res) => {
 router.post("/free-license", requireBilling, async (req, res) => {
   try {
     const profileId = getActiveProfileId();
+    const orgId = getActiveOrgId();
     const toolIds = parseToolIds(req.body?.toolIds ?? req.body?.tools ?? req.body?.toolId);
     if (toolIds.length === 0) {
       res.status(400).json({ error: "Select at least one free tool" });
       return;
     }
     const byId = new Map((await listToolSkus()).map((s) => [s.toolId, s]));
+    let freeLiveIds = new Set<string>();
+    try {
+      freeLiveIds = liveOrgCatalogToolIds(await listOrgCatalog(orgId));
+    } catch {
+      /* catalog optional */
+    }
     const rejected: Array<{ toolId: string; reason: string }> = [];
+    const eligibleFree: string[] = [];
     for (const toolId of toolIds) {
       const sku = byId.get(toolId);
       if (!sku || !sku.available) rejected.push({ toolId, reason: "Tool is not available" });
+      else if (!freeLiveIds.has(toolId)) rejected.push({ toolId, reason: "Tool is not Live in Placement" });
       else if (!isFreeSku(sku)) rejected.push({ toolId, reason: "Paid tool — subscribe or start a trial instead" });
+      else eligibleFree.push(toolId);
     }
-    const granted = await grantFreeToolLicenses(profileId, toolIds);
+    const granted = await grantFreeToolLicenses(profileId, eligibleFree);
     if (granted.length === 0) {
       res.status(400).json({ error: rejected[0]?.reason ?? "No free tools to license", rejected });
       return;
