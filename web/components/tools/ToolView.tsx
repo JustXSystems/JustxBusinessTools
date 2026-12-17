@@ -100,7 +100,6 @@ const ErpImsProductTool = dynamic(
 
 const IMS_BACKED_ERP_TOOL_IDS = new Set([
   "erp-crm",
-  "erp-quotation",
   "erp-bom",
   "erp-inventory",
   "erp-purchasing",

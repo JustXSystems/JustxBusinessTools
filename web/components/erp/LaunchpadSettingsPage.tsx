@@ -41,9 +41,17 @@ const TAB_LABELS: Record<string, string> = {
   finance: "Finance",
   hrpolicy: "HR Policy",
   connect: "Connect",
+  company: "Company letterhead",
+  taxonomy: "Category / For",
+  terms: "Terms",
+  followups: "Follow-ups",
 };
 
 function settingsHref(product: ErpProductDef, tab?: string): string {
+  if (product.runtime.kind === "native") {
+    if (product.id === "quotationv1") return "/quotation";
+    return product.href;
+  }
   if (product.runtime.kind === "bos") {
     if (product.id === "erp-hrms") return "/bos?ws=settings&m=hrpolicy";
     return "/bos?ws=settings";

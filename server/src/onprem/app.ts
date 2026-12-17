@@ -51,6 +51,9 @@ import {
   expandOnPremLicensedToolIds,
   onPremCatalogFromLicensedToolIds,
 } from "../lib/onprem-launchpad-tools.js";
+import { runWithContext } from "../lib/request-context.js";
+import quotationV1Router from "../routes/quotation-v1.js";
+import publicQuotationV1Router from "../routes/public-quotation-v1.js";
 import {
   clearPendingSetup,
   isTransientLicenseFailure,
@@ -2447,7 +2450,14 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
       lic.lease && typeof lic.lease === "object" && "features" in lic.lease
         ? ((lic.lease as { features?: Record<string, boolean> }).features ?? null)
         : null;
-    const licensedToolIds = expandOnPremLicensedToolIds(enabledProducts, leaseFeatures);
+    const leaseToolIds =
+      lic.lease && Array.isArray((lic.lease as { licensedToolIds?: string[] }).licensedToolIds)
+        ? (lic.lease as { licensedToolIds: string[] }).licensedToolIds
+        : null;
+    const licensedToolIds =
+      leaseToolIds && leaseToolIds.length > 0
+        ? [...new Set(leaseToolIds.map(String))].filter((id) => id !== "erp-quotation")
+        : expandOnPremLicensedToolIds(enabledProducts, { features: leaseFeatures });
     const catalog = onPremCatalogFromLicensedToolIds(licensedToolIds);
     const orgName = inst.organizationName || brand.businessName || "Justxsystems ERP";
     const logoUrl = brand.companyLogo || "/icons/justx-logo.png";
@@ -2950,6 +2960,57 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
       res.status(404).json({ code: "PRODUCT_NOT_INSTALLED", error: "BOS is not installed on this IMS-only on-premise server." });
     });
   }
+
+  /** Quotation V1 — Launchpad Quotation product (SaaS and On-Prem licences are separate). */
+  const requireQuotationV1License: express.RequestHandler = async (req, res, next) => {
+    try {
+      const lic = await licenseClient.getStatus();
+      const enabled = resolveEnabledProducts(lic.effectiveProduct ?? lic.lease?.product ?? null);
+      const leaseToolIds = Array.isArray(lic.lease?.licensedToolIds) ? lic.lease!.licensedToolIds! : null;
+      const features = lic.lease?.features ?? null;
+      const ids =
+        leaseToolIds && leaseToolIds.length > 0
+          ? leaseToolIds
+          : expandOnPremLicensedToolIds(enabled, { features });
+      if (!ids.includes("quotationv1")) {
+        res.status(403).json({
+          code: "TOOL_NOT_LICENSED",
+          error: "Quotation Generator V1 is not licensed for this On-Premise installation. Purchase an On-Prem Quotation licence in JBT.",
+        });
+        return;
+      }
+      next();
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  const withOnPremRequestContext: express.RequestHandler = (req, res, next) => {
+    const sess = req.onpremSession;
+    if (!sess) {
+      res.status(401).json({ error: "Not signed in" });
+      return;
+    }
+    const role =
+      sess.role === "owner" || sess.role === "admin" || sess.role === "staff" || sess.role === "viewer"
+        ? sess.role
+        : "staff";
+    runWithContext(
+      {
+        userId: sess.userId,
+        organizationId: sess.branches[0]?.organizationId ?? 1,
+        businessProfileId: sess.activeTenantId,
+        role,
+        sessionId: sess.sessionId,
+        isPlatformAdmin: Boolean(sess.isLocalAdmin),
+      },
+      () => next(),
+    );
+  };
+
+  app.use("/api/quotation-v1", requireQuotationV1License, withOnPremRequestContext, quotationV1Router);
+  // Public customer quote links — prefer V1 public router; keep IMS public path as alias for older links.
+  app.use("/api/public/quotation-v1-app", publicQuotationV1Router);
 
   app.use(
     (

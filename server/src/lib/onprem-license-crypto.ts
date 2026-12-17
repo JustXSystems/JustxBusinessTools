@@ -31,6 +31,11 @@ export type OnPremLicenseLease = {
   leaseTtlHours: number;
   imsModules: string[] | null;
   features: Record<string, boolean>;
+  /**
+   * On-Premise Launchpad tool entitlements (distinct from SaaS profile/org licences).
+   * Older leases may omit this field — appliances fall back to product + features.
+   */
+  licensedToolIds?: string[];
   iat: number;
   exp: number;
   graceUntil: number;

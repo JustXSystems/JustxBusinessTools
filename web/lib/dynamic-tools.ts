@@ -35,7 +35,6 @@ const BUILTIN_IDS = new Set(
       "bos",
       "imsdealer",
       "erp-crm",
-      "erp-quotation",
       "erp-bom",
       "erp-inventory",
       "erp-purchasing",

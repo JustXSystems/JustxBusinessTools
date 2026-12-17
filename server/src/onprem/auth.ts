@@ -29,8 +29,8 @@ export function normalizeAllowedProducts(raw: unknown): OnPremAllowedProduct[] |
 }
 
 /**
- * Cross-tool ids (as the IMS/BOS connectors know them) that are part of the on-prem suite → the product that licenses
- * them. Anything else (Quotation V1, Site Survey V1 …) isn't shipped on-prem, so it can never be offered here.
+ * Suite cores map to IMS / BOS product gates. Modular Launchpad tools (CRM, BOM, Quotation V1, …)
+ * are gated by the signed lease `licensedToolIds` (On-Prem a-la-carte), not this map.
  */
 export const ONPREM_PRODUCT_FOR_TOOL: Readonly<Record<string, OnPremAllowedProduct>> = { imsdealer: "ims", bos: "bos" };
 

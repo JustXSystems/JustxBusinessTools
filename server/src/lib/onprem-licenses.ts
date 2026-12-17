@@ -11,6 +11,7 @@ import { extractLocalFileKey, isPathInsideRoot, localUploadDir } from "./storage
 import {
   decodePemEnv,
   derivePublicKeyPem,
+  enabledProductsFor,
   generateEd25519KeyPair,
   generateLicenseKey,
   hashLicenseKey,
@@ -21,6 +22,8 @@ import {
   type OnPremProduct,
   type OnPremProductMode,
 } from "./onprem-license-crypto.js";
+import { expandOnPremLicensedToolIds } from "./onprem-launchpad-tools.js";
+import { listActiveOnPremToolIds, upsertOnPremToolLicense } from "./onprem-tool-licenses.js";
 
 export type OnPremLicenseStatus = "active" | "suspended" | "revoked";
 
@@ -352,6 +355,8 @@ export async function issueOnPremLicense(
     graceHours?: number;
     leaseTtlHours?: number;
     label?: string | null;
+    /** A-la-carte On-Prem tool ids (e.g. quotationv1, erp-crm) — distinct from SaaS licences. */
+    toolIds?: string[] | null;
     actorUserId?: number | null;
     ip?: string | null;
   },
@@ -412,6 +417,18 @@ export async function issueOnPremLicense(
   );
   const id = Number((result as { insertId: number }).insertId);
 
+  const toolIds = [...new Set((input.toolIds ?? []).map((t) => String(t).trim()).filter(Boolean))];
+  for (const toolId of toolIds) {
+    if (toolId === "erp-quotation") continue;
+    await upsertOnPremToolLicense(db, {
+      organizationId: Number(bp.organization_id),
+      toolId,
+      status: "active",
+      periodEnd: validUntilDate,
+      sourceOnPremLicenseId: id,
+    });
+  }
+
   await writeLicenseAudit(db, {
     licenseId: id,
     eventType: "issued",
@@ -425,6 +442,7 @@ export async function issueOnPremLicense(
       maxBranches,
       graceHours,
       leaseTtlHours,
+      toolIds,
     },
   });
 
@@ -1102,15 +1120,21 @@ export async function verifyOnPremLicenseRequest(
 
   const orgId = Number(row.organization_id);
   const profileId = Number(row.business_profile_id);
-  const [imsModules, features, keyPair] = await Promise.all([
+  const [imsModules, features, onPremToolIds, keyPair] = await Promise.all([
     opts?.loadImsModules
       ? opts.loadImsModules(profileId)
       : getProfileImsModules(db, profileId).catch(() => null),
     opts?.loadFeatures
       ? opts.loadFeatures(orgId)
       : getOrgFeatureSwitches(orgId).catch(() => ({} as Record<string, boolean>)),
+    listActiveOnPremToolIds(db, orgId).catch(() => [] as string[]),
     opts?.keyPair ? Promise.resolve(opts.keyPair) : getLicenseAuthorityKeyPair(db),
   ]);
+
+  const licensedToolIds = expandOnPremLicensedToolIds(enabledProductsFor(licensedProduct), {
+    onPremToolIds,
+    features,
+  });
 
   const { token, lease } = signLicenseLease(
     {
@@ -1132,6 +1156,7 @@ export async function verifyOnPremLicenseRequest(
       leaseTtlHours: Number(row.lease_ttl_hours ?? 4),
       imsModules,
       features,
+      licensedToolIds,
     },
     keyPair,
   );

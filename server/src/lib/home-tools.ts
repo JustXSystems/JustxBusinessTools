@@ -89,13 +89,13 @@ const STANDALONE_DEFAULT_TOOLS = new Set([
   "bos",
   "imsdealer",
   "erp-crm",
-  "erp-quotation",
   "erp-bom",
   "erp-inventory",
   "erp-purchasing",
   "erp-sales",
   "erp-field",
   "erp-hrms",
+  "quotationv1",
 ]);
 
 let openStandaloneReady: Promise<void> | null = null;
@@ -111,8 +111,8 @@ export async function ensureOpenStandaloneColumn(): Promise<void> {
         await pool.query(
           `UPDATE tool_catalog SET open_standalone = 1 WHERE tool_id IN (
             'bos', 'imsdealer',
-            'erp-crm', 'erp-quotation', 'erp-bom', 'erp-inventory',
-            'erp-purchasing', 'erp-sales', 'erp-field', 'erp-hrms'
+            'erp-crm', 'erp-bom', 'erp-inventory',
+            'erp-purchasing', 'erp-sales', 'erp-field', 'erp-hrms', 'quotationv1'
           )`,
         );
       } catch (err) {

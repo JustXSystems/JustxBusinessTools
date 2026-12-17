@@ -101,7 +101,6 @@ export const TOOL_CATALOG: ToolCatalogEntry[] = [
   { id: "bos", name: "Justxsystems BOS", category: "Utilities", icon: "/icons/BOS/png/app-light/bos-app-light-128.png", desc: "Business Operating System — Finance, GST invoicing, HR & projects, synced with your tools" },
   { id: "imsdealer", name: "Justxsystems IMS — Dealer", category: "Utilities", icon: "/icons/IMS/justx-invoice-icon.svg", desc: "Inventory, purchasing, GST sales, receivables & field ops for dealers and distributors" },
   { id: "erp-crm", name: "CRM", category: "Sales & Business", icon: "🏢", desc: "Accounts, contacts, enquiries, opportunities, service and revenue command" },
-  { id: "erp-quotation", name: "Quotation", category: "Sales & Business", icon: "📑", desc: "Category-based quotations with GST, PDF, approval and convert flows" },
   { id: "erp-bom", name: "Bill of Materials", category: "Procurement", icon: "☰", desc: "Customer BOMs, packages, rate cards, delivery challans and returns" },
   { id: "erp-inventory", name: "Inventory", category: "Inventory", icon: "▦", desc: "Stock in/out, full stock, checks, restock, items and QR scan" },
   { id: "erp-purchasing", name: "Purchasing", category: "Procurement", icon: "🛒", desc: "Suppliers, purchase orders and approvals" },
@@ -126,13 +125,13 @@ export const OPT_IN_TOOL_IDS: ReadonlySet<string> = new Set([
   "bos",
   "imsdealer",
   "erp-crm",
-  "erp-quotation",
   "erp-bom",
   "erp-inventory",
   "erp-purchasing",
   "erp-sales",
   "erp-field",
   "erp-hrms",
+  "quotationv1",
 ]);
 
 const TOOL_TYPES: Record<string, ToolType> = {
@@ -170,7 +169,6 @@ const TOOL_TYPES: Record<string, ToolType> = {
   bos: "utility",
   imsdealer: "utility",
   "erp-crm": "utility",
-  "erp-quotation": "utility",
   "erp-bom": "utility",
   "erp-inventory": "utility",
   "erp-purchasing": "utility",
@@ -206,7 +204,9 @@ export function getToolDefinition(id: string): ToolDefinition | undefined {
     ...entry,
     type,
     subscriptionExempt,
-    route: external || (id === "notifications" ? "/notifications" : `/tools/${id}`),
+    route:
+      external ||
+      (id === "notifications" ? "/notifications" : id === "quotationv1" ? "/quotation" : `/tools/${id}`),
     showOnHome: id !== "notifications" && !OPT_IN_TOOL_IDS.has(id),
     personalUsage: defaultPersonalUsage(id, type),
   };

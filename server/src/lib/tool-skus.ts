@@ -99,7 +99,6 @@ export const DEFAULT_TOOL_SKUS: Array<
     includedFree: false,
   },
   { toolId: "erp-crm", name: "CRM", category: "Sales & Business", priceInr: 799, includedFree: false },
-  { toolId: "erp-quotation", name: "Quotation", category: "Sales & Business", priceInr: 499, includedFree: false },
   { toolId: "erp-bom", name: "Bill of Materials", category: "Procurement", priceInr: 599, includedFree: false },
   { toolId: "erp-inventory", name: "Inventory", category: "Inventory", priceInr: 699, includedFree: false },
   { toolId: "erp-purchasing", name: "Purchasing", category: "Procurement", priceInr: 499, includedFree: false },
@@ -175,6 +174,9 @@ export async function ensureToolSkuSchema(): Promise<void> {
           },
         );
       }
+
+      // IMS-native Quotation duplicate retired — Launchpad sells Quotation V1 (`quotationv1`) only.
+      await pool.query(`UPDATE tool_skus SET available = 0 WHERE tool_id = 'erp-quotation'`).catch(() => undefined);
 
       // One-time conversion defaults: hard-lock high-ARPU tools + 14-day trial.
       // Skips rows already customized (non-default policy). Never fail SKU boot on this.

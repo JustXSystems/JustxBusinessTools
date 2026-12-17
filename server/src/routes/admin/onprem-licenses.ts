@@ -30,6 +30,8 @@ const IssueSchema = z.object({
   graceHours: z.coerce.number().int().min(0).max(720).optional(),
   leaseTtlHours: z.coerce.number().int().min(1).max(72).optional(),
   label: z.string().trim().max(160).optional().nullable(),
+  /** On-Prem a-la-carte tools (e.g. quotationv1, erp-crm, erp-bom) — separate from SaaS seats. */
+  toolIds: z.array(z.string().trim().min(1).max(64)).max(64).optional(),
 });
 
 const UpdateSchema = z.object({

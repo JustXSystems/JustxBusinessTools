@@ -178,7 +178,8 @@ export const DEFAULT_IMS_MODULE_CONFIGS: ImsModuleConfigs = {
     showContacts: true,
     showEnquiries: true,
     showOpportunities: true,
-    showQuotations: true,
+    /** Off by default — Launchpad sells Quotation V1 (`quotationv1`), not the IMS-native duplicate. */
+    showQuotations: false,
     showCustomer360: true,
     showService: true,
     showAutomation: true,

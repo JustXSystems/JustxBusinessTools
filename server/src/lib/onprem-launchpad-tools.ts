@@ -1,9 +1,17 @@
-/** Keep in sync with web/lib/erp-products/onprem-tools.ts — On-Prem launchpad entitlement expansion. */
+/**
+ * Keep in sync with web/lib/erp-products/onprem-tools.ts —
+ * On-Prem launchpad entitlement (separate from SaaS tool licences).
+ */
 
-const IMS_BUNDLE = [
+const SUITE_CORE: Record<"ims" | "bos", readonly string[]> = {
+  ims: ["imsdealer"],
+  bos: ["bos"],
+};
+
+/** Legacy modular bundle when org has no a-la-carte On-Prem tool rows. Never includes Quotation V1. */
+const IMS_LEGACY_BUNDLE = [
   "imsdealer",
   "erp-crm",
-  "erp-quotation",
   "erp-bom",
   "erp-inventory",
   "erp-purchasing",
@@ -11,28 +19,37 @@ const IMS_BUNDLE = [
   "erp-field",
 ] as const;
 
-const BOS_BUNDLE = ["bos", "erp-hrms"] as const;
+const BOS_LEGACY_BUNDLE = ["bos", "erp-hrms"] as const;
 
-/**
- * Expand On-Prem lease product + optional feature flags into launchpad tool ids.
- * Feature keys `jbt.tool.<toolId>` or `tool.<toolId>` add any extra licensed JBT tools.
- */
 export function expandOnPremLicensedToolIds(
   enabledProducts: ReadonlyArray<"ims" | "bos">,
-  features?: Record<string, boolean> | null,
+  opts?: {
+    onPremToolIds?: ReadonlyArray<string> | null;
+    features?: Record<string, boolean> | null;
+    legacyBundleIfEmpty?: boolean;
+  },
 ): string[] {
   const ids = new Set<string>();
-  if (enabledProducts.includes("ims")) {
-    for (const id of IMS_BUNDLE) ids.add(id);
+  const aLaCarte = [...new Set((opts?.onPremToolIds ?? []).map((x) => String(x).trim()).filter(Boolean))];
+  const legacy = opts?.legacyBundleIfEmpty !== false && aLaCarte.length === 0;
+
+  for (const product of enabledProducts) {
+    for (const id of SUITE_CORE[product] ?? []) ids.add(id);
+    if (legacy) {
+      const bundle = product === "ims" ? IMS_LEGACY_BUNDLE : BOS_LEGACY_BUNDLE;
+      for (const id of bundle) ids.add(id);
+    }
   }
-  if (enabledProducts.includes("bos")) {
-    for (const id of BOS_BUNDLE) ids.add(id);
-  }
-  for (const [key, on] of Object.entries(features ?? {})) {
+
+  for (const id of aLaCarte) ids.add(id);
+
+  for (const [key, on] of Object.entries(opts?.features ?? {})) {
     if (!on) continue;
     const m = /^jbt\.tool\.(.+)$/i.exec(key) || /^tool\.(.+)$/i.exec(key);
     if (m?.[1]) ids.add(m[1].trim());
   }
+
+  ids.delete("erp-quotation");
   return [...ids];
 }
 
