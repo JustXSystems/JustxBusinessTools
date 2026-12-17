@@ -6,7 +6,7 @@ const SYS = ["dashboard", "settings", "helpdesk", "more"] as const;
 export const ERP_PRODUCTS: ReadonlyArray<ErpProductDef> = [
   {
     id: "imsdealer",
-    name: "Justxsystems Inventory Management System",
+    name: "Inventory Management System",
     shortName: "Inventory Management System",
     desc: "Full dealer ERP suite — inventory, purchasing, customer relationship, bill of materials, sales and field ops",
     icon: "/icons/IMS/justx-invoice-icon.svg",
@@ -20,7 +20,7 @@ export const ERP_PRODUCTS: ReadonlyArray<ErpProductDef> = [
   },
   {
     id: "bos",
-    name: "Justxsystems Business Operating System",
+    name: "Business Operating System",
     shortName: "Business Operating System",
     desc: "Business Operating System — finance, GST invoicing, human resources and projects",
     icon: "/icons/BOS/png/app-light/bos-app-light-128.png",

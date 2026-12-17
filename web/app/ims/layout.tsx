@@ -9,21 +9,21 @@ const icon1024Path = `${base}/icons/IMS/justx-invoice-icon-1024.png`;
 const manifestPath = `${base}/ims/manifest`;
 
 export const metadata: Metadata = {
-  title: "Justxsystems Inventory Management System",
+  title: "Inventory Management System",
   description:
     "Inventory, purchasing, GST sales, receivables and field ops for dealers — connected to your Justxsystems Business Tools.",
-  applicationName: "Justxsystems Inventory Management System",
+  applicationName: "Inventory Management System",
   appleWebApp: {
     capable: true,
-    title: "Justxsystems Inventory Management System",
+    title: "Inventory Management System",
     statusBarStyle: "default",
   },
   openGraph: {
-    title: "Justxsystems Inventory Management System",
+    title: "Inventory Management System",
     description:
       "Inventory, purchasing, GST sales, receivables and field ops for dealers — connected to your Justxsystems Business Tools.",
-    siteName: "Justxsystems Inventory Management System",
-    images: [{ url: icon1024Path, width: 1024, height: 1024, alt: "Justxsystems Inventory Management System" }],
+    siteName: "Inventory Management System",
+    images: [{ url: icon1024Path, width: 1024, height: 1024, alt: "Inventory Management System" }],
   },
   icons: {
     icon: [

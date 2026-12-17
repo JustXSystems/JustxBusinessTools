@@ -60,7 +60,7 @@ Overrides:
 
 1. Sign in at https://justxsystems.com/jbt/
 2. Switch active branch to **JustTestX**
-3. Open **Justxsystems BOS** (`/tools/bos` or `/bos`)
+3. Open **Business Operating System** (`/tools/bos` or `/bos`)
 4. Walk Finance, HR, Projects, Connected tools, Settings — every module should have realistic rows
 
 ## Wipe / delete when done

@@ -61,7 +61,7 @@ function toRecord(r: InvoiceRow): ConnectorRecord {
     },
     lines,
     placeOfSupply: r.place_of_supply ?? r.p_state,
-    notes: `From Justxsystems IMS invoice ${r.invoice_no}`,
+    notes: `From Inventory Management System invoice ${r.invoice_no}`,
     updatedAt: r.updated_at,
   };
 }
@@ -86,11 +86,11 @@ async function listInvoices(db: Pool, tenantId: number, ref?: string): Promise<C
   }
 }
 
-/** Justxsystems IMS — Dealer → BOS: issued sales invoices (customers sync automatically; invoices on demand so books aren't doubled). */
+/** Inventory Management System → BOS: issued sales invoices (customers sync automatically; invoices on demand so books aren't doubled). */
 export function imsDealerConnector(db: Pool): BosConnector {
   return {
     id: TOOL_ID,
-    label: "Justxsystems Inventory Management System",
+    label: "Inventory Management System",
     icon: "📦",
     description: "Issued IMS sales invoices with their GST lines; every billed customer joins your BOS customer book.",
     href: "/ims",

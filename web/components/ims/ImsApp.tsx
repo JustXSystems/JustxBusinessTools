@@ -323,7 +323,7 @@ function Shell({
   const fallbackIcon = erpProduct?.icon && erpProduct.icon.startsWith("/") ? erpProduct.icon : IMS_LOGO;
   const resolvedIcon = resolveToolIconSource(iconCfg, fallbackIcon, { theme, size: "md" });
   const logoSrc = isImageIcon(resolvedIcon) ? resolveIconAssetUrl(resolvedIcon) : publicAssetUrl(fallbackIcon);
-  const productName = useToolName(toolId, erpProduct?.name ?? "Justxsystems Inventory Management System");
+  const productName = useToolName(toolId, erpProduct?.name ?? "Inventory Management System");
   const productTagline = useToolTagline(toolId, erpProduct?.desc ?? getToolDefinition("imsdealer")?.desc);
   useEffect(() => {
     if (mode === "standalone") document.title = productName;
@@ -709,7 +709,7 @@ class ShellBoundary extends Component<{ children: ReactNode }, { error: Error | 
 }
 
 /**
- * Justxsystems IMS — Dealer (or a modular ERP product shell). Soft BOS skin;
+ * Inventory Management System (or a modular ERP product shell). Soft BOS skin;
  * follows the host's light / dark scheme.
  */
 export function ImsApp({ mode, onSignOut, productId = "imsdealer" }: ImsAppProps) {

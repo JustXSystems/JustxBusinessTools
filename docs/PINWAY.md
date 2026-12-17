@@ -20,7 +20,7 @@ Paste a **Google Maps share link**, a **full Indian address**, or **lat,lng**. *
 
 Requires Justxsystems login. Resolve checks session + active trial/license.
 
-UI uses the **Justxsystems IMS** BosRoot skin (light + dark via theme toggle). Brand `<select>` uses opaque `--bos-ims-surface-solid` so native option lists stay readable in both themes.
+UI uses the **Inventory Management System** BosRoot skin (light + dark via theme toggle). Brand `<select>` uses opaque `--bos-ims-surface-solid` so native option lists stay readable in both themes.
 
 | Surface | URL |
 |---------|-----|

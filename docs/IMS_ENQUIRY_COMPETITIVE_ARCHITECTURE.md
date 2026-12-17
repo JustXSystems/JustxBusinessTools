@@ -2,7 +2,7 @@
 
 ## 1. Executive Summary
 
-Justxsystems IMS now includes a full-lifecycle **Enquiry Management Module** designed to capture omnichannel leads (Website, Phone, WhatsApp, Social Media, Campaigns, Email, Walk-in, Referral, Partner, Other), guarantee **zero missed acknowledgements and zero double acknowledgements**, drive structured requirement analysis, follow-up discussions, and GPS-backed site visits, and enforce clean closure by **raising or linking an IMS Quotation** (or recording a structured Loss/Disqualification reason).
+Inventory Management System now includes a full-lifecycle **Enquiry Management Module** designed to capture omnichannel leads (Website, Phone, WhatsApp, Social Media, Campaigns, Email, Walk-in, Referral, Partner, Other), guarantee **zero missed acknowledgements and zero double acknowledgements**, drive structured requirement analysis, follow-up discussions, and GPS-backed site visits, and enforce clean closure by **raising or linking an IMS Quotation** (or recording a structured Loss/Disqualification reason).
 
 Before designing the module, we conducted a competitive feature study across six leading CRM and lead-management platforms and distilled the highest-leverage capabilities into IMS's native architecture.
 

@@ -138,7 +138,7 @@ function LoginCard({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
   return (
     <form className="bos-login-card" onSubmit={method === "password" ? submitPassword : submitOtp}>
       <h2 className="bos-login-title">Welcome to Justxsystems</h2>
-      <p className="bos-login-sub">Sign in to your Justxsystems Business Operating System workspace.</p>
+      <p className="bos-login-sub">Sign in to your Business Operating System workspace.</p>
       <OnPremSsoButtons redirectTo="/bos" />
       {methods.phoneOtp ? (
         <Segmented
@@ -218,7 +218,7 @@ function Gate({ children }: { children: ReactNode }) {
       <main className="bos-app-gate">
         {children}
         <div className="bos-app-gate-foot">
-          <Footnote>Justxsystems Business Operating System™ · © 2026 Justxsystems. All Rights Reserved.</Footnote>
+          <Footnote>Business Operating System™ · © 2026 Justxsystems. All Rights Reserved.</Footnote>
         </div>
       </main>
     </BosRoot>
@@ -241,7 +241,7 @@ function Splash({ logoSrc, sub, onLogin }: { logoSrc: string; sub: string; onLog
   );
 }
 
-/** `/bos` — Justxsystems BOS as a full-screen application, signed in with JBT accounts. */
+/** `/bos` — Business Operating System as a full-screen application, signed in with JBT accounts. */
 export function BosStandalone() {
   const { user, loading, refresh } = useAuth();
   const { config, refresh: refreshConfig } = usePlatformConfig();
@@ -306,9 +306,9 @@ export function BosStandalone() {
     return (
       <Gate>
         <div className="bos-login-card">
-          <h2 className="bos-login-title">Justxsystems Business Operating System isn&apos;t enabled yet</h2>
+          <h2 className="bos-login-title">Business Operating System isn&apos;t enabled yet</h2>
           <p className="bos-login-sub">
-            An administrator can turn it on in Admin → Tools (Justxsystems Business Operating System → Visible on home → Live, then Save placement). It then opens here and inside Justxsystems Business Tools.
+            An administrator can turn it on in Admin → Tools (Business Operating System → Visible on home → Live, then Save placement). It then opens here and inside Justxsystems Business Tools.
           </p>
           <div className="bos-row" style={{ gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
             <a className="bos-btn bos-btn-primary" href={withBasePath("/")}>

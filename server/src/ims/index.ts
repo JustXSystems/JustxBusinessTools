@@ -47,7 +47,7 @@ export type CreateImsRouterOptions = {
 };
 
 /**
- * Justxsystems IMS-Dealer API as a self-contained Express router.
+ * Inventory Management System API as a self-contained Express router.
  *
  *   app.use("/api/ims", createImsRouter({ db, host, sources, catalogs }))
  *
@@ -63,12 +63,12 @@ export function createImsRouter({ db, host, sources = [], catalogs = [] }: Creat
     try {
       const actor = await host.actor(req);
       if (!actor) {
-        res.status(401).json({ error: "Sign in to use Justxsystems IMS" });
+        res.status(401).json({ error: "Sign in to use Inventory Management System" });
         return;
       }
       if (host.enabled && !(await host.enabled(actor))) {
         res.status(403).json({
-          error: "Justxsystems Inventory Management System isn't enabled for this organization yet. An administrator can turn it on in Admin → Tools.",
+          error: "Inventory Management System isn't enabled for this organization yet. An administrator can turn it on in Admin → Tools.",
           code: "IMS_NOT_ENABLED",
         });
         return;
@@ -148,7 +148,7 @@ export function createImsRouter({ db, host, sources = [], catalogs = [] }: Creat
     const code = (err as { code?: string }).code;
     if (code === "ER_NO_SUCH_TABLE") {
       res.status(503).json({
-        error: "Justxsystems IMS is still being set up — the database migration hasn't run yet. Restart the API to apply it.",
+        error: "Inventory Management System is still being set up — the database migration hasn't run yet. Restart the API to apply it.",
         code: "IMS_SCHEMA_PENDING",
       });
       return;

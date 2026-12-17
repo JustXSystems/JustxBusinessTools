@@ -86,14 +86,14 @@ export const DEFAULT_TOOL_SKUS: Array<
   },
   {
     toolId: "bos",
-    name: "Justxsystems Business Operating System",
+    name: "Business Operating System",
     category: "Utilities",
     priceInr: 1499,
     includedFree: false,
   },
   {
     toolId: "imsdealer",
-    name: "Justxsystems Inventory Management System",
+    name: "Inventory Management System",
     category: "Utilities",
     priceInr: 1499,
     includedFree: false,

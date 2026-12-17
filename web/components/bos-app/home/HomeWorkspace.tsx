@@ -276,7 +276,7 @@ function HomeDashboard({ goHome }: { goHome: () => void }) {
 
   return (
     <>
-      <Breadcrumbs items={[{ label: "Justxsystems BOS", onClick: goHome }, { label: "Dashboard" }]} />
+      <Breadcrumbs items={[{ label: "Business Operating System", onClick: goHome }, { label: "Dashboard" }]} />
       <div className="bos-greeting">
         {greetingFor()}, {first} 👋
       </div>
@@ -326,7 +326,7 @@ export function HomeWorkspace() {
   const { navigate, session, logoSrc, companyLogo, navCollapsed, setNavCollapsed, openPalette } = useBosApp();
   const nav = useWorkspaceModule("home", "myprofile");
   const active: HomeKey = nav.active === "dashboard" ? "dashboard" : "myprofile";
-  const brandName = session.brand?.name || session.settings.companyName || "Justxsystems BOS";
+  const brandName = session.brand?.name || session.settings.companyName || "Business Operating System";
   return (
     <AppShell
       aria-label="Workspace navigation"

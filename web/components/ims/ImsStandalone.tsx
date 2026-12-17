@@ -25,7 +25,7 @@ function Gate({ children }: { children: ReactNode }) {
       <main className="bos-app-gate ims-gate">
         {children}
         <div className="bos-app-gate-foot">
-          <Footnote>Justxsystems Inventory Management System · © 2026 Justxsystems. All Rights Reserved.</Footnote>
+          <Footnote>Inventory Management System · © 2026 Justxsystems. All Rights Reserved.</Footnote>
         </div>
       </main>
     </BosRoot>
@@ -46,10 +46,10 @@ function Splash({ logoSrc, onLogin }: { logoSrc: string; onLogin: () => void }) 
   );
 }
 
-/** `/ims` — Justxsystems IMS-Dealer as a full-screen app. Sign-in uses the shared DS login flow. */
+/** `/ims` — Inventory Management System as a full-screen app. Sign-in uses the shared DS login flow. */
 export function ImsStandalone() {
   const { user, loading, refresh } = useAuth();
-  const productName = useToolName("imsdealer", "Justxsystems Inventory Management System");
+  const productName = useToolName("imsdealer", "Inventory Management System");
   const iconCfg = useToolIconConfig("imsdealer");
   const colorMode = useActiveColorMode();
   const resolvedIcon = resolveToolIconSource(iconCfg, IMS_LOGO, { theme: colorMode, size: "lg" });

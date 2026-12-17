@@ -46,7 +46,7 @@ export async function recoverImsSession(page: Page, resumePath: string) {
 }
 
 function isImsGateVisible(page: Page) {
-  return page.getByRole("heading", { name: /Welcome to Justxsystems IMS/i }).isVisible({ timeout: 1_500 });
+  return page.getByRole("heading", { name: /Welcome to Inventory Management System/i }).isVisible({ timeout: 1_500 });
 }
 
 /** Wait until IMS shell is up (nav + main content, not gate / error). */

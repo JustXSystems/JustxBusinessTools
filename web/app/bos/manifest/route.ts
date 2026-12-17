@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
 
 /**
- * Dynamic web app manifest for Justxsystems BOS so icon and start_url paths
+ * Dynamic web app manifest for Business Operating System so icon and start_url paths
  * automatically respect NEXT_PUBLIC_BASE_PATH.
  */
 export function GET() {
   const base = (process.env.NEXT_PUBLIC_BASE_PATH ?? "").replace(/\/$/, "");
   const manifest = {
-    name: "Justxsystems Business Operating System",
+    name: "Business Operating System",
     short_name: "Business OS",
     description: "Finance, GST invoicing, human resources and projects — connected to your Justxsystems Business Tools.",
     start_url: `${base}/bos`,

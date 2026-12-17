@@ -12,7 +12,7 @@ const pinnedTabPath = `${base}/icons/BOS/web/safari-pinned-tab.svg`;
 const og1024Path = `${base}/icons/BOS/png/app-light/bos-app-light-1024.png`;
 
 export const metadata: Metadata = {
-  title: "Justxsystems Business Operating System",
+  title: "Business Operating System",
   description: "Finance, GST invoicing, human resources and projects — connected to your Justxsystems Business Tools.",
   manifest: `${base}/bos/manifest`,
   icons: {
@@ -30,13 +30,13 @@ export const metadata: Metadata = {
   },
   appleWebApp: {
     capable: true,
-    title: "Justxsystems Business Operating System",
+    title: "Business Operating System",
     statusBarStyle: "default",
   },
   openGraph: {
-    title: "Justxsystems Business Operating System",
+    title: "Business Operating System",
     description: "Finance, GST invoicing, human resources and projects — connected to your Justxsystems Business Tools.",
-    images: [{ url: og1024Path, width: 1024, height: 1024, alt: "Justxsystems Business Operating System" }],
+    images: [{ url: og1024Path, width: 1024, height: 1024, alt: "Business Operating System" }],
   },
 };
 

@@ -839,7 +839,7 @@ function OfferLetterView({ detail, onBack }: { detail: CandidateDetail; onBack: 
               Date
             </div>
           </div>
-          <div className="bos-payslip-note">Generated with Justxsystems BOS.</div>
+          <div className="bos-payslip-note">Generated with Business Operating System.</div>
         </article>
       </div>
     </>

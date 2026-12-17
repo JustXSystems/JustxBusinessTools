@@ -645,7 +645,7 @@ export const DEFAULT_PUBLIC_HOME: PublicHomeConfig = {
         toolCard({
           id: "t-ims",
           toolId: "imsdealer",
-          name: "Justxsystems Inventory Management System",
+          name: "Inventory Management System",
           description: "Inventory, purchasing, GST sales, receivables, and field ops in one system.",
           icon: "📦",
           features: ["Stock in / out", "Purchase orders", "Field map & onsite"],
@@ -655,7 +655,7 @@ export const DEFAULT_PUBLIC_HOME: PublicHomeConfig = {
         toolCard({
           id: "t-bos",
           toolId: "bos",
-          name: "Justxsystems Business Operating System",
+          name: "Business Operating System",
           description: "Finance, GST invoicing, human resources and projects — synced with your business tools.",
           icon: "🏢",
           features: ["Invoicing", "HR samples", "Operating system UI"],

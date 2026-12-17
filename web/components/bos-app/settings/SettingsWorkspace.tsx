@@ -217,7 +217,7 @@ export function SettingsWorkspace() {
       active={nav.active}
       onSelect={nav.onSelect}
       navSeq={nav.navSeq}
-      brandName={session.brand?.name || session.settings.companyName || "Justxsystems BOS"}
+      brandName={session.brand?.name || session.settings.companyName || "Business Operating System"}
       logoSrc={logoSrc}
       onSearch={openPalette}
       label="Settings"

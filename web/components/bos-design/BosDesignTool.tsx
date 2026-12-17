@@ -60,7 +60,7 @@ function Workbench() {
   return (
     <>
       <Topbar sticky="desktop">
-        <Brand logoSrc={logoSrc} name="Justxsystems BOS" sub="Design System · v1" />
+        <Brand logoSrc={logoSrc} name="Business Operating System" sub="Design System · v1" />
         <div className="bos-topbar-actions">
           <SearchInput
             readOnly
@@ -94,7 +94,7 @@ function Workbench() {
         </div>
 
         <Footnote>
-          Justxsystems BOS™ (Business Operating System) · Designed &amp; Developed by{" "}
+          Business Operating System™ (Business Operating System) · Designed &amp; Developed by{" "}
           <a href="https://justxsystems.com/" target="_blank" rel="noopener noreferrer">
             Justxsystems
           </a>{" "}
@@ -110,7 +110,7 @@ function Workbench() {
 /** Matches the horizontal padding of the JBT `.page-shell` the tool renders in. */
 const HOST_GUTTER = { "--bos-bleed": "20px" } as CSSProperties;
 
-/** "Justxsystems BOS Design" JBT tool: the living reference for the BOS design system. */
+/** "Business Operating System Design" JBT tool: the living reference for the BOS design system. */
 export default function BosDesignTool() {
   return (
     <BosRoot canvas className="bos-bleed" style={HOST_GUTTER}>

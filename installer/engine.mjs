@@ -2394,10 +2394,10 @@ function renderInstallerHtml(bootstrap) {
     const p = String(prod || "").toLowerCase();
     host.textContent = "";
     if (p === "ims" || p === "suite") {
-      host.appendChild(productLogo("IMS", "Justxsystems IMS", originBase + "/icons/IMS/justx-invoice-icon.svg"));
+      host.appendChild(productLogo("IMS", "Inventory Management System", originBase + "/icons/IMS/justx-invoice-icon.svg"));
     }
     if (p === "bos" || p === "suite") {
-      host.appendChild(productLogo("BOS", "Justxsystems BOS", originBase + "/icons/BOS/png/app-light/bos-app-light-64.png"));
+      host.appendChild(productLogo("BOS", "Business Operating System", originBase + "/icons/BOS/png/app-light/bos-app-light-64.png"));
     }
   }
 

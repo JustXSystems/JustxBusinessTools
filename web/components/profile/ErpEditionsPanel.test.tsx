@@ -33,7 +33,7 @@ const catalogWith = (saas: boolean, onprem: boolean) =>
     catalog: [
       {
         toolId: "imsdealer",
-        name: "Justxsystems IMS",
+        name: "Inventory Management System",
         erp: { product: "ims", saas: hold(saas), onprem: hold(onprem) },
       },
       { toolId: "invoice", name: "Invoice" },
@@ -44,7 +44,7 @@ describe("ErpEditionsPanel (profile → My Tools)", () => {
   it("is always there, even when nothing is licensed, and offers every way to license", () => {
     subscription = catalogWith(false, false);
     render(<ErpEditionsPanel canManage />);
-    expect(screen.getByText("Justxsystems IMS")).toBeInTheDocument();
+    expect(screen.getByText("Inventory Management System")).toBeInTheDocument();
     const hrefs = screen.getAllByRole("link").map((a) => a.getAttribute("href"));
     expect(hrefs).toContain("/subscription?add=imsdealer&erp=saas");
     expect(hrefs).toContain("/subscription?add=imsdealer&erp=onprem");

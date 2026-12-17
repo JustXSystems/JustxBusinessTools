@@ -60,7 +60,7 @@ function LoginCard({ onSignIn }: { onSignIn: () => void }) {
       }}
     >
       <h2 className="bos-login-title">Welcome to Justxsystems</h2>
-      <p className="bos-login-sub">Sign in to your Justxsystems BOS workspace.</p>
+      <p className="bos-login-sub">Sign in to your Business Operating System workspace.</p>
       <Segmented
         block
         role="tabs"
@@ -177,7 +177,7 @@ function MyProfile() {
 function HomeModuleView({ module, onOpenHrm, goHome }: { module: HomeModule; onOpenHrm?: () => void; goHome: () => void }) {
   const label = HOME_NAV.find((n) => n.key === module)?.label ?? "";
   if (module === "myprofile") return <MyProfile />;
-  const crumbs = <Breadcrumbs items={[{ label: "Justxsystems BOS", onClick: goHome }, { label }]} />;
+  const crumbs = <Breadcrumbs items={[{ label: "Business Operating System", onClick: goHome }, { label }]} />;
   if (module === "dashboard") {
     return (
       <>

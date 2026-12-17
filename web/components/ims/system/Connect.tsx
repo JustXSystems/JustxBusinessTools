@@ -85,7 +85,7 @@ function ToolsTab({ data, onOpen }: { data: ConnectOverview; onOpen: (p: Panel) 
       {none ? (
         <Card interactive={false}>
           <EmptyState glyph="⧉" title="No connected tools yet">
-            Quotation V1 and Justxsystems BOS appear here once they&apos;re enabled for your organisation.
+            Quotation V1 and Business Operating System appear here once they&apos;re enabled for your organisation.
           </EmptyState>
         </Card>
       ) : null}
@@ -641,7 +641,7 @@ function LinksTab({ tools }: { tools: ReadonlyArray<{ id: string; label: string 
           )}
         </Loaded>
         <p className="ims-sys-mini" style={{ margin: 0 }}>
-          The reverse direction works too: IMS invoices are available in Justxsystems BOS → Connected tools.
+          The reverse direction works too: IMS invoices are available in Business Operating System → Connected tools.
         </p>
       </Stack>
     </Card>

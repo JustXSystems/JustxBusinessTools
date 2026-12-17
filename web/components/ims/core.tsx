@@ -149,7 +149,7 @@ export function LoadingBlock({ rows = 2 }: { rows?: number }) {
 }
 
 export function ErrorBlock({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
-  const productName = useToolName("imsdealer", "Justxsystems Inventory Management System");
+  const productName = useToolName("imsdealer", "Inventory Management System");
   if (error instanceof ImsApiError && error.schemaPending) {
     return (
       <Alert tone="amber" title={`${productName} is being set up`}>

@@ -251,8 +251,8 @@ export function NavBrand({ name, logoSrc, mark }: { name: ReactNode; logoSrc?: s
   );
 }
 
-/** "Employee Management (Directory & profiles)" ……… "Justxsystems BOS" */
-export function ModuleHeader({ title, sub, brand = "Justxsystems BOS" }: { title: ReactNode; sub?: ReactNode; brand?: ReactNode }) {
+/** "Employee Management (Directory & profiles)" ……… "Business Operating System" */
+export function ModuleHeader({ title, sub, brand = "Business Operating System" }: { title: ReactNode; sub?: ReactNode; brand?: ReactNode }) {
   return (
     <div className="bos-module-head">
       <div>

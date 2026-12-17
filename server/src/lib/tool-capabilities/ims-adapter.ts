@@ -9,7 +9,7 @@ import type { ToolCapabilityAdapter } from "./types.js";
 
 export const imsCapabilityAdapter: ToolCapabilityAdapter = {
   toolId: "imsdealer",
-  name: "Justxsystems IMS",
+  name: "Inventory Management System",
   hasCeiling: true,
   catalog: IMS_MODULE_CATALOG,
   alwaysOn: IMS_ALWAYS_ON_MODULES,

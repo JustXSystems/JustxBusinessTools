@@ -160,7 +160,7 @@ describe("MyToolsTab", () => {
 // IMS / BOS can be held as Cloud SaaS, On-Premise or both — every state must offer what is still missing.
 const erpSku = (erp: ToolCatalogSku["erp"], over: Partial<ToolCatalogSku> = {}): ToolCatalogSku =>
   sku("imsdealer", {
-    name: "Justxsystems IMS",
+    name: "Inventory Management System",
     category: "Utilities",
     priceInr: 1499,
     licensed: Boolean(erp?.saas.held),
@@ -218,7 +218,7 @@ describe("IMS / BOS editions in the Tool Market", () => {
         onBrowse={vi.fn()}
       />,
     );
-    expect(screen.getByText("Justxsystems IMS")).toBeTruthy();
+    expect(screen.getByText("Inventory Management System")).toBeTruthy();
     expect(screen.getByRole("button", { name: /Install kit/i })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Add Cloud SaaS \(hybrid\)/i }));
     expect(onAddCloud).toHaveBeenCalledWith(item);

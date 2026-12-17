@@ -1,18 +1,18 @@
-# Justxsystems BOS Design System
+# Business Operating System Design System
 
 Soft BOS light/dark is the **sole shipping theme** for all of JBT and every
 tool. Source of truth in-repo: `web/styles/bos-pack.css` + `web/components/bos/`
 (tokens, kit CSS, primitives). The old standalone HTML prototypes
 (`Justxsystems_Core_Design_System.html`, `IMS_Distributor.html`) are **not**
-shipped or tracked — use the live **Justxsystems BOS Design** tool instead.
+shipped or tracked — use the live **Business Operating System Design** tool instead.
 
 Quiet, macOS-adjacent calm: opaque surfaces, soft shadows (not glass),
 low-saturation blue accents, IBM Plex, generous rounding. Pastels are
 decorative only (never status or actions). Status uses blue / emerald /
 amber / coral only.
 
-The working application **Justxsystems BOS** (`/tools/bos` and `/bos`) is
-documented in [BOS_APP.md](BOS_APP.md). Live reference: **Justxsystems BOS
+The working application **Business Operating System** (`/tools/bos` and `/bos`) is
+documented in [BOS_APP.md](BOS_APP.md). Live reference: **Business Operating System
 Design** (`/tools/bosdesign`).
 
 | Layer | Location | Purpose |
@@ -28,7 +28,7 @@ Design** (`/tools/bosdesign`).
 ## Platform rule (entire JBT)
 
 1. `applyThemeTokens()` always sets `data-pack="bos"` and maps surfaces to opaque soft BOS tokens.
-2. Presets are only **Justxsystems BOS (Light)** and **(Dark)**; legacy Electric/IMS names alias to these.
+2. Presets are only **Business Operating System (Light)** and **(Dark)**; legacy Electric/IMS names alias to these.
 3. Kit tools always resolve to the soft BOS skin (`resolveBosSkin` → `"bos"`).
 4. Primary actions are solid `--bos-blue-btn`; destructive is coral outline (not filled red).
 
@@ -40,7 +40,7 @@ Design** (`/tools/bosdesign`).
 
 ### Enabling the tool for an org
 
-Admin → Tools → find **Justxsystems BOS Design** → mark it available. It then appears under *Utilities* for that org (independent of saved home selections). The URL `/tools/bosdesign` always works for direct access.
+Admin → Tools → find **Business Operating System Design** → mark it available. It then appears under *Utilities* for that org (independent of saved home selections). The URL `/tools/bosdesign` always works for direct access.
 
 ## Adopting BOS in a screen or tool
 
@@ -129,7 +129,7 @@ const MODULES: ModuleSpec[] = [
 
 <ModuleWorkspace
   modules={MODULES}
-  brandName="Justxsystems BOS"
+  brandName="Business Operating System"
   renderCustom={(id, api) => (id === "sales-toolbar" ? <MyToolbar onOpen={() => api.navigate("sales")} /> : null)}
 />;
 ```

@@ -103,7 +103,7 @@ function Onboarding({ can, navigate, connectable }: { can: (p: ImsPermission) =>
     can("items") ? { ic: "📦", title: "Add your first item", sub: "Name, price, GST and opening stock", go: () => navigate("items", "new") } : null,
     can("items") ? { ic: "📄", title: "Import from Excel", sub: "Bring your whole catalogue in one go", go: () => navigate("items", "import") } : null,
     // Only offered when another licensed tool (BOS / Quotations) can actually be connected.
-    connectable ? { ic: "⧉", title: "Import from BOS", sub: "Reuse products from Justxsystems BOS / Quotations", go: () => navigate("connect") } : null,
+    connectable ? { ic: "⧉", title: "Import from BOS", sub: "Reuse products from Business Operating System / Quotations", go: () => navigate("connect") } : null,
     can("suppliers") ? { ic: "🚚", title: "Add suppliers", sub: "Needed for purchase orders and restock", go: () => navigate("parties", "new") } : null,
   ].filter((s): s is NonNullable<typeof s> => s !== null);
   return (

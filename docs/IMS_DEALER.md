@@ -1,4 +1,4 @@
-# Justxsystems IMS — Dealer
+# Inventory Management System
 
 Inventory, purchasing, GST sales, receivables, payables, field ops and audit for
 dealers and distributors. Built on the BOS kit with the IMS skin
@@ -20,7 +20,7 @@ Deep links: `?m=<module>&open=<id>`, e.g. `/tools/imsdealer?m=purchase&open=<poI
 shared party book. Storage is `jbt_parties` (migrations `039`–`040`);
 `ims_parties` is an updatable view over that table. Quotation V1 upserts
 customers on save (`partyId` on the quote JSON) and suggests from
-`/api/parties/suggest`. Justxsystems BOS Customers & Vendors reads/writes the same
+`/api/parties/suggest`. Business Operating System Customers & Vendors reads/writes the same
 registry (`vendor` = `supplier`). Provenance lives in `jbt_party_origins`.
 
 ## Tenancy and access

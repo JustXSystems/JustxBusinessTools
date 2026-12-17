@@ -122,7 +122,7 @@ describe("useLiveRefresh", () => {
 describe("ToolPricingPane unsaved edit preservation", () => {
   const baseSku: SkuState = {
     toolId: "imsdealer",
-    name: "Justxsystems Inventory Management System",
+    name: "Inventory Management System",
     category: "Utilities",
     tagline: "Old tagline",
     description: "Old desc",
@@ -143,7 +143,7 @@ describe("ToolPricingPane unsaved edit preservation", () => {
     const { getByLabelText, rerender } = render(
       <ToolPricingPane
         toolId="imsdealer"
-        toolName="Justxsystems Inventory Management System"
+        toolName="Inventory Management System"
         toolCategory="Utilities"
         sku={{ ...baseSku }}
         licensed={false}
@@ -166,7 +166,7 @@ describe("ToolPricingPane unsaved edit preservation", () => {
     rerender(
       <ToolPricingPane
         toolId="imsdealer"
-        toolName="Justxsystems Inventory Management System"
+        toolName="Inventory Management System"
         toolCategory="Utilities"
         sku={{ ...baseSku }}
         licensed={false}
@@ -187,9 +187,9 @@ describe("ToolPricingPane unsaved edit preservation", () => {
     rerender(
       <ToolPricingPane
         toolId="bos"
-        toolName="Justxsystems BOS"
+        toolName="Business Operating System"
         toolCategory="Utilities"
-        sku={{ ...baseSku, toolId: "bos", name: "Justxsystems BOS", tagline: "BOS tagline" }}
+        sku={{ ...baseSku, toolId: "bos", name: "Business Operating System", tagline: "BOS tagline" }}
         licensed={false}
         periodEnd={null}
         recordLimitOverride={null}

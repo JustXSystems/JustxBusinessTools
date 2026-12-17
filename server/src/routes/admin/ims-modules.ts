@@ -77,7 +77,7 @@ router.put("/", async (req, res) => {
     const { assigned } = collectAssignedToolIds(licenses);
     if (!assigned.has(TOOL_ID)) {
       res.status(409).json({
-        error: "License Justxsystems IMS on this Business Profile before tuning module ceilings.",
+        error: "License Inventory Management System on this Business Profile before tuning module ceilings.",
       });
       return;
     }
