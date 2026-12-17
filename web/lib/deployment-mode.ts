@@ -57,9 +57,8 @@ export function isProductEnabled(
   return app === product;
 }
 
-export function defaultOnPremLandingPath(product: AppProduct = getAppProduct()): string {
-  if (product === "ims") return "/ims";
-  if (product === "bos") return "/bos";
+/** On-Prem start point is always the ERP Launchpad at `/` (licensed tools open from there). */
+export function defaultOnPremLandingPath(_product: AppProduct = getAppProduct()): string {
   return "/";
 }
 
@@ -73,7 +72,7 @@ const SAAS_ONLY_PREFIXES = [
   "/sync",
   "/email-outbox",
   "/install-kit",
-  "/tools",
+  // `/tools` stays available so licensed JBT tools can open from the Launchpad when the appliance hosts them.
   "/profile",
   "/tasks",
   "/invoices",
@@ -94,8 +93,33 @@ export function isBlockedOnPremPath(
     return true;
   }
   const app = resolveEffectiveOnPremProduct(runtimeProduct, env);
-  if (app === "ims" && (p === "/bos" || p.startsWith("/bos/"))) return true;
-  if (app === "bos" && (p === "/ims" || p.startsWith("/ims/"))) return true;
+  if (app === "ims" && (p === "/bos" || p.startsWith("/bos/") || p === "/hrms" || p.startsWith("/hrms/"))) {
+    return true;
+  }
+  if (app === "bos") {
+    // Public customer portals under /bom/proposal stay reachable without an IMS lease.
+    if (p === "/bom/proposal" || p.startsWith("/bom/proposal/")) return false;
+    if (
+      p === "/ims" ||
+      p.startsWith("/ims/") ||
+      p === "/crm" ||
+      p.startsWith("/crm/") ||
+      p === "/bom" ||
+      p.startsWith("/bom/") ||
+      p === "/quotation" ||
+      p.startsWith("/quotation/") ||
+      p === "/inventory" ||
+      p.startsWith("/inventory/") ||
+      p === "/purchasing" ||
+      p.startsWith("/purchasing/") ||
+      p === "/sales" ||
+      p.startsWith("/sales/") ||
+      p === "/field" ||
+      p.startsWith("/field/")
+    ) {
+      return true;
+    }
+  }
   return false;
 }
 

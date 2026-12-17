@@ -48,6 +48,10 @@ import {
 } from "./auth.js";
 import { OnPremLicenseClient } from "./license-client.js";
 import {
+  expandOnPremLicensedToolIds,
+  onPremCatalogFromLicensedToolIds,
+} from "../lib/onprem-launchpad-tools.js";
+import {
   clearPendingSetup,
   isTransientLicenseFailure,
   loadPendingSetup,
@@ -2439,9 +2443,12 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
     const uiPrefs = await readOnPremUiPrefs(req.onpremSession?.activeTenantId ?? brand.tenantId);
     const activeProduct = resolveActiveProduct(lic.effectiveProduct ?? lic.lease?.product ?? null);
     const enabledProducts = resolveEnabledProducts(lic.effectiveProduct ?? lic.lease?.product ?? null);
-    const licensedToolIds: string[] = [];
-    if (enabledProducts.includes("ims")) licensedToolIds.push("imsdealer");
-    if (enabledProducts.includes("bos")) licensedToolIds.push("bos");
+    const leaseFeatures =
+      lic.lease && typeof lic.lease === "object" && "features" in lic.lease
+        ? ((lic.lease as { features?: Record<string, boolean> }).features ?? null)
+        : null;
+    const licensedToolIds = expandOnPremLicensedToolIds(enabledProducts, leaseFeatures);
+    const catalog = onPremCatalogFromLicensedToolIds(licensedToolIds);
     const orgName = inst.organizationName || brand.businessName || "Justxsystems ERP";
     const logoUrl = brand.companyLogo || "/icons/justx-logo.png";
     res.json({
@@ -2450,6 +2457,7 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
       configuredProduct: product,
       enabledProducts,
       licensedToolIds,
+      catalog,
       companyLogo: brand.companyLogo,
       pageLayout: uiPrefs.pageLayout,
       navLauncher: uiPrefs.navLauncher,

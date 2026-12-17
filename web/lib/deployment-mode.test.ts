@@ -27,21 +27,26 @@ describe("deployment-mode helpers (SaaS vs On-Premise)", () => {
     expect(isOnPremDeployment(imsEnv)).toBe(true);
     expect(isProductEnabled("ims", imsEnv)).toBe(true);
     expect(isProductEnabled("bos", imsEnv)).toBe(false);
-    expect(defaultOnPremLandingPath(getAppProduct(imsEnv))).toBe("/ims");
+    expect(defaultOnPremLandingPath(getAppProduct(imsEnv))).toBe("/");
     expect(isBlockedOnPremPath("/admin", imsEnv)).toBe(true);
     expect(isBlockedOnPremPath("/subscription", imsEnv)).toBe(true);
     expect(isBlockedOnPremPath("/register", imsEnv)).toBe(true);
     expect(isBlockedOnPremPath("/bos", imsEnv)).toBe(true);
+    expect(isBlockedOnPremPath("/hrms", imsEnv)).toBe(true);
     expect(isBlockedOnPremPath("/ims", imsEnv)).toBe(false);
+    expect(isBlockedOnPremPath("/crm", imsEnv)).toBe(false);
+    expect(isBlockedOnPremPath("/tools/quotationv1", imsEnv)).toBe(false);
     expect(isBlockedOnPremPath("/setup", imsEnv)).toBe(false);
     expect(isBlockedOnPremPath("/onprem-admin", imsEnv)).toBe(false);
 
     const bosEnv = { NEXT_PUBLIC_DEPLOYMENT_MODE: "onprem", NEXT_PUBLIC_APP_PRODUCT: "bos" };
     expect(isProductEnabled("bos", bosEnv)).toBe(true);
     expect(isProductEnabled("ims", bosEnv)).toBe(false);
-    expect(defaultOnPremLandingPath(getAppProduct(bosEnv))).toBe("/bos");
+    expect(defaultOnPremLandingPath(getAppProduct(bosEnv))).toBe("/");
     expect(isBlockedOnPremPath("/ims", bosEnv)).toBe(true);
+    expect(isBlockedOnPremPath("/crm", bosEnv)).toBe(true);
     expect(isBlockedOnPremPath("/bos", bosEnv)).toBe(false);
+    expect(isBlockedOnPremPath("/hrms", bosEnv)).toBe(false);
 
     const suiteEnv = { NEXT_PUBLIC_DEPLOYMENT_MODE: "onprem", NEXT_PUBLIC_APP_PRODUCT: "suite" };
     expect(isProductEnabled("ims", suiteEnv)).toBe(true);
@@ -59,7 +64,7 @@ describe("deployment-mode helpers (SaaS vs On-Premise)", () => {
     expect(isProductEnabled("ims", autoEnv, "ims")).toBe(true);
     expect(isProductEnabled("bos", autoEnv, "ims")).toBe(false);
     expect(isBlockedOnPremPath("/bos", autoEnv, "ims")).toBe(true);
-    expect(defaultOnPremLandingPath(resolveEffectiveOnPremProduct("ims", autoEnv))).toBe("/ims");
+    expect(defaultOnPremLandingPath(resolveEffectiveOnPremProduct("ims", autoEnv))).toBe("/");
 
     expect(resolveEffectiveOnPremProduct("suite", autoEnv)).toBe("suite");
     expect(isProductEnabled("ims", autoEnv, "suite")).toBe(true);

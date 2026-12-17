@@ -55,6 +55,11 @@ export function useSubscriptionContext(): SubscriptionContextValue {
   return ctx;
 }
 
+/** Safe for On-Prem shells that may render outside AppShell (e.g. suite Launchpad at `/`). */
+export function useOptionalSubscriptionContext(): SubscriptionContextValue | null {
+  return useContext(SubscriptionContext);
+}
+
 export function SubscriptionProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
   const [subscription, setSubscription] = useState<SubscriptionInfo | null>(null);

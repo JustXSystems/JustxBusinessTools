@@ -6,8 +6,7 @@ import "./launchpad-settings.css";
 import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePlatformConfig } from "@/components/config/ConfigProvider";
-import { useSubscriptionContext } from "@/components/subscription/SubscriptionProvider";
-import { useToolEntitlement } from "@/hooks/useToolEntitlement";
+import { useOptionalSubscriptionContext } from "@/components/subscription/SubscriptionProvider";
 import {
   ERP_PRODUCTS,
   orderErpProductsForLaunchpad,
@@ -17,6 +16,7 @@ import {
   type ErpLaunchpadPrefs,
   type ErpProductDef,
 } from "@/lib/erp-products";
+import { isToolEntitled } from "@/lib/dynamic-tools";
 import { withBasePath } from "@/lib/base-path";
 
 const TAB_LABELS: Record<string, string> = {
@@ -57,20 +57,25 @@ function settingsHref(product: ErpProductDef, tab?: string): string {
  */
 export function LaunchpadSettingsPage() {
   const { config } = usePlatformConfig();
-  const { isToolLicensed } = useSubscriptionContext();
-  const isEntitled = useToolEntitlement();
+  const subscriptionCtx = useOptionalSubscriptionContext();
   const catalog = config?.catalog ?? [];
+  const configLicensed = useMemo(() => new Set(config?.licensedToolIds ?? []), [config?.licensedToolIds]);
   const [prefs, setPrefs] = useState<ErpLaunchpadPrefs>(() => readErpLaunchpadPrefs());
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const available = useMemo(() => {
     return ERP_PRODUCTS.filter((p) => {
+      const licensed =
+        configLicensed.has(p.id) ||
+        Boolean(subscriptionCtx?.isToolLicensed(p.id)) ||
+        Boolean(subscriptionCtx?.subscription && isToolEntitled(p.id, subscriptionCtx.subscription));
+      if (!licensed) return false;
       const row = catalog.find((c) => c.id === p.id);
       if (row && row.available === false) return false;
-      if (!row && p.optIn) return false;
-      return isEntitled(p.id) || isToolLicensed(p.id);
+      if (!row && p.optIn && !configLicensed.has(p.id)) return false;
+      return true;
     });
-  }, [catalog, isEntitled, isToolLicensed]);
+  }, [catalog, configLicensed, subscriptionCtx]);
 
   const products = useMemo(() => orderErpProductsForLaunchpad(available, { ...prefs, hiddenIds: [] }), [available, prefs]);
   const selected = products.find((p) => p.id === selectedId) ?? products[0] ?? null;

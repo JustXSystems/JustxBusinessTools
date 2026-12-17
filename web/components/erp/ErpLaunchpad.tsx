@@ -4,17 +4,21 @@ import "./erp-launchpad.css";
 
 import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
+import { useAuth } from "@/components/auth/AuthProvider";
 import { usePlatformConfig } from "@/components/config/ConfigProvider";
-import { useSubscriptionContext } from "@/components/subscription/SubscriptionProvider";
-import { useToolEntitlement } from "@/hooks/useToolEntitlement";
+import { useOptionalSubscriptionContext } from "@/components/subscription/SubscriptionProvider";
+import { getToolDefinition, type ToolDefinition } from "@/config/tools.config";
 import {
   ERP_PRODUCTS,
+  isErpProductId,
   orderErpProductsForLaunchpad,
   readErpLaunchpadPrefs,
   writeErpLaunchpadPrefs,
   type ErpLaunchpadPrefs,
   type ErpProductDef,
 } from "@/lib/erp-products";
+import { isToolEntitled } from "@/lib/dynamic-tools";
+import { isOnPremDeployment } from "@/lib/deployment-mode";
 import { openStandaloneAppWindow, resolveToolLaunch } from "@/lib/tool-launch";
 import { withBasePath } from "@/lib/base-path";
 import { isImageIcon } from "@/lib/tool-icons";
@@ -39,26 +43,65 @@ function ProductIcon({ product }: { product: ErpProductDef }) {
 }
 
 /**
- * ERP product launchpad — primary home surface for sellable suites and modular tools.
+ * ERP product launchpad — primary home surface for sellable suites, modular ERP tools,
+ * and any other licensed JBT tools (SaaS catalog or On-Prem lease / feature flags).
  */
-export function ErpLaunchpad() {
+export function ErpLaunchpad({ compact = false }: { compact?: boolean }) {
+  const { user } = useAuth();
   const { config } = usePlatformConfig();
-  const { isToolLicensed } = useSubscriptionContext();
-  const isEntitled = useToolEntitlement();
+  const subscriptionCtx = useOptionalSubscriptionContext();
   const catalog = config?.catalog ?? [];
+  const configLicensed = useMemo(() => new Set(config?.licensedToolIds ?? []), [config?.licensedToolIds]);
+  const onPrem = isOnPremDeployment() || user?.deploymentMode === "onprem";
   const [prefs, setPrefs] = useState<ErpLaunchpadPrefs>(() => readErpLaunchpadPrefs());
+
+  const isLicensed = useCallback(
+    (toolId: string) => {
+      if (configLicensed.has(toolId)) return true;
+      if (user?.isPlatformAdmin) return true;
+      if (subscriptionCtx?.isToolLicensed(toolId)) return true;
+      if (subscriptionCtx?.subscription && isToolEntitled(toolId, subscriptionCtx.subscription)) return true;
+      return false;
+    },
+    [configLicensed, subscriptionCtx, user?.isPlatformAdmin],
+  );
 
   const available = useMemo(() => {
     return ERP_PRODUCTS.filter((p) => {
+      if (!isLicensed(p.id)) return false;
+      // On-Prem: lease/catalog from appliance is enough (no SaaS Placement gate).
+      if (onPrem) return true;
       const row = catalog.find((c) => c.id === p.id);
-      // Opt-in: require catalog available (or platform admin path via entitlement).
       if (row && row.available === false) return false;
       if (!row && p.optIn) return false;
-      return isEntitled(p.id) || isToolLicensed(p.id);
+      return true;
     });
-  }, [catalog, isEntitled, isToolLicensed]);
+  }, [catalog, isLicensed, onPrem]);
 
   const products = useMemo(() => orderErpProductsForLaunchpad(available, prefs), [available, prefs]);
+
+  /** Non-ERP JBT tools that appear on the same launchpad when licensed (SaaS or On-Prem feature flags). */
+  const jbtTools = useMemo(() => {
+    const ids = new Set<string>([...configLicensed]);
+    for (const row of catalog) {
+      if (row.available !== false) ids.add(row.id);
+    }
+    const out: ToolDefinition[] = [];
+    for (const id of ids) {
+      if (isErpProductId(id)) continue;
+      if (!isLicensed(id) && !onPrem) continue;
+      if (onPrem && !configLicensed.has(id) && !isLicensed(id)) continue;
+      const def = getToolDefinition(id);
+      if (!def || def.id === "notifications") continue;
+      // SaaS: respect catalog availability for non-ERP tools
+      if (!onPrem) {
+        const row = catalog.find((c) => c.id === id);
+        if (row && row.available === false) continue;
+      }
+      out.push(def);
+    }
+    return out.sort((a, b) => a.name.localeCompare(b.name));
+  }, [catalog, configLicensed, isLicensed, onPrem]);
 
   const persist = useCallback((next: ErpLaunchpadPrefs) => {
     setPrefs(writeErpLaunchpadPrefs(next));
@@ -74,13 +117,13 @@ export function ErpLaunchpad() {
     [prefs, persist],
   );
 
-  const openProduct = useCallback(
-    (product: ErpProductDef) => {
-      const row = catalog.find((c) => c.id === product.id);
-      const launch = resolveToolLaunch(product.id, row, product.href);
+  const openById = useCallback(
+    (toolId: string, fallbackHref: string) => {
+      const row = catalog.find((c) => c.id === toolId);
+      const launch = resolveToolLaunch(toolId, row, fallbackHref);
       if (launch.openInNewWindow) {
         const absolute = `${window.location.origin}${withBasePath(launch.href)}`;
-        if (!openStandaloneAppWindow(launch.href, product.id, absolute)) {
+        if (!openStandaloneAppWindow(launch.href, toolId, absolute)) {
           window.location.assign(withBasePath(launch.href));
         }
         return;
@@ -94,60 +137,113 @@ export function ErpLaunchpad() {
     <section className="erp-lp" aria-labelledby="erp-lp-title">
       <div className="erp-lp-head">
         <div>
-          <p className="erp-lp-kicker">Justxsystems ERP</p>
+          <p className="erp-lp-kicker">{onPrem ? "On-Premise ERP" : "Justxsystems ERP"}</p>
           <h2 id="erp-lp-title" className="erp-lp-title">
             Launchpad
           </h2>
-          <p className="erp-lp-sub">
-            Open any licensed product — suites or modular tools. Each product keeps its own settings in Launchpad
-            Settings.
-          </p>
+          {!compact ? (
+            <p className="erp-lp-sub">
+              Start any licensed product or JBT tool from here — suites, modular ERP apps, and utilities share one
+              integration point. Configure each in Launchpad Settings.
+            </p>
+          ) : null}
         </div>
         <div className="erp-lp-actions">
           <Link href="/launchpad/settings" className="erp-lp-link is-primary">
             Launchpad Settings
           </Link>
-          <Link href="/subscription" className="erp-lp-link">
-            Tool Market
-          </Link>
+          {!onPrem ? (
+            <Link href="/subscription" className="erp-lp-link">
+              Tool Market
+            </Link>
+          ) : null}
         </div>
       </div>
 
-      {products.length === 0 ? (
+      {products.length === 0 && jbtTools.length === 0 ? (
         <div className="erp-lp-empty">
-          No ERP products on your launchpad yet. License IMS, BOS, CRM, BOM, Quotation, Inventory, HRMS and more in{" "}
-          <Link href="/subscription">Tool Market</Link>, then ask an admin to mark them Live in Placement.
+          {onPrem ? (
+            <>No licensed tools on this appliance yet. Activate an IMS, BOS, or Suite lease, or ask IT Admin to enable tools.</>
+          ) : (
+            <>
+              No ERP products on your launchpad yet. License tools in <Link href="/subscription">Tool Market</Link>, then
+              ask an admin to mark them Live in Placement.
+            </>
+          )}
         </div>
       ) : (
-        <div className="erp-lp-grid">
-          {products.map((product) => {
-            const pinned = prefs.pinnedIds.includes(product.id);
-            return (
-              <article key={product.id} className="erp-lp-tile" data-tone={product.tone}>
-                <button type="button" className="erp-lp-open" onClick={() => openProduct(product)} title={product.desc}>
-                  <span className="erp-lp-ic">
-                    <ProductIcon product={product} />
-                  </span>
-                  <h3 className="erp-lp-name">{product.shortName}</h3>
-                  <p className="erp-lp-desc">{product.desc}</p>
-                </button>
-                <div className="erp-lp-meta">
-                  <span className="erp-lp-family">{FAMILY_LABEL[product.family]}</span>
-                  <button
-                    type="button"
-                    className="erp-lp-pin"
-                    aria-pressed={pinned}
-                    aria-label={pinned ? `Unpin ${product.shortName}` : `Pin ${product.shortName}`}
-                    title={pinned ? "Unpin" : "Pin to top"}
-                    onClick={() => togglePin(product.id)}
-                  >
-                    {pinned ? "★" : "☆"}
-                  </button>
-                </div>
-              </article>
-            );
-          })}
-        </div>
+        <>
+          {products.length > 0 ? (
+            <div className="erp-lp-grid">
+              {products.map((product) => {
+                const pinned = prefs.pinnedIds.includes(product.id);
+                return (
+                  <article key={product.id} className="erp-lp-tile" data-tone={product.tone}>
+                    <button
+                      type="button"
+                      className="erp-lp-open"
+                      onClick={() => openById(product.id, product.href)}
+                      title={product.desc}
+                    >
+                      <span className="erp-lp-ic">
+                        <ProductIcon product={product} />
+                      </span>
+                      <h3 className="erp-lp-name">{product.shortName}</h3>
+                      <p className="erp-lp-desc">{product.desc}</p>
+                    </button>
+                    <div className="erp-lp-meta">
+                      <span className="erp-lp-family">{FAMILY_LABEL[product.family]}</span>
+                      <button
+                        type="button"
+                        className="erp-lp-pin"
+                        aria-pressed={pinned}
+                        aria-label={pinned ? `Unpin ${product.shortName}` : `Pin ${product.shortName}`}
+                        title={pinned ? "Unpin" : "Pin to top"}
+                        onClick={() => togglePin(product.id)}
+                      >
+                        {pinned ? "★" : "☆"}
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          ) : null}
+
+          {jbtTools.length > 0 ? (
+            <div style={{ marginTop: products.length ? 22 : 0 }}>
+              <h3 className="erp-lp-kicker" style={{ marginBottom: 10 }}>
+                Licensed JBT tools
+              </h3>
+              <div className="erp-lp-grid">
+                {jbtTools.map((tool) => (
+                  <article key={tool.id} className="erp-lp-tile" data-tone="slate">
+                    <button
+                      type="button"
+                      className="erp-lp-open"
+                      onClick={() => openById(tool.id, tool.route)}
+                      title={tool.desc}
+                    >
+                      <span className="erp-lp-ic">
+                        {tool.icon.startsWith("/") ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={withBasePath(tool.icon)} alt="" />
+                        ) : (
+                          <span aria-hidden>{tool.icon}</span>
+                        )}
+                      </span>
+                      <h3 className="erp-lp-name">{tool.name}</h3>
+                      <p className="erp-lp-desc">{tool.desc}</p>
+                    </button>
+                    <div className="erp-lp-meta">
+                      <span className="erp-lp-family">{tool.category}</span>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </div>
+          ) : null}
+        </>
       )}
     </section>
   );
