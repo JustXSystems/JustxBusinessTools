@@ -7,9 +7,9 @@ import { NextResponse } from "next/server";
 export function GET() {
   const base = (process.env.NEXT_PUBLIC_BASE_PATH ?? "").replace(/\/$/, "");
   const manifest = {
-    name: "Justxsystems BOS",
-    short_name: "BOS",
-    description: "Finance, GST invoicing, HR and projects — connected to your Justxsystems Business Tools.",
+    name: "Justxsystems Business Operating System",
+    short_name: "Business OS",
+    description: "Finance, GST invoicing, human resources and projects — connected to your Justxsystems Business Tools.",
     start_url: `${base}/bos`,
     scope: `${base}/bos`,
     display: "standalone",

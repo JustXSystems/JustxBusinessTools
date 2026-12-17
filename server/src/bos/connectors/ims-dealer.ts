@@ -90,7 +90,7 @@ async function listInvoices(db: Pool, tenantId: number, ref?: string): Promise<C
 export function imsDealerConnector(db: Pool): BosConnector {
   return {
     id: TOOL_ID,
-    label: "Justxsystems IMS — Dealer",
+    label: "Justxsystems Inventory Management System",
     icon: "📦",
     description: "Issued IMS sales invoices with their GST lines; every billed customer joins your BOS customer book.",
     href: "/ims",

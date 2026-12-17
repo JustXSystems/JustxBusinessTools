@@ -518,7 +518,7 @@ export function EnquiryDetailWorkspace({ enquiryId, meta, onBack, onEdit, onOpen
                   className="ims-enq-flow-node is-link"
                   onClick={() => navigate("bom", primaryQuote.conversions.bomId!)}
                 >
-                  ☰ {primaryQuote.conversions.bomDocNo || "BOM"}
+                  ☰ {primaryQuote.conversions.bomDocNo || "Bill of Materials"}
                 </button>
               </>
             ) : null}
@@ -1207,7 +1207,7 @@ export function EnquiryDetailWorkspace({ enquiryId, meta, onBack, onEdit, onOpen
         open={wonDialogOpen}
         onClose={() => setWonDialogOpen(false)}
         title="Mark enquiry as Won Deal"
-        description="Creates a CRM Opportunity (and optionally a draft Sales Order) so cash conversion continues in ERP."
+        description="Creates a Customer Relationship Management Opportunity (and optionally a draft Sales Order) so cash conversion continues in ERP."
         actions={
           <>
             <Button variant="ghost" onClick={() => setWonDialogOpen(false)} disabled={markingWon}>
@@ -1230,7 +1230,7 @@ export function EnquiryDetailWorkspace({ enquiryId, meta, onBack, onEdit, onOpen
         </label>
         {enquiry && (enquiry.estimatedValue ?? 0) >= HIGH_VALUE_WON_CONTACT_INR ? (
           <Alert tone="amber" title="High-value deal">
-            Deals ≥ ₹{HIGH_VALUE_WON_CONTACT_INR.toLocaleString("en-IN")} need a CRM contact on the account (or opportunity)
+            Deals ≥ ₹{HIGH_VALUE_WON_CONTACT_INR.toLocaleString("en-IN")} need a Customer Relationship Management contact on the account (or opportunity)
             before Mark Won. Add one under Contacts / Customer 360 if this fails.
           </Alert>
         ) : null}

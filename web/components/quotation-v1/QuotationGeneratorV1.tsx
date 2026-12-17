@@ -1163,7 +1163,7 @@ export function QuotationGeneratorV1() {
     <div className="qgv1-root tool-workspace qgv1-root-shell">
       <ToolPageHero
         eyebrow="Sales · Documents"
-        title="Quotation Generator V1"
+        title="Quotation"
         subtitle="Draft · submit to company delivery · PDF · WhatsApp / Email"
         meta={
           <>
@@ -2642,8 +2642,8 @@ export function QuotationGeneratorV1() {
               </span>
               <span className="qgv1-compose-bar-status">
                 {activityQuery.trim()
-                  ? `${activityStats.uniqueQuotes} of ${activityStatsAll.uniqueQuotes} quotes`
-                  : `${activityStats.uniqueQuotes} quotes`}
+                  ? `${activityStats.uniqueQuotes} of ${activityStatsAll.uniqueQuotes} quotations`
+                  : `${activityStats.uniqueQuotes} quotations`}
               </span>
             </div>
 

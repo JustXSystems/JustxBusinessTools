@@ -47,7 +47,7 @@ export const DEFAULT_TOOL_SKUS: Array<
   >
 > = [
   { toolId: "quotation", name: "Quotation Creator", category: "Sales & Business", priceInr: 149, includedFree: false },
-  { toolId: "quotationv1", name: "Quotation Generator V1", category: "Sales & Business", priceInr: 199, includedFree: false },
+  { toolId: "quotationv1", name: "Quotation", category: "Sales & Business", priceInr: 199, includedFree: false },
   { toolId: "salesorder", name: "Sales Order Creator", category: "Sales & Business", priceInr: 149, includedFree: false },
   { toolId: "invoice", name: "Invoice Creator", category: "Sales & Business", priceInr: 199, includedFree: false },
   { toolId: "paymenttracker", name: "Payment Tracker", category: "Sales & Business", priceInr: 99, includedFree: false },
@@ -86,25 +86,25 @@ export const DEFAULT_TOOL_SKUS: Array<
   },
   {
     toolId: "bos",
-    name: "Justxsystems BOS",
+    name: "Justxsystems Business Operating System",
     category: "Utilities",
     priceInr: 1499,
     includedFree: false,
   },
   {
     toolId: "imsdealer",
-    name: "Justxsystems IMS",
+    name: "Justxsystems Inventory Management System",
     category: "Utilities",
     priceInr: 1499,
     includedFree: false,
   },
-  { toolId: "erp-crm", name: "CRM", category: "Sales & Business", priceInr: 799, includedFree: false },
+  { toolId: "erp-crm", name: "Customer Relationship Management", category: "Sales & Business", priceInr: 799, includedFree: false },
   { toolId: "erp-bom", name: "Bill of Materials", category: "Procurement", priceInr: 599, includedFree: false },
   { toolId: "erp-inventory", name: "Inventory", category: "Inventory", priceInr: 699, includedFree: false },
   { toolId: "erp-purchasing", name: "Purchasing", category: "Procurement", priceInr: 499, includedFree: false },
   { toolId: "erp-sales", name: "Sales & Billing", category: "Sales & Business", priceInr: 699, includedFree: false },
   { toolId: "erp-field", name: "Field Operations", category: "Projects & Service", priceInr: 399, includedFree: false },
-  { toolId: "erp-hrms", name: "HRMS", category: "Utilities", priceInr: 799, includedFree: false },
+  { toolId: "erp-hrms", name: "Human Resource Management System", category: "Utilities", priceInr: 799, includedFree: false },
 ];
 
 let schemaReady: Promise<void> | null = null;
@@ -177,6 +177,13 @@ export async function ensureToolSkuSchema(): Promise<void> {
 
       // IMS-native Quotation duplicate retired — Launchpad sells Quotation V1 (`quotationv1`) only.
       await pool.query(`UPDATE tool_skus SET available = 0 WHERE tool_id = 'erp-quotation'`).catch(() => undefined);
+      // Keep display names as full words (not truncated labels like Quotes / Stock / HR).
+      for (const sku of DEFAULT_TOOL_SKUS) {
+        await pool.query(`UPDATE tool_skus SET name = :name WHERE tool_id = :toolId`, {
+          toolId: sku.toolId,
+          name: sku.name,
+        }).catch(() => undefined);
+      }
 
       // One-time conversion defaults: hard-lock high-ARPU tools + 14-day trial.
       // Skips rows already customized (non-default policy). Never fail SKU boot on this.

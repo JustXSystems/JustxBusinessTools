@@ -25,9 +25,9 @@ const TAB_LABELS: Record<string, string> = {
   sales: "Sales & Billing",
   pricing: "Pricing",
   inventory: "Inventory & Purchasing",
-  bom: "BOM",
+  bom: "Bill of Materials",
   enquiries: "Enquiries",
-  crm: "CRM",
+  crm: "Customer Relationship Management",
   operations: "Operations",
   reminders: "Reminders",
   team: "Team",
@@ -39,7 +39,7 @@ const TAB_LABELS: Record<string, string> = {
   data: "Data",
   org: "Organization",
   finance: "Finance",
-  hrpolicy: "HR Policy",
+  hrpolicy: "Human Resources Policy",
   connect: "Connect",
   company: "Company letterhead",
   taxonomy: "Category / For",
@@ -153,7 +153,7 @@ export function LaunchpadSettingsPage() {
                       className={`lp-settings-item${active ? " is-active" : ""}${hidden ? " is-hidden" : ""}`}
                       onClick={() => setSelectedId(p.id)}
                     >
-                      <span className="lp-settings-item-name">{p.shortName}</span>
+                      <span className="lp-settings-item-name">{p.name}</span>
                       <span className="lp-settings-item-id">{p.id}</span>
                     </button>
                   </li>
@@ -174,7 +174,7 @@ export function LaunchpadSettingsPage() {
                   <p>{selected.desc}</p>
                 </div>
                 <a className="erp-lp-link is-primary" href={withBasePath(selected.href)}>
-                  Open {selected.shortName}
+                  Open {selected.name}
                 </a>
               </div>
 

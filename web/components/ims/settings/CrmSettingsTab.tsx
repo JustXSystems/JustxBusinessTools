@@ -26,7 +26,7 @@ const CRM_SCREENS: ReadonlyArray<{ key: ScreenKey; label: string; icon: string; 
   { key: "showContacts", label: "Contacts", icon: "👤", blurb: "Buying committee people", nav: "contacts" },
   { key: "showEnquiries", label: "Enquiries", icon: "📥", blurb: "Omnichannel leads → Won", nav: "enquiries" },
   { key: "showOpportunities", label: "Opportunities", icon: "🎯", blurb: "Dealer deal stages", nav: "opportunities" },
-  { key: "showQuotations", label: "Quotations", icon: "📄", blurb: "Proposals → SO / BOM", nav: "quotations" },
+  { key: "showQuotations", label: "Quotations", icon: "📄", blurb: "Proposals → Sales Order / Bill of Materials", nav: "quotations" },
   { key: "showCustomer360", label: "Customer 360", icon: "🔭", blurb: "Party + ERP document flow", nav: "customer360" },
   { key: "showService", label: "Service", icon: "🛠️", blurb: "Customer tickets + SLA", nav: "crmService" },
   { key: "showAutomation", label: "Automation", icon: "⚙️", blurb: "Explainable rules engine", nav: "crmAutomation" },

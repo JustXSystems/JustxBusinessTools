@@ -298,7 +298,7 @@ export default function QuotationsModule() {
       <Stack className="ims-crm-skin">
         <PageHeader
           title="Quotations"
-          sub="Full Quotation Generator V1 workflow inside IMS — with live catalog stock, customer approval links, PDF/Email/WhatsApp, and 1-click conversion to Sales Orders, Invoices & BOMs."
+          sub="Full Quotation workflow inside Inventory Management System — with live catalog stock, customer approval links, PDF/Email/WhatsApp, and 1-click conversion to Sales Orders, Invoices and Bill of Materials."
         />
 
         {cfg && cfg.legacyCount > 0 ? (

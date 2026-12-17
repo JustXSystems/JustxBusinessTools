@@ -124,7 +124,7 @@ export function QuoteTaxonomyEditor({ value, disabled, onChange, hint }: Props) 
             <h3>Categories &amp; For types</h3>
             <p>
               {hint ??
-                "Add, update, hide, show, or remove options used by Quotation V1, IMS Quotes, Enquiries, and CRM Service."}
+                "Add, update, hide, show, or remove options used by Quotation, Inventory Management System Quotations, Enquiries, and Customer Relationship Management Service."}
             </p>
           </div>
           <div className="qte-stats" aria-label="Catalog summary">

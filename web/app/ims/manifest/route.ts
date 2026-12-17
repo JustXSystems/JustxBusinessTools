@@ -6,8 +6,8 @@ export function GET() {
   const start = `${base}/ims`;
 
   const body = {
-    name: "Justxsystems IMS — Dealer",
-    short_name: "Justxsystems IMS",
+    name: "Justxsystems Inventory Management System",
+    short_name: "Inventory MS",
     description:
       "Inventory, purchasing, GST sales, receivables and field ops for dealers — connected to your Justxsystems Business Tools.",
     start_url: start,

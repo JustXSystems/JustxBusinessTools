@@ -323,7 +323,7 @@ function Shell({
   const fallbackIcon = erpProduct?.icon && erpProduct.icon.startsWith("/") ? erpProduct.icon : IMS_LOGO;
   const resolvedIcon = resolveToolIconSource(iconCfg, fallbackIcon, { theme, size: "md" });
   const logoSrc = isImageIcon(resolvedIcon) ? resolveIconAssetUrl(resolvedIcon) : publicAssetUrl(fallbackIcon);
-  const productName = useToolName(toolId, erpProduct?.name ?? "Justxsystems IMS");
+  const productName = useToolName(toolId, erpProduct?.name ?? "Justxsystems Inventory Management System");
   const productTagline = useToolTagline(toolId, erpProduct?.desc ?? getToolDefinition("imsdealer")?.desc);
   useEffect(() => {
     if (mode === "standalone") document.title = productName;
@@ -631,7 +631,7 @@ function SessionGate({
 }) {
   const [state, setState] = useState<{ session: ImsSession | null; error: unknown }>({ session: null, error: null });
   const [attempt, setAttempt] = useState(0);
-  const label = getErpProduct(productId ?? "imsdealer")?.shortName ?? "IMS";
+  const label = getErpProduct(productId ?? "imsdealer")?.shortName ?? "Inventory Management System";
 
   useEffect(() => {
     let alive = true;

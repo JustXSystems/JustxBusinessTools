@@ -2,7 +2,7 @@ import { conflict } from "./host.js";
 
 export const DOC_REQUIRED_FIELD_SPEC = {
   bom: {
-    label: "BOM",
+    label: "Bill of Materials",
     fields: [
       "quotationRef",
       "projectRef",

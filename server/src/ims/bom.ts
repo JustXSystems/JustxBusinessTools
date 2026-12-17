@@ -1347,7 +1347,7 @@ export function registerBom(router: Router, deps: ImsDeps): void {
       ? await deps.host.feature(actor, "ims.bom.sample_templates").catch(() => false)
       : false;
     if (!enabled) {
-      throw forbidden("Sample BOM templates are turned off. An admin can enable them in Admin → Tools → Justxsystems IMS — Dealer → Switches.");
+      throw forbidden("Sample Bill of Materials templates are turned off. An admin can enable them in Admin → Tools → Justxsystems Inventory Management System → Switches.");
     }
     const created: BomPackage[] = [];
     await tx(deps.db, async (conn) => {

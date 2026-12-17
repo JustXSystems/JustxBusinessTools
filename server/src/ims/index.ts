@@ -68,7 +68,7 @@ export function createImsRouter({ db, host, sources = [], catalogs = [] }: Creat
       }
       if (host.enabled && !(await host.enabled(actor))) {
         res.status(403).json({
-          error: "Justxsystems IMS — Dealer isn't enabled for this organization yet. An administrator can turn it on in Admin → Tools.",
+          error: "Justxsystems Inventory Management System isn't enabled for this organization yet. An administrator can turn it on in Admin → Tools.",
           code: "IMS_NOT_ENABLED",
         });
         return;

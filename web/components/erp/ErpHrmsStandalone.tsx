@@ -14,7 +14,7 @@ export function ErpHrmsStandalone() {
   }, [router]);
   return (
     <main style={{ minHeight: "40vh", display: "grid", placeItems: "center", padding: 24 }}>
-      <p style={{ color: "var(--bos-text-muted, #64748b)" }}>Opening HRMS…</p>
+      <p style={{ color: "var(--bos-text-muted, #64748b)" }}>Opening Human Resource Management System…</p>
     </main>
   );
 }

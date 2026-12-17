@@ -25,7 +25,7 @@ import { isImageIcon } from "@/lib/tool-icons";
 
 const FAMILY_LABEL: Record<ErpProductDef["family"], string> = {
   suite: "Suite",
-  crm: "Customer",
+  crm: "Customer Relationship",
   commerce: "Commerce",
   operations: "Operations",
   people: "People",
@@ -188,7 +188,7 @@ export function ErpLaunchpad({ compact = false }: { compact?: boolean }) {
                       <span className="erp-lp-ic">
                         <ProductIcon product={product} />
                       </span>
-                      <h3 className="erp-lp-name">{product.shortName}</h3>
+                      <h3 className="erp-lp-name">{product.name}</h3>
                       <p className="erp-lp-desc">{product.desc}</p>
                     </button>
                     <div className="erp-lp-meta">
@@ -197,7 +197,7 @@ export function ErpLaunchpad({ compact = false }: { compact?: boolean }) {
                         type="button"
                         className="erp-lp-pin"
                         aria-pressed={pinned}
-                        aria-label={pinned ? `Unpin ${product.shortName}` : `Pin ${product.shortName}`}
+                        aria-label={pinned ? `Unpin ${product.name}` : `Pin ${product.name}`}
                         title={pinned ? "Unpin" : "Pin to top"}
                         onClick={() => togglePin(product.id)}
                       >

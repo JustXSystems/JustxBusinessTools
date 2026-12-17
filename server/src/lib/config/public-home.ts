@@ -635,8 +635,8 @@ export const DEFAULT_PUBLIC_HOME: PublicHomeConfig = {
         toolCard({
           id: "t-quote",
           toolId: "quotationv1",
-          name: "Quotation Generator",
-          description: "Category-based quotes with GST, PDF delivery, and customer approval links.",
+          name: "Quotation",
+          description: "Category-based quotations with GST, PDF delivery, and customer approval links.",
           icon: "📑",
           features: ["GST-ready line items", "Branded PDF", "Approval workflow"],
           href: "/register",
@@ -645,7 +645,7 @@ export const DEFAULT_PUBLIC_HOME: PublicHomeConfig = {
         toolCard({
           id: "t-ims",
           toolId: "imsdealer",
-          name: "Justxsystems IMS — Dealer",
+          name: "Justxsystems Inventory Management System",
           description: "Inventory, purchasing, GST sales, receivables, and field ops in one system.",
           icon: "📦",
           features: ["Stock in / out", "Purchase orders", "Field map & onsite"],
@@ -655,8 +655,8 @@ export const DEFAULT_PUBLIC_HOME: PublicHomeConfig = {
         toolCard({
           id: "t-bos",
           toolId: "bos",
-          name: "Justxsystems BOS",
-          description: "Finance, GST invoicing, HR and projects — synced with your business tools.",
+          name: "Justxsystems Business Operating System",
+          description: "Finance, GST invoicing, human resources and projects — synced with your business tools.",
           icon: "🏢",
           features: ["Invoicing", "HR samples", "Operating system UI"],
           href: "/register",

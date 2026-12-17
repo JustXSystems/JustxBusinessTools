@@ -6,9 +6,9 @@ const SYS = ["dashboard", "settings", "helpdesk", "more"] as const;
 export const ERP_PRODUCTS: ReadonlyArray<ErpProductDef> = [
   {
     id: "imsdealer",
-    name: "Justxsystems IMS",
-    shortName: "IMS",
-    desc: "Full dealer ERP suite — inventory, purchasing, CRM, BOM, sales and field ops",
+    name: "Justxsystems Inventory Management System",
+    shortName: "Inventory Management System",
+    desc: "Full dealer ERP suite — inventory, purchasing, customer relationship, bill of materials, sales and field ops",
     icon: "/icons/IMS/justx-invoice-icon.svg",
     family: "suite",
     href: "/ims",
@@ -20,9 +20,9 @@ export const ERP_PRODUCTS: ReadonlyArray<ErpProductDef> = [
   },
   {
     id: "bos",
-    name: "Justxsystems BOS",
-    shortName: "BOS",
-    desc: "Business Operating System — finance, GST invoicing, HR and projects",
+    name: "Justxsystems Business Operating System",
+    shortName: "Business Operating System",
+    desc: "Business Operating System — finance, GST invoicing, human resources and projects",
     icon: "/icons/BOS/png/app-light/bos-app-light-128.png",
     family: "suite",
     href: "/bos",
@@ -34,8 +34,8 @@ export const ERP_PRODUCTS: ReadonlyArray<ErpProductDef> = [
   },
   {
     id: "erp-crm",
-    name: "CRM",
-    shortName: "CRM",
+    name: "Customer Relationship Management",
+    shortName: "Customer Relationship Management",
     desc: "Accounts, contacts, enquiries, opportunities, service and revenue command",
     icon: "🏢",
     family: "crm",
@@ -65,9 +65,9 @@ export const ERP_PRODUCTS: ReadonlyArray<ErpProductDef> = [
   },
   {
     id: "quotationv1",
-    name: "Quotation Generator V1",
-    shortName: "Quotes",
-    desc: "Category-based quotes with GST, PDF & approval — same Quotation V1 on SaaS and On-Prem Launchpad",
+    name: "Quotation",
+    shortName: "Quotation",
+    desc: "Category-based quotations with GST, PDF and approval — Quotation V1 on SaaS and On-Prem Launchpad",
     icon: "📑",
     family: "commerce",
     href: "/quotation",
@@ -83,8 +83,8 @@ export const ERP_PRODUCTS: ReadonlyArray<ErpProductDef> = [
   {
     id: "erp-bom",
     name: "Bill of Materials",
-    shortName: "BOM",
-    desc: "Customer BOMs, packages, rate cards, delivery challans and returns",
+    shortName: "Bill of Materials",
+    desc: "Customer bill of materials, packages, rate cards, delivery challans and returns",
     icon: "☰",
     family: "commerce",
     href: "/bom",
@@ -102,7 +102,7 @@ export const ERP_PRODUCTS: ReadonlyArray<ErpProductDef> = [
   {
     id: "erp-inventory",
     name: "Inventory",
-    shortName: "Stock",
+    shortName: "Inventory",
     desc: "Stock in/out, full stock, checks, restock, items master and QR scan",
     icon: "▦",
     family: "operations",
@@ -121,7 +121,7 @@ export const ERP_PRODUCTS: ReadonlyArray<ErpProductDef> = [
   {
     id: "erp-purchasing",
     name: "Purchasing",
-    shortName: "Purchase",
+    shortName: "Purchasing",
     desc: "Suppliers, purchase orders and approvals",
     icon: "🛒",
     family: "commerce",
@@ -140,7 +140,7 @@ export const ERP_PRODUCTS: ReadonlyArray<ErpProductDef> = [
   {
     id: "erp-sales",
     name: "Sales & Billing",
-    shortName: "Sales",
+    shortName: "Sales & Billing",
     desc: "Sales orders, GST invoices, receivables, payables, ledger and daily closing",
     icon: "🧾",
     family: "finance",
@@ -159,7 +159,7 @@ export const ERP_PRODUCTS: ReadonlyArray<ErpProductDef> = [
   {
     id: "erp-field",
     name: "Field Operations",
-    shortName: "Field",
+    shortName: "Field Operations",
     desc: "Onsite check-ins, live location, damage returns and QR stock scan",
     icon: "🧭",
     family: "operations",
@@ -177,8 +177,8 @@ export const ERP_PRODUCTS: ReadonlyArray<ErpProductDef> = [
   },
   {
     id: "erp-hrms",
-    name: "HRMS",
-    shortName: "HR",
+    name: "Human Resource Management System",
+    shortName: "Human Resource Management System",
     desc: "Employees, leave, attendance, org chart and HR policy",
     icon: "👤",
     family: "people",
@@ -221,7 +221,7 @@ export const ERP_SUITE_PRODUCT_IDS: ReadonlySet<string> = new Set(
 export function erpProductsByFamily(): Array<{ family: ErpProductDef["family"]; label: string; products: ErpProductDef[] }> {
   const labels: Record<ErpProductDef["family"], string> = {
     suite: "Suites",
-    crm: "Customer",
+    crm: "Customer Relationship",
     commerce: "Commerce",
     operations: "Operations",
     people: "People",

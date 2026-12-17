@@ -21,7 +21,7 @@ export function QuoteTaxonomySettingsCard({ draft, set, readOnly }: TabProps) {
   return (
     <SectionCard
       title="Quotation categories & For types"
-      desc="Full catalog: add, update, hide/show, remove, and link For under each Category. Same data as Business Profile → Quotations — drives Quotation V1, IMS Quotes, Enquiries, and CRM Service."
+      desc="Full catalog: add, update, hide/show, remove, and link For under each Category. Same data as Business Profile → Quotations — drives Quotation, Inventory Management System Quotations, Enquiries, and Customer Relationship Management Service."
     >
       <QuoteTaxonomyEditor
         value={taxonomy}

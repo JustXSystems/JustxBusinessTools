@@ -233,7 +233,7 @@ function Shell({ session: initial, mode, onSignOut }: { session: BosSession; mod
   ];
 
   const actorName = session.actor.name ?? session.actor.email ?? "You";
-  const productName = useToolName("bos", "Justxsystems BOS");
+  const productName = useToolName("bos", "Justxsystems Business Operating System");
   const productTagline = useToolTagline("bos", getToolDefinition("bos")?.desc);
 
   return (
@@ -285,7 +285,7 @@ function Shell({ session: initial, mode, onSignOut }: { session: BosSession; mod
         </div>
 
         <Footnote>
-          Justxsystems BOS™ (Business Operating System) · Designed &amp; Developed by{" "}
+          Justxsystems Business Operating System™ · Designed &amp; Developed by{" "}
           <a href="https://justxsystems.com/" target="_blank" rel="noopener noreferrer">
             Justxsystems
           </a>{" "}
@@ -324,7 +324,7 @@ function SessionGate({ mode, onSignOut }: { mode: BosAppMode; onSignOut?: () => 
           <ErrorBlock error={state.error} onRetry={() => setAttempt((a) => a + 1)} />
         )
       ) : (
-        <div aria-busy="true" aria-label="Loading Justxsystems BOS" className="bos-stack" style={{ "--bos-gap": "14px" } as CSSProperties}>
+        <div aria-busy="true" aria-label="Loading Justxsystems Business Operating System" className="bos-stack" style={{ "--bos-gap": "14px" } as CSSProperties}>
           <Skeleton width="38%" height={14} />
           <Skeleton height={44} />
           <Skeleton height={220} />

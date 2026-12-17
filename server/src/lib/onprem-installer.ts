@@ -310,7 +310,7 @@ export async function generateInstallerKitToken(input: {
 
   if (!elig.eligible && !input.allowUnverifiedAdmin) {
     throw Object.assign(
-      new Error("Subscribe to Justxsystems IMS, BOS, or Both before downloading the ERP Installation Kit."),
+      new Error("Subscribe to Justxsystems Inventory Management System, Business Operating System, or Both before downloading the ERP Installation Kit."),
       { status: 403, code: "SUBSCRIPTION_REQUIRED" },
     );
   }

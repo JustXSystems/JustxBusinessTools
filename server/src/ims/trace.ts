@@ -434,7 +434,7 @@ export type BomTraceFacts = {
 export function bomTrace(f: BomTraceFacts): Omit<Trace, "events"> {
   const steps: TraceStep[] = [
     {
-      label: "BOM",
+      label: "Bill of Materials",
       title: f.no,
       detail: `${f.date} · ${inr(f.total)} · ${f.customer} · rev ${f.revision}`,
       state: f.status === "cancelled" ? "na" : f.status === "confirmed" ? "ok" : "warn",

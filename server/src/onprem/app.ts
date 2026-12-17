@@ -2423,11 +2423,11 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
         tagline: "On-Premise Enterprise ERP",
         productName:
           activeProduct === "bos"
-            ? "BOS"
+            ? "Business Operating System"
             : activeProduct === "suite"
-              ? "IMS + BOS Suite"
+              ? "Inventory Management System + Business Operating System Suite"
               : activeProduct === "ims"
-                ? "IMS"
+                ? "Inventory Management System"
                 : "Justxsystems ERP",
       },
       poweredBy: {
@@ -2479,11 +2479,11 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
         legalName: orgName,
         productName:
           activeProduct === "bos"
-            ? "BOS"
+            ? "Business Operating System"
             : activeProduct === "suite"
-              ? "IMS + BOS Suite"
+              ? "Inventory Management System + Business Operating System Suite"
               : activeProduct === "ims"
-                ? "IMS"
+                ? "Inventory Management System"
                 : "Justxsystems ERP",
         poweredBy: "Powered by Justxsystems",
       },
@@ -2975,7 +2975,7 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
       if (!ids.includes("quotationv1")) {
         res.status(403).json({
           code: "TOOL_NOT_LICENSED",
-          error: "Quotation Generator V1 is not licensed for this On-Premise installation. Purchase an On-Prem Quotation licence in JBT.",
+          error: "Quotation is not licensed for this On-Premise installation. Purchase an On-Prem Quotation licence in JBT.",
         });
         return;
       }
