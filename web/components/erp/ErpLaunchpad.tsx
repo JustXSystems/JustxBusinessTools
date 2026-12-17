@@ -17,7 +17,11 @@ import {
   type ErpLaunchpadPrefs,
   type ErpProductDef,
 } from "@/lib/erp-products";
-import { isToolEntitled } from "@/lib/dynamic-tools";
+import {
+  catalogAlwaysOnHomeToolIds,
+  isHomeToolAllowed,
+  isToolEntitled,
+} from "@/lib/dynamic-tools";
 import { isOnPremDeployment } from "@/lib/deployment-mode";
 import { openStandaloneAppWindow, resolveToolLaunch } from "@/lib/tool-launch";
 import { withBasePath } from "@/lib/base-path";
@@ -45,8 +49,16 @@ function ProductIcon({ product }: { product: ErpProductDef }) {
 /**
  * ERP product launchpad — primary home surface for sellable suites, modular ERP tools,
  * and any other licensed JBT tools (SaaS catalog or On-Prem lease / feature flags).
+ * Visibility follows Business Profile → My Tools on Home (`homeToolIds`).
  */
-export function ErpLaunchpad({ compact = false }: { compact?: boolean }) {
+export function ErpLaunchpad({
+  compact = false,
+  homeToolIds = null,
+}: {
+  compact?: boolean;
+  /** Profile allowlist; null = legacy show-all. Always-on opt-in (Live Placement) still appear. */
+  homeToolIds?: string[] | null;
+}) {
   const { user } = useAuth();
   const { config } = usePlatformConfig();
   const subscriptionCtx = useOptionalSubscriptionContext();
@@ -54,6 +66,7 @@ export function ErpLaunchpad({ compact = false }: { compact?: boolean }) {
   const configLicensed = useMemo(() => new Set(config?.licensedToolIds ?? []), [config?.licensedToolIds]);
   const onPrem = isOnPremDeployment() || user?.deploymentMode === "onprem";
   const [prefs, setPrefs] = useState<ErpLaunchpadPrefs>(() => readErpLaunchpadPrefs());
+  const alwaysOnHome = useMemo(() => catalogAlwaysOnHomeToolIds(catalog), [catalog]);
 
   const isLicensed = useCallback(
     (toolId: string) => {
@@ -69,6 +82,7 @@ export function ErpLaunchpad({ compact = false }: { compact?: boolean }) {
   const available = useMemo(() => {
     return ERP_PRODUCTS.filter((p) => {
       if (!isLicensed(p.id)) return false;
+      if (!isHomeToolAllowed(p.id, homeToolIds, alwaysOnHome)) return false;
       // On-Prem: lease/catalog from appliance is enough (no SaaS Placement gate).
       if (onPrem) return true;
       const row = catalog.find((c) => c.id === p.id);
@@ -76,11 +90,11 @@ export function ErpLaunchpad({ compact = false }: { compact?: boolean }) {
       if (!row && p.optIn) return false;
       return true;
     });
-  }, [catalog, isLicensed, onPrem]);
+  }, [alwaysOnHome, catalog, homeToolIds, isLicensed, onPrem]);
 
   const products = useMemo(() => orderErpProductsForLaunchpad(available, prefs), [available, prefs]);
 
-  /** Non-ERP JBT tools that appear on the same launchpad when licensed (SaaS or On-Prem feature flags). */
+  /** Non-ERP JBT tools that appear on the same launchpad when licensed and selected for Home. */
   const jbtTools = useMemo(() => {
     const ids = new Set<string>([...configLicensed]);
     for (const row of catalog) {
@@ -89,6 +103,7 @@ export function ErpLaunchpad({ compact = false }: { compact?: boolean }) {
     const out: ToolDefinition[] = [];
     for (const id of ids) {
       if (isErpProductId(id)) continue;
+      if (!isHomeToolAllowed(id, homeToolIds, alwaysOnHome)) continue;
       if (!isLicensed(id) && !onPrem) continue;
       if (onPrem && !configLicensed.has(id) && !isLicensed(id)) continue;
       const def = getToolDefinition(id);
@@ -101,7 +116,7 @@ export function ErpLaunchpad({ compact = false }: { compact?: boolean }) {
       out.push(def);
     }
     return out.sort((a, b) => a.name.localeCompare(b.name));
-  }, [catalog, configLicensed, isLicensed, onPrem]);
+  }, [alwaysOnHome, catalog, configLicensed, homeToolIds, isLicensed, onPrem]);
 
   const persist = useCallback((next: ErpLaunchpadPrefs) => {
     setPrefs(writeErpLaunchpadPrefs(next));
@@ -143,13 +158,15 @@ export function ErpLaunchpad({ compact = false }: { compact?: boolean }) {
           </h2>
           {!compact ? (
             <p className="erp-lp-sub">
-              Start any licensed product or JBT tool from here — suites, modular ERP apps, and utilities share one
-              integration point. Configure each in Launchpad Settings.
+              Tools you chose under Business Profile → My Tools on Home. Pin and reorder in Launchpad Settings.
             </p>
           ) : null}
         </div>
         <div className="erp-lp-actions">
-          <Link href="/launchpad/settings" className="erp-lp-link is-primary">
+          <Link href="/profile?tab=tools" className="erp-lp-link is-primary">
+            My Tools on Home
+          </Link>
+          <Link href="/launchpad/settings" className="erp-lp-link">
             Launchpad Settings
           </Link>
           {!onPrem ? (
@@ -162,7 +179,18 @@ export function ErpLaunchpad({ compact = false }: { compact?: boolean }) {
 
       {products.length === 0 && jbtTools.length === 0 ? (
         <div className="erp-lp-empty">
-          {onPrem ? (
+          {homeToolIds != null && homeToolIds.length === 0 && alwaysOnHome.size === 0 ? (
+            <>
+              No tools selected for Home yet. Choose them in{" "}
+              <Link href="/profile?tab=tools">Business Profile → My Tools on Home</Link>.
+            </>
+          ) : homeToolIds != null && alwaysOnHome.size === 0 ? (
+            <>
+              None of your My Tools selections are available on Launchpad yet. Update{" "}
+              <Link href="/profile?tab=tools">My Tools on Home</Link>, or license tools in{" "}
+              <Link href="/subscription">Tool Market</Link>.
+            </>
+          ) : onPrem ? (
             <>No licensed tools on this appliance yet. Activate an IMS, BOS, or Suite lease, or ask IT Admin to enable tools.</>
           ) : (
             <>

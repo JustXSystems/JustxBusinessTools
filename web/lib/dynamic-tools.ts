@@ -246,6 +246,31 @@ export function filterHomeToolsBySelection(
   return tools.filter((t) => allow.has(t.id));
 }
 
+/**
+ * Whether a tool may appear on Home / Launchpad for this profile.
+ * `null`/`undefined` homeToolIds = legacy show-all; always-on opt-in IDs bypass the allowlist.
+ */
+export function isHomeToolAllowed(
+  toolId: string,
+  homeToolIds: string[] | null | undefined,
+  alwaysOnIds?: ReadonlySet<string> | null,
+): boolean {
+  if (homeToolIds == null) return true;
+  if (alwaysOnIds?.has(toolId)) return true;
+  return homeToolIds.includes(toolId);
+}
+
+/** Opt-in tools marked Live in Placement — always on Home (see HomeToolPicker). */
+export function catalogAlwaysOnHomeToolIds(
+  catalog: Array<{ id: string; available: boolean }> | null | undefined,
+): Set<string> {
+  const ids = new Set<string>();
+  for (const row of catalog ?? []) {
+    if (row.available === true && OPT_IN_TOOL_IDS.has(row.id)) ids.add(row.id);
+  }
+  return ids;
+}
+
 /** Hide tools marked unavailable in the org catalog (Admin → Tools → Placement). */
 export function filterHomeToolsByCatalog(
   tools: ToolDefinition[],

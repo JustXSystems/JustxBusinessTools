@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { getToolDefinition, toolsByCategory } from "@/config/tools.config";
 import {
+  catalogAlwaysOnHomeToolIds,
   catalogEnabledOptInTools,
   filterHomeToolsByCatalog,
   filterHomeToolsByLicense,
   filterHomeToolsByPersonalAccount,
   filterHomeToolsBySelection,
+  isHomeToolAllowed,
   isPersonalUsageTool,
   isToolEntitled,
   mergedHomeTools,
@@ -51,6 +53,33 @@ describe("opt-in tools", () => {
     expect(getToolDefinition("gmap2mappls")?.showOnHome).toBe(true);
     expect(getToolDefinition("gmap2mappls")?.subscriptionExempt).toBe(false);
     expect(homeIds([], null)).toContain("gmap2mappls");
+  });
+});
+
+describe("isHomeToolAllowed / Launchpad My Tools", () => {
+  it("treats null selection as legacy show-all", () => {
+    expect(isHomeToolAllowed("gstcalc", null)).toBe(true);
+    expect(isHomeToolAllowed("imsdealer", undefined)).toBe(true);
+  });
+
+  it("honors the profile allowlist", () => {
+    expect(isHomeToolAllowed("gstcalc", ["gstcalc", "invoice"])).toBe(true);
+    expect(isHomeToolAllowed("qrgenerator", ["gstcalc", "invoice"])).toBe(false);
+    expect(isHomeToolAllowed("gstcalc", [])).toBe(false);
+  });
+
+  it("lets Live opt-in tools bypass the allowlist", () => {
+    const alwaysOn = catalogAlwaysOnHomeToolIds([
+      { id: "imsdealer", available: true },
+      { id: "bos", available: false },
+      { id: "invoice", available: true },
+    ]);
+    expect(alwaysOn.has("imsdealer")).toBe(true);
+    expect(alwaysOn.has("bos")).toBe(false);
+    expect(alwaysOn.has("invoice")).toBe(false);
+    expect(isHomeToolAllowed("imsdealer", ["gstcalc"], alwaysOn)).toBe(true);
+    expect(isHomeToolAllowed("bos", ["gstcalc"], alwaysOn)).toBe(false);
+    expect(isHomeToolAllowed("gstcalc", ["gstcalc"], alwaysOn)).toBe(true);
   });
 });
 

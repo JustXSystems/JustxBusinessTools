@@ -1,19 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Badge, BosRoot, Button, Footnote } from "@/components/bos";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { usePlatformBranding } from "@/components/branding/BrandingProvider";
 import { useNavLauncher } from "@/components/config/ConfigProvider";
 import { ErpLaunchpad } from "@/components/erp/ErpLaunchpad";
+import { fetchProfile } from "@/lib/api";
 import { publicAssetUrl } from "@/lib/base-path";
 import { resolveEffectiveOnPremProduct } from "@/lib/deployment-mode";
 
 /**
  * Landing page at `/` when running in On-Premise mode (`NEXT_PUBLIC_DEPLOYMENT_MODE=onprem`).
- * ERP Launchpad is the start point for every licensed product / JBT tool on the appliance.
+ * ERP Launchpad is the start point for tools chosen under My Tools on Home.
  */
 export function OnPremSuiteHome() {
   const { user, loading, logout } = useAuth();
@@ -23,12 +24,27 @@ export function OnPremSuiteHome() {
   const logoSrc = companyLogo ? publicAssetUrl(companyLogo) : branding.logoUrl;
   const runtimeProduct = user?.license?.product ?? user?.product ?? null;
   const product = resolveEffectiveOnPremProduct(runtimeProduct);
+  const [homeToolIds, setHomeToolIds] = useState<string[] | null>(null);
+
+  const loadHomeTools = useCallback(async () => {
+    if (!user) return;
+    try {
+      const p = await fetchProfile();
+      setHomeToolIds(p.homeToolIds ?? null);
+    } catch {
+      // Keep null (legacy show-all) if profile is unavailable.
+    }
+  }, [user]);
 
   useEffect(() => {
     if (!loading && !user) {
       router.replace("/login");
     }
   }, [loading, user, router]);
+
+  useEffect(() => {
+    void loadHomeTools();
+  }, [loadHomeTools]);
 
   if (loading || !user) {
     return (
@@ -92,9 +108,11 @@ export function OnPremSuiteHome() {
           </div>
         </div>
 
-        <ErpLaunchpad />
+        <ErpLaunchpad homeToolIds={homeToolIds} />
 
-        <Footnote>Justxsystems On-Premise ERP · Launchpad is the start point for every licensed tool · Powered by Justxsystems</Footnote>
+        <Footnote>
+          Justxsystems On-Premise ERP · Launchpad shows My Tools on Home · Powered by Justxsystems
+        </Footnote>
       </main>
     </BosRoot>
   );

@@ -187,7 +187,7 @@ export function HomeDashboard() {
 
       <SubscriptionStatusStrip />
 
-      {!isSearching ? <ErpLaunchpad /> : null}
+      {!isSearching ? <ErpLaunchpad homeToolIds={homeToolIds} /> : null}
 
       {isSearching ? (
         <>
