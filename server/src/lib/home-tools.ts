@@ -85,7 +85,18 @@ export type OrgCatalogTool = {
   openStandalone: boolean;
 };
 
-const STANDALONE_DEFAULT_TOOLS = new Set(["bos", "imsdealer"]);
+const STANDALONE_DEFAULT_TOOLS = new Set([
+  "bos",
+  "imsdealer",
+  "erp-crm",
+  "erp-quotation",
+  "erp-bom",
+  "erp-inventory",
+  "erp-purchasing",
+  "erp-sales",
+  "erp-field",
+  "erp-hrms",
+]);
 
 let openStandaloneReady: Promise<void> | null = null;
 
@@ -98,7 +109,11 @@ export async function ensureOpenStandaloneColumn(): Promise<void> {
           `ALTER TABLE tool_catalog ADD COLUMN open_standalone TINYINT(1) NOT NULL DEFAULT 0 AFTER available`,
         );
         await pool.query(
-          `UPDATE tool_catalog SET open_standalone = 1 WHERE tool_id IN ('bos', 'imsdealer')`,
+          `UPDATE tool_catalog SET open_standalone = 1 WHERE tool_id IN (
+            'bos', 'imsdealer',
+            'erp-crm', 'erp-quotation', 'erp-bom', 'erp-inventory',
+            'erp-purchasing', 'erp-sales', 'erp-field', 'erp-hrms'
+          )`,
         );
       } catch (err) {
         const e = err as { code?: string; errno?: number };

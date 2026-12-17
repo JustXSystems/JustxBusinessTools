@@ -1,3 +1,5 @@
+import { ERP_PRODUCTS } from "@/lib/erp-products";
+
 /**
  * Tools that ship a full-screen app (no JBT sidebar / header).
  * Home + admin launch settings decide whether these open standalone or stay embedded in `/tools/*`.
@@ -6,6 +8,7 @@ export const STANDALONE_APP_BY_TOOL: Readonly<Record<string, string>> = {
   bos: "/bos",
   imsdealer: "/ims",
   gmap2mappls: "/googlemaps2mappls",
+  ...Object.fromEntries(ERP_PRODUCTS.filter((p) => p.id !== "bos" && p.id !== "imsdealer").map((p) => [p.id, p.href])),
 };
 
 /** Always launch as an independent app window (admin embed override ignored). */
@@ -16,6 +19,12 @@ export const STANDALONE_APP_WINDOW_FEATURES: Readonly<Record<string, string>> = 
   gmap2mappls: "popup=yes,width=440,height=860,menubar=no,toolbar=no,location=yes,status=no,resizable=yes,scrollbars=yes",
   bos: "popup=yes,width=1280,height=900,menubar=no,toolbar=no,location=yes,status=no,resizable=yes,scrollbars=yes",
   imsdealer: "popup=yes,width=1280,height=900,menubar=no,toolbar=no,location=yes,status=no,resizable=yes,scrollbars=yes",
+  ...Object.fromEntries(
+    ERP_PRODUCTS.filter((p) => p.id !== "bos" && p.id !== "imsdealer").map((p) => [
+      p.id,
+      "popup=yes,width=1280,height=900,menubar=no,toolbar=no,location=yes,status=no,resizable=yes,scrollbars=yes",
+    ]),
+  ),
 };
 
 export type ToolLaunchMode = "standalone" | "embedded";

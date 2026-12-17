@@ -1,18 +1,36 @@
 import type { ErpEditions, ToolCatalogSku } from "@/lib/types/subscription";
+import { ERP_PRODUCT_IDS, ERP_SUITE_PRODUCT_IDS, getErpProduct } from "@/lib/erp-products";
 
 export type ErpDeploymentMode = "saas" | "onprem" | "both";
 
+/** Suite SKUs (IMS / BOS) that unlock installation kit + hybrid editions. */
 export const ERP_SAAS_TOOL_IDS = ["imsdealer", "bos"] as const;
+
+/** Every sellable ERP launchpad product (suites + modular tools). */
+export const ERP_LAUNCHPAD_TOOL_IDS = ERP_PRODUCT_IDS;
+
 export const ERP_DEPLOYMENT_STORAGE_KEY = "jbt.erp.deploymentMode.v1";
 
 export function isErpSaasToolId(toolId: string): boolean {
   return (ERP_SAAS_TOOL_IDS as readonly string[]).includes(toolId);
 }
 
+export function isErpLaunchpadToolId(toolId: string): boolean {
+  return (ERP_LAUNCHPAD_TOOL_IDS as readonly string[]).includes(toolId);
+}
+
 export function erpProductFromToolId(toolId: string): "ims" | "bos" | null {
   if (toolId === "imsdealer" || toolId === "ims") return "ims";
   if (toolId === "bos") return "bos";
+  const p = getErpProduct(toolId);
+  if (!p) return null;
+  if (p.runtime.kind === "ims") return "ims";
+  if (p.runtime.kind === "bos") return "bos";
   return null;
+}
+
+export function isErpSuiteToolId(toolId: string): boolean {
+  return ERP_SUITE_PRODUCT_IDS.has(toolId);
 }
 
 export function erpDeploymentCopy(mode: ErpDeploymentMode): { title: string; blurb: string } {

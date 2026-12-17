@@ -1,0 +1,210 @@
+/* ERP Launchpad — product grid on JBT home */
+
+.erp-lp {
+  margin: 0 0 28px;
+}
+
+.erp-lp-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.erp-lp-kicker {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--bos-text-faint, #94a3b8);
+}
+
+.erp-lp-title {
+  margin: 4px 0 0;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: var(--bos-text, #0f172a);
+}
+
+.erp-lp-sub {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--bos-text-muted, #64748b);
+  max-width: 42rem;
+}
+
+.erp-lp-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.erp-lp-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+  color: var(--bos-text, #0f172a);
+  background: var(--bos-surface, #fff);
+  border: 1px solid var(--bos-border, rgba(148, 163, 184, 0.35));
+  transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+
+.erp-lp-link:hover {
+  border-color: color-mix(in srgb, var(--bos-blue, #2563eb) 45%, transparent);
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.06);
+  transform: translateY(-1px);
+}
+
+.erp-lp-link.is-primary {
+  background: color-mix(in srgb, var(--bos-blue, #2563eb) 12%, var(--bos-surface, #fff));
+  border-color: color-mix(in srgb, var(--bos-blue, #2563eb) 35%, transparent);
+  color: var(--bos-blue-600, #1d4ed8);
+}
+
+.erp-lp-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.erp-lp-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 148px;
+  padding: 16px;
+  border-radius: 16px;
+  background:
+    linear-gradient(145deg, color-mix(in srgb, var(--erp-tone, #2563eb) 8%, transparent), transparent 55%),
+    var(--bos-surface, #fff);
+  border: 1px solid var(--bos-border-soft, rgba(148, 163, 184, 0.28));
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.6) inset, 0 8px 24px rgba(15, 23, 42, 0.04);
+  transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
+}
+
+.erp-lp-tile:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.08);
+  border-color: color-mix(in srgb, var(--erp-tone, #2563eb) 40%, transparent);
+}
+
+.erp-lp-tile[data-tone="emerald"] { --erp-tone: #059669; }
+.erp-lp-tile[data-tone="blue"] { --erp-tone: #2563eb; }
+.erp-lp-tile[data-tone="cyan"] { --erp-tone: #0891b2; }
+.erp-lp-tile[data-tone="amber"] { --erp-tone: #d97706; }
+.erp-lp-tile[data-tone="lavender"] { --erp-tone: #7c3aed; }
+.erp-lp-tile[data-tone="rose"] { --erp-tone: #e11d48; }
+.erp-lp-tile[data-tone="slate"] { --erp-tone: #475569; }
+.erp-lp-tile[data-tone="indigo"] { --erp-tone: #4f46e5; }
+
+.erp-lp-open {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+  width: 100%;
+}
+
+.erp-lp-ic {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  font-size: 22px;
+  background: color-mix(in srgb, var(--erp-tone, #2563eb) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--erp-tone, #2563eb) 22%, transparent);
+  overflow: hidden;
+}
+
+.erp-lp-ic img {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+}
+
+.erp-lp-name {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.erp-lp-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--bos-text-muted, #64748b);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.erp-lp-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.erp-lp-family {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--erp-tone, #2563eb) 85%, #0f172a);
+}
+
+.erp-lp-pin {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  font-size: 16px;
+  line-height: 1;
+  padding: 4px;
+  color: var(--bos-text-faint, #94a3b8);
+}
+
+.erp-lp-pin[aria-pressed="true"] {
+  color: #ca8a04;
+}
+
+.erp-lp-empty {
+  padding: 28px 20px;
+  border-radius: 16px;
+  border: 1px dashed var(--bos-border, rgba(148, 163, 184, 0.4));
+  text-align: center;
+  color: var(--bos-text-muted, #64748b);
+  font-size: 13px;
+}
+
+.erp-lp-empty a {
+  color: var(--bos-blue-600, #1d4ed8);
+  font-weight: 600;
+}
+
+@media (max-width: 640px) {
+  .erp-lp-title { font-size: 18px; }
+  .erp-lp-grid { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .erp-lp-tile { min-height: 132px; padding: 12px; }
+}

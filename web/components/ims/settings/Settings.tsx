@@ -1,7 +1,7 @@
 "use client";
 
 import "./settings.css";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Alert, Button, useToast } from "@/components/bos";
 import { FooterClockSettingsCard } from "@/components/layout/FooterClockSettingsCard";
 import { NavLauncherSettingsCard } from "@/components/layout/NavLauncherSettingsCard";
@@ -361,19 +361,35 @@ function validate(d: ImsSettings): SettingsErrors {
 }
 
 export function SettingsModule() {
-  const { takeIntent } = useIms();
+  const { takeIntent, settingsTabs } = useIms();
   const [intent] = useState(() => takeIntent("settings"));
   const state = useImsData(() => settingsApi.meta(), []);
-  const initialTab = TABS.some((t) => t.value === intent) ? (intent as Tab) : "business";
+  const allowedTabs = useMemo(() => {
+    if (!settingsTabs || settingsTabs.length === 0) return TABS;
+    const allow = new Set(settingsTabs);
+    const filtered = TABS.filter((t) => allow.has(t.value));
+    return filtered.length > 0 ? filtered : TABS;
+  }, [settingsTabs]);
+  const initialTab = allowedTabs.some((t) => t.value === intent)
+    ? (intent as Tab)
+    : allowedTabs[0]?.value ?? "business";
 
   return (
     <Loaded state={state} rows={5}>
-      {(meta) => <SettingsEditor meta={meta} initialTab={initialTab} />}
+      {(meta) => <SettingsEditor meta={meta} initialTab={initialTab} tabs={allowedTabs} />}
     </Loaded>
   );
 }
 
-function SettingsEditor({ meta, initialTab }: { meta: ImsSettingsMeta; initialTab: Tab }) {
+function SettingsEditor({
+  meta,
+  initialTab,
+  tabs,
+}: {
+  meta: ImsSettingsMeta;
+  initialTab: Tab;
+  tabs: ReadonlyArray<{ value: Tab; label: string; group: string }>;
+}) {
   const { session, can, setSettings } = useIms();
   const { run, busy } = useImsAction();
   const { show } = useToast();
@@ -426,7 +442,7 @@ function SettingsEditor({ meta, initialTab }: { meta: ImsSettingsMeta; initialTa
         </Alert>
       ) : null}
 
-      <SettingsTabRail<Tab> value={tab} onChange={setTab} label="Settings sections" options={TABS} />
+      <SettingsTabRail<Tab> value={tab} onChange={setTab} label="Settings sections" options={tabs} />
 
       <div>
         {tab === "business" ? (

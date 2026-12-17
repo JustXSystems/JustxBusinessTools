@@ -40,10 +40,18 @@ import { initialsOf, timeAgo } from "@/lib/ims/format";
 import { rememberModule } from "@/lib/ims/recent";
 import { PageAskAi } from "./AskAi";
 import { ErrorBlock, ImsAppProvider, LoadingBlock, type ImsAppContextValue, type ImsAppMode } from "./core";
+import { getErpProduct, imsModulesForProduct } from "@/lib/erp-products";
 import { isChunkLoadError, MODULE_KEYS, moduleDef, visibleModules } from "./modules";
 
 export const IMS_LOGO = "/icons/IMS/justx-invoice-icon.svg";
 const NAV_COLLAPSE_KEY = "ims.nav.collapsed";
+
+export type ImsAppProps = {
+  mode: ImsAppMode;
+  onSignOut?: () => void;
+  /** ERP launchpad product id — scopes nav modules for modular SKUs (CRM, BOM, …). */
+  productId?: string;
+};
 
 function readNavCollapsed(): boolean {
   try {
@@ -297,18 +305,42 @@ function MobileNav({ available, active, onSelect }: { available: ReadonlySet<Ims
   );
 }
 
-function Shell({ session: initial, mode, onSignOut }: { session: ImsSession; mode: ImsAppMode; onSignOut?: () => void }) {
+function Shell({
+  session: initial,
+  mode,
+  onSignOut,
+  productId = "imsdealer",
+}: {
+  session: ImsSession;
+  mode: ImsAppMode;
+  onSignOut?: () => void;
+  productId?: string;
+}) {
   const { theme, setTheme, toggleTheme } = useBosTheme();
-  const iconCfg = useToolIconConfig("imsdealer");
-  const resolvedIcon = resolveToolIconSource(iconCfg, IMS_LOGO, { theme, size: "md" });
-  const logoSrc = isImageIcon(resolvedIcon) ? resolveIconAssetUrl(resolvedIcon) : publicAssetUrl(IMS_LOGO);
-  const productName = useToolName("imsdealer", "Justxsystems IMS");
-  const productTagline = useToolTagline("imsdealer", getToolDefinition("imsdealer")?.desc);
+  const erpProduct = getErpProduct(productId);
+  const toolId = productId;
+  const iconCfg = useToolIconConfig(toolId);
+  const fallbackIcon = erpProduct?.icon && erpProduct.icon.startsWith("/") ? erpProduct.icon : IMS_LOGO;
+  const resolvedIcon = resolveToolIconSource(iconCfg, fallbackIcon, { theme, size: "md" });
+  const logoSrc = isImageIcon(resolvedIcon) ? resolveIconAssetUrl(resolvedIcon) : publicAssetUrl(fallbackIcon);
+  const productName = useToolName(toolId, erpProduct?.name ?? "Justxsystems IMS");
+  const productTagline = useToolTagline(toolId, erpProduct?.desc ?? getToolDefinition("imsdealer")?.desc);
   useEffect(() => {
     if (mode === "standalone") document.title = productName;
   }, [mode, productName]);
+  const productModuleFilter = useMemo(() => imsModulesForProduct(productId), [productId]);
+  const defaultModule = (erpProduct?.runtime.kind === "ims" && erpProduct.runtime.defaultModule
+    ? erpProduct.runtime.defaultModule
+    : "dashboard") as ImsModuleKey;
   const [session, setSession] = useState(initial);
-  const [nav, setNav] = useState<NavState>(navFromUrl);
+  const [nav, setNav] = useState<NavState>(() => {
+    const fromUrl = navFromUrl();
+    if (fromUrl.module && fromUrl.module !== "dashboard") return fromUrl;
+    if (productId !== "imsdealer" && defaultModule !== "dashboard") {
+      return { ...fromUrl, module: defaultModule };
+    }
+    return fromUrl;
+  });
   const [version, setVersion] = useState(0);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -330,8 +362,10 @@ function Shell({ session: initial, mode, onSignOut }: { session: ImsSession; mod
     writeNavCollapsed(collapsed);
   }, []);
 
-  const modules = useMemo(() => visibleModules(session), [session]);
-  const current = modules.find((x) => x.key === nav.module) ?? modules[0];
+  const modules = useMemo(() => visibleModules(session, productModuleFilter), [session, productModuleFilter]);
+  const currentOrUndef = modules.find((x) => x.key === nav.module) ?? modules.find((x) => x.key === defaultModule) ?? modules[0];
+  // Always-on modules normally guarantee a screen; modular SKUs can still leave an empty set when profile ceiling denies everything.
+  const current = currentOrUndef ?? moduleDef("helpdesk") ?? moduleDef("dashboard")!;
   const moduleKeys = useMemo(() => new Set(modules.map((x) => x.key)), [modules]);
   const perms = useMemo(() => new Set(session.access.perms), [session.access.perms]);
 
@@ -368,10 +402,15 @@ function Shell({ session: initial, mode, onSignOut }: { session: ImsSession; mod
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
 
+  const settingsTabs =
+    erpProduct && productId !== "imsdealer" ? erpProduct.runtime.settingsTabs : null;
+
   const ctx = useMemo<ImsAppContextValue>(
     () => ({
       session,
       mode,
+      productId,
+      settingsTabs,
       can: (perm) => perms.has(perm),
       version,
       invalidate,
@@ -384,7 +423,7 @@ function Shell({ session: initial, mode, onSignOut }: { session: ImsSession; mod
       setSettings: (settings: ImsSettings) => setSession((s) => ({ ...s, settings })),
       openPalette: () => setPaletteOpen(true),
     }),
-    [session, mode, perms, version, invalidate, navigate, nav, current.key, notes],
+    [session, mode, productId, settingsTabs, perms, version, invalidate, navigate, nav, current.key, notes],
   );
 
   const askPage = isAssistantPage(current.key) ? current.key : null;
@@ -581,9 +620,18 @@ function Shell({ session: initial, mode, onSignOut }: { session: ImsSession; mod
   );
 }
 
-function SessionGate({ mode, onSignOut }: { mode: ImsAppMode; onSignOut?: () => void }) {
+function SessionGate({
+  mode,
+  onSignOut,
+  productId,
+}: {
+  mode: ImsAppMode;
+  onSignOut?: () => void;
+  productId?: string;
+}) {
   const [state, setState] = useState<{ session: ImsSession | null; error: unknown }>({ session: null, error: null });
   const [attempt, setAttempt] = useState(0);
+  const label = getErpProduct(productId ?? "imsdealer")?.shortName ?? "IMS";
 
   useEffect(() => {
     let alive = true;
@@ -596,7 +644,7 @@ function SessionGate({ mode, onSignOut }: { mode: ImsAppMode; onSignOut?: () => 
     };
   }, [attempt]);
 
-  if (state.session) return <Shell session={state.session} mode={mode} onSignOut={onSignOut} />;
+  if (state.session) return <Shell session={state.session} mode={mode} onSignOut={onSignOut} productId={productId} />;
   return (
     <div className="bos-wrap" style={{ paddingTop: 32, paddingBottom: 32 }}>
       {state.error ? (
@@ -606,7 +654,7 @@ function SessionGate({ mode, onSignOut }: { mode: ImsAppMode; onSignOut?: () => 
           <ErrorBlock error={state.error} onRetry={() => setAttempt((a) => a + 1)} />
         )
       ) : (
-        <div aria-busy="true" aria-label="Loading Justxsystems IMS" className="bos-stack" style={{ "--bos-gap": "14px" } as CSSProperties}>
+        <div aria-busy="true" aria-label={`Loading ${label}`} className="bos-stack" style={{ "--bos-gap": "14px" } as CSSProperties}>
           <Skeleton width="38%" height={14} />
           <Skeleton height={44} />
           <Skeleton height={220} />
@@ -661,12 +709,17 @@ class ShellBoundary extends Component<{ children: ReactNode }, { error: Error | 
 }
 
 /**
- * Justxsystems IMS — Dealer. Soft BOS skin (sole platform theme); legacy skin="ims" is ignored,
- * whatever theme pack the org uses, and follows the host's light / dark scheme.
+ * Justxsystems IMS — Dealer (or a modular ERP product shell). Soft BOS skin;
+ * follows the host's light / dark scheme.
  */
-export function ImsApp({ mode, onSignOut }: { mode: ImsAppMode; onSignOut?: () => void }) {
+export function ImsApp({ mode, onSignOut, productId = "imsdealer" }: ImsAppProps) {
   const { config } = useOptionalPlatformConfig() ?? { config: null };
-  const baseWidthPct = config?.toolContentWidths?.imsdealer ?? config?.imsLayout?.contentWidthPct ?? 90;
+  const widthKey = productId === "imsdealer" ? "imsdealer" : productId;
+  const baseWidthPct =
+    config?.toolContentWidths?.[widthKey] ??
+    config?.toolContentWidths?.imsdealer ??
+    config?.imsLayout?.contentWidthPct ??
+    90;
   // Settings → Layout slider (the Business Profile's page width): hands the workspace the remaining margin.
   const { widthPct: marginPct } = usePageLayoutSettings();
   const widthPct = workspaceContentWidthPct(baseWidthPct, marginPct);
@@ -684,7 +737,7 @@ export function ImsApp({ mode, onSignOut }: { mode: ImsAppMode; onSignOut?: () =
       style={rootStyle}
     >
       <ShellBoundary>
-        <SessionGate mode={mode} onSignOut={onSignOut} />
+        <SessionGate mode={mode} onSignOut={onSignOut} productId={productId} />
       </ShellBoundary>
     </BosRoot>
   );

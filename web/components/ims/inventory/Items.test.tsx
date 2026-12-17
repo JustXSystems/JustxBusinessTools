@@ -64,6 +64,8 @@ function wrap(ui: ReactNode) {
   const ctx: ImsAppContextValue = {
     session,
     mode: "tool",
+    productId: "imsdealer",
+    settingsTabs: null,
     can: (p) => session.access.perms.includes(p),
     version: 0,
     invalidate: vi.fn(),

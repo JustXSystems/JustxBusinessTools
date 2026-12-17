@@ -6,6 +6,8 @@ import { fetchProfile, greeting } from "@/lib/api";
 import { SubscriptionStatusStrip } from "@/components/home/SubscriptionStatusStrip";
 import { HomeHeroUserCard } from "@/components/home/HomeHeroUserCard";
 import { ToolCard } from "@/components/home/ToolCard";
+import { ErpLaunchpad } from "@/components/erp/ErpLaunchpad";
+import { isErpLaunchpadToolId } from "@/lib/erp-deployment";
 import { useDebounce } from "@/hooks/useDebounce";
 import { useHomeHeroCard, usePlatformConfig } from "@/components/config/ConfigProvider";
 import { useSubscriptionContext } from "@/components/subscription/SubscriptionProvider";
@@ -77,11 +79,11 @@ export function HomeDashboard() {
       ...filterHomeToolsBySelection(byCatalog, homeToolIds),
       ...applyPersonalUsageOverrides(catalogEnabledOptInTools(catalog, toolNames), personalUsage),
     ];
-    // Home = the profile's selected tools, limited to what this organization is licensed for.
+    // Home utilities grid — ERP launchpad products render in ErpLaunchpad, not duplicated here.
     return filterHomeToolsByLicense(
       filterHomeToolsByPersonalAccount(selected, personal, personalUsage),
       isEntitled,
-    );
+    ).filter((t) => !isErpLaunchpadToolId(t.id));
   }, [platformTools, catalog, homeToolIds, personal, personalUsage, toolNames, isEntitled]);
   const groupTools = config?.toolGrouping?.enabled !== false;
   const filtered = useMemo(() => filterMergedTools(debouncedSearch, allTools), [debouncedSearch, allTools]);
@@ -120,10 +122,10 @@ export function HomeDashboard() {
               {greeting()}
               {businessName ? ` · ${businessName}` : ""}
             </div>
-            <div className="home-hero-title">What do you want to do today?</div>
+            <div className="home-hero-title">Your ERP Launchpad</div>
             <div className="home-hero-sub">
-              Corporate-ready quotations, site surveys, invoices, and calculators — pick a tool and
-              work from any device.
+              Open IMS, BOS, CRM, BOM, Quotation, Inventory, HRMS and more — each product is licensed
+              and configured separately, with utilities below.
             </div>
             <div className="search-box">
               <span aria-hidden>🔍</span>
@@ -184,6 +186,8 @@ export function HomeDashboard() {
       </div>
 
       <SubscriptionStatusStrip />
+
+      {!isSearching ? <ErpLaunchpad /> : null}
 
       {isSearching ? (
         <>

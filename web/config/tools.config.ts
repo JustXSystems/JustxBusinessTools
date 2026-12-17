@@ -100,6 +100,14 @@ export const TOOL_CATALOG: ToolCatalogEntry[] = [
   { id: "bosdesign", name: "Justxsystems BOS Design", category: "Utilities", icon: "/icons/BOS/png/mark-light/bos-mark-light-128.png", desc: "Standard UI/UX system with live HR, Finance & Invoice samples" },
   { id: "bos", name: "Justxsystems BOS", category: "Utilities", icon: "/icons/BOS/png/app-light/bos-app-light-128.png", desc: "Business Operating System — Finance, GST invoicing, HR & projects, synced with your tools" },
   { id: "imsdealer", name: "Justxsystems IMS — Dealer", category: "Utilities", icon: "/icons/IMS/justx-invoice-icon.svg", desc: "Inventory, purchasing, GST sales, receivables & field ops for dealers and distributors" },
+  { id: "erp-crm", name: "CRM", category: "Sales & Business", icon: "🏢", desc: "Accounts, contacts, enquiries, opportunities, service and revenue command" },
+  { id: "erp-quotation", name: "Quotation", category: "Sales & Business", icon: "📑", desc: "Category-based quotations with GST, PDF, approval and convert flows" },
+  { id: "erp-bom", name: "Bill of Materials", category: "Procurement", icon: "☰", desc: "Customer BOMs, packages, rate cards, delivery challans and returns" },
+  { id: "erp-inventory", name: "Inventory", category: "Inventory", icon: "▦", desc: "Stock in/out, full stock, checks, restock, items and QR scan" },
+  { id: "erp-purchasing", name: "Purchasing", category: "Procurement", icon: "🛒", desc: "Suppliers, purchase orders and approvals" },
+  { id: "erp-sales", name: "Sales & Billing", category: "Sales & Business", icon: "🧾", desc: "Sales orders, GST invoices, receivables, payables and closing" },
+  { id: "erp-field", name: "Field Operations", category: "Projects & Service", icon: "🧭", desc: "Onsite check-ins, live location, returns and QR stock scan" },
+  { id: "erp-hrms", name: "HRMS", category: "Utilities", icon: "👤", desc: "Employees, leave, attendance, org chart and HR policy" },
   {
     id: "seo-meridian",
     name: "Meridian SEO",
@@ -113,7 +121,19 @@ export const TOOL_CATALOG: ToolCatalogEntry[] = [
  * Tools hidden from every home screen, picker and default selection until an admin
  * marks them available in the org catalog (Admin → Tools → Placement).
  */
-export const OPT_IN_TOOL_IDS: ReadonlySet<string> = new Set(["bosdesign", "bos", "imsdealer"]);
+export const OPT_IN_TOOL_IDS: ReadonlySet<string> = new Set([
+  "bosdesign",
+  "bos",
+  "imsdealer",
+  "erp-crm",
+  "erp-quotation",
+  "erp-bom",
+  "erp-inventory",
+  "erp-purchasing",
+  "erp-sales",
+  "erp-field",
+  "erp-hrms",
+]);
 
 const TOOL_TYPES: Record<string, ToolType> = {
   quotation: "document",
@@ -149,6 +169,14 @@ const TOOL_TYPES: Record<string, ToolType> = {
   bosdesign: "utility",
   bos: "utility",
   imsdealer: "utility",
+  "erp-crm": "utility",
+  "erp-quotation": "utility",
+  "erp-bom": "utility",
+  "erp-inventory": "utility",
+  "erp-purchasing": "utility",
+  "erp-sales": "utility",
+  "erp-field": "utility",
+  "erp-hrms": "utility",
   notifications: "screen",
   "seo-meridian": "screen",
 };

@@ -11,6 +11,10 @@ export type ImsAppMode = "tool" | "standalone";
 export type ImsAppContextValue = {
   session: ImsSession;
   mode: ImsAppMode;
+  /** ERP launchpad product id (imsdealer or modular SKU like erp-crm). */
+  productId: string;
+  /** When set, Settings only shows these tab ids. */
+  settingsTabs: ReadonlyArray<string> | null;
   /** True when the caller's IMS role grants the permission (owners hold all). */
   can: (perm: ImsPermission) => boolean;
   /** Bumps after every mutation so mounted views refetch. */

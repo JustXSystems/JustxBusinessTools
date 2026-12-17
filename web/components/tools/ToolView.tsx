@@ -85,6 +85,29 @@ const ImsDealerTool = dynamic(
   },
 );
 
+const ErpImsProductTool = dynamic(
+  () => import("@/components/erp/ErpImsProductTool").then((m) => m.default),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="empty-state">
+        <div className="es-icon">⏳</div>
+        <div className="es-title">Loading…</div>
+      </div>
+    ),
+  },
+);
+
+const IMS_BACKED_ERP_TOOL_IDS = new Set([
+  "erp-crm",
+  "erp-quotation",
+  "erp-bom",
+  "erp-inventory",
+  "erp-purchasing",
+  "erp-sales",
+  "erp-field",
+]);
+
 /** When admin chooses standalone launch, bounce `/tools/bos|imsdealer|gmap2mappls` into the full-screen app (no JBT chrome). */
 function StandaloneRedirect({ toolId }: { toolId: string }) {
   useEffect(() => {
@@ -202,6 +225,14 @@ export function ToolView({ toolId }: { toolId: string }) {
 
   if (tool.id === "imsdealer") {
     return <ImsDealerTool />;
+  }
+
+  if (IMS_BACKED_ERP_TOOL_IDS.has(tool.id)) {
+    return <ErpImsProductTool productId={tool.id} />;
+  }
+
+  if (tool.id === "erp-hrms") {
+    return <BosTool />;
   }
 
   if (tool.id === "quotationv1") {

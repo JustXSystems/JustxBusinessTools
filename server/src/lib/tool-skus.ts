@@ -98,6 +98,14 @@ export const DEFAULT_TOOL_SKUS: Array<
     priceInr: 1499,
     includedFree: false,
   },
+  { toolId: "erp-crm", name: "CRM", category: "Sales & Business", priceInr: 799, includedFree: false },
+  { toolId: "erp-quotation", name: "Quotation", category: "Sales & Business", priceInr: 499, includedFree: false },
+  { toolId: "erp-bom", name: "Bill of Materials", category: "Procurement", priceInr: 599, includedFree: false },
+  { toolId: "erp-inventory", name: "Inventory", category: "Inventory", priceInr: 699, includedFree: false },
+  { toolId: "erp-purchasing", name: "Purchasing", category: "Procurement", priceInr: 499, includedFree: false },
+  { toolId: "erp-sales", name: "Sales & Billing", category: "Sales & Business", priceInr: 699, includedFree: false },
+  { toolId: "erp-field", name: "Field Operations", category: "Projects & Service", priceInr: 399, includedFree: false },
+  { toolId: "erp-hrms", name: "HRMS", category: "Utilities", priceInr: 799, includedFree: false },
 ];
 
 let schemaReady: Promise<void> | null = null;

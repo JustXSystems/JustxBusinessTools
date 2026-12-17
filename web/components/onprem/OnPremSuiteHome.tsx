@@ -99,7 +99,7 @@ export function OnPremSuiteHome() {
             <Card interactive style={{ display: "grid", gap: 12 }}>
               <h2 style={{ margin: 0, fontSize: 18 }}>IMS — Inventory & Billing</h2>
               <p className="bos-text-muted" style={{ margin: 0, fontSize: 13 }}>
-                Inventory, BOM & delivery challans, GST sales invoicing, purchases, collections, and dealer operations.
+                Full dealer suite — or open modular tools below when licensed separately.
               </p>
               <div>
                 <Link href="/ims" className="bos-btn bos-btn-primary" style={{ textDecoration: "none" }}>
@@ -137,6 +137,46 @@ export function OnPremSuiteHome() {
             </Card>
           ) : null}
         </Grid>
+
+        {imsAllowed ? (
+          <section style={{ display: "grid", gap: 12 }}>
+            <h2 style={{ margin: 0, fontSize: 16 }}>Modular ERP tools</h2>
+            <p className="bos-text-muted" style={{ margin: 0, fontSize: 13 }}>
+              Sellable products that open as focused apps — also configurable from Launchpad Settings.
+            </p>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+              <Link href="/crm" className="bos-btn" style={{ textDecoration: "none" }}>
+                CRM
+              </Link>
+              <Link href="/quotation" className="bos-btn" style={{ textDecoration: "none" }}>
+                Quotation
+              </Link>
+              <Link href="/bom" className="bos-btn" style={{ textDecoration: "none" }}>
+                BOM
+              </Link>
+              <Link href="/inventory" className="bos-btn" style={{ textDecoration: "none" }}>
+                Inventory
+              </Link>
+              <Link href="/purchasing" className="bos-btn" style={{ textDecoration: "none" }}>
+                Purchasing
+              </Link>
+              <Link href="/sales" className="bos-btn" style={{ textDecoration: "none" }}>
+                Sales
+              </Link>
+              <Link href="/field" className="bos-btn" style={{ textDecoration: "none" }}>
+                Field
+              </Link>
+              {bosAllowed ? (
+                <Link href="/hrms" className="bos-btn" style={{ textDecoration: "none" }}>
+                  HRMS
+                </Link>
+              ) : null}
+              <Link href="/launchpad/settings" className="bos-btn bos-btn-secondary" style={{ textDecoration: "none" }}>
+                Launchpad Settings
+              </Link>
+            </div>
+          </section>
+        ) : null}
 
         <Footnote>Justxsystems On-Premise ERP Suite · Powered by Justxsystems</Footnote>
       </main>
