@@ -120,7 +120,8 @@ export function ErpImsProductStandalone({ productId }: { productId: string }) {
     );
   }
 
-  if (user.allowedProducts && !user.allowedProducts.includes("ims") && !user.allowedProducts.includes(productId)) {
+  // On-Prem product gates are IMS/BOS only; modular Launchpad apps inherit IMS access.
+  if (user.allowedProducts && !user.allowedProducts.includes("ims")) {
     return (
       <Gate>
         <div className="bos-login-card">

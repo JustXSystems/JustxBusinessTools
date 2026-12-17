@@ -169,6 +169,8 @@ describe("useEffect cleanup contract (React 19)", () => {
     const ctx = {
       session,
       mode: "tool" as const,
+      productId: "imsdealer",
+      settingsTabs: null,
       can: (p: (typeof session.access.perms)[number]) => session.access.perms.includes(p),
       version: 0,
       invalidate: vi.fn(),
@@ -199,6 +201,8 @@ describe("useEffect cleanup contract (React 19)", () => {
     const ctx = {
       session,
       mode: "tool" as const,
+      productId: "imsdealer",
+      settingsTabs: null,
       can: (p: (typeof session.access.perms)[number]) => session.access.perms.includes(p),
       version: 0,
       invalidate: vi.fn(),
