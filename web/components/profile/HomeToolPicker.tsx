@@ -58,11 +58,17 @@ export function HomeToolPicker({
     // Opt-in ERP tools (BOS, IMS, modules…) are omitted from mergedHomeTools; list every licensed one here.
     // Live Placement still pins them as "Always on Home"; other licensed opt-ins stay selectable.
     const alwaysOn = catalogAlwaysOnHomeToolIds(catalog);
+    const catalogById = new Map((catalog ?? []).map((row) => [row.id, row]));
     const optIn = filterHomeToolsByPersonalAccount(
       applyPersonalUsageOverrides(licensedOptInTools(isLicensed, toolNames), personalUsage),
       personalOnly,
       personalUsage,
-    ).filter((t) => !licensed.some((l) => l.id === t.id));
+    ).filter((t) => {
+      if (licensed.some((l) => l.id === t.id)) return false;
+      // Explicit Placement hide still wins; missing catalog row is fine when licensed.
+      const row = catalogById.get(t.id);
+      return row == null || row.available !== false;
+    });
     return {
       allTools: [...licensed, ...optIn],
       pinnedIds: new Set(optIn.filter((t) => alwaysOn.has(t.id)).map((t) => t.id)),

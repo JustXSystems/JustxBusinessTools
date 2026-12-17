@@ -112,19 +112,25 @@ describe("HomeToolPicker opt-in tools (IMS / BOS)", () => {
     const licensed = (id: string) => ["invoice", "imsdealer"].includes(id);
     render(<Harness licensed={licensed} onSelection={onSelection} />);
 
-    const ims = screen.getByRole("button", { name: /IMS/i });
+    const ims = screen.getByRole("button", { name: /Inventory Management System|IMS/i });
     expect(ims).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText("Always on Home")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /BOS/i })).toBeNull(); // enabled but not licensed
+    expect(screen.queryByRole("button", { name: /Business Operating System|^BOS$/i })).toBeNull(); // enabled but not licensed
 
     await user.click(ims); // pinned: a click does not change the selection
     expect(onSelection).not.toHaveBeenCalled();
     expect(ims).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("does not list opt-in tools the admin has not enabled", () => {
+  it("lists licensed opt-in tools even when Placement is not Live yet", () => {
+    mockConfig = { catalog: [] };
+    render(<Harness licensed={(id) => id === "imsdealer" || id === "invoice"} />);
+    expect(screen.getByRole("button", { name: /Inventory Management System|IMS/i })).toBeInTheDocument();
+  });
+
+  it("hides opt-in tools explicitly marked unavailable in Placement", () => {
     mockConfig = { catalog: [{ id: "imsdealer", available: false }] };
     render(<Harness licensed={(id) => id === "imsdealer"} />);
-    expect(screen.queryByRole("button", { name: /IMS/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Inventory Management System|IMS/i })).toBeNull();
   });
 });
