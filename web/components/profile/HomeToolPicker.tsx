@@ -7,10 +7,11 @@ import { useOptionalPlatformConfig } from "@/components/config/ConfigProvider";
 import type { ToolDefinition } from "@/config/tools.config";
 import {
   applyPersonalUsageOverrides,
-  catalogEnabledOptInTools,
+  catalogAlwaysOnHomeToolIds,
   filterHomeToolsByLicense,
   filterHomeToolsByPersonalAccount,
   homeToolsByCategory,
+  licensedOptInTools,
   mergedHomeTools,
 } from "@/lib/dynamic-tools";
 import { ToolIconMark } from "@/components/common/ToolIconMark";
@@ -54,17 +55,18 @@ export function HomeToolPicker({
     const byAccount = filterHomeToolsByPersonalAccount(merged, personalOnly, personalUsage);
     if (!isLicensed) return { allTools: byAccount, pinnedIds: new Set<string>() };
     const licensed = filterHomeToolsByLicense(byAccount, isLicensed);
-    // Opt-in tools (BOS, IMS …) are not part of the default list; Home shows them whenever an admin has enabled
-    // them in the catalog and the organization is licensed, so list them here too (always on Home, not toggled).
-    const optIn = filterHomeToolsByLicense(
-      filterHomeToolsByPersonalAccount(
-        applyPersonalUsageOverrides(catalogEnabledOptInTools(catalog, toolNames), personalUsage),
-        personalOnly,
-        personalUsage,
-      ),
-      isLicensed,
+    // Opt-in ERP tools (BOS, IMS, modules…) are omitted from mergedHomeTools; list every licensed one here.
+    // Live Placement still pins them as "Always on Home"; other licensed opt-ins stay selectable.
+    const alwaysOn = catalogAlwaysOnHomeToolIds(catalog);
+    const optIn = filterHomeToolsByPersonalAccount(
+      applyPersonalUsageOverrides(licensedOptInTools(isLicensed, toolNames), personalUsage),
+      personalOnly,
+      personalUsage,
     ).filter((t) => !licensed.some((l) => l.id === t.id));
-    return { allTools: [...licensed, ...optIn], pinnedIds: new Set(optIn.map((t) => t.id)) };
+    return {
+      allTools: [...licensed, ...optIn],
+      pinnedIds: new Set(optIn.filter((t) => alwaysOn.has(t.id)).map((t) => t.id)),
+    };
   }, [platformTools, personalOnly, personalUsage, toolNames, isLicensed, catalog]);
   const groups = useMemo(
     () => homeToolsByCategory(allTools, { group: groupTools }),

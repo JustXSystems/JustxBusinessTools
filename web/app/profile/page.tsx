@@ -1055,9 +1055,10 @@ function ProfilePageInner() {
       <div className="panel">
         <h3 className="panel-title">My Tools on Home</h3>
         <p className="section-note">
-          Only the tools you select here appear on Home after login, and only tools this organization has a
-          licence for can be selected — free tools too (add them in the Tool Market; no payment needed). Click a
-          tool to select it; double-click to open it. The Tool Market always shows the full catalog
+          Every tool this organization is licensed for is listed here — including ERP suites and modules.
+          Only your selections appear on Home / Launchpad after login (free tools too: add them in the Tool
+          Market; no payment needed). Click a tool to select it; double-click to open it. The Tool Market
+          always shows the full catalog
           {hasBusinessGstin
             ? ". Justxsystems admins assign commercial licenses in Admin → Access Fabric."
             : "."}

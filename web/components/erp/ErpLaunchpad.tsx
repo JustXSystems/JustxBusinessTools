@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { usePlatformConfig } from "@/components/config/ConfigProvider";
 import { useOptionalSubscriptionContext } from "@/components/subscription/SubscriptionProvider";
-import { getToolDefinition, type ToolDefinition } from "@/config/tools.config";
+import { getToolDefinition, OPT_IN_TOOL_IDS, type ToolDefinition } from "@/config/tools.config";
 import {
   ERP_PRODUCTS,
   isErpProductId,
@@ -86,8 +86,8 @@ export function ErpLaunchpad({
       // On-Prem: lease/catalog from appliance is enough (no SaaS Placement gate).
       if (onPrem) return true;
       const row = catalog.find((c) => c.id === p.id);
+      // Explicit Placement hide still wins; missing row is OK when licensed + selected for Home.
       if (row && row.available === false) return false;
-      if (!row && p.optIn) return false;
       return true;
     });
   }, [alwaysOnHome, catalog, homeToolIds, isLicensed, onPrem]);
@@ -99,6 +99,13 @@ export function ErpLaunchpad({
     const ids = new Set<string>([...configLicensed]);
     for (const row of catalog) {
       if (row.available !== false) ids.add(row.id);
+    }
+    if (homeToolIds) {
+      for (const id of homeToolIds) ids.add(id);
+    }
+    for (const id of alwaysOnHome) ids.add(id);
+    for (const id of OPT_IN_TOOL_IDS) {
+      if (isLicensed(id)) ids.add(id);
     }
     const out: ToolDefinition[] = [];
     for (const id of ids) {

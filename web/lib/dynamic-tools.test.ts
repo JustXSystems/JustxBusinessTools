@@ -10,6 +10,7 @@ import {
   isHomeToolAllowed,
   isPersonalUsageTool,
   isToolEntitled,
+  licensedOptInTools,
   mergedHomeTools,
   resolveToolDefinition,
   resolveToolName,
@@ -80,6 +81,28 @@ describe("isHomeToolAllowed / Launchpad My Tools", () => {
     expect(isHomeToolAllowed("imsdealer", ["gstcalc"], alwaysOn)).toBe(true);
     expect(isHomeToolAllowed("bos", ["gstcalc"], alwaysOn)).toBe(false);
     expect(isHomeToolAllowed("gstcalc", ["gstcalc"], alwaysOn)).toBe(true);
+  });
+});
+
+describe("licensedOptInTools / My Tools on Home picker", () => {
+  it("lists licensed opt-in tools without Placement Live", () => {
+    const entitled = (id: string) => id === "erp-crm" || id === "imsdealer";
+    const ids = licensedOptInTools(entitled).map((t) => t.id);
+    expect(ids).toEqual(expect.arrayContaining(["erp-crm", "imsdealer"]));
+    expect(ids).not.toContain("bos");
+    expect(ids).not.toContain("quotationv1");
+  });
+
+  it("returns nothing when nothing is licensed", () => {
+    expect(licensedOptInTools(() => false)).toEqual([]);
+  });
+
+  it("applies product name overrides", () => {
+    expect(
+      licensedOptInTools((id) => id === "imsdealer", { imsdealer: "Justx Invoice Pro" }).find(
+        (t) => t.id === "imsdealer",
+      )?.name,
+    ).toBe("Justx Invoice Pro");
   });
 });
 

@@ -326,6 +326,35 @@ export function catalogEnabledOptInTools(
   return applyToolNameOverrides(out, toolNames);
 }
 
+/**
+ * Opt-in tools (ERP suites / modules) the org is licensed for — for My Tools on Home.
+ * Placement Live is not required to list them; Live Placement still drives always-on pinning.
+ */
+export function licensedOptInTools(
+  isEntitled: (toolId: string) => boolean,
+  toolNames?: Record<string, string> | null,
+): ToolDefinition[] {
+  const out: ToolDefinition[] = [];
+  for (const id of OPT_IN_TOOL_IDS) {
+    if (!isEntitled(id)) continue;
+    const def = getToolDefinition(id);
+    if (def && !out.some((t) => t.id === def.id)) out.push({ ...def, showOnHome: true });
+  }
+  return applyToolNameOverrides(out, toolNames);
+}
+
+/** Deduplicate tools by id, keeping first occurrence. */
+export function uniqueToolsById(tools: ToolDefinition[]): ToolDefinition[] {
+  const seen = new Set<string>();
+  const out: ToolDefinition[] = [];
+  for (const tool of tools) {
+    if (seen.has(tool.id)) continue;
+    seen.add(tool.id);
+    out.push(tool);
+  }
+  return out;
+}
+
 export function homeToolsByCategory(
   tools: ToolDefinition[],
   options?: { group?: boolean },
