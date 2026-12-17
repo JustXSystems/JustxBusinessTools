@@ -327,8 +327,8 @@ export function catalogEnabledOptInTools(
 }
 
 /**
- * Opt-in tools (ERP suites / modules) the org is licensed for — for My Tools on Home.
- * Placement Live is not required to list them; Live Placement still drives always-on pinning.
+ * Opt-in tools (ERP suites / modules) the org is licensed for.
+ * Callers must still require Placement Live — Hidden is final even when licensed.
  */
 export function licensedOptInTools(
   isEntitled: (toolId: string) => boolean,

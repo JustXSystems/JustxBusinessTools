@@ -185,9 +185,10 @@ export const ToolPlacementPane = forwardRef<
       title="Placement"
       description={
         <>
-          Org catalog visibility for the selected Business Profile: Hidden removes the tool from that org&apos;s Home
-          and Tool Market (licensed tools still appear under My Tools). Setting Live also adds it to branch home
-          allowlists when sync is on. Platform store listing is controlled separately under Pricing → Available.
+          Org catalog visibility for the selected Business Profile: Hidden removes the tool everywhere for that org
+          (Home, Launchpad, Tool Market, My Tools) — even if already licensed. Admin Placement is final. Setting Live
+          also adds it to branch home allowlists when sync is on. Platform store listing is controlled separately
+          under Pricing → Available.
           {!businessProfileId ? " Select a Business Profile to edit Live/Hidden." : ""}
           {isIms
             ? " Per-profile IMS left-nav modules are managed on Access Fabric → Tool capabilities."

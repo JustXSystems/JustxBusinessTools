@@ -70,11 +70,21 @@ type BuildOpts = {
   /** Licensed / entitled tool ids; when empty, fall back to catalog home tools. */
   licensedToolIds?: ReadonlyArray<string> | null;
   toolNames?: Record<string, string> | null;
-  catalog?: ReadonlyArray<{ id?: string; openStandalone?: boolean | null }> | null;
+  /** Org Placement rows; Hidden (`available === false`) excludes tools even when licensed. */
+  catalog?: ReadonlyArray<{ id?: string; available?: boolean; openStandalone?: boolean | null }> | null;
   isAdmin?: boolean;
   onNavigate: (href: string) => void;
   onSignOut?: () => void;
 };
+
+function isPlacementHidden(
+  toolId: string,
+  catalog: BuildOpts["catalog"],
+): boolean {
+  if (!catalog?.length) return false;
+  const row = catalog.find((c) => c.id === toolId);
+  return row != null && row.available === false;
+}
 
 function entitledTools(opts: BuildOpts): ToolDefinition[] {
   const licensed = new Set((opts.licensedToolIds ?? []).map(String));
@@ -87,10 +97,12 @@ function entitledTools(opts: BuildOpts): ToolDefinition[] {
     ? all.filter((t) => licensed.has(t.id) || t.subscriptionExempt)
     : all.filter((t) => t.showOnHome !== false);
 
-  return filtered.map((t) => ({
-    ...t,
-    name: names[t.id]?.trim() || t.name,
-  }));
+  return filtered
+    .filter((t) => !isPlacementHidden(t.id, opts.catalog))
+    .map((t) => ({
+      ...t,
+      name: names[t.id]?.trim() || t.name,
+    }));
 }
 
 /**

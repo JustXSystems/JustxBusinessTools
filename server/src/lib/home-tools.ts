@@ -160,24 +160,16 @@ export function liveOrgCatalogToolIds(
 
 type MarketPlacementRow = {
   toolId: string;
-  licenseHeld?: boolean;
-  licensed?: boolean;
-  includedFree?: boolean;
 };
 
 /**
- * Tool Market Discover allowlist: only Placement Live tools.
- * Already-held licences still pass through so My Tools / renew keep working when Hidden.
+ * Tool Market allowlist: only Placement Live tools.
+ * Admin → Visible on home → Hidden is final — licensed tools are hidden too.
  */
 export function filterMarketCatalogByPlacementLive<T extends MarketPlacementRow>(
   catalog: T[],
   orgCatalog: Array<{ id: string; available: boolean }>,
 ): T[] {
   const live = liveOrgCatalogToolIds(orgCatalog);
-  return catalog.filter((row) => {
-    if (live.has(row.toolId)) return true;
-    if (row.licenseHeld) return true;
-    if (row.licensed && !row.includedFree) return true;
-    return false;
-  });
+  return catalog.filter((row) => live.has(row.toolId));
 }

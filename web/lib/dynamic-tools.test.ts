@@ -85,7 +85,7 @@ describe("isHomeToolAllowed / Launchpad My Tools", () => {
 });
 
 describe("licensedOptInTools / My Tools on Home picker", () => {
-  it("lists licensed opt-in tools without Placement Live", () => {
+  it("returns licensed opt-in candidates (callers still require Placement Live)", () => {
     const entitled = (id: string) => id === "erp-crm" || id === "imsdealer";
     const ids = licensedOptInTools(entitled).map((t) => t.id);
     expect(ids).toEqual(expect.arrayContaining(["erp-crm", "imsdealer"]));

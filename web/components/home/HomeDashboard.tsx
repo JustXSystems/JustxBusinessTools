@@ -21,7 +21,6 @@ import {
   filterHomeToolsByPersonalAccount,
   applyPersonalUsageOverrides,
   catalogEnabledOptInTools,
-  licensedOptInTools,
   uniqueToolsById,
 } from "@/lib/dynamic-tools";
 import type { ToolDefinition } from "@/config/tools.config";
@@ -77,13 +76,10 @@ export function HomeDashboard() {
   const allTools = useMemo(() => {
     const merged = applyPersonalUsageOverrides(mergedHomeTools(platformTools, toolNames), personalUsage);
     const byCatalog = filterHomeToolsByCatalog(merged, catalog);
-    const optInLicensed = applyPersonalUsageOverrides(licensedOptInTools(isEntitled, toolNames), personalUsage);
     const selected = uniqueToolsById([
       ...filterHomeToolsBySelection(byCatalog, homeToolIds),
-      // Live Placement opt-ins stay always-on Home.
+      // Only Placement Live opt-ins (Hidden is final — licence does not bypass).
       ...applyPersonalUsageOverrides(catalogEnabledOptInTools(catalog, toolNames), personalUsage),
-      // Licensed opt-ins chosen under My Tools on Home (Placement Live not required).
-      ...filterHomeToolsBySelection(optInLicensed, homeToolIds),
     ]);
     // Home utilities grid — ERP launchpad products render in ErpLaunchpad, not duplicated here.
     return filterHomeToolsByLicense(

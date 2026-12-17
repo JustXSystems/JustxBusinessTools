@@ -122,15 +122,21 @@ describe("HomeToolPicker opt-in tools (IMS / BOS)", () => {
     expect(ims).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("lists licensed opt-in tools even when Placement is not Live yet", () => {
+  it("does not list licensed opt-in tools until Placement is Live", () => {
     mockConfig = { catalog: [] };
     render(<Harness licensed={(id) => id === "imsdealer" || id === "invoice"} />);
-    expect(screen.getByRole("button", { name: /Inventory Management System|IMS/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Inventory Management System|IMS/i })).toBeNull();
   });
 
-  it("hides opt-in tools explicitly marked unavailable in Placement", () => {
-    mockConfig = { catalog: [{ id: "imsdealer", available: false }] };
-    render(<Harness licensed={(id) => id === "imsdealer"} />);
+  it("hides licensed tools when Placement is Hidden (admin settings are final)", () => {
+    mockConfig = {
+      catalog: [
+        { id: "imsdealer", available: false },
+        { id: "invoice", available: false },
+      ],
+    };
+    render(<Harness licensed={(id) => id === "imsdealer" || id === "invoice"} />);
     expect(screen.queryByRole("button", { name: /Inventory Management System|IMS/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /invoice/i })).toBeNull();
   });
 });

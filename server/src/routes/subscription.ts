@@ -361,7 +361,7 @@ router.get("/", async (_req, res) => {
 
     const licensed = new Set(licenses.map((l) => l.toolId));
     const erpEditions = await loadErpEditions(orgId, licenses);
-    // Tool Market shows only Admin → Tools → Visible on home → Live (plus already-held for My Tools).
+    // Tool Market shows only Admin → Tools → Visible on home → Live (Hidden is final, even if licensed).
     let orgCat: Awaited<ReturnType<typeof listOrgCatalog>> = [];
     try {
       orgCat = await listOrgCatalog(orgId);
@@ -400,7 +400,7 @@ router.get("/", async (_req, res) => {
             policy: pricingOptsFromPolicy(commercePolicy),
           }),
         )
-        .filter((p) => p.toolIds.every((id) => livePlacementIds.has(id) || licensed.has(id))),
+        .filter((p) => p.toolIds.every((id) => livePlacementIds.has(id))),
       licenses,
       licensedToolIds: [...licensed],
       billingItems: items,
@@ -866,6 +866,19 @@ router.post("/checkout", requireBilling, async (req, res) => {
     const toolIds = parseToolIds(req.body?.toolIds ?? req.body?.tools);
     const erpDeploymentMode = normalizeErpDeploymentMode(req.body?.erpDeploymentMode);
     const modesByToolId = parseErpModesByTool(req.body?.erpModes ?? req.body?.erpModesByTool);
+    let checkoutLiveIds = new Set<string>();
+    try {
+      checkoutLiveIds = liveOrgCatalogToolIds(await listOrgCatalog(orgId));
+    } catch {
+      /* catalog optional */
+    }
+    const hiddenCheckout = toolIds.filter((id) => !checkoutLiveIds.has(id));
+    if (hiddenCheckout.length > 0) {
+      res.status(400).json({
+        error: `Tool(s) are Hidden in Admin → Tools → Visible on home: ${hiddenCheckout.join(", ")}`,
+      });
+      return;
+    }
     const [quote, profileMeta, onpremPricing] = await Promise.all([
       quoteForProfile(
         profileId,
@@ -1232,7 +1245,7 @@ router.post("/trial", requireBilling, async (req, res) => {
               policy: pricingOptsFromPolicy(commercePolicy),
             }),
           )
-          .filter((p) => p.toolIds.every((id) => trialLivePlacement.has(id) || licensedSet.has(id))),
+          .filter((p) => p.toolIds.every((id) => trialLivePlacement.has(id))),
         licenses: freshLicenses,
         licensedToolIds: [...licensedSet],
         billingItems: items,

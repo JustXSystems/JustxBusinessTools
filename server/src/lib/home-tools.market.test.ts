@@ -3,29 +3,29 @@ import { filterMarketCatalogByPlacementLive, liveOrgCatalogToolIds } from "./hom
 
 describe("filterMarketCatalogByPlacementLive", () => {
   const catalog = [
-    { toolId: "gstcalc", licenseHeld: false, licensed: true, includedFree: true },
-    { toolId: "invoice", licenseHeld: false, licensed: false, includedFree: false },
-    { toolId: "imsdealer", licenseHeld: false, licensed: false, includedFree: false },
-    { toolId: "erp-crm", licenseHeld: true, licensed: true, includedFree: false },
-    { toolId: "bos", licenseHeld: false, licensed: false, includedFree: false },
+    { toolId: "gstcalc" },
+    { toolId: "invoice" },
+    { toolId: "imsdealer" },
+    { toolId: "erp-crm" },
+    { toolId: "bos" },
   ];
 
-  it("keeps only Placement Live tools when nothing is held", () => {
+  it("keeps only Placement Live tools — licensed/held does not bypass Hidden", () => {
     const org = [
       { id: "gstcalc", available: true },
       { id: "invoice", available: false },
       { id: "imsdealer", available: false },
+      { id: "erp-crm", available: false },
     ];
     const ids = filterMarketCatalogByPlacementLive(catalog, org).map((r) => r.toolId);
-    expect(ids).toEqual(["gstcalc", "erp-crm"]); // erp-crm held; invoice/ims/bos not Live
+    expect(ids).toEqual(["gstcalc"]);
   });
 
-  it("treats missing catalog rows as not Live (no denylist leak)", () => {
-    const ids = filterMarketCatalogByPlacementLive(catalog, []).map((r) => r.toolId);
-    expect(ids).toEqual(["erp-crm"]);
+  it("treats missing catalog rows as not Live", () => {
+    expect(filterMarketCatalogByPlacementLive(catalog, []).map((r) => r.toolId)).toEqual([]);
   });
 
-  it("includes Live tools and held licences", () => {
+  it("includes every Live tool and nothing else", () => {
     const org = [
       { id: "gstcalc", available: true },
       { id: "imsdealer", available: true },
@@ -33,6 +33,6 @@ describe("filterMarketCatalogByPlacementLive", () => {
     ];
     expect(liveOrgCatalogToolIds(org)).toEqual(new Set(["gstcalc", "imsdealer"]));
     const ids = filterMarketCatalogByPlacementLive(catalog, org).map((r) => r.toolId);
-    expect(ids.sort()).toEqual(["erp-crm", "gstcalc", "imsdealer"].sort());
+    expect(ids.sort()).toEqual(["gstcalc", "imsdealer"].sort());
   });
 });

@@ -8,6 +8,7 @@ import type { ToolDefinition } from "@/config/tools.config";
 import {
   applyPersonalUsageOverrides,
   catalogAlwaysOnHomeToolIds,
+  filterHomeToolsByCatalog,
   filterHomeToolsByLicense,
   filterHomeToolsByPersonalAccount,
   homeToolsByCategory,
@@ -54,9 +55,8 @@ export function HomeToolPicker({
     const merged = applyPersonalUsageOverrides(mergedHomeTools(platformTools, toolNames), personalUsage);
     const byAccount = filterHomeToolsByPersonalAccount(merged, personalOnly, personalUsage);
     if (!isLicensed) return { allTools: byAccount, pinnedIds: new Set<string>() };
-    const licensed = filterHomeToolsByLicense(byAccount, isLicensed);
-    // Opt-in ERP tools (BOS, IMS, modules…) are omitted from mergedHomeTools; list every licensed one here.
-    // Live Placement still pins them as "Always on Home"; other licensed opt-ins stay selectable.
+    // Placement Hidden is final — licensed tools stay out until Visible on home → Live.
+    const licensed = filterHomeToolsByCatalog(filterHomeToolsByLicense(byAccount, isLicensed), catalog);
     const alwaysOn = catalogAlwaysOnHomeToolIds(catalog);
     const catalogById = new Map((catalog ?? []).map((row) => [row.id, row]));
     const optIn = filterHomeToolsByPersonalAccount(
@@ -65,9 +65,8 @@ export function HomeToolPicker({
       personalUsage,
     ).filter((t) => {
       if (licensed.some((l) => l.id === t.id)) return false;
-      // Explicit Placement hide still wins; missing catalog row is fine when licensed.
-      const row = catalogById.get(t.id);
-      return row == null || row.available !== false;
+      // Only Placement Live opt-ins (licence alone is not enough).
+      return catalogById.get(t.id)?.available === true;
     });
     return {
       allTools: [...licensed, ...optIn],
