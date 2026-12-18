@@ -7,6 +7,9 @@ export type ToolPackageRuntime = "native" | "ims-module" | "bos-workspace" | "hy
 
 export type ToolPackageDeployment = "saas" | "onprem";
 
+/** Admin-controlled plane for a commercial SKU (maps onto `deployments`). */
+export type ToolDeploymentMode = "saas" | "onprem" | "both";
+
 export type ToolPackageManifest = {
   /** Canonical catalog / license / lease id. */
   toolId: string;

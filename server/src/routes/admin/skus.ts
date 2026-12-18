@@ -105,8 +105,15 @@ router.post("/", async (req, res) => {
     unlicensedRecordLimit: req.body?.unlicensedRecordLimit,
     featured: req.body?.featured,
     billingInterval: req.body?.billingInterval,
+    deploymentMode: req.body?.deploymentMode,
   });
-  await logAudit("sku.upsert", "tool_sku", toolId, { priceInr: sku.priceInr }, req.ip);
+  await logAudit(
+    "sku.upsert",
+    "tool_sku",
+    toolId,
+    { priceInr: sku.priceInr, deploymentMode: sku.deploymentMode },
+    req.ip,
+  );
   res.status(201).json({ sku });
 });
 
@@ -509,6 +516,7 @@ router.put("/:toolId", async (req, res) => {
       unlicensedRecordLimit: req.body?.unlicensedRecordLimit,
       featured: req.body?.featured,
       billingInterval: req.body?.billingInterval,
+      deploymentMode: req.body?.deploymentMode,
     });
     await logAudit("sku.upsert", "tool_sku", req.params.toolId, { priceInr: sku.priceInr }, req.ip);
     res.json({ sku });
@@ -529,12 +537,17 @@ router.put("/:toolId", async (req, res) => {
     accessPolicy: req.body?.accessPolicy,
     unlicensedRecordLimit: req.body?.unlicensedRecordLimit,
     featured: req.body?.featured,
+    deploymentMode: req.body?.deploymentMode,
   });
   await logAudit(
     "sku.update",
     "tool_sku",
     req.params.toolId,
-    { priceInr: sku.priceInr, accessPolicy: sku.accessPolicy },
+    {
+      priceInr: sku.priceInr,
+      accessPolicy: sku.accessPolicy,
+      deploymentMode: sku.deploymentMode,
+    },
     req.ip,
   );
   res.json({ sku });

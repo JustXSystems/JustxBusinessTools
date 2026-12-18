@@ -1,20 +1,30 @@
 export type {
+  ToolDeploymentMode,
   ToolPackageDeployment,
   ToolPackageManifest,
   ToolPackageRegistry,
   ToolPackageRuntime,
 } from "./types.js";
 export {
+  applyToolDeploymentOverrides,
+  getToolDeploymentMode,
   getToolPackage,
   getToolPackageRegistry,
   listOnPremCapablePackages,
   listToolPackages,
   resetToolPackageRegistryForTests,
+  setToolDeploymentModeOverride,
   suiteCoreToolId,
   suiteLegacyBundle,
   validateToolPackageRegistry,
 } from "./registry.js";
 export type { ToolPackageValidationIssue } from "./registry.js";
+export {
+  deploymentModeLabel,
+  deploymentsFromMode,
+  modeFromDeployments,
+  parseToolDeploymentMode,
+} from "./deployments.js";
 export { expandEntitledToolIds, expandSuitePurchase } from "./expand.js";
 export type { HostPackageRow, HostPackageState } from "./host-store.js";
 export {

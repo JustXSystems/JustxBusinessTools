@@ -702,6 +702,19 @@ export default function AdminToolsPage() {
                           >
                             {needsOrganization ? "Platform" : t.catalog?.available === true ? "Live" : "Hidden"}
                           </Badge>
+                          {t.sku?.deploymentMode === "saas" ? (
+                            <Badge auto tone="blue">
+                              SaaS
+                            </Badge>
+                          ) : t.sku?.deploymentMode === "onprem" ? (
+                            <Badge auto tone="amber">
+                              On-Prem
+                            </Badge>
+                          ) : t.sku ? (
+                            <Badge auto tone="neutral">
+                              Both
+                            </Badge>
+                          ) : null}
                           {t.sku?.includedFree ? (
                             <Badge auto tone="neutral">
                               Incl.

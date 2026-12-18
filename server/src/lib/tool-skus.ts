@@ -11,6 +11,9 @@ import {
 
 export type AccessPolicy = "soft_cap" | "hard_lock";
 
+/** Where the product may be sold / run: SaaS cloud, On-Prem Host, or both. */
+export type ToolDeploymentMode = "saas" | "onprem" | "both";
+
 export type ToolSku = {
   toolId: string;
   name: string;
@@ -29,6 +32,8 @@ export type ToolSku = {
   /** Override platform free record cap when unlicensed; null = use plan default */
   unlicensedRecordLimit: number | null;
   featured: boolean;
+  /** Admin: SaaS only, On-Prem only, or both planes. */
+  deploymentMode: ToolDeploymentMode;
 };
 
 export const DEFAULT_TOOL_SKUS: Array<
@@ -44,6 +49,7 @@ export const DEFAULT_TOOL_SKUS: Array<
     | "accessPolicy"
     | "unlicensedRecordLimit"
     | "featured"
+    | "deploymentMode"
   >
 > = [
   { toolId: "quotation", name: "Quotation Creator", category: "Sales & Business", priceInr: 149, includedFree: false },
@@ -157,6 +163,9 @@ export async function ensureToolSkuSchema(): Promise<void> {
       );
       await tryAlter(`ALTER TABLE tool_skus ADD COLUMN unlicensed_record_limit INT NULL`);
       await tryAlter(`ALTER TABLE tool_skus ADD COLUMN featured TINYINT(1) NOT NULL DEFAULT 0`);
+      await tryAlter(
+        `ALTER TABLE tool_skus ADD COLUMN deployment_mode VARCHAR(16) NOT NULL DEFAULT 'both'`,
+      );
 
       let order = 0;
       for (const sku of DEFAULT_TOOL_SKUS) {
@@ -280,6 +289,10 @@ export async function ensureToolSkuSchema(): Promise<void> {
       } catch (err) {
         console.warn("[tool-skus] googlemaps2mappls_rename_v1 skipped:", err);
       }
+
+      await syncToolPackageDeploymentsFromDb().catch((err) => {
+        console.warn("[tool-skus] package deployment sync skipped:", err);
+      });
     })().catch((err: unknown) => {
       schemaReady = null;
       throw err;
@@ -290,6 +303,30 @@ export async function ensureToolSkuSchema(): Promise<void> {
 
 function parseAccessPolicy(raw: unknown): AccessPolicy {
   return String(raw ?? "").toLowerCase() === "hard_lock" ? "hard_lock" : "soft_cap";
+}
+
+function parseDeploymentMode(raw: unknown): ToolDeploymentMode {
+  const s = String(raw ?? "")
+    .trim()
+    .toLowerCase();
+  if (s === "saas" || s === "cloud") return "saas";
+  if (s === "onprem" || s === "on-prem" || s === "on_premise") return "onprem";
+  return "both";
+}
+
+/** Push tool_skus.deployment_mode into the in-memory package registry. */
+export async function syncToolPackageDeploymentsFromDb(): Promise<void> {
+  const [rows] = await pool.query(`SELECT tool_id, deployment_mode FROM tool_skus`);
+  const { applyToolDeploymentOverrides, deploymentsFromMode, parseToolDeploymentMode } =
+    await import("./tool-packages/index.js");
+  const map = new Map<string, ReturnType<typeof deploymentsFromMode>>();
+  for (const row of Array.isArray(rows) ? rows : []) {
+    const r = row as { tool_id?: unknown; deployment_mode?: unknown };
+    const id = String(r.tool_id ?? "").trim();
+    if (!id) continue;
+    map.set(id, deploymentsFromMode(parseToolDeploymentMode(r.deployment_mode)));
+  }
+  applyToolDeploymentOverrides(map);
 }
 
 function mapSku(r: Record<string, unknown>): ToolSku {
@@ -310,6 +347,7 @@ function mapSku(r: Record<string, unknown>): ToolSku {
     unlicensedRecordLimit:
       r.unlicensed_record_limit == null ? null : Math.max(0, Number(r.unlicensed_record_limit)),
     featured: Boolean(r.featured),
+    deploymentMode: parseDeploymentMode(r.deployment_mode),
   };
 }
 
@@ -343,6 +381,7 @@ export type ToolSkuPatch = Partial<
     | "accessPolicy"
     | "unlicensedRecordLimit"
     | "featured"
+    | "deploymentMode"
   >
 >;
 
@@ -389,6 +428,9 @@ export async function updateToolSku(toolId: string, input: ToolSkuPatch): Promis
           ? null
           : Math.max(0, Number(input.unlicensedRecordLimit)),
     featured: input.featured ?? current.featured,
+    deploymentMode: input.deploymentMode
+      ? parseDeploymentMode(input.deploymentMode)
+      : current.deploymentMode,
   };
   await pool.query(
     `UPDATE tool_skus SET
@@ -396,7 +438,8 @@ export async function updateToolSku(toolId: string, input: ToolSkuPatch): Promis
        price_inr = :price, annual_price_inr = :annual, billing_interval = :interval,
        included_free = :included, available = :available, sort_order = :sortOrder,
        trial_days = :trialDays, access_policy = :accessPolicy,
-       unlicensed_record_limit = :unlicensedLimit, featured = :featured
+       unlicensed_record_limit = :unlicensedLimit, featured = :featured,
+       deployment_mode = :deploymentMode
      WHERE tool_id = :id`,
     {
       id: toolId,
@@ -414,8 +457,12 @@ export async function updateToolSku(toolId: string, input: ToolSkuPatch): Promis
       accessPolicy: next.accessPolicy,
       unlicensedLimit: next.unlicensedRecordLimit,
       featured: next.featured ? 1 : 0,
+      deploymentMode: next.deploymentMode,
     },
   );
+  if (current.deploymentMode !== next.deploymentMode) {
+    await syncToolPackageDeploymentsFromDb().catch(() => undefined);
+  }
   if (
     current.priceInr !== next.priceInr ||
     current.includedFree !== next.includedFree
@@ -456,8 +503,8 @@ export async function upsertToolSku(
     );
     await pool.query(
       `INSERT INTO tool_skus
-         (tool_id, name, category, price_inr, billing_interval, included_free, available, sort_order)
-       VALUES (:id, :name, :category, :price, 'month', :included, :available, :sortOrder)`,
+         (tool_id, name, category, price_inr, billing_interval, included_free, available, sort_order, deployment_mode)
+       VALUES (:id, :name, :category, :price, 'month', :included, :available, :sortOrder, :deploymentMode)`,
       {
         id,
         name: input.name.trim() || id,
@@ -466,6 +513,7 @@ export async function upsertToolSku(
         included: input.includedFree ? 1 : 0,
         available: input.available === false ? 0 : 1,
         sortOrder: nextOrd,
+        deploymentMode: parseDeploymentMode(input.deploymentMode ?? "both"),
       },
     );
   }
@@ -527,6 +575,12 @@ export async function quoteToolCart(
       throw Object.assign(new Error(`Tool "${id}" is not available for subscription`), {
         status: 400,
       });
+    }
+    if (sku.deploymentMode === "onprem") {
+      throw Object.assign(
+        new Error(`${sku.name} is On-Prem only — purchase it for your Host lease, not SaaS cart`),
+        { status: 400 },
+      );
     }
     if (sku.includedFree || sku.priceInr <= 0) {
       throw Object.assign(new Error(`${sku.name} is included — no subscription required`), {

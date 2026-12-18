@@ -1,5 +1,15 @@
 import { DEFAULT_TOOL_SKUS } from "../tool-skus.js";
-import type { ToolPackageManifest, ToolPackageRegistry, ToolPackageRuntime } from "./types.js";
+import { deploymentsFromMode, modeFromDeployments } from "./deployments.js";
+import type {
+  ToolDeploymentMode,
+  ToolPackageDeployment,
+  ToolPackageManifest,
+  ToolPackageRegistry,
+  ToolPackageRuntime,
+} from "./types.js";
+
+/** Admin SKU overrides (tool_skus.deployment_mode) applied on top of code defaults. */
+let deploymentOverrides: Map<string, ReadonlyArray<ToolPackageDeployment>> | null = null;
 
 const HOST_MIN = "1.0.0";
 const PKG_VERSION = "1.0.0";
@@ -138,6 +148,10 @@ function buildManifest(input: {
   const runtime: ToolPackageRuntime = erp?.runtime ?? "native";
   const route = erp?.route ?? NATIVE_ROUTES[input.toolId] ?? `/tools/${input.toolId}`;
   const onPremCapable = Boolean(erp) || input.toolId === "quotationv1" || runtime === "native";
+  const defaultDeployments: ToolPackageDeployment[] = onPremCapable ? ["saas", "onprem"] : ["saas"];
+  const deployments = deploymentOverrides?.get(input.toolId)
+    ? [...deploymentOverrides.get(input.toolId)!]
+    : defaultDeployments;
 
   return {
     toolId: input.toolId,
@@ -151,8 +165,7 @@ function buildManifest(input: {
     },
     requires: { hostMinVersion: HOST_MIN },
     capabilities: [`tool.${input.toolId}`],
-    // Every commercial SKU is SaaS; On-Prem Host can run all packages (entitlement still gates).
-    deployments: onPremCapable ? ["saas", "onprem"] : ["saas"],
+    deployments,
     install: {
       weight: erp?.weight ?? "light",
     },
@@ -163,6 +176,29 @@ function buildManifest(input: {
     },
     ...(erp?.expandsTo ? { expandsTo: erp.expandsTo } : {}),
   };
+}
+
+/** Apply Admin deployment_mode overrides; pass null to clear. */
+export function applyToolDeploymentOverrides(
+  overrides: ReadonlyMap<string, ReadonlyArray<ToolPackageDeployment>> | null,
+): void {
+  deploymentOverrides = overrides
+    ? new Map([...overrides.entries()].map(([id, deps]) => [id, [...deps]]))
+    : null;
+  cached = null;
+}
+
+/** Set one tool's plane from Admin (saas | onprem | both). */
+export function setToolDeploymentModeOverride(toolId: string, mode: ToolDeploymentMode): void {
+  const id = String(toolId || "").trim();
+  if (!id) return;
+  const next = new Map(deploymentOverrides ?? []);
+  next.set(id, deploymentsFromMode(mode));
+  applyToolDeploymentOverrides(next);
+}
+
+export function getToolDeploymentMode(toolId: string): ToolDeploymentMode {
+  return modeFromDeployments(getToolPackage(toolId)?.deployments);
 }
 
 let cached: ToolPackageRegistry | null = null;
@@ -218,6 +254,7 @@ export function suiteLegacyBundle(product: "ims" | "bos"): readonly string[] {
 
 /** Reset registry cache (tests). */
 export function resetToolPackageRegistryForTests(): void {
+  deploymentOverrides = null;
   cached = null;
 }
 

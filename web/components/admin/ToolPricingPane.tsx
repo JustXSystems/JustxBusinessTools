@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { Alert, Badge, BlockLabel, Button, FormGrid, Grid, KpiCard, Switch } from "@/components/bos";
+import { Alert, Badge, BlockLabel, Button, FormGrid, Grid, KpiCard, Segmented, Switch } from "@/components/bos";
 import { AdminBusinessProfileSelect } from "@/components/admin/AdminBusinessProfileSelect";
 import { AdminSection } from "@/components/admin/ui";
 import { SelectField, TextareaField, TextField } from "@/components/admin/ui/AdminFields";
@@ -20,6 +20,8 @@ function inr(n: number) {
   }).format(n);
 }
 
+export type ToolDeploymentMode = "saas" | "onprem" | "both";
+
 export type SkuState = {
   toolId: string;
   name: string;
@@ -35,6 +37,8 @@ export type SkuState = {
   accessPolicy?: "soft_cap" | "hard_lock";
   unlicensedRecordLimit?: number | null;
   featured?: boolean;
+  /** SaaS cloud, On-Prem Host, or both. */
+  deploymentMode?: ToolDeploymentMode;
 };
 
 export type BundleState = {
@@ -74,7 +78,14 @@ type FormState = {
   accessPolicy: "soft_cap" | "hard_lock";
   unlicensedRecordLimit: string;
   featured: boolean;
+  deploymentMode: ToolDeploymentMode;
 };
+
+function normalizeDeploymentMode(raw: unknown): ToolDeploymentMode {
+  const s = String(raw ?? "").toLowerCase();
+  if (s === "saas" || s === "onprem") return s;
+  return "both";
+}
 
 function formFromSku(sku: SkuState | null, fallbackName: string, fallbackCategory: string): FormState {
   return {
@@ -92,6 +103,7 @@ function formFromSku(sku: SkuState | null, fallbackName: string, fallbackCategor
     unlicensedRecordLimit:
       sku?.unlicensedRecordLimit == null ? "" : String(sku.unlicensedRecordLimit),
     featured: Boolean(sku?.featured),
+    deploymentMode: normalizeDeploymentMode(sku?.deploymentMode),
   };
 }
 
@@ -308,6 +320,7 @@ export const ToolPricingPane = forwardRef<
           form.unlicensedRecordLimit.trim() === "" ? null : Number(form.unlicensedRecordLimit),
         featured: form.featured,
         billingInterval: form.billingInterval,
+        deploymentMode: form.deploymentMode,
       };
       if (sku) {
         await api(`/admin/skus/${toolId}`, { method: "PUT", body: JSON.stringify(body) });
@@ -416,6 +429,18 @@ export const ToolPricingPane = forwardRef<
           <Badge auto tone={form.includedFree ? "neutral" : form.available ? "emerald" : "amber"}>
             {commercialMode}
           </Badge>
+          <Badge
+            auto
+            tone={
+              form.deploymentMode === "saas" ? "blue" : form.deploymentMode === "onprem" ? "amber" : "neutral"
+            }
+          >
+            {form.deploymentMode === "saas"
+              ? "SaaS only"
+              : form.deploymentMode === "onprem"
+                ? "On-Prem only"
+                : "SaaS + On-Prem"}
+          </Badge>
         </>
       }
     >
@@ -445,8 +470,14 @@ export const ToolPricingPane = forwardRef<
             interactive={false}
           />
           <KpiCard
-            label="Access policy"
-            value={form.accessPolicy === "hard_lock" ? "Hard lock" : "Soft record cap"}
+            label="Deployment"
+            value={
+              form.deploymentMode === "saas"
+                ? "SaaS only"
+                : form.deploymentMode === "onprem"
+                  ? "On-Prem only"
+                  : "Both"
+            }
             interactive={false}
           />
           <KpiCard
@@ -487,6 +518,23 @@ export const ToolPricingPane = forwardRef<
               placeholder="Internal / marketing notes"
             />
           </FormGrid>
+
+          <BlockLabel>Deployment plane</BlockLabel>
+          <p className="bos-text-muted" style={{ margin: "0 0 10px", fontSize: 12, lineHeight: 1.45 }}>
+            Controls where this product can be sold and run: cloud SaaS, On-Prem Host packages, or both.
+          </p>
+          <Segmented
+            aria-label="Deployment plane"
+            value={form.deploymentMode}
+            onChange={(v) =>
+              setForm((f) => ({ ...f, deploymentMode: normalizeDeploymentMode(v) }))
+            }
+            options={[
+              { value: "saas", label: "SaaS only" },
+              { value: "onprem", label: "On-Prem only" },
+              { value: "both", label: "Both" },
+            ]}
+          />
 
           <BlockLabel>Pricing</BlockLabel>
           <FormGrid>
