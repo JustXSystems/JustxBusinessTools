@@ -305,7 +305,9 @@ export function DiscoverTab(p: Props) {
                     onAddFree={() => p.onAddFree([sku.toolId])}
                     onRemoveFree={() => p.onRemoveFree(sku)}
                     onTrial={() => p.onTrial(sku)}
-                    onToggleCart={() => p.onToggleCart(sku)}
+                    onToggleCart={(mode) =>
+                      mode ? p.onToggleErpCart(sku, mode) : p.onToggleCart(sku)
+                    }
                   />
                   ),
                 )}

@@ -72,14 +72,14 @@ export async function activateToolCommerce(input: {
     return mode;
   };
   const requested = [...new Set(input.toolIds.map(String).filter(Boolean))];
-  // On-Prem-only purchases do not grant cloud workspace seats for IMS/BOS.
-  const unique = requested.filter((id) => {
-    if (!erpProductForToolId(id)) return true;
-    return modeFor(id) !== "onprem";
-  });
+  // On-Prem-only purchases do not grant cloud workspace seats (ERP suites or leaf tools).
+  const unique = requested.filter((id) => modeFor(id) !== "onprem");
   const erpTools = requested.filter((id) => erpProductForToolId(id));
-  const anyPureOnprem = erpTools.some((id) => modeFor(id) === "onprem");
-  if (!orgId || (unique.length === 0 && !(anyPureOnprem && erpTools.length > 0))) {
+  const leafOnpremTools = requested.filter((id) => !erpProductForToolId(id) && (modeFor(id) === "onprem" || modeFor(id) === "both"));
+  const anyPureOnprem =
+    erpTools.some((id) => modeFor(id) === "onprem") ||
+    requested.some((id) => !erpProductForToolId(id) && modeFor(id) === "onprem");
+  if (!orgId || (unique.length === 0 && !anyPureOnprem && leafOnpremTools.length === 0)) {
     return {
       granted: [],
       periodEnd: input.periodEnd ?? daysFromNow(input.defaultDays ?? 30),
@@ -235,6 +235,23 @@ export async function activateToolCommerce(input: {
       }
     } catch (e) {
       console.error("[commerce] onprem purchase fulfill", e);
+    }
+  }
+
+  // Leaf tools (quotationv1, invoice, …): entitle Host packages via onprem_tool_licenses.
+  if (orgId && leafOnpremTools.length > 0) {
+    try {
+      const { upsertOnPremToolLicense } = await import("./onprem-tool-licenses.js");
+      for (const toolId of leafOnpremTools) {
+        await upsertOnPremToolLicense(pool, {
+          organizationId: orgId,
+          toolId,
+          status: "active",
+          periodEnd: sharedEnd,
+        });
+      }
+    } catch (e) {
+      console.error("[commerce] onprem tool package fulfill", e);
     }
   }
 

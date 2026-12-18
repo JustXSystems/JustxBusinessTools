@@ -7,6 +7,7 @@ import { requireBilling } from "../middleware/require-billing.js";
 import { computeErpEditions, erpProductOfTool, type ErpEditions } from "../lib/erp-editions.js";
 import { ensureAutoOnPremLicenseForPurchase } from "../lib/onprem-installer.js";
 import { listOnPremLicenses } from "../lib/onprem-licenses.js";
+import { listActiveOnPremToolIds } from "../lib/onprem-tool-licenses.js";
 import { recordSaasTransaction } from "../lib/payments/saas.js";
 import { cancelSubscription, getSubscription } from "../lib/subscription.js";
 import { listCatalogPlans, publicPlanPayload } from "../lib/subscription-plans.js";
@@ -361,7 +362,21 @@ router.get("/", async (_req, res) => {
     });
 
     const licensed = new Set(licenses.map((l) => l.toolId));
+    const saasUntilByTool: Record<string, string | null> = {};
+    for (const l of licenses) {
+      saasUntilByTool[l.toolId] = l.periodEnd
+        ? new Date(l.periodEnd).toISOString()
+        : null;
+    }
     const erpEditions = await loadErpEditions(orgId, licenses);
+    let onPremToolIds: string[] = [];
+    if (orgId) {
+      try {
+        onPremToolIds = await listActiveOnPremToolIds(pool, orgId);
+      } catch {
+        /* optional */
+      }
+    }
     // Tool Market shows every Admin → Tools → Visible on home → Live tool (Hidden is final).
     // Seed missing Placement rows first — Admin UI treated missing as Live, but market requires available=1.
     let orgCat: Awaited<ReturnType<typeof listOrgCatalog>> = [];
@@ -402,6 +417,8 @@ router.get("/", async (_req, res) => {
       personalUsageMap,
       usageByTool: usageTelemetry.byTool,
       erpEditions,
+      onPremToolIds,
+      saasUntilByTool,
       pricingPolicy: pricingOptsFromPolicy(commercePolicy),
     });
     const marketCatalog = filterMarketCatalogByPlacementLive(fullCatalog, orgCat);
@@ -1234,7 +1251,19 @@ router.post("/trial", requireBilling, async (req, res) => {
       earlyRenewalWindowDays: commercePolicy.earlyRenewalWindowDays,
     });
     const licensedSet = new Set(freshLicenses.map((l) => l.toolId));
+    const trialSaasUntil: Record<string, string | null> = {};
+    for (const l of freshLicenses) {
+      trialSaasUntil[l.toolId] = l.periodEnd ? new Date(l.periodEnd).toISOString() : null;
+    }
     const erpEditions = await loadErpEditions(orgId, freshLicenses);
+    let trialOnPremToolIds: string[] = [];
+    if (orgId) {
+      try {
+        trialOnPremToolIds = await listActiveOnPremToolIds(pool, orgId);
+      } catch {
+        /* optional */
+      }
+    }
     let trialOrgCat: Awaited<ReturnType<typeof listOrgCatalog>> = [];
     try {
       trialOrgCat = await listOrgCatalog(orgId);
@@ -1246,6 +1275,8 @@ router.post("/trial", requireBilling, async (req, res) => {
       personalUsageMap,
       usageByTool: usageTelemetry.byTool,
       erpEditions,
+      onPremToolIds: trialOnPremToolIds,
+      saasUntilByTool: trialSaasUntil,
       pricingPolicy: pricingOptsFromPolicy(commercePolicy),
     });
 

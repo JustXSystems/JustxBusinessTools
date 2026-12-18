@@ -1,5 +1,6 @@
 import type { ToolCatalogSku, UserCategory, WorkspaceUsageSummary } from "@/lib/types/subscription";
 import type { CatalogScope } from "@/lib/subscription-store-helpers";
+import { hasMissingPlane, planeHolds } from "@/lib/tool-planes";
 
 /** The Tool Market is organised around the owner's four questions. */
 export type MarketTab = "discover" | "packs" | "mytools" | "billing";
@@ -22,21 +23,23 @@ export function parseMarketTab(raw: string | null | undefined): MarketTab {
 
 /** The organization holds a licence for this tool: paid, trial, or a free tool it has added. */
 export function isMyTool(
-  sku: Pick<ToolCatalogSku, "licensed" | "includedFree" | "licenseHeld"> & { erp?: ToolCatalogSku["erp"] },
+  sku: Pick<ToolCatalogSku, "licensed" | "includedFree" | "licenseHeld" | "editions" | "erp" | "deploymentMode">,
 ): boolean {
-  // IMS / BOS: an On-Premise licence alone (no cloud licence row) still means the organization owns the product.
-  if (sku.erp?.onprem.held) return true;
+  const holds = planeHolds(sku);
+  if (holds.onprem.held || holds.saas.held) return true;
   return sku.licenseHeld === true || (sku.licensed && !sku.includedFree);
 }
 
-/** IMS / BOS: one of the two editions (Cloud SaaS / On-Premise) is still not held, so there is more to license. */
-export function hasMissingErpEdition(sku: { erp?: ToolCatalogSku["erp"] }): boolean {
-  return Boolean(sku.erp && (!sku.erp.saas.held || !sku.erp.onprem.held));
+/** One of the two editions (Cloud SaaS / On-Premise) is still not held, so there is more to license. */
+export function hasMissingErpEdition(
+  sku: Pick<ToolCatalogSku, "deploymentMode" | "editions" | "erp" | "licenseHeld" | "licensed" | "includedFree">,
+): boolean {
+  return hasMissingPlane(sku);
 }
 
-/** Something is still left to add: a tool not owned yet, or an ERP product missing one of its editions. */
+/** Something is still left to add: a tool not owned yet, or a product missing one of its planes. */
 export function isAvailableToAdd(
-  sku: Pick<ToolCatalogSku, "licensed" | "includedFree" | "licenseHeld"> & { erp?: ToolCatalogSku["erp"] },
+  sku: Pick<ToolCatalogSku, "licensed" | "includedFree" | "licenseHeld" | "editions" | "erp" | "deploymentMode">,
 ): boolean {
   return !isMyTool(sku) || hasMissingErpEdition(sku);
 }
@@ -173,11 +176,24 @@ export type MarketCardState =
   | "paid_renewable";
 
 export function marketCardState(
-  sku: Pick<ToolCatalogSku, "licensed" | "includedFree" | "licenseHeld" | "canConvertOrRenew">,
+  sku: Pick<
+    ToolCatalogSku,
+    | "licensed"
+    | "includedFree"
+    | "licenseHeld"
+    | "canConvertOrRenew"
+    | "editions"
+    | "erp"
+    | "deploymentMode"
+  >,
   opts: { businessLocked: boolean },
 ): MarketCardState {
   if (opts.businessLocked) return "locked";
   if (sku.includedFree) return sku.licenseHeld ? "free_added" : "free_available";
-  if (sku.licensed) return sku.canConvertOrRenew ? "paid_renewable" : "paid_licensed";
+  const holds = planeHolds(sku);
+  const anyHeld = holds.saas.held || holds.onprem.held;
+  // Missing the other plane → treat as available so Add On-Prem / Add Cloud stays buyable.
+  if (anyHeld && hasMissingPlane(sku)) return "paid_available";
+  if (sku.licensed || anyHeld) return sku.canConvertOrRenew ? "paid_renewable" : "paid_licensed";
   return "paid_available";
 }

@@ -106,6 +106,16 @@ export type ToolCatalogSku = {
   personalUsage?: boolean;
   /** Live usage & license telemetry for this tool on the active profile. */
   usage?: ToolUsageTelemetry;
+  /** Admin: where the product may be sold / run (SaaS, On-Prem, or both). */
+  deploymentMode?: "saas" | "onprem" | "both";
+  /**
+   * Per-plane holdings for any tool (Cloud SaaS licence vs On-Prem Host package).
+   * Independent: holding one plane must not block buying the other later.
+   */
+  editions?: {
+    saas: ErpEditionHold;
+    onprem: ErpEditionHold;
+  };
   /** IMS / BOS only: which editions (Cloud SaaS / On-Premise) the organization holds. */
   erp?: ErpEditions;
 };

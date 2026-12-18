@@ -509,7 +509,11 @@ export default function SubscriptionPage() {
       showToast("Only Owners or Admins can buy or modify subscriptions");
       return;
     }
-    if (sku.includedFree || (sku.licensed && !sku.canConvertOrRenew)) return;
+    // Allow cart when converting/renewing, or when the other plane is still missing.
+    const missingPlane =
+      Boolean(sku.editions || sku.erp) &&
+      (!(sku.editions ?? sku.erp)?.saas.held || !(sku.editions ?? sku.erp)?.onprem.held);
+    if (sku.includedFree || (sku.licensed && !sku.canConvertOrRenew && !missingPlane)) return;
     if (isIndividual && sku.personalUsage === false) {
       showToast("Add a Business GSTIN in Profile to subscribe to business-only tools");
       return;
@@ -519,14 +523,16 @@ export default function SubscriptionPage() {
     setActivePack(null);
   }
 
-  /** IMS / BOS: remember the chosen deployment (Cloud SaaS / On-Premise / both) and add the product to the cart. */
+  /** Remember Cloud SaaS / On-Premise / Both and add the product to the cart (any tool). */
   function toggleErp(sku: ToolCatalogSku, mode: ErpDeploymentMode) {
     if (cartLockedByPending()) return;
     if (!billingAllowed) {
       showToast("Only Owners or Admins can buy or modify subscriptions");
       return;
     }
-    if (sku.includedFree || (sku.licensed && !sku.canConvertOrRenew)) return;
+    const holds = sku.editions ?? sku.erp;
+    const missingPlane = Boolean(holds && (!holds.saas.held || !holds.onprem.held));
+    if (sku.includedFree || (sku.licensed && !sku.canConvertOrRenew && !missingPlane)) return;
     if (isIndividual && sku.personalUsage === false) {
       showToast("Add a Business GSTIN in Profile to subscribe to business-only tools");
       return;
@@ -551,14 +557,16 @@ export default function SubscriptionPage() {
     setActivePack(null);
   }
 
-  /** Idempotent ERP add (My Tools / deep-links) — never removes an existing cart line. */
+  /** Idempotent plane add (My Tools / deep-links) — never removes an existing cart line. */
   function ensureErpInCart(sku: ToolCatalogSku, mode: ErpDeploymentMode) {
     if (cartLockedByPending()) return;
     if (!billingAllowed) {
       showToast("Only Owners or Admins can buy or modify subscriptions");
       return;
     }
-    if (sku.includedFree || (sku.licensed && !sku.canConvertOrRenew)) return;
+    const holds = sku.editions ?? sku.erp;
+    const missingPlane = Boolean(holds && (!holds.saas.held || !holds.onprem.held));
+    if (sku.includedFree || (sku.licensed && !sku.canConvertOrRenew && !missingPlane)) return;
     setCartErpMode(sku.toolId, mode);
     setErpMode(writeErpDeploymentMode(mode));
     if (!cart.includes(sku.toolId)) {

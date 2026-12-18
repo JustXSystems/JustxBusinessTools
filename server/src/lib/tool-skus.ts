@@ -576,12 +576,6 @@ export async function quoteToolCart(
         status: 400,
       });
     }
-    if (sku.deploymentMode === "onprem") {
-      throw Object.assign(
-        new Error(`${sku.name} is On-Prem only — purchase it for your Host lease, not SaaS cart`),
-        { status: 400 },
-      );
-    }
     if (sku.includedFree || sku.priceInr <= 0) {
       throw Object.assign(new Error(`${sku.name} is included — no subscription required`), {
         status: 400,

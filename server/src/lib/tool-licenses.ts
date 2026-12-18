@@ -690,21 +690,39 @@ export function catalogPayload(
     usageByTool?: Record<string, ToolUsageTelemetry>;
     /** IMS / BOS Cloud-SaaS vs On-Premise holdings, attached to those two catalog rows. */
     erpEditions?: ErpEditions[];
+    /** Active On-Prem a-la-carte tool ids for the org (Host package entitlements). */
+    onPremToolIds?: ReadonlyArray<string> | null;
+    /** Optional period end for SaaS licence rows (ISO), keyed by toolId. */
+    saasUntilByTool?: Record<string, string | null> | null;
     pricingPolicy?: import("./pricing-engine.js").PricingPolicyOpts;
   },
 ) {
   const pricingPolicy = opts?.pricingPolicy;
+  const onPremSet = new Set((opts?.onPremToolIds ?? []).map(String));
   // Do not filter on tool_skus.available (Cart visibility) — Tool Market allowlist is
   // Admin → Tools → Visible on home → Live via filterMarketCatalogByPlacementLive.
   return skus.map((s) => {
     const includedFree = s.includedFree;
-    const isLicensed = licensed.has(s.toolId) || includedFree;
+    const saasHeld = licensed.has(s.toolId);
+    const isLicensed = saasHeld || includedFree;
     const annualPricing = resolveSkuPricing(s, "year", pricingPolicy);
     const personalUsage = opts?.personalUsageMap
       ? Boolean(opts.personalUsageMap[s.toolId])
       : undefined;
     const usage = opts?.usageByTool?.[s.toolId];
     const erp = opts?.erpEditions?.find((e) => e.toolId === s.toolId);
+    const deploymentMode = s.deploymentMode ?? "both";
+    const onpremHeld = erp ? erp.onprem.held : onPremSet.has(s.toolId);
+    const editions = {
+      saas: {
+        held: erp ? erp.saas.held : saasHeld,
+        until: erp?.saas.until ?? opts?.saasUntilByTool?.[s.toolId] ?? null,
+      },
+      onprem: {
+        held: onpremHeld,
+        until: erp?.onprem.until ?? null,
+      },
+    };
     const canConvertOrRenew =
       !includedFree &&
       licensed.has(s.toolId) &&
@@ -733,13 +751,16 @@ export function catalogPayload(
       unlicensedRecordLimit: s.unlicensedRecordLimit,
       featured: s.featured,
       trialDays: s.trialDays,
-      licensed: isLicensed,
+      deploymentMode,
+      editions,
+      licensed: isLicensed || onpremHeld,
       /** The profile actually holds a licence row (free tools count as `licensed` without one). */
-      licenseHeld: licensed.has(s.toolId),
+      licenseHeld: saasHeld,
       canConvertOrRenew,
       trialEligible:
         !includedFree &&
         !isLicensed &&
+        !onpremHeld &&
         s.trialDays > 0 &&
         !trialConsumed.has(s.toolId),
       ...(personalUsage !== undefined ? { personalUsage } : {}),

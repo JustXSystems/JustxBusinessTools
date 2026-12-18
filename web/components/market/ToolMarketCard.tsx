@@ -1,12 +1,27 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { ToolIconMark } from "@/components/common/ToolIconMark";
 import { OpenToolButton } from "@/components/market/OpenToolButton";
 import { getToolDefinition } from "@/config/tools.config";
-import { erpDeploymentCopy, erpStoreHint, isErpSaasToolId, type ErpDeploymentMode } from "@/lib/erp-deployment";
+import {
+  erpDeploymentCopy,
+  type ErpDeploymentMode,
+} from "@/lib/erp-deployment";
 import type { MarketCardState } from "@/lib/market-helpers";
 import { describeToolUsage, formatInr, resolveClientSkuPrice } from "@/lib/subscription-store-helpers";
+import {
+  hasMissingPlane,
+  planeBuyOptions,
+  planeChoiceFromMode,
+  planeHolds,
+  planeModeForOption,
+  planeScenarioForSku,
+  toolDeploymentCapability,
+  toolOffersPlaneUi,
+  type PlaneOptionId,
+} from "@/lib/tool-planes";
 import type { BillingCycle, ToolCatalogSku } from "@/lib/types/subscription";
 
 type Props = {
@@ -21,11 +36,13 @@ type Props = {
   onAddFree: () => void;
   onRemoveFree: () => void;
   onTrial: () => void;
-  onToggleCart: () => void;
+  /** Plain toggle (SaaS-only SKUs) or plane-aware toggle. */
+  onToggleCart: (mode?: ErpDeploymentMode) => void;
 };
 
 function badgeFor(sku: ToolCatalogSku, state: MarketCardState): { text: string; tone: string } | null {
   const u = sku.usage;
+  const holds = planeHolds(sku);
   switch (state) {
     case "locked":
       return { text: "Business", tone: "muted" };
@@ -37,6 +54,9 @@ function badgeFor(sku: ToolCatalogSku, state: MarketCardState): { text: string; 
     case "paid_renewable":
       if (u?.isTrial) return { text: `Trial · ${u.daysLeft ?? 0}d left`, tone: "trial" };
       if (u?.status === "expiring_soon") return { text: `Renew in ${u.daysLeft ?? 0}d`, tone: "warn" };
+      if (holds.saas.held && holds.onprem.held) return { text: "Hybrid", tone: "ok" };
+      if (holds.onprem.held && !holds.saas.held) return { text: "On-Premise", tone: "ok" };
+      if (holds.saas.held) return { text: "Cloud SaaS", tone: "ok" };
       return { text: "Licensed", tone: "ok" };
     default:
       return sku.trialEligible ? { text: `${sku.trialDays ?? 14}-day trial`, tone: "trial" } : null;
@@ -61,10 +81,36 @@ export function ToolMarketCard({
   const badge = badgeFor(sku, state);
   const usage = describeToolUsage(sku.usage);
   const showUsage = usage && (usage.urgent || sku.usage?.isTrial || state === "paid_licensed");
-  const erpHint = erpStoreHint(sku, erpMode);
   const icon = getToolDefinition(sku.toolId)?.icon ?? "🧩";
   const owned = state === "free_added" || state === "paid_licensed" || state === "paid_renewable";
   const ownerOnly = !billingAllowed;
+  const planeUi = toolOffersPlaneUi(sku);
+  const scenario = planeScenarioForSku(sku);
+  const capability = toolDeploymentCapability(sku);
+  const buyOptions = planeBuyOptions(scenario, capability);
+  const primaryBuy = buyOptions.filter((o) => o.id !== "buy_both");
+  const hybridOpt = buyOptions.find((o) => o.id === "buy_both");
+  const [hybridOpen, setHybridOpen] = useState(false);
+  const showHybrid = Boolean(hybridOpt && (hybridOpen || erpMode === "both"));
+  const visibleBuy =
+    hybridOpt && !showHybrid ? primaryBuy : buyOptions.length ? buyOptions : primaryBuy;
+  const [choice, setChoice] = useState<PlaneOptionId>(planeChoiceFromMode(erpMode));
+  useEffect(() => {
+    const next = planeChoiceFromMode(erpMode);
+    if (visibleBuy.some((o) => o.id === next)) setChoice(next);
+    else if (visibleBuy[0]) setChoice(visibleBuy[0].id);
+  }, [erpMode, scenario, showHybrid]); // eslint-disable-line react-hooks/exhaustive-deps
+  const chosen = visibleBuy.find((o) => o.id === choice) ?? visibleBuy[0];
+  const chosenMode = chosen ? planeModeForOption(chosen.id) : null;
+  const missingPlane = hasMissingPlane(sku);
+  const holds = planeHolds(sku);
+  const canTrial = state === "paid_available" && sku.trialEligible && chosenMode !== "onprem";
+  const showPlanePicker = planeUi && (scenario === "none" || missingPlane);
+
+  function addToCart() {
+    if (planeUi && chosenMode) onToggleCart(chosenMode);
+    else onToggleCart();
+  }
 
   return (
     <article className={`tm-card is-${state}${inCart ? " is-cart" : ""}${sku.featured ? " is-featured" : ""}`}>
@@ -74,7 +120,10 @@ export function ToolMarketCard({
         </span>
         <div className="tm-card-title">
           <strong>{sku.name}</strong>
-          <span>{sku.category || "General"}</span>
+          <span>
+            {sku.category || "General"}
+            {planeUi ? " · pick Cloud or On-Premise" : ""}
+          </span>
         </div>
         {badge ? <span className={`tm-badge is-${badge.tone}`}>{badge.text}</span> : null}
       </header>
@@ -93,13 +142,61 @@ export function ToolMarketCard({
         </p>
       ) : null}
 
+      {planeUi ? (
+        <ul className="tm-editions" aria-label="Editions">
+          <li className={`tm-edition${holds.saas.held ? " is-held" : ""}`}>
+            <span className="tm-edition-dot" aria-hidden />
+            <strong>Cloud SaaS</strong>
+            <span>{holds.saas.held ? (holds.saas.until ? `Until ${holds.saas.until.slice(0, 10)}` : "Active") : "Not added"}</span>
+          </li>
+          <li className={`tm-edition${holds.onprem.held ? " is-held" : ""}`}>
+            <span className="tm-edition-dot" aria-hidden />
+            <strong>On-Premise</strong>
+            <span>{holds.onprem.held ? (holds.onprem.until ? `Until ${holds.onprem.until.slice(0, 10)}` : "Active") : "Not added"}</span>
+          </li>
+        </ul>
+      ) : null}
+
+      {showPlanePicker && visibleBuy.length > 0 ? (
+        <>
+          <div className="tm-modes" role="radiogroup" aria-label="Choose how to run it">
+            {visibleBuy.map((o) => (
+              <button
+                key={o.id}
+                type="button"
+                role="radio"
+                aria-checked={choice === o.id}
+                className={`${choice === o.id ? "is-active" : ""}${o.advanced ? " is-advanced" : ""}`}
+                title={o.hint}
+                onClick={() => setChoice(o.id)}
+              >
+                {o.label}
+                {o.advanced ? <em> advanced</em> : null}
+              </button>
+            ))}
+          </div>
+          {hybridOpt && !showHybrid && scenario === "none" ? (
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm tm-hybrid-disclose"
+              onClick={() => {
+                setHybridOpen(true);
+                setChoice("buy_both");
+              }}
+            >
+              Need both?
+            </button>
+          ) : null}
+        </>
+      ) : null}
+
       <div className="tm-card-price">
         {sku.includedFree ? (
           <>
             <strong>Free</strong>
             <span>No payment needed</span>
           </>
-        ) : owned ? (
+        ) : owned && !missingPlane ? (
           <>
             <strong>
               {sku.usage?.isTrial
@@ -114,7 +211,9 @@ export function ToolMarketCard({
               {formatInr(price.priceInr)}
               <small>{price.periodSuffix}</small>
             </strong>
-            {cycle === "month" && price.annualSavingsPct > 0 ? (
+            {chosenMode ? (
+              <span>{erpDeploymentCopy(chosenMode).blurb}</span>
+            ) : cycle === "month" && price.annualSavingsPct > 0 ? (
               <span>
                 or {formatInr(price.annualPriceInr)}/yr · save {price.annualSavingsPct}%
               </span>
@@ -134,12 +233,6 @@ export function ToolMarketCard({
             </i>
           ) : null}
         </div>
-      ) : null}
-
-      {erpHint ? (
-        <p className="tm-card-note">
-          <strong>{erpDeploymentCopy(erpMode).title}:</strong> {erpHint}
-        </p>
       ) : null}
 
       <footer className="tm-card-actions">
@@ -166,9 +259,9 @@ export function ToolMarketCard({
           </>
         ) : null}
 
-        {state === "paid_available" ? (
+        {(state === "paid_available" || (missingPlane && owned)) && !sku.includedFree ? (
           <>
-            {sku.trialEligible ? (
+            {canTrial ? (
               <button type="button" className="btn btn-primary btn-sm" disabled={trialBusy || ownerOnly} onClick={onTrial}>
                 {ownerOnly ? "Owner/Admin only" : trialBusy ? "Starting…" : `Try free for ${sku.trialDays} days`}
               </button>
@@ -176,20 +269,26 @@ export function ToolMarketCard({
             <button
               type="button"
               className={
-                inCart ? "btn btn-destructive btn-sm" : sku.trialEligible ? "btn btn-secondary btn-sm" : "btn btn-primary btn-sm"
+                inCart ? "btn btn-destructive btn-sm" : canTrial ? "btn btn-secondary btn-sm" : "btn btn-primary btn-sm"
               }
               disabled={ownerOnly && !inCart}
-              onClick={onToggleCart}
+              onClick={addToCart}
             >
-              {ownerOnly && !inCart ? "Owner/Admin only" : inCart ? "Remove from cart" : "Add to cart"}
+              {ownerOnly && !inCart
+                ? "Owner/Admin only"
+                : inCart
+                  ? "Remove from cart"
+                  : planeUi && chosen
+                    ? `Add ${chosen.label} to cart`
+                    : "Add to cart"}
             </button>
           </>
         ) : null}
 
-        {state === "paid_licensed" ? (
+        {state === "paid_licensed" && !missingPlane ? (
           <>
             <OpenToolButton toolId={sku.toolId} className="btn btn-primary btn-sm" />
-            {isErpSaasToolId(sku.toolId) ? (
+            {holds.onprem.held ? (
               <Link href="/install-kit" className="btn btn-secondary btn-sm">
                 Self-host kit
               </Link>
@@ -203,7 +302,7 @@ export function ToolMarketCard({
               type="button"
               className={inCart ? "btn btn-destructive btn-sm" : "btn btn-primary btn-sm"}
               disabled={ownerOnly && !inCart}
-              onClick={onToggleCart}
+              onClick={() => onToggleCart(holds.onprem.held ? "saas" : undefined)}
             >
               {ownerOnly && !inCart
                 ? "Owner/Admin only"

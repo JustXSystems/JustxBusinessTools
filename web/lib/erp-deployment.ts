@@ -38,19 +38,19 @@ export function erpDeploymentCopy(mode: ErpDeploymentMode): { title: string; blu
     return {
       title: "Self-hosted On-Premise",
       blurb:
-        "Install on your own VPS or server with the Installation Kit. The license still checks in online with Justxsystems.",
+        "Install on your own Host with the Installation Kit. The licence still checks in online with Justxsystems.",
     };
   }
   if (mode === "both") {
     return {
       title: "Hybrid (Cloud + On-Premise)",
       blurb:
-        "Advanced: Cloud for HQ or remote teams, plus a server for plant or private network. Most teams choose one edition first.",
+        "Cloud workspace plus On-Prem Host package in one purchase. Most teams choose one edition first.",
     };
   }
   return {
     title: "Cloud SaaS",
-    blurb: "Use IMS and BOS in your Justxsystems cloud workspace right after payment — no server to install.",
+    blurb: "Runs in your Justxsystems cloud workspace right after payment — no server to install.",
   };
 }
 

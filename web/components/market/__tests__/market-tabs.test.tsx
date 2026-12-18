@@ -72,8 +72,8 @@ describe("DiscoverTab", () => {
     const props = renderDiscover();
     fireEvent.click(screen.getByRole("button", { name: "Add free" }));
     expect(props.onAddFree).toHaveBeenCalledWith(["emicalc"]);
-    fireEvent.click(screen.getAllByRole("button", { name: "Add to cart" })[0]);
-    expect(props.onToggleCart).toHaveBeenCalled();
+    fireEvent.click(screen.getAllByRole("button", { name: /Add Cloud SaaS to cart|Add to cart/ })[0]);
+    expect(props.onToggleErpCart.mock.calls.length + props.onToggleCart.mock.calls.length).toBeGreaterThan(0);
   });
 
   it("narrows by category from the rail", () => {
