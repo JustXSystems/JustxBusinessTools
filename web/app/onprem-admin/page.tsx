@@ -27,13 +27,14 @@ import { invalidateBrandingCache, usePlatformBranding } from "@/components/brand
 import { usePlatformConfig } from "@/components/config/ConfigProvider";
 import { OnPremUpdatesAdminTab } from "@/components/onprem/OnPremUpdatesAdminTab";
 import { OnPremMigrationTab } from "@/components/onprem/OnPremMigrationTab";
+import { OnPremPackagesAdminTab } from "@/components/onprem/OnPremPackagesAdminTab";
 import { UninstallPanel } from "@/components/onprem/UninstallPanel";
 import { api } from "@/lib/api";
 import { publicAssetUrl, withBasePath } from "@/lib/base-path";
 import { apiUrl } from "@/lib/api-base";
 import "@/components/auth/password-reset.css";
 
-type Tab = "license" | "updates" | "sso" | "users" | "smtp" | "migration" | "uninstall";
+type Tab = "license" | "packages" | "updates" | "sso" | "users" | "smtp" | "migration" | "uninstall";
 
 type LicenseInfo = {
   installationId: string;
@@ -135,6 +136,7 @@ export default function OnPremAdminPage() {
     const q = searchParams?.get("tab");
     if (
       q === "updates" ||
+      q === "packages" ||
       q === "sso" ||
       q === "users" ||
       q === "smtp" ||
@@ -836,6 +838,7 @@ export default function OnPremAdminPage() {
           onChange={setTab}
           options={[
             { value: "license", label: "License & Seats" },
+            { value: "packages", label: "Packages" },
             { value: "updates", label: "Updates & Auto-Restart" },
             { value: "sso", label: "Organization SSO (OIDC / SAML)" },
             { value: "users", label: "Users & Branches" },
@@ -844,6 +847,8 @@ export default function OnPremAdminPage() {
             { value: "uninstall", label: "Uninstall" },
           ]}
         />
+
+        {tab === "packages" ? <OnPremPackagesAdminTab /> : null}
 
         {tab === "updates" ? <OnPremUpdatesAdminTab onNotice={setNotice} /> : null}
 
