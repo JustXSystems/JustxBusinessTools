@@ -129,9 +129,15 @@ export type EffectiveConfig = {
   toolIcons?: ToolIconsMap;
   /**
    * Tool ids the active business profile may use right now (licensed, live trial, or free/included).
+   * On-Prem: runnable packages only (lease entitled AND Host package installed/enabled).
    * Cross-tool UI (IMS ↔ BOS switcher, "Send to BOS") shows only for tools listed here; absent means "none".
    */
   licensedToolIds?: string[];
+  /**
+   * On-Prem only: lease-entitled tool ids including disabled/uninstalled Host packages.
+   * Use with licensedToolIds to show “entitled but not installed” library states.
+   */
+  entitledToolIds?: string[];
 };
 
 type ConfigContextValue = {
@@ -171,6 +177,7 @@ const DEFAULT_CONFIG: EffectiveConfig = {
   toolTaglines: {},
   toolIcons: {},
   licensedToolIds: [],
+  entitledToolIds: [],
 };
 
 function normalizeEffectiveConfig(data: Partial<EffectiveConfig> | null | undefined): EffectiveConfig {
@@ -202,6 +209,7 @@ function normalizeEffectiveConfig(data: Partial<EffectiveConfig> | null | undefi
     toolTaglines: normalizeToolNames(data?.toolTaglines),
     toolIcons: normalizeToolIconsMap(data?.toolIcons),
     licensedToolIds: normalizeToolIds(data?.licensedToolIds),
+    entitledToolIds: normalizeToolIds(data?.entitledToolIds),
   };
 }
 

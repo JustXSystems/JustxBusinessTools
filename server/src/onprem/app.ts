@@ -52,8 +52,10 @@ import {
   onPremCatalogFromLicensedToolIds,
 } from "../lib/onprem-launchpad-tools.js";
 import {
+  anyToolRunnable,
   buildHostPackageLibrary,
   disableHostPackage,
+  evaluateToolRunGate,
   installHostPackage,
   listHostPackages,
   resolveRunnableToolIds,
@@ -3020,6 +3022,74 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
       next();
     };
 
+  /** Lease entitlement + Host package state for a single tool_id (native packages). */
+  const requireRunnableToolPackage =
+    (toolId: string, toolName?: string): express.RequestHandler =>
+    async (_req, res, next) => {
+      try {
+        const entitled = await loadEntitledToolIdsForAdmin();
+        let hostPackages: Awaited<ReturnType<typeof listHostPackages>> = [];
+        try {
+          await syncHostPackagesFromEntitlements(db, entitled);
+          hostPackages = await listHostPackages(db);
+        } catch (err) {
+          console.warn("[onprem] package gate store:", err);
+        }
+        const gate = evaluateToolRunGate({
+          toolId,
+          entitledToolIds: entitled,
+          hostPackages,
+          toolName,
+        });
+        if (!gate.ok) {
+          res.status(gate.status).json({ code: gate.code, error: gate.error });
+          return;
+        }
+        next();
+      } catch (err) {
+        next(err);
+      }
+    };
+
+  /**
+   * Suite shells (IMS / BOS): allow when any related package is runnable.
+   * Soft-remove of imsdealer/bos (or all modular peers) blocks the API surface.
+   */
+  const requireRunnableSuiteShell =
+    (shell: "ims" | "bos"): express.RequestHandler =>
+    async (_req, res, next) => {
+      try {
+        const entitled = await loadEntitledToolIdsForAdmin();
+        let hostPackages: Awaited<ReturnType<typeof listHostPackages>> = [];
+        try {
+          await syncHostPackagesFromEntitlements(db, entitled);
+          hostPackages = await listHostPackages(db);
+        } catch (err) {
+          console.warn("[onprem] suite package gate store:", err);
+        }
+        const candidates =
+          shell === "ims"
+            ? ["imsdealer", "erp-crm", "erp-bom", "erp-inventory", "erp-purchasing", "erp-sales", "erp-field"]
+            : ["bos", "erp-hrms"];
+        if (
+          !anyToolRunnable({
+            toolIds: candidates,
+            entitledToolIds: entitled,
+            hostPackages,
+          })
+        ) {
+          res.status(403).json({
+            code: "TOOL_PACKAGE_DISABLED",
+            error: `${shell.toUpperCase()} packages are disabled or uninstalled on this Host. Re-enable them under On-Prem Admin → Packages.`,
+          });
+          return;
+        }
+        next();
+      } catch (err) {
+        next(err);
+      }
+    };
+
   if (product === "ims" || product === "suite" || product === "auto") {
     const imsRouter = createImsRouter({
       db,
@@ -3027,13 +3097,19 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
       catalogs: product === "suite" || product === "auto" ? [bosCatalogSource(db)] : [],
     });
     if (product === "auto") {
-      app.use("/api/ims", requireDynamicProduct("ims"), requireUserProductAccess("ims"), imsRouter);
+      app.use(
+        "/api/ims",
+        requireDynamicProduct("ims"),
+        requireUserProductAccess("ims"),
+        requireRunnableSuiteShell("ims"),
+        imsRouter,
+      );
       app.use("/api/public/bom-proposal", requireDynamicProduct("ims"), createPublicBomProposalRouter({ db, host: imsHost }));
       app.use("/api/public/invoice-portal", requireDynamicProduct("ims"), createPublicInvoicePortalRouter({ db, host: imsHost }));
       app.use("/api/public/ims-enquiry", requireDynamicProduct("ims"), createPublicImsEnquiryRouter({ db, host: imsHost }));
       app.use("/api/public/quotation-v1", requireDynamicProduct("ims"), createPublicImsQuotationRouter({ db, host: imsHost }));
     } else {
-      app.use("/api/ims", requireUserProductAccess("ims"), imsRouter);
+      app.use("/api/ims", requireUserProductAccess("ims"), requireRunnableSuiteShell("ims"), imsRouter);
       app.use("/api/public/bom-proposal", createPublicBomProposalRouter({ db, host: imsHost }));
       app.use("/api/public/invoice-portal", createPublicInvoicePortalRouter({ db, host: imsHost }));
       app.use("/api/public/ims-enquiry", createPublicImsEnquiryRouter({ db, host: imsHost }));
@@ -3052,9 +3128,15 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
       connectors: product === "suite" || product === "auto" ? [imsDealerConnector(db)] : [],
     });
     if (product === "auto") {
-      app.use("/api/bos", requireDynamicProduct("bos"), requireUserProductAccess("bos"), bosRouter);
+      app.use(
+        "/api/bos",
+        requireDynamicProduct("bos"),
+        requireUserProductAccess("bos"),
+        requireRunnableSuiteShell("bos"),
+        bosRouter,
+      );
     } else {
-      app.use("/api/bos", requireUserProductAccess("bos"), bosRouter);
+      app.use("/api/bos", requireUserProductAccess("bos"), requireRunnableSuiteShell("bos"), bosRouter);
     }
   } else {
     app.use("/api/bos", (_req, res) => {
@@ -3062,29 +3144,8 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
     });
   }
 
-  /** Quotation V1 — Launchpad Quotation product (SaaS and On-Prem licences are separate). */
-  const requireQuotationV1License: express.RequestHandler = async (req, res, next) => {
-    try {
-      const lic = await licenseClient.getStatus();
-      const enabled = resolveEnabledProducts(lic.effectiveProduct ?? lic.lease?.product ?? null);
-      const leaseToolIds = Array.isArray(lic.lease?.licensedToolIds) ? lic.lease!.licensedToolIds! : null;
-      const features = lic.lease?.features ?? null;
-      const ids =
-        leaseToolIds && leaseToolIds.length > 0
-          ? leaseToolIds
-          : expandOnPremLicensedToolIds(enabled, { features });
-      if (!ids.includes("quotationv1")) {
-        res.status(403).json({
-          code: "TOOL_NOT_LICENSED",
-          error: "Quotation is not licensed for this On-Premise installation. Purchase an On-Prem Quotation licence in JBT.",
-        });
-        return;
-      }
-      next();
-    } catch (err) {
-      next(err);
-    }
-  };
+  /** Quotation V1 — lease entitlement + Host package install state. */
+  const requireQuotationV1License = requireRunnableToolPackage("quotationv1", "Quotation");
 
   const withOnPremRequestContext: express.RequestHandler = (req, res, next) => {
     const sess = req.onpremSession;

@@ -26,3 +26,5 @@ export {
   syncHostPackagesFromEntitlements,
   uninstallHostPackage,
 } from "./host-store.js";
+export type { ToolRunDenialCode, ToolRunGateDenied, ToolRunGateOk, ToolRunGateResult } from "./gate.js";
+export { anyToolRunnable, evaluateToolRunGate } from "./gate.js";
