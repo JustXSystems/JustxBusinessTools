@@ -1,6 +1,37 @@
 import { pool } from "../db.js";
+import { DEFAULT_TOOL_SKUS } from "./tool-skus.js";
 
 let ready: Promise<void> | null = null;
+
+/**
+ * Opt-in ERP / suite SKUs — seeded Hidden until Admin → Visible on home → Live.
+ * (quotationv1 is opt-in on the web side but historically Live in Placement.)
+ */
+const PLACEMENT_DEFAULT_HIDDEN = new Set([
+  "bosdesign",
+  "bos",
+  "imsdealer",
+  "erp-crm",
+  "erp-bom",
+  "erp-inventory",
+  "erp-purchasing",
+  "erp-sales",
+  "erp-field",
+  "erp-hrms",
+]);
+
+/** Normalize MySQL TINYINT / Buffer / "0"|"1" into a real boolean. */
+export function catalogAvailableFlag(raw: unknown): boolean {
+  if (typeof raw === "boolean") return raw;
+  if (typeof raw === "number") return raw === 1;
+  if (typeof raw === "bigint") return raw === 1n;
+  if (typeof Buffer !== "undefined" && Buffer.isBuffer(raw)) return raw.length > 0 && raw[0] === 1;
+  if (typeof raw === "string") {
+    const v = raw.trim().toLowerCase();
+    return v === "1" || v === "true" || v === "yes";
+  }
+  return Boolean(Number(raw));
+}
 
 export async function ensureHomeToolIdsColumn(): Promise<void> {
   if (!ready) {
@@ -127,6 +158,37 @@ export async function ensureOpenStandaloneColumn(): Promise<void> {
   await openStandaloneReady;
 }
 
+/**
+ * Ensure every commercial SKU has a Placement row for this org.
+ * Missing rows are inserted as Live (or Hidden for opt-in ERP). Existing rows are never overwritten —
+ * Admin Hidden/Live stays authoritative.
+ */
+export async function ensureOrgToolCatalog(orgId: number): Promise<void> {
+  await ensureOpenStandaloneColumn();
+  let order = 0;
+  for (const sku of DEFAULT_TOOL_SKUS) {
+    if (sku.toolId === "notifications") continue;
+    const available = PLACEMENT_DEFAULT_HIDDEN.has(sku.toolId) ? 0 : 1;
+    await pool.query(
+      `INSERT IGNORE INTO tool_catalog (organization_id, tool_id, group_name, sort_order, available)
+       VALUES (:orgId, :toolId, :groupName, :sortOrder, :available)`,
+      {
+        orgId,
+        toolId: sku.toolId,
+        groupName: sku.category || "General",
+        sortOrder: order++,
+        available,
+      },
+    );
+  }
+  // Legacy opt-in without a DEFAULT_TOOL_SKUS row.
+  await pool.query(
+    `INSERT IGNORE INTO tool_catalog (organization_id, tool_id, group_name, sort_order, available)
+     VALUES (:orgId, 'bosdesign', 'Utilities', 39, 0)`,
+    { orgId },
+  );
+}
+
 export async function listOrgCatalog(orgId: number): Promise<OrgCatalogTool[]> {
   await ensureOpenStandaloneColumn();
   const [rows] = await pool.query(
@@ -140,12 +202,12 @@ export async function listOrgCatalog(orgId: number): Promise<OrgCatalogTool[]> {
     const id = String(r.tool_id);
     const raw = r.open_standalone;
     const openStandalone =
-      raw == null ? STANDALONE_DEFAULT_TOOLS.has(id) : Boolean(Number(raw));
+      raw == null ? STANDALONE_DEFAULT_TOOLS.has(id) : catalogAvailableFlag(raw);
     return {
       id,
       groupName: String(r.group_name ?? "General"),
       sortOrder: Number(r.sort_order ?? 0),
-      available: Boolean(r.available),
+      available: catalogAvailableFlag(r.available),
       openStandalone,
     };
   });

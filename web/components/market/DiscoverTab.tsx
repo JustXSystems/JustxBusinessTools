@@ -168,13 +168,13 @@ export function DiscoverTab(p: Props) {
           </div>
         </div>
 
-        {isIndividual && p.canPreviewBusiness ? (
+        {isIndividual ? (
           <div className="tm-scope" role="group" aria-label="Which tools to show">
             <button type="button" className={p.scope === "personal" ? "is-active" : ""} onClick={() => p.onScope("personal")}>
               Personal tools
             </button>
             <button type="button" className={p.scope === "all" ? "is-active" : ""} onClick={() => p.onScope("all")}>
-              Preview business tools
+              {p.canPreviewBusiness ? "Preview business tools" : "All Live tools"}
             </button>
           </div>
         ) : null}

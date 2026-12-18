@@ -8,42 +8,13 @@ import {
   resolveAdminBusinessProfile,
 } from "../../lib/admin/tenant-guard.js";
 import { publishToolDefinition, listToolDefinitions } from "../../lib/config/effective.js";
-import { appendToolToOrgHomeSelections, ensureOpenStandaloneColumn } from "../../lib/home-tools.js";
+import {
+  appendToolToOrgHomeSelections,
+  ensureOpenStandaloneColumn,
+  ensureOrgToolCatalog,
+} from "../../lib/home-tools.js";
 
 const STANDALONE_DEFAULT_TOOLS = new Set(["bos", "imsdealer"]);
-
-const DEFAULT_TOOLS = [
-  ["quotation", "Sales & Business"],
-  ["quotationv1", "Sales & Business"],
-  ["salesorder", "Sales & Business"],
-  ["invoice", "Sales & Business"],
-  ["paymenttracker", "Sales & Business"],
-  ["po", "Procurement"],
-  ["vendors", "Procurement"],
-  ["stock", "Inventory"],
-  ["projects", "Projects & Service"],
-  ["amc", "Projects & Service"],
-  ["servicetasks", "Projects & Service"],
-  ["installation", "Projects & Service"],
-  ["sitesurvey", "Solar Solutions"],
-  ["sitesurveyv1", "Solar Solutions"],
-  ["solarroi", "Finance & Calculators"],
-  ["gstcalc", "Finance & Calculators"],
-  ["tdscalc", "Finance & Calculators"],
-  ["taxcalc", "Finance & Calculators"],
-  ["profitcalc", "Finance & Calculators"],
-  ["emicalc", "Finance & Calculators"],
-  ["loancalc", "Finance & Calculators"],
-  ["dealercommission", "Dealers / Distributors"],
-  ["pricelist", "Dealers / Distributors"],
-  ["creditlimit", "Dealers / Distributors"],
-  ["targettracker", "Dealers / Distributors"],
-  ["dealerorders", "Dealers / Distributors"],
-  ["visitors", "Utilities"],
-  ["qrscanner", "Utilities"],
-  ["qrgenerator", "Utilities"],
-  ["gmap2mappls", "Utilities"],
-] as const;
 
 const router = Router();
 
@@ -55,66 +26,7 @@ async function bumpOrgConfigVersions(orgId: number): Promise<void> {
 }
 
 async function ensureCatalog(orgId: number): Promise<void> {
-  const [rows] = await pool.query(
-    `SELECT COUNT(*) AS cnt FROM tool_catalog WHERE organization_id = :orgId`,
-    { orgId },
-  );
-  const first = Array.isArray(rows) ? (rows[0] as { cnt: number }) : { cnt: 0 };
-  if (Number(first.cnt) === 0) {
-    let order = 0;
-    for (const [toolId, group] of DEFAULT_TOOLS) {
-      await pool.query(
-        `INSERT INTO tool_catalog (organization_id, tool_id, group_name, sort_order, available)
-         VALUES (:orgId, :toolId, :groupName, :sortOrder, 1)`,
-        { orgId, toolId, groupName: group, sortOrder: order++ },
-      );
-    }
-  } else {
-    await pool.query(
-      `INSERT IGNORE INTO tool_catalog (organization_id, tool_id, group_name, sort_order, available)
-       VALUES (:orgId, 'quotationv1', 'Sales & Business', 1, 1)`,
-      { orgId },
-    );
-    await pool.query(
-      `INSERT IGNORE INTO tool_catalog (organization_id, tool_id, group_name, sort_order, available)
-       VALUES (:orgId, 'sitesurveyv1', 'Solar Solutions', 14, 1)`,
-      { orgId },
-    );
-    await pool.query(
-      `INSERT IGNORE INTO tool_catalog (organization_id, tool_id, group_name, sort_order, available)
-       VALUES (:orgId, 'qrgenerator', 'Utilities', 38, 1)`,
-      { orgId },
-    );
-    await pool.query(
-      `INSERT IGNORE INTO tool_catalog (organization_id, tool_id, group_name, sort_order, available)
-       VALUES (:orgId, 'gmap2mappls', 'Utilities', 42, 1)`,
-      { orgId },
-    );
-  }
-  // Opt-in tool: seeded hidden so admins enable it per org.
-  await pool.query(
-    `INSERT IGNORE INTO tool_catalog (organization_id, tool_id, group_name, sort_order, available)
-     VALUES (:orgId, 'bosdesign', 'Utilities', 39, 0)`,
-    { orgId },
-  );
-  await pool.query(
-    `INSERT IGNORE INTO tool_catalog (organization_id, tool_id, group_name, sort_order, available)
-     VALUES (:orgId, 'bos', 'Utilities', 40, 0)`,
-    { orgId },
-  );
-  await pool.query(
-    `INSERT IGNORE INTO tool_catalog (organization_id, tool_id, group_name, sort_order, available)
-     VALUES (:orgId, 'imsdealer', 'Utilities', 41, 0)`,
-    { orgId },
-  );
-
-  // New tools added after branch home allowlists were saved stay invisible unless we opt them in.
-  await pool.query(
-    `INSERT IGNORE INTO tool_catalog (organization_id, tool_id, group_name, sort_order, available)
-     VALUES (:orgId, 'gmap2mappls', 'Utilities', 42, 1)`,
-    { orgId },
-  );
-
+  await ensureOrgToolCatalog(orgId);
   const [liveRows] = await pool.query(
     `SELECT tool_id FROM tool_catalog
      WHERE organization_id = :orgId AND available = 1

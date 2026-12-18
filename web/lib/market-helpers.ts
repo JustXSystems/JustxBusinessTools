@@ -123,6 +123,7 @@ export function filterDiscover(
   const q = opts.query.trim().toLowerCase();
   const restrictPersonal = opts.userCategory === "individual" && opts.scope === "personal";
   const filtered = catalog.filter((sku) => {
+    // Personal scope: hide business-only tools. Prefer scope "all" (page default) to browse Live SKUs.
     if (restrictPersonal && sku.personalUsage === false) return false;
     if (opts.category && (sku.category || "General") !== opts.category) return false;
     if (q) {

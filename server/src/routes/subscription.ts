@@ -40,6 +40,7 @@ import {
   type BundleCartQuote,
 } from "../lib/product-bundles.js";
 import {
+  ensureOrgToolCatalog,
   filterMarketCatalogByPlacementLive,
   listOrgCatalog,
   liveOrgCatalogToolIds,
@@ -362,8 +363,10 @@ router.get("/", async (_req, res) => {
     const licensed = new Set(licenses.map((l) => l.toolId));
     const erpEditions = await loadErpEditions(orgId, licenses);
     // Tool Market shows every Admin → Tools → Visible on home → Live tool (Hidden is final).
+    // Seed missing Placement rows first — Admin UI treated missing as Live, but market requires available=1.
     let orgCat: Awaited<ReturnType<typeof listOrgCatalog>> = [];
     try {
+      await ensureOrgToolCatalog(orgId);
       orgCat = await listOrgCatalog(orgId);
     } catch {
       /* catalog table optional */

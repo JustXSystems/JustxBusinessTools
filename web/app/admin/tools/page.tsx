@@ -235,8 +235,8 @@ export default function AdminToolsPage() {
       const paid = directory.filter((t) => t.sku && !t.sku.includedFree).length;
       return { total: directory.length, live: 0, hidden: 0, paid, licensed: 0 };
     }
-    const live = directory.filter((t) => t.catalog?.available !== false).length;
-    const hidden = directory.filter((t) => t.catalog?.available === false).length;
+    const live = directory.filter((t) => t.catalog?.available === true).length;
+    const hidden = directory.filter((t) => t.catalog?.available !== true).length;
     const paid = directory.filter((t) => t.sku && !t.sku.includedFree).length;
     const licensed = directory.filter((t) => t.licensed).length;
     return { total: directory.length, live, hidden, paid, licensed };
@@ -250,8 +250,8 @@ export default function AdminToolsPage() {
     if (profileRequiredForFilter) return [];
     const q = query.trim().toLowerCase();
     return directory.filter((t) => {
-      if (dirFilter === "live" && t.catalog?.available === false) return false;
-      if (dirFilter === "hidden" && t.catalog?.available !== false) return false;
+      if (dirFilter === "live" && t.catalog?.available !== true) return false;
+      if (dirFilter === "hidden" && t.catalog?.available === true) return false;
       if (dirFilter === "licensed" && !t.licensed) return false;
       if (dirFilter === "paid" && !(t.sku && !t.sku.includedFree)) return false;
       if (!q) return true;
@@ -698,9 +698,9 @@ export default function AdminToolsPage() {
                         <div className="admin-cc-row-badges">
                           <Badge
                             auto
-                            tone={needsOrganization ? "neutral" : t.catalog?.available === false ? "neutral" : "emerald"}
+                            tone={needsOrganization ? "neutral" : t.catalog?.available === true ? "emerald" : "neutral"}
                           >
-                            {needsOrganization ? "Platform" : t.catalog?.available === false ? "Hidden" : "Live"}
+                            {needsOrganization ? "Platform" : t.catalog?.available === true ? "Live" : "Hidden"}
                           </Badge>
                           {t.sku?.includedFree ? (
                             <Badge auto tone="neutral">

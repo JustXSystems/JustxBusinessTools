@@ -104,7 +104,8 @@ export default function SubscriptionPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [filter, setFilter] = useState<DiscoverFilter>("all");
   const [category, setCategory] = useState<string | null>(null);
-  const [scope, setScope] = useState<CatalogScope>("personal");
+  // Default to all tools so Live business SKUs are buyable; individuals can switch to Personal.
+  const [scope, setScope] = useState<CatalogScope>("all");
 
   useEffect(() => {
     setErpMode(readErpDeploymentMode());
@@ -132,8 +133,9 @@ export default function SubscriptionPage() {
   ]);
 
   const isIndividual = userCategory === "individual";
-  const effectiveScope: CatalogScope =
-    isIndividual ? (policy.allowPersonalBusinessPreview ? scope : "personal") : "all";
+  // Always honor the Discover scope toggle (defaults to "all") so Live business tools stay visible.
+  // Personal accounts still see business SKUs as locked until they add a GSTIN.
+  const effectiveScope: CatalogScope = isIndividual ? scope : "all";
   const categoryMeta = useMemo(
     () =>
       describeUserCategory(
