@@ -30,6 +30,7 @@ function eligibility(products: OnPremProduct[]): InstallerEligibility {
     subscribedBos: products.includes("bos") || products.includes("suite"),
     hostPackageEligible: false,
     entitledPackageIds: [],
+    entitledPackages: [],
     recommendedProduct: products[0],
     availableProducts: products,
     validUntil: null,
@@ -75,7 +76,7 @@ const generateCalls = () => apiMock.mock.calls.filter((c) => String(c[0]).endsWi
 const click = (name: RegExp | string) => fireEvent.click(screen.getByRole("button", { name }));
 const pick = (name: string) => fireEvent.click(screen.getByRole("radio", { name }));
 const radio = (name: string) => screen.getByRole("radio", { name });
-const ready = () => screen.findByRole("radiogroup", { name: "ERP edition" });
+const ready = () => screen.findByRole("radiogroup", { name: "Host profile" });
 
 let downloaded: string[] = [];
 const origAnchorClick = HTMLAnchorElement.prototype.click;
@@ -220,5 +221,28 @@ describe("ErpInstallKitCard", () => {
     }));
     render(<ErpInstallKitCard fullPage />);
     expect(await screen.findByRole("link", { name: "Open Tool Market →" })).toHaveAttribute("href", "/subscription");
+  });
+
+  it("package-only entitlements show Justx Host and included chips", async () => {
+    apiMock.mockImplementation(async () => ({
+      eligibility: {
+        ...eligibility(["ims"]),
+        subscribedIms: false,
+        subscribedBos: false,
+        hostPackageEligible: true,
+        entitledPackageIds: ["quotationv1", "invoice"],
+        entitledPackages: [
+          { toolId: "quotationv1", name: "Quotation", category: "Sales", icon: "/icons/justx-logo.png" },
+          { toolId: "invoice", name: "Invoice", category: "Sales", icon: "/icons/justx-logo.png" },
+        ],
+      },
+      sessions: [],
+    }));
+    render(<ErpInstallKitCard fullPage />);
+    await ready();
+    expect(radio("Justx Host")).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByText("Included on this Host")).toBeInTheDocument();
+    expect(screen.getByText("Quotation")).toBeInTheDocument();
+    expect(screen.getByText("Invoice")).toBeInTheDocument();
   });
 });

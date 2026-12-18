@@ -423,6 +423,96 @@
   color: var(--ik-muted);
 }
 
+/* Licensed On-Prem inventory */
+.ik-inventory {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.ik-inv-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  border: 1px solid var(--ik-line);
+  background: var(--ik-bg-elev);
+  box-shadow: var(--bos-shadow-xs, 0 1px 2px rgba(16, 24, 40, 0.05));
+  transition: border-color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
+  animation: ik-rise 0.55s ease both;
+}
+
+.ik-inv-card:hover {
+  border-color: color-mix(in srgb, var(--ik-teal) 40%, var(--ik-line));
+  transform: translateY(-1px);
+  box-shadow: var(--bos-shadow-sm, 0 1px 3px rgba(16, 24, 40, 0.08));
+}
+
+.ik-inv-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  background: color-mix(in srgb, var(--ik-teal) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ik-teal) 18%, transparent);
+  overflow: hidden;
+}
+
+.ik-inv-icon img {
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+}
+
+.ik-inv-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ik-inv-body strong {
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+  color: var(--ik-text);
+}
+
+.ik-inv-meta {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ik-muted);
+}
+
+.ik-inv-held {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  padding: 3px 8px 3px 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--bos-emerald-600, #15803d);
+  background: color-mix(in srgb, var(--ik-mint) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ik-mint) 40%, transparent);
+}
+
+.ik-inv-held i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ik-mint);
+  flex: none;
+}
+
 .ik-flow {
   display: grid;
   grid-template-columns: repeat(4, 1fr);

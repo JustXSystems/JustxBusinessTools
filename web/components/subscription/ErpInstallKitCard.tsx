@@ -11,11 +11,13 @@ import { publicAssetUrl } from "@/lib/base-path";
 import {
   INSTALLER_KIT_API,
   detectClientPlatform,
-  formatProductLabel,
+  formatHostProfileLabel,
   formatStageLabel,
   getPlatformDownloadUrl,
   getPlatformOneLiner,
+  hostProfileDescription,
   isActiveInstallSession,
+  isHostPackageOnly,
   type GeneratedKitPayload,
   type InstallerEligibility,
   type InstallerPlatform,
@@ -39,7 +41,14 @@ const BTN_PRIMARY_SM = "btn btn-primary btn-sm";
 const BTN_SECONDARY_SM = "btn btn-secondary btn-sm";
 const BTN_GHOST_SM = "btn btn-ghost btn-sm";
 
-function ProductLogos({ product }: { product: OnPremProduct }) {
+function ProductLogos({ product, hostOnly }: { product: OnPremProduct; hostOnly?: boolean }) {
+  if (hostOnly && product === "ims") {
+    return (
+      <span className="inline-flex items-center gap-1" aria-hidden>
+        <img src={JUSTX_LOGO_DEFAULT} alt="" width={32} height={32} style={ICON_32} className="rounded-sm object-contain" />
+      </span>
+    );
+  }
   return (
     <span className="inline-flex items-center gap-1" aria-hidden>
       {product === "ims" || product === "suite" ? (
@@ -51,12 +60,6 @@ function ProductLogos({ product }: { product: OnPremProduct }) {
     </span>
   );
 }
-
-const PRODUCT_DESC: Record<OnPremProduct, string> = {
-  suite: "IMS and BOS together on one server (recommended when you hold both).",
-  ims: "Inventory, sales & dealer management only.",
-  bos: "Business operations suite only.",
-};
 
 type EligibilityResponse = {
   eligibility: InstallerEligibility;
@@ -290,7 +293,9 @@ export function ErpInstallKitCard({
       void loadStatus(true);
       if (mode === "zip") {
         triggerDownload(getPlatformDownloadUrl(res.downloads, platform));
-        showToast(`${formatProductLabel(res.product)} kit for ${platformLabel} is downloading.`);
+        showToast(
+          `${formatHostProfileLabel(res.product, { hostOnly: isHostPackageOnly(eligibility) })} kit for ${platformLabel} is downloading.`,
+        );
       } else {
         showToast("1-line install command ready (valid 24 hours).");
       }
@@ -333,6 +338,16 @@ export function ErpInstallKitCard({
 
   const platformInfo = PLATFORMS.find((p) => p.id === platform) ?? PLATFORMS[0];
   const platformLabel = platformInfo.label;
+  const hostOnly = isHostPackageOnly(eligibility);
+  const includedPackages = eligibility?.entitledPackages?.length
+    ? eligibility.entitledPackages
+    : (eligibility?.entitledPackageIds ?? []).map((toolId) => ({
+        toolId,
+        name: toolId,
+        category: "Tools",
+        icon: "/icons/justx-logo.png",
+      }));
+  const profileLabel = (prod: OnPremProduct) => formatHostProfileLabel(prod, { hostOnly });
 
   if (loading) {
     return fullPage ? <div className="ik-loading">Loading your installation kit status…</div> : null;
@@ -345,7 +360,7 @@ export function ErpInstallKitCard({
     latestSession?.status === "completed" ? "is-ok" : latestSession?.status === "failed" ? "is-bad" : "is-run";
 
   return (
-    <section className={`ik-shell${fullPage ? " is-portal" : ""}`} aria-label="Justxsystems ERP Automated Installation Kit">
+    <section className={`ik-shell${fullPage ? " is-portal" : ""}`} aria-label="Justxsystems On-Premise Host Installation Kit">
       <div className="ik-body">
         {!fullPage ? (
           <header className="ik-head">
@@ -354,10 +369,10 @@ export function ErpInstallKitCard({
                 <img src={justxLogo} alt="Justxsystems" width={32} height={32} style={ICON_32} className="rounded object-contain" />
               </div>
               <div className="ik-head-copy">
-                <h2>Install On-Premise ERP</h2>
+                <h2>Install On-Premise Host</h2>
                 <p>
-                  Put your licensed IMS, BOS, or Suite on your own server. Choose the edition and OS, then download the
-                  kit or copy a one-line install command.
+                  Deploy Justx Host with every On-Premise licence on your plan — suites, modules, and tools. Choose a
+                  Host profile and OS, then download the kit or copy a one-line command.
                 </p>
               </div>
             </div>
@@ -367,9 +382,9 @@ export function ErpInstallKitCard({
           </header>
         ) : (
           <p className="ik-lead">
-            Three quick steps: choose the ERP edition, choose the server&apos;s operating system, then download the kit or
-            copy the one-line command. Setup verifies signatures, starts the stack, activates your license, and opens the
-            ERP.
+            Three quick steps: choose the Host profile, choose the server&apos;s operating system, then download the kit
+            or copy the one-line command. Setup verifies signatures, starts the stack, activates your licence, and opens
+            the Host with your licensed tools.
           </p>
         )}
 
@@ -384,9 +399,8 @@ export function ErpInstallKitCard({
           <div className="ik-grid-2">
             <div className="ik-callout is-warn">
               <span>
-                Unlock the Justx Host Installation Kit with an <strong>IMS</strong>, <strong>BOS</strong>, or{" "}
-                <strong>Suite</strong> On-Premise plan — or any entitled On-Prem package from Tool Market. Prices are
-                set by your Justxsystems administrator.
+                Unlock the Justx Host Installation Kit with any <strong>On-Premise</strong> licence — IMS, BOS, Suite, or
+                individual On-Prem tools from Tool Market. Prices are set by your Justxsystems administrator.
               </span>
               <Link href="/subscription" className={BTN_PRIMARY_SM}>
                 Open Tool Market →
@@ -399,22 +413,50 @@ export function ErpInstallKitCard({
             <div>
               <StepHeading
                 num={1}
-                title="Choose ERP edition"
-                hint={eligibility.availableProducts.length === 1 ? "Only edition in your plan" : "Click a card to select"}
+                title={hostOnly ? "Host profile" : "Choose Host profile"}
+                hint={
+                  eligibility.availableProducts.length === 1
+                    ? hostOnly
+                      ? "Deploys with your entitled packages"
+                      : "Only profile in your plan"
+                    : "Click a card to select"
+                }
               />
-              <div role="radiogroup" aria-label="ERP edition" className="ik-grid-3">
+              <div role="radiogroup" aria-label="Host profile" className="ik-grid-3">
                 {eligibility.availableProducts.map((prod) => (
                   <ChoiceCard
                     key={prod}
-                    label={formatProductLabel(prod)}
+                    label={profileLabel(prod)}
                     selected={selectedProduct === prod}
                     onSelect={() => selectProduct(prod)}
-                    icon={<ProductLogos product={prod} />}
-                    description={PRODUCT_DESC[prod]}
+                    icon={<ProductLogos product={prod} hostOnly={hostOnly} />}
+                    description={hostProfileDescription(prod, { hostOnly })}
                     badge={prod === eligibility.recommendedProduct ? "Recommended" : undefined}
                   />
                 ))}
               </div>
+              {includedPackages.length > 0 ? (
+                <div className="ik-included" aria-label="Included On-Premise licences">
+                  <span className="ik-included-label">Included on this Host</span>
+                  <div className="ik-included-chips">
+                    {includedPackages.map((pkg) => (
+                      <span key={pkg.toolId} className="ik-included-chip" title={pkg.category}>
+                        <img
+                          src={
+                            pkg.icon.startsWith("/") || pkg.icon.startsWith("http")
+                              ? publicAssetUrl(pkg.icon)
+                              : publicAssetUrl("/icons/justx-logo.png")
+                          }
+                          alt=""
+                          width={16}
+                          height={16}
+                        />
+                        {pkg.name}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
             </div>
 
             <div>
@@ -445,8 +487,8 @@ export function ErpInstallKitCard({
               <div className="ik-summary" aria-live="polite">
                 <strong>You&apos;re installing:</strong>
                 <span className="ik-install-chip">
-                  <ProductLogos product={selectedProduct} />
-                  {formatProductLabel(selectedProduct)}
+                  <ProductLogos product={selectedProduct} hostOnly={hostOnly} />
+                  {profileLabel(selectedProduct)}
                 </span>
                 <span>on</span>
                 <span className="ik-install-chip">{platformLabel}</span>
@@ -472,8 +514,8 @@ export function ErpInstallKitCard({
                 <div className="ik-callout is-warn">
                   {kitExpired
                     ? "Your previous kit has expired (24-hour limit)."
-                    : `Your previous kit was for ${formatProductLabel(staleKit.product)}.`}{" "}
-                  Use one of the buttons below to create one for {formatProductLabel(selectedProduct)}.
+                    : `Your previous kit was for ${formatHostProfileLabel(staleKit.product, { hostOnly })}.`}{" "}
+                  Use one of the buttons below to create one for {profileLabel(selectedProduct)}.
                 </div>
               ) : null}
 
@@ -494,17 +536,26 @@ export function ErpInstallKitCard({
                       disabled={Boolean(generating) || !canGenerate}
                       onClick={() => void generateKit("zip")}
                       className={BTN_PRIMARY}
+                      aria-label={
+                        generating === "zip"
+                          ? "Preparing kit…"
+                          : activeKit
+                            ? `Download ${platformLabel} kit again →`
+                            : `Download ${platformLabel} kit (.zip) →`
+                      }
                     >
                       {generating === "zip" ? (
                         "Preparing kit…"
                       ) : (
                         <>
-                          <span className="tm-cta-full">
+                          <span className="tm-cta-full" aria-hidden>
                             {activeKit
                               ? `Download ${platformLabel} kit again →`
                               : `Download ${platformLabel} kit (.zip) →`}
                           </span>
-                          <span className="tm-cta-short">{activeKit ? "Download again" : "Download kit"}</span>
+                          <span className="tm-cta-short" aria-hidden>
+                            {activeKit ? "Download again" : "Download kit"}
+                          </span>
                         </>
                       )}
                     </button>
@@ -526,13 +577,22 @@ export function ErpInstallKitCard({
                   )}
                   <div className="ik-panel-actions">
                     {activeKit ? (
-                      <button type="button" onClick={() => void copyCommand()} className={BTN_PRIMARY}>
+                      <button
+                        type="button"
+                        onClick={() => void copyCommand()}
+                        className={BTN_PRIMARY}
+                        aria-label={copied ? "Copied ✓" : `Copy ${platformLabel} command →`}
+                      >
                         {copied ? (
                           "Copied ✓"
                         ) : (
                           <>
-                            <span className="tm-cta-full">Copy {platformLabel} command →</span>
-                            <span className="tm-cta-short">Copy command</span>
+                            <span className="tm-cta-full" aria-hidden>
+                              Copy {platformLabel} command →
+                            </span>
+                            <span className="tm-cta-short" aria-hidden>
+                              Copy command
+                            </span>
                           </>
                         )}
                       </button>
@@ -542,13 +602,20 @@ export function ErpInstallKitCard({
                         disabled={Boolean(generating) || !canGenerate}
                         onClick={() => void generateKit("cmd")}
                         className={BTN_PRIMARY}
+                        aria-label={
+                          generating === "cmd" ? "Generating…" : `Generate ${platformLabel} command →`
+                        }
                       >
                         {generating === "cmd" ? (
                           "Generating…"
                         ) : (
                           <>
-                            <span className="tm-cta-full">Generate {platformLabel} command →</span>
-                            <span className="tm-cta-short">Generate</span>
+                            <span className="tm-cta-full" aria-hidden>
+                              Generate {platformLabel} command →
+                            </span>
+                            <span className="tm-cta-short" aria-hidden>
+                              Generate
+                            </span>
                           </>
                         )}
                       </button>
@@ -583,7 +650,7 @@ export function ErpInstallKitCard({
                       </span>
                     </div>
                     <p className="ik-telemetry-title">
-                      {formatProductLabel(latestSession.product)} · {formatStageLabel(latestSession.currentStage)}
+                      {profileLabel(latestSession.product)} · {formatStageLabel(latestSession.currentStage)}
                       {latestSession.targetHostname ? ` · ${latestSession.targetHostname}` : ""}
                       {latestSession.targetOs ? ` (${latestSession.targetOs}/${latestSession.targetArch ?? ""})` : ""}
                     </p>
@@ -597,7 +664,7 @@ export function ErpInstallKitCard({
                       rel="noopener noreferrer"
                       className={BTN_PRIMARY_SM}
                     >
-                      Open installed ERP →
+                      Open installed Host →
                     </a>
                   ) : null}
                 </div>

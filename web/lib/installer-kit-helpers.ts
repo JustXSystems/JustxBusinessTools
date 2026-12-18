@@ -8,6 +8,13 @@ export const INSTALLER_KIT_API = {
   sessions: "/subscription/installer-kit/sessions",
 } as const;
 
+export type InstallerEntitledPackage = {
+  toolId: string;
+  name: string;
+  category: string;
+  icon: string;
+};
+
 export type InstallerEligibility = {
   eligible: boolean;
   subscribedIms: boolean;
@@ -16,6 +23,8 @@ export type InstallerEligibility = {
   hostPackageEligible?: boolean;
   /** Entitled On-Prem capable package ids for this org. */
   entitledPackageIds?: string[];
+  /** Display rows for the install-kit license inventory. */
+  entitledPackages?: InstallerEntitledPackage[];
   recommendedProduct: OnPremProduct | null;
   availableProducts: OnPremProduct[];
   validUntil: string | null;
@@ -80,7 +89,39 @@ export function formatProductLabel(product: OnPremProduct | null | undefined): s
   if (product === "suite") return "IMS + BOS Suite";
   if (product === "bos") return "BOS Enterprise";
   if (product === "ims") return "IMS Dealer ERP";
-  return "Justxsystems ERP";
+  return "Justx Host";
+}
+
+/** True when kit unlock is package-only (no IMS/BOS suite seat). */
+export function isHostPackageOnly(
+  elig: Pick<InstallerEligibility, "subscribedIms" | "subscribedBos" | "hostPackageEligible"> | null | undefined,
+): boolean {
+  return Boolean(elig?.hostPackageEligible && !elig.subscribedIms && !elig.subscribedBos);
+}
+
+/**
+ * Host profile label for the deploy console.
+ * Package-only orgs see "Justx Host" even though generate still uses product `ims`.
+ */
+export function formatHostProfileLabel(
+  product: OnPremProduct | null | undefined,
+  opts?: { hostOnly?: boolean },
+): string {
+  if (opts?.hostOnly && (product === "ims" || product == null)) return "Justx Host";
+  return formatProductLabel(product);
+}
+
+export function hostProfileDescription(
+  product: OnPremProduct,
+  opts?: { hostOnly?: boolean },
+): string {
+  if (opts?.hostOnly && product === "ims") {
+    return "Deploys Justxsystems On-Premise Host with your licensed tools and packages.";
+  }
+  if (product === "suite") return "IMS and BOS together on one Host (recommended when you hold both).";
+  if (product === "ims") return "Inventory, sales & dealer management Host profile.";
+  if (product === "bos") return "Business operations Host profile.";
+  return "Justxsystems On-Premise Host.";
 }
 
 const STAGE_LABELS: Record<string, string> = {
@@ -92,9 +133,9 @@ const STAGE_LABELS: Record<string, string> = {
   configure: "Generating Secrets & .env",
   pull: "Pulling Container Images",
   bringup: "Starting MySQL, API & Web Stack",
-  health: "Probing Local ERP Health",
+  health: "Probing Local Host Health",
   activate: "Auto-Activating License",
-  completed: "ERP Installed & Running",
+  completed: "Host Installed & Running",
   failed: "Setup Interrupted",
 };
 

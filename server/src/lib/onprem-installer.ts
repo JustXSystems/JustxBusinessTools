@@ -23,6 +23,14 @@ export type InstallerPackagePin = {
   version: string;
 };
 
+/** Display row for an On-Prem–entitled tool/package on the install-kit portal. */
+export type InstallerEntitledPackage = {
+  toolId: string;
+  name: string;
+  category: string;
+  icon: string;
+};
+
 export type InstallerEligibility = {
   eligible: boolean;
   subscribedIms: boolean;
@@ -31,6 +39,8 @@ export type InstallerEligibility = {
   hostPackageEligible: boolean;
   /** On-Prem capable tool ids entitled for this org (suite cores + onprem_tool_licenses). */
   entitledPackageIds: string[];
+  /** Same entitlements with display metadata for the install-kit inventory. */
+  entitledPackages: InstallerEntitledPackage[];
   recommendedProduct: OnPremProduct | null;
   availableProducts: OnPremProduct[];
   validUntil: string | null;
@@ -41,6 +51,46 @@ export type InstallerEligibility = {
   gstin: string | null;
   existingOnPremLicenseCount: number;
 };
+
+const SUITE_PACKAGE_FALLBACKS: Record<string, Omit<InstallerEntitledPackage, "toolId">> = {
+  imsdealer: {
+    name: "Inventory Management System",
+    category: "Suites",
+    icon: "/icons/IMS/justx-invoice-icon.svg",
+  },
+  ims: {
+    name: "Inventory Management System",
+    category: "Suites",
+    icon: "/icons/IMS/justx-invoice-icon.svg",
+  },
+  bos: {
+    name: "Business Operating System",
+    category: "Suites",
+    icon: "/icons/BOS/png/app-light/bos-app-light-64.png",
+  },
+};
+
+/** Resolve display metadata for an entitled On-Prem tool id. */
+export function describeInstallerEntitledPackage(toolId: string): InstallerEntitledPackage {
+  const id = String(toolId || "").trim().toLowerCase();
+  const pkg = getToolPackage(id);
+  if (pkg) {
+    return {
+      toolId: pkg.toolId,
+      name: pkg.name,
+      category: pkg.ui.category || "Tools",
+      icon: pkg.ui.icon || "/icons/justx-logo.png",
+    };
+  }
+  const fallback = SUITE_PACKAGE_FALLBACKS[id];
+  if (fallback) return { toolId: id, ...fallback };
+  return {
+    toolId: id,
+    name: id,
+    category: "Tools",
+    icon: "/icons/justx-logo.png",
+  };
+}
 
 export type InstallerSessionRecord = {
   id: number;
@@ -302,7 +352,8 @@ export async function resolveSubscribedErpEligibility(input: {
   }
 
   const entitledPackageIds = [...entitled].sort();
-  const hostPackageEligible = entitledPackageIds.some((id) => id !== "imsdealer" && id !== "bos");
+  const entitledPackages = entitledPackageIds.map(describeInstallerEntitledPackage);
+  const hostPackageEligible = entitledPackageIds.some((id) => id !== "imsdealer" && id !== "ims" && id !== "bos");
   const eligible = subscribedIms || subscribedBos || entitledPackageIds.length > 0;
 
   let recommendedProduct: OnPremProduct | null =
@@ -329,6 +380,7 @@ export async function resolveSubscribedErpEligibility(input: {
     subscribedBos,
     hostPackageEligible,
     entitledPackageIds,
+    entitledPackages,
     recommendedProduct,
     availableProducts,
     validUntil: latestValidUntilMs > 0 ? new Date(latestValidUntilMs).toISOString() : null,

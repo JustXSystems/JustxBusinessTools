@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { usePlatformBranding } from "@/components/branding/BrandingProvider";
@@ -10,17 +10,17 @@ import { api } from "@/lib/api";
 import { publicAssetUrl } from "@/lib/base-path";
 import {
   INSTALLER_KIT_API,
-  formatProductLabel,
+  formatHostProfileLabel,
   formatStageLabel,
+  isHostPackageOnly,
   type InstallerEligibility,
+  type InstallerEntitledPackage,
   type InstallerSession,
   type OnPremProduct,
 } from "@/lib/installer-kit-helpers";
 import "./install-kit.css";
 
 const IMS_ICON = publicAssetUrl("/icons/IMS/justx-invoice-icon.svg");
-// 1.2 MB SVG is far too heavy for a 16-24px glyph; use the 32px PNG (~1 KB).
-// BOS app badge, not the bare mark (which is just the Justxsystems logo).
 const BOS_ICON = publicAssetUrl("/icons/BOS/png/app-light/bos-app-light-64.png");
 const DEFAULT_JUSTX_LOGO = publicAssetUrl("/icons/justx-logo.png");
 
@@ -28,22 +28,22 @@ const STEPS = [
   {
     num: "01",
     title: "Slim signed launcher",
-    desc: "Download a ~12 KB OS kit bound to your IMS, BOS, or Suite entitlement with a 24-hour bootstrap token.",
+    desc: "Download a ~12 KB OS kit bound to your On-Premise licences with a 24-hour bootstrap token.",
   },
   {
     num: "02",
     title: "Wizard auto-starts",
-    desc: "The launcher bootstraps runtime if needed, verifies Ed25519 signatures, and opens the interactive setup console.",
+    desc: "The launcher bootstraps runtime if needed, verifies Ed25519 signatures, and opens the setup console.",
   },
   {
     num: "03",
     title: "Verified stack bring-up",
-    desc: "Streams ERP + MySQL images from JBT, writes hardened secrets, and starts the appliance with live telemetry.",
+    desc: "Streams Host + MySQL images from JBT, writes hardened secrets, and starts the appliance with live telemetry.",
   },
   {
     num: "04",
     title: "Launch instantly",
-    desc: "Auto-activates your license, seeds Break-Glass Admin, registers shortcuts, and opens the live ERP URL.",
+    desc: "Auto-activates your license, seeds Break-Glass Admin, registers shortcuts, and opens the live Host URL.",
   },
 ];
 
@@ -51,6 +51,28 @@ function statusClass(status: string): string {
   if (status === "completed") return "ik-status ik-status-ok";
   if (status === "failed" || status === "revoked") return "ik-status ik-status-fail";
   return "ik-status ik-status-run";
+}
+
+function packageIconSrc(pkg: InstallerEntitledPackage): string {
+  if (pkg.icon.startsWith("http") || pkg.icon.startsWith("/")) return publicAssetUrl(pkg.icon);
+  return publicAssetUrl("/icons/justx-logo.png");
+}
+
+function ProfileGlyph({ product }: { product: OnPremProduct }) {
+  return (
+    <span className="ik-edition-cell" aria-hidden>
+      {product === "ims" || product === "suite" ? (
+        <span className="ik-logo-zoom">
+          <img src={IMS_ICON} alt="" />
+        </span>
+      ) : null}
+      {product === "bos" || product === "suite" ? (
+        <span className="ik-logo-zoom">
+          <img src={BOS_ICON} alt="" />
+        </span>
+      ) : null}
+    </span>
+  );
 }
 
 export default function InstallKitPortalPage() {
@@ -74,18 +96,22 @@ export default function InstallKitPortalPage() {
       });
   }, [user]);
 
-  const showIms = Boolean(eligibility?.subscribedIms);
-  const showBos = Boolean(eligibility?.subscribedBos);
-  const manageLabel =
-    showIms && showBos
-      ? "Manage IMS & BOS licenses"
-      : showIms
-        ? "Manage IMS license"
-        : showBos
-          ? "Manage BOS license"
-          : "Manage ERP licenses";
+  const hostOnly = isHostPackageOnly(eligibility);
+  const inventory = useMemo(() => {
+    if (eligibility?.entitledPackages?.length) return eligibility.entitledPackages;
+    const ids = eligibility?.entitledPackageIds ?? [];
+    return ids.map((toolId) => ({
+      toolId,
+      name: toolId,
+      category: "Tools",
+      icon: "/icons/justx-logo.png",
+    }));
+  }, [eligibility]);
 
   const deployable: OnPremProduct[] = eligibility?.availableProducts ?? [];
+  const manageLabel = eligibility?.eligible
+    ? "Manage On-Prem licences"
+    : "Browse Tool Market";
 
   const scrollToConsole = (product?: OnPremProduct) => {
     if (product) setRequestedProduct({ product, nonce: Date.now() });
@@ -113,17 +139,17 @@ export default function InstallKitPortalPage() {
           </div>
         </div>
 
-        <section className="ik-hero" aria-label="Justxsystems installation hero">
+        <section className="ik-hero" aria-label="On-Premise Host installation hero">
           <div className="ik-hero-scan" aria-hidden />
           <div>
             <h1 className="ik-brand">
               <span>Justxsystems</span>
-              ERP Deployment
+              On-Premise Host
             </h1>
-            <p className="ik-headline">Slim online installation that brings your server online automatically.</p>
+            <p className="ik-headline">One slim kit. Every licensed tool on your server.</p>
             <p className="ik-support">
-              One command, or extract the kit and run its launcher. Signed manifests, verified downloads, Docker bring-up, and
-              zero-touch license activation — so you can open the ERP immediately.
+              Deploy the Justx Host appliance with your On-Premise licences — suites, modules, and leaf tools —
+              via a signed launcher, verified downloads, and zero-touch activation.
             </p>
             <div className="ik-cta-row">
               {!loading && !user ? (
@@ -139,9 +165,14 @@ export default function InstallKitPortalPage() {
                 {manageLabel}
               </Link>
             </div>
-            {deployable.length > 0 ? (
-              <div className="ik-product-strip" aria-label="Deploy a subscribed ERP edition">
-                <span className="ik-product-strip-label">Your plan includes — deploy directly:</span>
+            {inventory.length > 0 ? (
+              <div className="ik-product-strip" aria-label="Licensed On-Premise products">
+                <span className="ik-product-strip-label">
+                  {inventory.length} licensed product{inventory.length === 1 ? "" : "s"} for On-Prem
+                  {eligibility?.validUntil
+                    ? ` · valid until ${new Date(eligibility.validUntil).toLocaleDateString()}`
+                    : ""}
+                </span>
                 {deployable.map((prod) => (
                   <button
                     key={prod}
@@ -149,9 +180,8 @@ export default function InstallKitPortalPage() {
                     className="ik-cta ik-cta-ghost ik-cta-sm"
                     onClick={() => scrollToConsole(prod)}
                   >
-                    {prod === "ims" || prod === "suite" ? <img src={IMS_ICON} alt="" className="ik-cta-icon" /> : null}
-                    {prod === "bos" || prod === "suite" ? <img src={BOS_ICON} alt="" className="ik-cta-icon" /> : null}
-                    Deploy {formatProductLabel(prod)} →
+                    {!hostOnly ? <ProfileGlyph product={prod} /> : null}
+                    Deploy {formatHostProfileLabel(prod, { hostOnly })} →
                   </button>
                 ))}
               </div>
@@ -164,7 +194,7 @@ export default function InstallKitPortalPage() {
             <span className="ik-node ik-node-1" aria-hidden />
             <span className="ik-node ik-node-2" aria-hidden />
             <span className="ik-node ik-node-3" aria-hidden />
-            <div className="ik-core" title="Justxsystems On-Premise">
+            <div className="ik-core" title="Justxsystems On-Premise Host">
               <span className="ik-logo-zoom">
                 <img src={justxLogo} alt="Justxsystems" />
               </span>
@@ -173,17 +203,39 @@ export default function InstallKitPortalPage() {
           </div>
         </section>
 
-        <OnPremPricingCards
-          className="ik-section"
-          heading="On-Premise list prices"
-          subheading="Buy IMS or BOS alone, or Suite together. Support and services are optional extras."
-        />
+        {user && inventory.length > 0 ? (
+          <section className="ik-section" aria-label="Licensed On-Premise inventory">
+            <div className="ik-section-head">
+              <div>
+                <h2>Licensed for On-Premise</h2>
+                <p>Suites, modules, and tools entitled on this organization — all run on the Host you deploy below.</p>
+              </div>
+            </div>
+            <div className="ik-inventory">
+              {inventory.map((pkg) => (
+                <article key={pkg.toolId} className="ik-inv-card">
+                  <span className="ik-inv-icon" aria-hidden>
+                    <img src={packageIconSrc(pkg)} alt="" />
+                  </span>
+                  <div className="ik-inv-body">
+                    <strong>{pkg.name}</strong>
+                    <span className="ik-inv-meta">{pkg.category}</span>
+                  </div>
+                  <span className="ik-inv-held" title="On-Premise licence held">
+                    <i aria-hidden />
+                    On-Prem
+                  </span>
+                </article>
+              ))}
+            </div>
+          </section>
+        ) : null}
 
         <section className="ik-section" aria-label="Installation sequence">
           <div className="ik-section-head">
             <div>
               <h2>Autonomous install sequence</h2>
-              <p>From slim kit to live ERP — four deterministic stages.</p>
+              <p>From slim kit to live Host — four deterministic stages.</p>
             </div>
           </div>
           <div className="ik-flow">
@@ -205,7 +257,7 @@ export default function InstallKitPortalPage() {
             </h2>
             <p>
               Use an organization Owner or Admin session to download a personalized Slim Online Installation Kit for
-              Windows, Linux, or macOS.
+              Windows, Linux, or macOS — covering every On-Premise licence on your plan.
             </p>
             <Link href="/login" className="ik-cta ik-cta-primary">
               Sign in to JBT →
@@ -239,12 +291,12 @@ export default function InstallKitPortalPage() {
                     <table className="ik-table">
                       <thead>
                         <tr>
-                          <th>Edition</th>
+                          <th>Host profile</th>
                           <th>Host / OS</th>
                           <th>Stage</th>
                           <th>Progress</th>
                           <th>Created</th>
-                          <th style={{ textAlign: "right" }}>ERP</th>
+                          <th style={{ textAlign: "right" }}>Open</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -252,17 +304,8 @@ export default function InstallKitPortalPage() {
                           <tr key={s.id}>
                             <td className="ik-strong">
                               <span className="ik-edition-cell">
-                                {(s.product === "ims" || s.product === "suite") ? (
-                                  <span className="ik-logo-zoom">
-                                    <img src={IMS_ICON} alt="IMS" />
-                                  </span>
-                                ) : null}
-                                {(s.product === "bos" || s.product === "suite") ? (
-                                  <span className="ik-logo-zoom">
-                                    <img src={BOS_ICON} alt="BOS" />
-                                  </span>
-                                ) : null}
-                                {formatProductLabel(s.product)}
+                                {!hostOnly ? <ProfileGlyph product={s.product} /> : null}
+                                {formatHostProfileLabel(s.product, { hostOnly })}
                               </span>
                             </td>
                             <td>
@@ -284,7 +327,7 @@ export default function InstallKitPortalPage() {
                                   rel="noopener noreferrer"
                                   className="btn btn-primary btn-sm"
                                 >
-                                  Open ERP →
+                                  Open Host →
                                 </a>
                               ) : (
                                 "—"
@@ -300,6 +343,14 @@ export default function InstallKitPortalPage() {
             </section>
           </>
         )}
+
+        {!eligibility?.eligible ? (
+          <OnPremPricingCards
+            className="ik-section"
+            heading="On-Premise list prices"
+            subheading="License suites or individual On-Prem tools in Tool Market. Support and services are optional extras."
+          />
+        ) : null}
       </div>
     </div>
   );

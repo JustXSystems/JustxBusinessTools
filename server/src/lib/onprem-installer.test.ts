@@ -285,6 +285,8 @@ describe("onprem-installer control plane (Issue #79)", () => {
     expect(packagesOnly.recommendedProduct).toBe("ims");
     expect(packagesOnly.availableProducts).toEqual(["ims"]);
     expect(packagesOnly.entitledPackageIds.sort()).toEqual(["invoice", "quotationv1"]);
+    expect(packagesOnly.entitledPackages.map((p) => p.toolId).sort()).toEqual(["invoice", "quotationv1"]);
+    expect(packagesOnly.entitledPackages.every((p) => p.name && p.category && p.icon)).toBe(true);
   });
 
   it("builds Host package pins from onprem-capable tool ids", () => {
