@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { PlaneOwnershipIndicator } from "@/components/common/PlaneOwnershipIndicator";
 import { ToolIconMark } from "@/components/common/ToolIconMark";
 import { OpenToolButton } from "@/components/market/OpenToolButton";
 import { getToolDefinition } from "@/config/tools.config";
@@ -126,6 +127,7 @@ export function ToolMarketCard({
           </span>
         </div>
         {badge ? <span className={`tm-badge is-${badge.tone}`}>{badge.text}</span> : null}
+        {owned ? <PlaneOwnershipIndicator ownership={holds} variant="chips" hideWhenEmpty /> : null}
       </header>
 
       {sku.tagline ? <p className="tm-card-tagline">{sku.tagline}</p> : null}
@@ -142,7 +144,7 @@ export function ToolMarketCard({
         </p>
       ) : null}
 
-      {planeUi ? (
+      {planeUi || (owned && (holds.saas.held || holds.onprem.held)) ? (
         <ul className="tm-editions" aria-label="Editions">
           <li className={`tm-edition${holds.saas.held ? " is-held" : ""}`}>
             <span className="tm-edition-dot" aria-hidden />

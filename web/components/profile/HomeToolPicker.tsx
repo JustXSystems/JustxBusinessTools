@@ -4,7 +4,13 @@ import { useMemo } from "react";
 import Link from "next/link";
 import type { PlatformToolDefinition } from "@/components/config/ConfigProvider";
 import { useOptionalPlatformConfig } from "@/components/config/ConfigProvider";
+import {
+  PlaneOwnershipIndicator,
+  resolvePlaneOwnership,
+} from "@/components/common/PlaneOwnershipIndicator";
+import { useOptionalSubscriptionContext } from "@/components/subscription/SubscriptionProvider";
 import type { ToolDefinition } from "@/config/tools.config";
+import { isOnPremDeployment } from "@/lib/deployment-mode";
 import {
   applyPersonalUsageOverrides,
   catalogAlwaysOnHomeToolIds,
@@ -47,6 +53,9 @@ export function HomeToolPicker({
   onOpenTool,
 }: Props) {
   const configCtx = useOptionalPlatformConfig();
+  const subscriptionCtx = useOptionalSubscriptionContext();
+  const skuCatalog = subscriptionCtx?.subscription?.catalog ?? null;
+  const onPremHost = isOnPremDeployment();
   const groupTools = configCtx?.config?.toolGrouping?.enabled !== false;
   const personalUsage = configCtx?.config?.toolPersonalUsage ?? {};
   const toolNames = configCtx?.config?.toolNames ?? {};
@@ -97,6 +106,11 @@ export function HomeToolPicker({
       {tools.map((tool) => {
         const pinned = pinnedIds.has(tool.id);
         const on = selected.has(tool.id) || pinned;
+        const ownership = resolvePlaneOwnership(tool.id, {
+          catalog: skuCatalog,
+          onPremHost,
+          licensedHere: isLicensed ? isLicensed(tool.id) : true,
+        });
         return (
           <button
             key={tool.id}
@@ -124,6 +138,9 @@ export function HomeToolPicker({
             <span className="home-tool-chip-name">{tool.name}</span>
             {pinned ? <span className="home-tool-chip-note">Always on Home</span> : null}
             {on ? <span className="home-tool-chip-check">✓</span> : null}
+            <span className="home-tool-chip-planes">
+              <PlaneOwnershipIndicator ownership={ownership} variant="chips" hideWhenEmpty />
+            </span>
           </button>
         );
       })}

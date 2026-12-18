@@ -22,6 +22,10 @@ import {
   isHomeToolAllowed,
   isToolEntitled,
 } from "@/lib/dynamic-tools";
+import {
+  PlaneOwnershipIndicator,
+  resolvePlaneOwnership,
+} from "@/components/common/PlaneOwnershipIndicator";
 import { isOnPremDeployment } from "@/lib/deployment-mode";
 import { openStandaloneAppWindow, resolveToolLaunch } from "@/lib/tool-launch";
 import { withBasePath } from "@/lib/base-path";
@@ -62,6 +66,7 @@ export function ErpLaunchpad({
   const { user } = useAuth();
   const { config } = usePlatformConfig();
   const subscriptionCtx = useOptionalSubscriptionContext();
+  const skuCatalog = subscriptionCtx?.subscription?.catalog ?? null;
   const catalog = config?.catalog ?? [];
   const configLicensed = useMemo(() => new Set(config?.licensedToolIds ?? []), [config?.licensedToolIds]);
   const onPrem = isOnPremDeployment() || user?.deploymentMode === "onprem";
@@ -77,6 +82,16 @@ export function ErpLaunchpad({
       return false;
     },
     [configLicensed, subscriptionCtx, user?.isPlatformAdmin],
+  );
+
+  const ownershipFor = useCallback(
+    (toolId: string) =>
+      resolvePlaneOwnership(toolId, {
+        catalog: skuCatalog,
+        onPremHost: onPrem,
+        licensedHere: isLicensed(toolId),
+      }),
+    [skuCatalog, onPrem, isLicensed],
   );
 
   const available = useMemo(() => {
@@ -212,6 +227,7 @@ export function ErpLaunchpad({
             <div className="erp-lp-grid">
               {products.map((product) => {
                 const pinned = prefs.pinnedIds.includes(product.id);
+                const ownership = ownershipFor(product.id);
                 return (
                   <article key={product.id} className="erp-lp-tile" data-tone={product.tone}>
                     <button
@@ -238,6 +254,9 @@ export function ErpLaunchpad({
                       >
                         {pinned ? "★" : "☆"}
                       </button>
+                      <div className="erp-lp-planes">
+                        <PlaneOwnershipIndicator ownership={ownership} variant="chips" hideWhenEmpty />
+                      </div>
                     </div>
                   </article>
                 );
@@ -251,7 +270,9 @@ export function ErpLaunchpad({
                 Licensed JBT tools
               </h3>
               <div className="erp-lp-grid">
-                {jbtTools.map((tool) => (
+                {jbtTools.map((tool) => {
+                  const ownership = ownershipFor(tool.id);
+                  return (
                   <article key={tool.id} className="erp-lp-tile" data-tone="slate">
                     <button
                       type="button"
@@ -272,9 +293,13 @@ export function ErpLaunchpad({
                     </button>
                     <div className="erp-lp-meta">
                       <span className="erp-lp-family">{tool.category}</span>
+                      <div className="erp-lp-planes">
+                        <PlaneOwnershipIndicator ownership={ownership} variant="chips" hideWhenEmpty />
+                      </div>
                     </div>
                   </article>
-                ))}
+                  );
+                })}
               </div>
             </div>
           ) : null}

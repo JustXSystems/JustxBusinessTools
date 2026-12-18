@@ -12,6 +12,12 @@ let mockConfig: { catalog?: Array<{ id: string; available: boolean }> } | null =
 vi.mock("@/components/config/ConfigProvider", () => ({
   useOptionalPlatformConfig: () => ({ config: mockConfig }),
 }));
+vi.mock("@/components/subscription/SubscriptionProvider", () => ({
+  useOptionalSubscriptionContext: () => null,
+}));
+vi.mock("@/lib/deployment-mode", () => ({
+  isOnPremDeployment: () => false,
+}));
 vi.mock("@/components/common/ToolIconMark", () => ({ ToolIconMark: () => null }));
 vi.mock("next/link", () => ({
   default: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a>,

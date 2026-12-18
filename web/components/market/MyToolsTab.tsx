@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import { PlaneOwnershipIndicator } from "@/components/common/PlaneOwnershipIndicator";
 import { ToolIconMark } from "@/components/common/ToolIconMark";
 import { OpenToolButton } from "@/components/market/OpenToolButton";
 import { getToolDefinition } from "@/config/tools.config";
-import { erpEditionLabel, erpHybridAddSaasCopy, erpScenario } from "@/lib/erp-deployment";
+import { erpEditionLabel, erpHybridAddSaasCopy } from "@/lib/erp-deployment";
 import type { MyToolGroups } from "@/lib/market-helpers";
 import { describeToolUsage, formatInr } from "@/lib/subscription-store-helpers";
+import { planeHolds, planeScenario, toolOffersPlaneUi } from "@/lib/tool-planes";
 import type { BillingItem, ToolCatalogSku } from "@/lib/types/subscription";
 
 type Props = {
@@ -62,16 +64,19 @@ function Row({
   const looksAnnual = annualList > 0 && Math.abs(unit - annualList) <= 1;
   const periodSuffix = looksAnnual ? "/yr" : "/mo";
 
-  const scenario = erpScenario(sku.erp);
+  const holds = planeHolds(sku);
+  const scenario = planeScenario(holds);
   const isErp = Boolean(sku.erp);
-  const saasHeld = Boolean(sku.erp?.saas.held);
-  const meta = isErp && scenario === "onprem_only"
-    ? `On-Premise licence${sku.erp?.onprem.until ? ` · valid until ${sku.erp.onprem.until.slice(0, 10)}` : ""}`
-    : sku.includedFree
-    ? "Free licence · no payment"
-    : isTrial
-      ? `No charge during trial${end ? ` · ends ${end}` : ""}`
-      : `${formatInr(unit)}${periodSuffix}${seats > 1 ? ` × ${seats} seats` : ""}${end ? ` · paid until ${end}` : ""}`;
+  const showPlanes = isErp || toolOffersPlaneUi(sku) || Boolean(sku.editions);
+  const saasHeld = holds.saas.held;
+  const meta =
+    scenario === "onprem_only"
+      ? `On-Premise licence${holds.onprem.until ? ` · valid until ${holds.onprem.until.slice(0, 10)}` : ""}`
+      : sku.includedFree
+        ? "Free licence · no payment"
+        : isTrial
+          ? `No charge during trial${end ? ` · ends ${end}` : ""}`
+          : `${formatInr(unit)}${periodSuffix}${seats > 1 ? ` × ${seats} seats` : ""}${end ? ` · paid until ${end}` : ""}`;
 
   return (
     <li className="tm-row">
@@ -81,21 +86,24 @@ function Row({
       <div className="tm-row-main">
         <div className="tm-row-title">
           <strong>{sku.name}</strong>
-          <span className={`tm-badge is-${isErp && scenario === "onprem_only" ? "ok" : status.tone}`}>
-            {isErp && scenario === "onprem_only" ? "On-Premise" : status.text}
+          <span className={`tm-badge is-${scenario === "onprem_only" ? "ok" : status.tone}`}>
+            {scenario === "onprem_only" ? "On-Premise" : scenario === "both" ? "Hybrid" : status.text}
           </span>
+          {!showPlanes ? (
+            <PlaneOwnershipIndicator ownership={holds} variant="chips" hideWhenEmpty />
+          ) : null}
         </div>
-        {isErp ? (
+        {showPlanes ? (
           <ul className="tm-editions is-inline" aria-label="Editions">
-            <li className={`tm-edition${sku.erp?.saas.held ? " is-held" : ""}`}>
+            <li className={`tm-edition${holds.saas.held ? " is-held" : ""}`}>
               <span className="tm-edition-dot" aria-hidden />
               <strong>Cloud SaaS</strong>
-              <span>{erpEditionLabel(sku.erp!.saas)}</span>
+              <span>{erpEditionLabel(holds.saas)}</span>
             </li>
-            <li className={`tm-edition${sku.erp?.onprem.held ? " is-held" : ""}`}>
+            <li className={`tm-edition${holds.onprem.held ? " is-held" : ""}`}>
               <span className="tm-edition-dot" aria-hidden />
               <strong>On-Premise</strong>
-              <span>{erpEditionLabel(sku.erp!.onprem)}</span>
+              <span>{erpEditionLabel(holds.onprem)}</span>
             </li>
           </ul>
         ) : null}

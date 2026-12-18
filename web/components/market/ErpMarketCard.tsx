@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { PlaneOwnershipIndicator } from "@/components/common/PlaneOwnershipIndicator";
 import { ToolIconMark } from "@/components/common/ToolIconMark";
 import { OpenToolButton } from "@/components/market/OpenToolButton";
 import { getToolDefinition } from "@/config/tools.config";
@@ -188,6 +189,13 @@ export function ErpMarketCard({
           <span className="tm-badge is-muted">Business</span>
         ) : badge ? (
           <span className={`tm-badge is-${badge.tone}`}>{badge.text}</span>
+        ) : null}
+        {!businessLocked && (saasHeld || onpremHeld) ? (
+          <PlaneOwnershipIndicator
+            ownership={{ saas: sku.erp?.saas ?? { held: false, until: null }, onprem: sku.erp?.onprem ?? { held: false, until: null } }}
+            variant="chips"
+            hideWhenEmpty
+          />
         ) : null}
       </header>
 
