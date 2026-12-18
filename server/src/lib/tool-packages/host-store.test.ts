@@ -35,8 +35,23 @@ describe("buildHostPackageLibrary", () => {
     const invoice = lib.find((x) => x.toolId === "invoice");
     const ims = lib.find((x) => x.toolId === "imsdealer");
     const gst = lib.find((x) => x.toolId === "gstcalc");
-    expect(invoice).toMatchObject({ entitled: true, state: "installed", runnable: true });
-    expect(ims).toMatchObject({ entitled: true, state: "disabled", runnable: false });
-    expect(gst).toMatchObject({ entitled: false, state: "available", runnable: false });
+    expect(invoice).toMatchObject({
+      entitled: true,
+      state: "installed",
+      libraryState: "installed",
+      runnable: true,
+    });
+    expect(ims).toMatchObject({
+      entitled: true,
+      state: "disabled",
+      libraryState: "disabled",
+      runnable: false,
+    });
+    expect(gst).toMatchObject({
+      entitled: false,
+      state: "available",
+      libraryState: "available",
+      runnable: false,
+    });
   });
 });

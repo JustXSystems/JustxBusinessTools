@@ -30,3 +30,5 @@ export {
 } from "./host-store.js";
 export type { ToolRunDenialCode, ToolRunGateDenied, ToolRunGateOk, ToolRunGateResult } from "./gate.js";
 export { anyToolRunnable, evaluateToolRunGate } from "./gate.js";
+export type { LibraryCardState, LibraryCardTone } from "./library-state.js";
+export { libraryCardLabel, libraryCardTone, resolveLibraryCardState } from "./library-state.js";

@@ -4,6 +4,7 @@
  */
 import type { Pool, RowDataPacket } from "mysql2/promise";
 import { INNODB_UTF8MB4_UNICODE, ensureTablesUtf8mb4UnicodeCi } from "../mysql-charset.js";
+import { resolveLibraryCardState, type LibraryCardState } from "./library-state.js";
 import { getToolPackage, listOnPremCapablePackages } from "./registry.js";
 
 export type HostPackageState = "installed" | "disabled" | "uninstalled";
@@ -164,6 +165,8 @@ export function buildHostPackageLibrary(input: {
   runtime: string;
   entitled: boolean;
   state: HostPackageState | "available";
+  /** Unified Market / Admin / On-Prem Library card state. */
+  libraryState: LibraryCardState;
   runnable: boolean;
 }> {
   const licensed = new Set(input.licensedToolIds);
@@ -182,6 +185,7 @@ export function buildHostPackageLibrary(input: {
       runtime: pkg.runtime,
       entitled,
       state,
+      libraryState: resolveLibraryCardState({ entitled, packageState: state }),
       runnable: runnableSet.has(pkg.toolId),
     };
   });
