@@ -12,7 +12,9 @@ export {
   resetToolPackageRegistryForTests,
   suiteCoreToolId,
   suiteLegacyBundle,
+  validateToolPackageRegistry,
 } from "./registry.js";
+export type { ToolPackageValidationIssue } from "./registry.js";
 export { expandEntitledToolIds, expandSuitePurchase } from "./expand.js";
 export type { HostPackageRow, HostPackageState } from "./host-store.js";
 export {

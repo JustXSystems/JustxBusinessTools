@@ -12,14 +12,25 @@ import {
 } from "./onprem-licenses.js";
 import type { LicenseKeyPair, OnPremProduct } from "./onprem-license-crypto.js";
 import { decryptOnPremSecret, encryptOnPremSecret } from "../onprem/secrets.js";
+import { getToolPackage } from "./tool-packages/index.js";
+import { listActiveOnPremToolIds } from "./onprem-tool-licenses.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, "../../..");
+
+export type InstallerPackagePin = {
+  toolId: string;
+  version: string;
+};
 
 export type InstallerEligibility = {
   eligible: boolean;
   subscribedIms: boolean;
   subscribedBos: boolean;
+  /** True when Host kit is unlocked by a-la-carte On-Prem packages (not only IMS/BOS suites). */
+  hostPackageEligible: boolean;
+  /** On-Prem capable tool ids entitled for this org (suite cores + onprem_tool_licenses). */
+  entitledPackageIds: string[];
   recommendedProduct: OnPremProduct | null;
   availableProducts: OnPremProduct[];
   validUntil: string | null;
@@ -90,6 +101,11 @@ export type InstallerReleaseManifest = {
    * `docker login` for the pull and logs out right after. Never log or display `token`.
    */
   registry?: { server: string; username: string; token: string };
+  /**
+   * Package pins for the Justx Host — lease/tool versions the appliance should activate.
+   * Host syncs these into `host_tool_packages` after activation.
+   */
+  packagePins?: InstallerPackagePin[];
   artifacts: {
     bundleUrl: string;
     bundleSha256: string;
@@ -99,6 +115,21 @@ export type InstallerReleaseManifest = {
   telemetryUrl: string;
   signature: string;
 };
+
+/** Build Host package pins from entitled tool ids (registry versions). */
+export function buildInstallerPackagePins(toolIds: ReadonlyArray<string>): InstallerPackagePin[] {
+  const pins: InstallerPackagePin[] = [];
+  const seen = new Set<string>();
+  for (const raw of toolIds) {
+    const toolId = String(raw || "").trim();
+    if (!toolId || seen.has(toolId)) continue;
+    const pkg = getToolPackage(toolId);
+    if (!pkg?.deployments.includes("onprem")) continue;
+    seen.add(toolId);
+    pins.push({ toolId, version: pkg.version });
+  }
+  return pins.sort((a, b) => a.toolId.localeCompare(b.toolId));
+}
 
 let installerSchemaReady = false;
 
@@ -174,8 +205,8 @@ export async function ensureInstallerKitSchema(db: Pool = pool): Promise<void> {
 }
 
 /**
- * Determine whether the customer's workspace has an active IMS, BOS, or IMS+BOS Suite subscription
- * (or an existing active On-Premise license) and is therefore eligible to download the Slim Installation Kit.
+ * Determine whether the customer's workspace may download the Justx Host Slim Installation Kit.
+ * Unlocks via IMS/BOS suite subscription, existing On-Prem license, or a-la-carte On-Prem packages.
  */
 export async function resolveSubscribedErpEligibility(input: {
   organizationId: number;
@@ -196,8 +227,9 @@ export async function resolveSubscribedErpEligibility(input: {
   let subscribedIms = false;
   let subscribedBos = false;
   let latestValidUntilMs = 0;
+  const entitled = new Set<string>();
 
-  // 1. Active SaaS tool subscriptions on this profile
+  // 1. Active SaaS tool subscriptions on this profile (suite cores unlock Host)
   try {
     const [toolRows] = await db.query<RowDataPacket[]>(
       `SELECT tool_id, current_period_end
@@ -209,8 +241,14 @@ export async function resolveSubscribedErpEligibility(input: {
     );
     for (const r of Array.isArray(toolRows) ? toolRows : []) {
       const tid = String(r.tool_id ?? "").toLowerCase();
-      if (tid === "imsdealer" || tid === "ims") subscribedIms = true;
-      if (tid === "bos") subscribedBos = true;
+      if (tid === "imsdealer" || tid === "ims") {
+        subscribedIms = true;
+        entitled.add("imsdealer");
+      }
+      if (tid === "bos") {
+        subscribedBos = true;
+        entitled.add("bos");
+      }
       if (r.current_period_end) {
         const ms = new Date(String(r.current_period_end)).getTime();
         if (!Number.isNaN(ms) && ms > latestValidUntilMs) latestValidUntilMs = ms;
@@ -235,8 +273,14 @@ export async function resolveSubscribedErpEligibility(input: {
     existingOnPremLicenseCount = activeLics.length;
     for (const l of activeLics) {
       const p = String(l.product ?? "").toLowerCase();
-      if (p === "ims" || p === "suite") subscribedIms = true;
-      if (p === "bos" || p === "suite") subscribedBos = true;
+      if (p === "ims" || p === "suite") {
+        subscribedIms = true;
+        entitled.add("imsdealer");
+      }
+      if (p === "bos" || p === "suite") {
+        subscribedBos = true;
+        entitled.add("bos");
+      }
       if (l.valid_until) {
         const ms = new Date(String(l.valid_until)).getTime();
         if (!Number.isNaN(ms) && ms > latestValidUntilMs) latestValidUntilMs = ms;
@@ -246,9 +290,27 @@ export async function resolveSubscribedErpEligibility(input: {
     /* ignore */
   }
 
-  const eligible = subscribedIms || subscribedBos;
-  const recommendedProduct: OnPremProduct | null =
+  // 3. A-la-carte On-Prem packages (quotationv1, erp-*, etc.) — unlock Host without a suite seat
+  try {
+    const aLaCarte = await listActiveOnPremToolIds(db, orgId);
+    for (const id of aLaCarte) {
+      const pkg = getToolPackage(id);
+      if (pkg?.deployments.includes("onprem")) entitled.add(id);
+    }
+  } catch {
+    /* ignore if table absent in minimal unit tests */
+  }
+
+  const entitledPackageIds = [...entitled].sort();
+  const hostPackageEligible = entitledPackageIds.some((id) => id !== "imsdealer" && id !== "bos");
+  const eligible = subscribedIms || subscribedBos || entitledPackageIds.length > 0;
+
+  let recommendedProduct: OnPremProduct | null =
     subscribedIms && subscribedBos ? "suite" : subscribedIms ? "ims" : subscribedBos ? "bos" : null;
+  // Native / modular packages only → install Justx Host with IMS shell image (APP_PRODUCT still follows lease).
+  if (!recommendedProduct && entitledPackageIds.length > 0) {
+    recommendedProduct = "ims";
+  }
 
   const availableProducts: OnPremProduct[] = [];
   if (subscribedIms && subscribedBos) {
@@ -257,12 +319,16 @@ export async function resolveSubscribedErpEligibility(input: {
     availableProducts.push("ims");
   } else if (subscribedBos) {
     availableProducts.push("bos");
+  } else if (entitledPackageIds.length > 0) {
+    availableProducts.push("ims");
   }
 
   return {
     eligible,
     subscribedIms,
     subscribedBos,
+    hostPackageEligible,
+    entitledPackageIds,
     recommendedProduct,
     availableProducts,
     validUntil: latestValidUntilMs > 0 ? new Date(latestValidUntilMs).toISOString() : null,
@@ -705,6 +771,19 @@ export async function exchangeBootstrapTokenForManifest(input: {
       caddy: "caddy:2-alpine",
     },
     ...(registryCredentialsFromEnv() ? { registry: registryCredentialsFromEnv()! } : {}),
+    packagePins: await (async () => {
+      try {
+        const orgId = Number(row.organization_id ?? 0);
+        const aLaCarte = orgId > 0 ? await listActiveOnPremToolIds(db, orgId) : [];
+        const product = String(row.product || "ims").toLowerCase();
+        const suiteCores: string[] = [];
+        if (product === "ims" || product === "suite") suiteCores.push("imsdealer");
+        if (product === "bos" || product === "suite") suiteCores.push("bos");
+        return buildInstallerPackagePins([...suiteCores, ...aLaCarte]);
+      } catch {
+        return buildInstallerPackagePins([]);
+      }
+    })(),
     artifacts: {
       bundleUrl: `${origin}/api/installer/v1/bundle`,
       bundleSha256: bundle.sha256,

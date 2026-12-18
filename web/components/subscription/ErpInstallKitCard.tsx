@@ -384,8 +384,9 @@ export function ErpInstallKitCard({
           <div className="ik-grid-2">
             <div className="ik-callout is-warn">
               <span>
-                Subscribe to <strong>IMS</strong>, <strong>BOS</strong>, or <strong>Suite</strong> On-Premise to unlock
-                the Installation Kit. Prices are set by your Justxsystems administrator.
+                Unlock the Justx Host Installation Kit with an <strong>IMS</strong>, <strong>BOS</strong>, or{" "}
+                <strong>Suite</strong> On-Premise plan — or any entitled On-Prem package from Tool Market. Prices are
+                set by your Justxsystems administrator.
               </span>
               <Link href="/subscription" className={BTN_PRIMARY_SM}>
                 Open Tool Market →

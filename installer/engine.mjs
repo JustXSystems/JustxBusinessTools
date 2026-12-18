@@ -27,7 +27,67 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-export const INSTALLER_ENGINE_VERSION = "1.1.0";
+export const INSTALLER_ENGINE_VERSION = "1.2.0";
+
+/** Written next to .env so Host package pins survive offline and `packages` CLI can inspect them. */
+export const HOST_PACKAGE_PINS_FILE = "host-package-pins.json";
+
+/** Persist signed-manifest package pins for the Justx Host runtime. */
+export async function writeHostPackagePinsFile(installDir, packagePins) {
+  const pins = Array.isArray(packagePins) ? packagePins : [];
+  const payload = {
+    version: 1,
+    writtenAt: new Date().toISOString(),
+    pins: pins
+      .map((p) => ({
+        toolId: String(p?.toolId || "").trim(),
+        version: String(p?.version || "1.0.0").trim() || "1.0.0",
+      }))
+      .filter((p) => p.toolId),
+  };
+  const file = path.join(installDir, HOST_PACKAGE_PINS_FILE);
+  await fs.writeFile(file, `${JSON.stringify(payload, null, 2)}\n`, { mode: 0o600 });
+  return { file, count: payload.pins.length };
+}
+
+/**
+ * Host package manager CLI against a running appliance admin API.
+ * Actions: list | install | disable | uninstall
+ */
+export async function runHostPackageAction(params) {
+  const {
+    apiBaseUrl,
+    action,
+    toolId = "",
+    cookie = "",
+    fetchImpl = fetch,
+  } = params;
+  const base = String(apiBaseUrl || "").replace(/\/+$/, "");
+  if (!base) throw new Error("apiBaseUrl is required");
+  const headers = { Accept: "application/json", Connection: "close" };
+  if (cookie) headers.Cookie = cookie;
+
+  if (action === "list" || action === "status") {
+    const res = await fetchImpl(`${base}/api/onprem/admin/packages`, { headers });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.error || `Package list failed (HTTP ${res.status})`);
+    return body;
+  }
+
+  const id = String(toolId || "").trim();
+  if (!id) throw new Error("toolId is required for install/disable/uninstall");
+  if (!["install", "disable", "uninstall"].includes(action)) {
+    throw new Error(`Unknown packages action: ${action}`);
+  }
+  const res = await fetchImpl(`${base}/api/onprem/admin/packages/${encodeURIComponent(id)}/${action}`, {
+    method: "POST",
+    headers: { ...headers, "Content-Type": "application/json" },
+    body: "{}",
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error || `Package ${action} failed (HTTP ${res.status})`);
+  return body;
+}
 
 /** Minimum Docker Engine / Desktop version required for the on-prem stack (Compose V2 plugin also required). */
 export const MIN_DOCKER_VERSION = "24.0.0";
@@ -1714,6 +1774,13 @@ export async function runInstallationPipeline(params) {
       await fs.writeFile(path.join(installDir, safeName), String(content), "utf8");
       log(`Extracted ${safeName} (verified)`, "info");
     }
+    const pinWrite = await writeHostPackagePinsFile(installDir, manifest.packagePins);
+    log(
+      pinWrite.count > 0
+        ? `Wrote ${pinWrite.count} Host package pin(s) → ${HOST_PACKAGE_PINS_FILE}`
+        : `Wrote empty Host package pins file (lease sync will entitle packages after activation)`,
+      "info",
+    );
     await stage("download", "done", 38, `Downloaded & verified ${Object.keys(bundleJson.files || {}).length} deployment files (SHA-256 OK)`);
 
     // ── Stage 4: Generate cryptographic secrets & .env ───────────────────────────
@@ -2948,8 +3015,43 @@ async function main() {
     return;
   }
 
+  if (args.packages) {
+    const action = String(args.packages === true ? args.action || "list" : args.packages).toLowerCase();
+    const installDir = String(args["install-dir"] || defaultInstallDir());
+    const env = parseEnvText(await fs.readFile(path.join(installDir, ".env"), "utf8").catch(() => ""));
+    const apiPort = Number(args["api-port"] || env.API_PORT || 4000);
+    const apiBaseUrl = String(args["api-url"] || `http://127.0.0.1:${apiPort}`);
+    console.log(`\n📦 Justx Host packages (${action}) via ${apiBaseUrl}\n`);
+    if (action === "pins") {
+      const pinsPath = path.join(installDir, HOST_PACKAGE_PINS_FILE);
+      const raw = await fs.readFile(pinsPath, "utf8").catch(() => null);
+      if (!raw) {
+        console.log(`No ${HOST_PACKAGE_PINS_FILE} in ${installDir} yet.`);
+        return;
+      }
+      console.log(raw);
+      return;
+    }
+    try {
+      const result = await runHostPackageAction({
+        apiBaseUrl,
+        action,
+        toolId: String(args["tool-id"] || args.tool || ""),
+        cookie: String(args.cookie || process.env.ONPREM_ADMIN_COOKIE || ""),
+      });
+      console.log(JSON.stringify(result, null, 2));
+    } catch (err) {
+      console.error(`\n❌ Package ${action} failed:`, err?.message || err);
+      console.error("   Sign in as IT Admin, then pass --cookie '<session cookie>' (or set ONPREM_ADMIN_COOKIE).");
+      console.error("   Or manage packages in the web UI: /onprem-admin?tab=packages\n");
+      process.exit(1);
+    }
+    return;
+  }
+
   if (!jbtUrl || !token) {
     console.error("Usage: node engine.mjs --jbt-url <https://...> --token <jbt_inst_...> [--headless] [--auto-start]");
+    console.error("       node engine.mjs --packages list|install|disable|uninstall|pins [--tool-id <id>] [--api-url <url>] [--cookie <session>]");
     process.exit(1);
   }
 

@@ -220,3 +220,45 @@ export function suiteLegacyBundle(product: "ims" | "bos"): readonly string[] {
 export function resetToolPackageRegistryForTests(): void {
   cached = null;
 }
+
+export type ToolPackageValidationIssue = {
+  toolId: string;
+  message: string;
+};
+
+/** CI / boot-time integrity check for the Universal Tool Runtime registry. */
+export function validateToolPackageRegistry(): ToolPackageValidationIssue[] {
+  const issues: ToolPackageValidationIssue[] = [];
+  const pkgs = listToolPackages();
+  if (pkgs.length === 0) {
+    issues.push({ toolId: "*", message: "registry is empty" });
+    return issues;
+  }
+  const ids = new Set(pkgs.map((p) => p.toolId));
+  for (const pkg of pkgs) {
+    if (!pkg.toolId.trim()) issues.push({ toolId: "(empty)", message: "missing toolId" });
+    if (!/^\d+\.\d+\.\d+/.test(pkg.version)) {
+      issues.push({ toolId: pkg.toolId, message: `invalid version ${pkg.version}` });
+    }
+    if (!pkg.deployments.length) {
+      issues.push({ toolId: pkg.toolId, message: "deployments must be non-empty" });
+    }
+    if (!pkg.runtime) {
+      issues.push({ toolId: pkg.toolId, message: "missing runtime" });
+    }
+    if (!pkg.ui?.category) {
+      issues.push({ toolId: pkg.toolId, message: "missing ui.category" });
+    }
+    for (const peer of pkg.requires.peerToolIds ?? []) {
+      if (!ids.has(peer)) {
+        issues.push({ toolId: pkg.toolId, message: `unknown peerToolId ${peer}` });
+      }
+    }
+    for (const child of pkg.expandsTo ?? []) {
+      if (!ids.has(child)) {
+        issues.push({ toolId: pkg.toolId, message: `expandsTo unknown toolId ${child}` });
+      }
+    }
+  }
+  return issues;
+}

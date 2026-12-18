@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { generateEd25519KeyPair } from "./onprem-license-crypto.js";
 import {
   buildDeployBundlePayload,
+  buildInstallerPackagePins,
   exchangeBootstrapTokenForManifest,
   generateInstallerKitToken,
   hashInstallerToken,
@@ -21,6 +22,8 @@ import { isUnauthenticatedApiPath } from "./public-paths.js";
 function createInMemoryInstallerDb(opts: {
   toolIds?: string[];
   onpremProducts?: string[];
+  /** A-la-carte On-Prem package ids (onprem_tool_licenses). */
+  onpremToolIds?: string[];
 }) {
   const tokenRows: Array<Record<string, unknown>> = [];
   const eventRows: Array<Record<string, unknown>> = [];
@@ -37,11 +40,13 @@ function createInMemoryInstallerDb(opts: {
     product: p,
     valid_until: new Date(Date.now() + 180 * 86_400_000).toISOString(),
   }));
+  const onpremTools = (opts.onpremToolIds ?? []).map((id) => ({ tool_id: id }));
 
   const db = {
     query: async (sql: string, params?: Record<string, unknown>) => {
       const s = sql.replace(/\s+/g, " ").trim().toLowerCase();
       if (s.startsWith("create table")) return [[], []];
+      if (s.includes("information_schema") || s.includes("alter table")) return [[], []];
 
       // Business profile lookup
       if (s.includes("from business_profiles bp") && s.includes("where bp.id")) {
@@ -65,6 +70,11 @@ function createInMemoryInstallerDb(opts: {
       // SaaS profile_tool_licenses
       if (s.includes("from profile_tool_licenses")) {
         return [toolLicenses, []];
+      }
+
+      // A-la-carte On-Prem packages
+      if (s.includes("from onprem_tool_licenses")) {
+        return [onpremTools, []];
       }
 
       // onprem_licenses active lookup
@@ -224,7 +234,7 @@ describe("onprem-installer control plane (Issue #79)", () => {
     expect(isUnauthenticatedApiPath("/api/subscription/installer-kit/eligibility")).toBe(false);
   });
 
-  it("resolves eligibility accurately for IMS, BOS, Both (Suite), and unsubscribed orgs", async () => {
+  it("resolves eligibility accurately for IMS, BOS, Both (Suite), Host packages, and unsubscribed orgs", async () => {
     const none = await resolveSubscribedErpEligibility({
       organizationId: 5,
       businessProfileId: 10,
@@ -233,6 +243,8 @@ describe("onprem-installer control plane (Issue #79)", () => {
     expect(none.eligible).toBe(false);
     expect(none.recommendedProduct).toBeNull();
     expect(none.availableProducts).toEqual([]);
+    expect(none.entitledPackageIds).toEqual([]);
+    expect(none.hostPackageEligible).toBe(false);
 
     const imsOnly = await resolveSubscribedErpEligibility({
       organizationId: 5,
@@ -242,6 +254,7 @@ describe("onprem-installer control plane (Issue #79)", () => {
     expect(imsOnly.eligible).toBe(true);
     expect(imsOnly.recommendedProduct).toBe("ims");
     expect(imsOnly.availableProducts).toEqual(["ims"]);
+    expect(imsOnly.entitledPackageIds).toContain("imsdealer");
 
     const bosOnly = await resolveSubscribedErpEligibility({
       organizationId: 5,
@@ -260,6 +273,26 @@ describe("onprem-installer control plane (Issue #79)", () => {
     expect(suite.eligible).toBe(true);
     expect(suite.recommendedProduct).toBe("suite");
     expect(suite.availableProducts).toEqual(["suite", "ims", "bos"]);
+
+    const packagesOnly = await resolveSubscribedErpEligibility({
+      organizationId: 5,
+      businessProfileId: 10,
+      db: createInMemoryInstallerDb({ onpremToolIds: ["quotationv1", "invoice"] }).db,
+    });
+    expect(packagesOnly.eligible).toBe(true);
+    expect(packagesOnly.hostPackageEligible).toBe(true);
+    expect(packagesOnly.subscribedIms).toBe(false);
+    expect(packagesOnly.recommendedProduct).toBe("ims");
+    expect(packagesOnly.availableProducts).toEqual(["ims"]);
+    expect(packagesOnly.entitledPackageIds.sort()).toEqual(["invoice", "quotationv1"]);
+  });
+
+  it("builds Host package pins from onprem-capable tool ids", () => {
+    const pins = buildInstallerPackagePins(["quotationv1", "imsdealer", "unknown-sku", "quotationv1"]);
+    expect(pins).toEqual([
+      { toolId: "imsdealer", version: expect.any(String) },
+      { toolId: "quotationv1", version: expect.any(String) },
+    ]);
   });
 
   it("rejects unsubscribed customers and unsubscribed product overrides", async () => {

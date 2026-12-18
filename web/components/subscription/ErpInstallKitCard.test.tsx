@@ -28,6 +28,8 @@ function eligibility(products: OnPremProduct[]): InstallerEligibility {
     eligible: true,
     subscribedIms: products.includes("ims") || products.includes("suite"),
     subscribedBos: products.includes("bos") || products.includes("suite"),
+    hostPackageEligible: false,
+    entitledPackageIds: [],
     recommendedProduct: products[0],
     availableProducts: products,
     validUntil: null,

@@ -12,6 +12,10 @@ export type InstallerEligibility = {
   eligible: boolean;
   subscribedIms: boolean;
   subscribedBos: boolean;
+  /** True when Host kit unlocks via a-la-carte On-Prem packages (not only IMS/BOS). */
+  hostPackageEligible?: boolean;
+  /** Entitled On-Prem capable package ids for this org. */
+  entitledPackageIds?: string[];
   recommendedProduct: OnPremProduct | null;
   availableProducts: OnPremProduct[];
   validUntil: string | null;

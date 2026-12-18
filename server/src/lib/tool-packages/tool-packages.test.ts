@@ -7,6 +7,7 @@ import {
   listToolPackages,
   resetToolPackageRegistryForTests,
   suiteLegacyBundle,
+  validateToolPackageRegistry,
 } from "./index.js";
 
 describe("tool package registry", () => {
@@ -37,6 +38,11 @@ describe("tool package registry", () => {
     expect(onprem.some((p) => p.toolId === "gstcalc")).toBe(true);
     expect(onprem.some((p) => p.toolId === "erp-crm")).toBe(true);
     expect(onprem.every((p) => p.deployments.includes("onprem"))).toBe(true);
+  });
+
+  it("passes CI manifest validation", () => {
+    resetToolPackageRegistryForTests();
+    expect(validateToolPackageRegistry()).toEqual([]);
   });
 });
 

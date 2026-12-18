@@ -91,7 +91,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run test -w shared
-      - run: npm run test -w server -- src/ims/host-boundary.test.ts src/lib/onprem-license-crypto.test.ts src/routes/public-license.test.ts src/lib/migrations-tracks.test.ts src/onprem/license-client.test.ts src/onprem/onprem-server.test.ts src/onprem/sso/sso.test.ts
+      - run: npm run test -w server -- src/ims/host-boundary.test.ts src/lib/onprem-license-crypto.test.ts src/routes/public-license.test.ts src/lib/migrations-tracks.test.ts src/lib/tool-packages/ src/lib/onprem-installer.test.ts src/onprem/license-client.test.ts src/onprem/onprem-server.test.ts src/onprem/sso/sso.test.ts
       - run: npm run test -w web -- lib/deployment-mode.test.ts
 
   build-api:
