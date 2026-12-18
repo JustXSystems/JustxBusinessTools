@@ -105,7 +105,7 @@ export function OnPremPackagesAdminTab() {
           <Badge auto tone="coral">
             Uninstalled {counts.uninstalled}
           </Badge>
-          <Badge auto tone="sky">
+          <Badge auto tone="blue">
             Entitled {counts.entitled}
           </Badge>
           <Badge auto tone="neutral">

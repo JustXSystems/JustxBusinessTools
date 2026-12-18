@@ -11,7 +11,7 @@ export type LibraryCardState =
   | "disabled"
   | "uninstalled";
 
-export type LibraryCardTone = "neutral" | "sky" | "emerald" | "amber" | "coral";
+export type LibraryCardTone = "neutral" | "blue" | "emerald" | "amber" | "coral";
 
 const LABELS: Record<LibraryCardState, string> = {
   available: "Available",
@@ -23,7 +23,7 @@ const LABELS: Record<LibraryCardState, string> = {
 
 const TONES: Record<LibraryCardState, LibraryCardTone> = {
   available: "neutral",
-  entitled: "sky",
+  entitled: "blue",
   installed: "emerald",
   disabled: "amber",
   uninstalled: "coral",
