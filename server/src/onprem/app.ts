@@ -51,6 +51,15 @@ import {
   expandOnPremLicensedToolIds,
   onPremCatalogFromLicensedToolIds,
 } from "../lib/onprem-launchpad-tools.js";
+import {
+  buildHostPackageLibrary,
+  disableHostPackage,
+  installHostPackage,
+  listHostPackages,
+  resolveRunnableToolIds,
+  syncHostPackagesFromEntitlements,
+  uninstallHostPackage,
+} from "../lib/tool-packages/index.js";
 import { runWithContext } from "../lib/request-context.js";
 import quotationV1Router from "../routes/quotation-v1.js";
 import publicQuotationV1Router from "../routes/public-quotation-v1.js";
@@ -1736,6 +1745,84 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
     res.json({ entries: Array.isArray(rows) ? rows : [] });
   });
 
+  // ── Host package manager (install / disable / uninstall any entitled tool) ─────────────
+  async function loadEntitledToolIdsForAdmin(): Promise<string[]> {
+    const lic = await licenseClient.getStatus();
+    const enabledProducts = resolveEnabledProducts(lic.effectiveProduct ?? lic.lease?.product ?? null);
+    const leaseFeatures =
+      lic.lease && typeof lic.lease === "object" && "features" in lic.lease
+        ? ((lic.lease as { features?: Record<string, boolean> }).features ?? null)
+        : null;
+    const leaseToolIds =
+      lic.lease && Array.isArray((lic.lease as { licensedToolIds?: string[] }).licensedToolIds)
+        ? (lic.lease as { licensedToolIds: string[] }).licensedToolIds
+        : null;
+    return leaseToolIds && leaseToolIds.length > 0
+      ? [...new Set(leaseToolIds.map(String))].filter((id) => id !== "erp-quotation")
+      : expandOnPremLicensedToolIds(enabledProducts, { features: leaseFeatures });
+  }
+
+  onPremAdminRouter.get("/packages", async (_req, res) => {
+    const entitled = await loadEntitledToolIdsForAdmin();
+    await syncHostPackagesFromEntitlements(db, entitled);
+    const hostPackages = await listHostPackages(db);
+    res.json({
+      packages: buildHostPackageLibrary({ licensedToolIds: entitled, hostPackages }),
+      entitledToolIds: entitled,
+      runnableToolIds: resolveRunnableToolIds(entitled, hostPackages),
+    });
+  });
+
+  onPremAdminRouter.post("/packages/:toolId/install", async (req, res) => {
+    const toolId = String(req.params.toolId || "").trim();
+    const entitled = new Set(await loadEntitledToolIdsForAdmin());
+    if (!entitled.has(toolId)) {
+      res.status(403).json({ error: "Tool is not entitled on this Host lease" });
+      return;
+    }
+    const row = await installHostPackage(db, toolId);
+    await writeOnPremAudit(db, {
+      tenantId: req.onpremSession!.activeTenantId,
+      userId: req.onpremSession!.userId,
+      actorEmail: req.onpremSession!.email,
+      action: "package.install",
+      entityType: "tool_package",
+      entityId: toolId,
+      ip: req.ip ?? null,
+    }).catch(() => undefined);
+    res.json({ ok: true, package: row });
+  });
+
+  onPremAdminRouter.post("/packages/:toolId/disable", async (req, res) => {
+    const toolId = String(req.params.toolId || "").trim();
+    const row = await disableHostPackage(db, toolId);
+    await writeOnPremAudit(db, {
+      tenantId: req.onpremSession!.activeTenantId,
+      userId: req.onpremSession!.userId,
+      actorEmail: req.onpremSession!.email,
+      action: "package.disable",
+      entityType: "tool_package",
+      entityId: toolId,
+      ip: req.ip ?? null,
+    }).catch(() => undefined);
+    res.json({ ok: true, package: row });
+  });
+
+  onPremAdminRouter.post("/packages/:toolId/uninstall", async (req, res) => {
+    const toolId = String(req.params.toolId || "").trim();
+    const row = await uninstallHostPackage(db, toolId);
+    await writeOnPremAudit(db, {
+      tenantId: req.onpremSession!.activeTenantId,
+      userId: req.onpremSession!.userId,
+      actorEmail: req.onpremSession!.email,
+      action: "package.uninstall",
+      entityType: "tool_package",
+      entityId: toolId,
+      ip: req.ip ?? null,
+    }).catch(() => undefined);
+    res.json({ ok: true, package: row });
+  });
+
   // ── 4b. Automated Docker Updates & Daily Force-Restart Orchestration ───────────────────
   app.get("/api/onprem/updates/status", async (req, res) => {
     if (!req.onpremSession) {
@@ -2458,7 +2545,20 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
       leaseToolIds && leaseToolIds.length > 0
         ? [...new Set(leaseToolIds.map(String))].filter((id) => id !== "erp-quotation")
         : expandOnPremLicensedToolIds(enabledProducts, { features: leaseFeatures });
-    const catalog = onPremCatalogFromLicensedToolIds(licensedToolIds);
+    // Host package store: entitle from lease, then respect local install/disable/uninstall.
+    try {
+      await syncHostPackagesFromEntitlements(db, licensedToolIds);
+    } catch (err) {
+      console.warn("[onprem] host package sync:", err);
+    }
+    let runnableToolIds = licensedToolIds;
+    try {
+      const hostPackages = await listHostPackages(db);
+      runnableToolIds = resolveRunnableToolIds(licensedToolIds, hostPackages);
+    } catch (err) {
+      console.warn("[onprem] host package list:", err);
+    }
+    const catalog = onPremCatalogFromLicensedToolIds(runnableToolIds);
     const orgName = inst.organizationName || brand.businessName || "Justxsystems ERP";
     const logoUrl = brand.companyLogo || "/icons/justx-logo.png";
     res.json({
@@ -2466,7 +2566,8 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
       product: activeProduct,
       configuredProduct: product,
       enabledProducts,
-      licensedToolIds,
+      licensedToolIds: runnableToolIds,
+      entitledToolIds: licensedToolIds,
       catalog,
       companyLogo: brand.companyLogo,
       pageLayout: uiPrefs.pageLayout,
