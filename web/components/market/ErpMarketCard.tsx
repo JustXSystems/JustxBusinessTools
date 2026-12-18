@@ -367,7 +367,9 @@ export function ErpMarketCard({
                     ? "Owner/Admin only"
                     : inCart
                       ? "Remove from cart"
-                      : `Add ${chosen?.label ?? ""} to cart`}
+                      : chosen?.label
+                        ? `Add ${chosen.label} to cart`
+                        : "Add to cart"}
                 </button>
               </>
             ) : null}

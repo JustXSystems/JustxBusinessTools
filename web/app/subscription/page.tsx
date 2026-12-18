@@ -34,6 +34,7 @@ import { SUBSCRIPTION_SYNCED_EVENT } from "@/lib/subscription-cache";
 import {
   buildMarketStats,
   groupMyTools,
+  isCartPayableSku,
   MARKET_TABS,
   parseMarketTab,
   type DiscoverFilter,
@@ -286,11 +287,7 @@ export default function SubscriptionPage() {
 
   const payableIds = useMemo(() => {
     if (catalog.length === 0) return cart;
-    const allowed = new Set(
-      catalog
-        .filter((s) => !s.includedFree && s.priceInr > 0 && (!s.licensed || s.canConvertOrRenew))
-        .map((s) => s.toolId),
-    );
+    const allowed = new Set(catalog.filter(isCartPayableSku).map((s) => s.toolId));
     return cart.filter((id) => allowed.has(id));
   }, [cart, catalog]);
 
@@ -380,7 +377,7 @@ export default function SubscriptionPage() {
     }
     const remaining = pack.toolIds.filter((id) => {
       const sku = catalog.find((s) => s.toolId === id);
-      return sku && !sku.includedFree && sku.priceInr > 0 && (!sku.licensed || sku.canConvertOrRenew);
+      return sku ? isCartPayableSku(sku) : false;
     });
     for (const id of remaining) {
       if (!isErpSaasToolId(id)) continue;
@@ -598,7 +595,7 @@ export default function SubscriptionPage() {
     if (cartLockedByPending()) return;
     const remaining = pack.toolIds.filter((id) => {
       const sku = catalog.find((s) => s.toolId === id);
-      return sku && !sku.includedFree && sku.priceInr > 0 && (!sku.licensed || sku.canConvertOrRenew);
+      return sku ? isCartPayableSku(sku) : false;
     });
     if (remaining.length === 0) {
       showToast("Every tool in this pack is already licensed");

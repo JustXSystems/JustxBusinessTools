@@ -202,9 +202,16 @@ async function quoteForProfile(
   const blocked = await paidNonExpiringToolIdSet(profileId, orgId, {
     renewalWindowDays: commercePolicy.earlyRenewalWindowDays,
   });
+  // Already-licensed SKUs may still be quoted when the cart asks for another plane (erpModes).
+  const allowPlaneAdd = new Set<string>();
+  for (const id of toolIds) {
+    const per = modesByToolId?.[id];
+    const m = per ?? erpDeploymentMode ?? null;
+    if (m === "onprem" || m === "saas" || m === "both") allowPlaneAdd.add(id);
+  }
   const quote: QuoteWithSuite = bundleId
     ? await quoteBundleCart(bundleId, blocked, billingCycle, policyOpts)
-    : await quoteToolCart(toolIds, blocked, billingCycle, policyOpts);
+    : await quoteToolCart(toolIds, blocked, billingCycle, policyOpts, allowPlaneAdd);
   const mode = erpDeploymentMode ?? null;
   const hasPerTool = Boolean(modesByToolId && Object.keys(modesByToolId).length > 0);
   if ((!mode || mode === "saas") && !hasPerTool) {

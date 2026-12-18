@@ -37,6 +37,22 @@ export function hasMissingErpEdition(
   return hasMissingPlane(sku);
 }
 
+/**
+ * May sit in the Tool Market cart / quote: unpaid SKUs, renewals/converts, or a missing plane
+ * (e.g. Cloud held → still buying On-Premise).
+ */
+export function isCartPayableSku(
+  sku: Pick<
+    ToolCatalogSku,
+    "includedFree" | "priceInr" | "licensed" | "canConvertOrRenew" | "deploymentMode" | "editions" | "erp" | "licenseHeld"
+  >,
+): boolean {
+  if (sku.includedFree || !(Number(sku.priceInr) > 0)) return false;
+  if (!sku.licensed) return true;
+  if (sku.canConvertOrRenew) return true;
+  return hasMissingPlane(sku);
+}
+
 /** Something is still left to add: a tool not owned yet, or a product missing one of its planes. */
 export function isAvailableToAdd(
   sku: Pick<ToolCatalogSku, "licensed" | "includedFree" | "licenseHeld" | "editions" | "erp" | "deploymentMode">,

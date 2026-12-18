@@ -15,6 +15,7 @@ import { describeToolUsage, formatInr, resolveClientSkuPrice } from "@/lib/subsc
 import {
   hasMissingPlane,
   planeBuyOptions,
+  planeCartButtonLabel,
   planeChoiceFromMode,
   planeHolds,
   planeModeForOption,
@@ -95,11 +96,9 @@ export function ToolMarketCard({
   const showHybrid = Boolean(hybridOpt && (hybridOpen || erpMode === "both"));
   const visibleBuy =
     hybridOpt && !showHybrid ? primaryBuy : buyOptions.length ? buyOptions : primaryBuy;
-  const [choice, setChoice] = useState<PlaneOptionId>(planeChoiceFromMode(erpMode));
+  const [choice, setChoice] = useState<PlaneOptionId>(() => planeChoiceFromMode(erpMode, visibleBuy));
   useEffect(() => {
-    const next = planeChoiceFromMode(erpMode);
-    if (visibleBuy.some((o) => o.id === next)) setChoice(next);
-    else if (visibleBuy[0]) setChoice(visibleBuy[0].id);
+    setChoice(planeChoiceFromMode(erpMode, visibleBuy));
   }, [erpMode, scenario, showHybrid]); // eslint-disable-line react-hooks/exhaustive-deps
   const chosen = visibleBuy.find((o) => o.id === choice) ?? visibleBuy[0];
   const chosenMode = chosen ? planeModeForOption(chosen.id) : null;
@@ -281,7 +280,7 @@ export function ToolMarketCard({
                 : inCart
                   ? "Remove from cart"
                   : planeUi && chosen
-                    ? `Add ${chosen.label} to cart`
+                    ? planeCartButtonLabel(chosen)
                     : "Add to cart"}
             </button>
           </>

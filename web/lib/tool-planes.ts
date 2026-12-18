@@ -102,7 +102,8 @@ export function planeBuyOptions(
         ? [
             {
               id: "add_onprem",
-              label: "Add On-Premise",
+              // Keep label plane-only — CTAs prepend "Add … to cart" themselves.
+              label: "On-Premise",
               hint: "You already have Cloud SaaS — license On-Prem for your Host",
             },
           ]
@@ -112,7 +113,7 @@ export function planeBuyOptions(
         ? [
             {
               id: "add_saas",
-              label: "Add Cloud SaaS",
+              label: "Cloud SaaS",
               hint: "You already have On-Prem — add a cloud workspace seat",
             },
           ]
@@ -129,10 +130,30 @@ export function planeModeForOption(id: PlaneOptionId): ErpDeploymentMode | null 
   return null;
 }
 
-export function planeChoiceFromMode(mode: ErpDeploymentMode): PlaneOptionId {
-  if (mode === "onprem") return "buy_onprem";
-  if (mode === "both") return "buy_both";
-  return "buy_saas";
+/** Preferred radio id for a remembered cart/global mode given the options still on offer. */
+export function planeChoiceFromMode(
+  mode: ErpDeploymentMode,
+  available?: ReadonlyArray<Pick<PlaneOption, "id">>,
+): PlaneOptionId {
+  const prefer: PlaneOptionId[] =
+    mode === "onprem"
+      ? ["buy_onprem", "add_onprem"]
+      : mode === "both"
+        ? ["buy_both"]
+        : ["buy_saas", "add_saas"];
+  if (available?.length) {
+    for (const id of prefer) {
+      if (available.some((o) => o.id === id)) return id;
+    }
+    return available[0]!.id;
+  }
+  return prefer[0]!;
+}
+
+/** Cart CTA copy — never doubles "Add" when the option label already implies purchase. */
+export function planeCartButtonLabel(option: Pick<PlaneOption, "id" | "label"> | null | undefined): string {
+  if (!option) return "Add to cart";
+  return `Add ${option.label} to cart`;
 }
 
 /** Show the SaaS / On-Prem / Both picker (or add-missing-plane actions). */

@@ -29,6 +29,7 @@ import {
 } from "@/lib/tool-cart";
 import { annualSavingsFromMonths } from "@/lib/annual-savings";
 import { SALES_QUOTE_MAILTO, salesQuoteMailto } from "@/lib/sales-contact";
+import { isCartPayableSku } from "@/lib/market-helpers";
 import { formatInr } from "@/lib/subscription-store-helpers";
 import {
   DEFAULT_COMMERCE_POLICY,
@@ -184,7 +185,7 @@ export default function SubscriptionCheckoutPage() {
     }
     const remaining = pack.toolIds.filter((id) => {
       const sku = catalog.find((s) => s.toolId === id);
-      return sku && !sku.includedFree && sku.priceInr > 0 && (!sku.licensed || sku.canConvertOrRenew);
+      return sku ? isCartPayableSku(sku) : false;
     });
     // Always replace cart with this pack's remaining tools (never reuse leftover cart lines).
     // Pack ERP lines: Cloud seat (never re-bill held On-Prem via silent Hybrid).
@@ -261,7 +262,7 @@ export default function SubscriptionCheckoutPage() {
     if (!pack) return;
     const remaining = pack.toolIds.filter((id) => {
       const sku = catalog.find((s) => s.toolId === id);
-      return sku && !sku.includedFree && sku.priceInr > 0 && (!sku.licensed || sku.canConvertOrRenew);
+      return sku ? isCartPayableSku(sku) : false;
     });
     if (remaining.length === 0) return;
     for (const id of remaining) {

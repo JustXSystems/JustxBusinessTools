@@ -562,6 +562,11 @@ export async function quoteToolCart(
   licensedIds: Set<string>,
   billingCycle: BillingCycle = "month",
   policyOpts?: import("./pricing-engine.js").PricingPolicyOpts,
+  /**
+   * Already-licensed tools still allowed in the quote — used when buying the other plane
+   * (Cloud → On-Prem, or On-Prem → Cloud) via erpModes.
+   */
+  allowPlaneAddToolIds?: ReadonlySet<string> | null,
 ): Promise<CartQuote> {
   const cycle = normalizeBillingCycle(billingCycle);
   const skus = await listToolSkus();
@@ -581,7 +586,7 @@ export async function quoteToolCart(
         status: 400,
       });
     }
-    if (licensedIds.has(id)) {
+    if (licensedIds.has(id) && !allowPlaneAddToolIds?.has(id)) {
       throw Object.assign(new Error(`${sku.name} is already licensed`), { status: 400 });
     }
     const priced = resolveSkuPricing(sku, cycle, policyOpts);
