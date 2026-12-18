@@ -522,7 +522,8 @@ export async function quoteToolCart(
   let annualSavingsInr = 0;
   for (const id of parseToolIds(toolIds)) {
     const sku = byId.get(id);
-    if (!sku || !sku.available) {
+    // Cart visibility (sku.available) is not the market gate — Placement Live is enforced at checkout.
+    if (!sku) {
       throw Object.assign(new Error(`Tool "${id}" is not available for subscription`), {
         status: 400,
       });

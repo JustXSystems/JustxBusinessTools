@@ -508,6 +508,7 @@ export const ToolPricingPane = forwardRef<
               label="Cart visibility"
               value={form.available ? "1" : "0"}
               onChange={(e) => setForm((f) => ({ ...f, available: e.target.value === "1" }))}
+              hint="Featured/storefront preference only. Tool Market listing is controlled by Placement → Visible on home → Live."
             >
               <option value="1">On sale</option>
               <option value="0">Hidden from cart</option>

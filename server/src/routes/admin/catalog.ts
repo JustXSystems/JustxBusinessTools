@@ -307,6 +307,36 @@ router.put("/:toolId", async (req, res) => {
   const makingLive = req.body?.available == null ? true : Boolean(req.body.available);
   if (makingLive) {
     await appendToolToOrgHomeSelections(orgId, toolId);
+    // Placement Live tools must be buyable/licensable in Tool Market — ensure a commercial SKU exists.
+    try {
+      const { upsertToolSku, getToolSku } = await import("../../lib/tool-skus.js");
+      const existing = await getToolSku(toolId);
+      const defs = await listToolDefinitions();
+      const def = defs.find((d) => d.id === toolId);
+      const title =
+        String((def?.definition as { title?: string } | undefined)?.title ?? existing?.name ?? toolId).trim() ||
+        toolId;
+      const category =
+        String(
+          (def?.definition as { category?: string } | undefined)?.category ??
+            existing?.category ??
+            req.body?.groupName ??
+            "General",
+        ).trim() || "General";
+      await upsertToolSku(toolId, {
+        name: title,
+        category,
+        available: true,
+        ...(existing
+          ? {}
+          : {
+              priceInr: existing?.priceInr ?? 0,
+              includedFree: existing?.includedFree ?? false,
+            }),
+      });
+    } catch {
+      /* commercial catalog optional */
+    }
   }
   await bumpOrgConfigVersions(orgId);
   await logAudit("tool.update", "tool", toolId, undefined, req.ip);

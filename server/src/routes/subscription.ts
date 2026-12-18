@@ -310,7 +310,7 @@ router.get("/", async (_req, res) => {
         : { enabled: false, vpa: "", payeeName: BRAND_DEFAULTS.legalName, merchantCode: "" };
     const claim = settled[3].status === "fulfilled" ? settled[3].value : null;
     const gateways = settled[4].status === "fulfilled" ? settled[4].value : [];
-    const skus = settled[5].status === "fulfilled" ? settled[5].value : [];
+    let skus = settled[5].status === "fulfilled" ? settled[5].value : [];
     const licenses = settled[6].status === "fulfilled" ? settled[6].value : [];
     const items = settled[7].status === "fulfilled" ? settled[7].value : [];
     const packs = settled[8].status === "fulfilled" ? settled[8].value : [];
@@ -361,7 +361,7 @@ router.get("/", async (_req, res) => {
 
     const licensed = new Set(licenses.map((l) => l.toolId));
     const erpEditions = await loadErpEditions(orgId, licenses);
-    // Tool Market shows only Admin → Tools → Visible on home → Live (Hidden is final, even if licensed).
+    // Tool Market shows every Admin → Tools → Visible on home → Live tool (Hidden is final).
     let orgCat: Awaited<ReturnType<typeof listOrgCatalog>> = [];
     try {
       orgCat = await listOrgCatalog(orgId);
@@ -369,6 +369,27 @@ router.get("/", async (_req, res) => {
       /* catalog table optional */
     }
     const livePlacementIds = liveOrgCatalogToolIds(orgCat);
+    // Ensure every Live tool has a commercial SKU so it can appear and be licensed/bought.
+    const skuIds = new Set(skus.map((s) => s.toolId));
+    const missingLive = [...livePlacementIds].filter((id) => !skuIds.has(id));
+    if (missingLive.length > 0) {
+      try {
+        const { upsertToolSku } = await import("../lib/tool-skus.js");
+        for (const toolId of missingLive) {
+          const row = orgCat.find((t) => t.id === toolId);
+          await upsertToolSku(toolId, {
+            name: toolId,
+            category: row?.groupName ?? "General",
+            available: true,
+            priceInr: 0,
+            includedFree: false,
+          });
+        }
+        skus = await listToolSkus();
+      } catch {
+        /* commercial catalog optional */
+      }
+    }
     const pendingClaim =
       claim && (claim.status === "pending" || claim.status === "rejected")
         ? publicPendingClaimPayload(claim)
@@ -1136,7 +1157,7 @@ router.post("/trial", requireBilling, async (req, res) => {
 
     for (const toolId of toolIds) {
       const sku = byId.get(toolId);
-      if (!sku || !sku.available) {
+      if (!sku) {
         rejected.push({ toolId, reason: "Tool is not available" });
         continue;
       }
@@ -1284,7 +1305,7 @@ router.post("/free-license", requireBilling, async (req, res) => {
     const eligibleFree: string[] = [];
     for (const toolId of toolIds) {
       const sku = byId.get(toolId);
-      if (!sku || !sku.available) rejected.push({ toolId, reason: "Tool is not available" });
+      if (!sku) rejected.push({ toolId, reason: "Tool is not available" });
       else if (!freeLiveIds.has(toolId)) rejected.push({ toolId, reason: "Tool is not Live in Placement" });
       else if (!isFreeSku(sku)) rejected.push({ toolId, reason: "Paid tool — subscribe or start a trial instead" });
       else eligibleFree.push(toolId);

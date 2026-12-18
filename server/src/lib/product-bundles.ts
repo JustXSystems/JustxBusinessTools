@@ -373,7 +373,8 @@ export async function quoteBundleCart(
   const byId = new Map(skus.map((s) => [s.toolId, s]));
   const remaining = bundle.toolIds.filter((id) => {
     const sku = byId.get(id);
-    if (!sku || !sku.available || sku.includedFree || sku.priceInr <= 0) return false;
+    // Cart visibility is not the gate — Placement Live is enforced when listing packs.
+    if (!sku || sku.includedFree || sku.priceInr <= 0) return false;
     return !licensedIds.has(id);
   });
 

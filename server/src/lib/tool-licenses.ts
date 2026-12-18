@@ -342,7 +342,7 @@ export async function grantFreeToolLicenses(profileId: number, toolIds: readonly
   const granted: string[] = [];
   for (const toolId of new Set(toolIds)) {
     const sku = byId.get(toolId);
-    if (!sku || !sku.available || !isFreeSku(sku)) continue;
+    if (!sku || !isFreeSku(sku)) continue;
     await pool.query(
       `INSERT INTO profile_tool_licenses
          (business_profile_id, tool_id, status, source_claim_id, current_period_end)
@@ -694,57 +694,57 @@ export function catalogPayload(
   },
 ) {
   const pricingPolicy = opts?.pricingPolicy;
-  return skus
-    .filter((s) => s.available)
-    .map((s) => {
-      const includedFree = s.includedFree;
-      const isLicensed = licensed.has(s.toolId) || includedFree;
-      const annualPricing = resolveSkuPricing(s, "year", pricingPolicy);
-      const personalUsage = opts?.personalUsageMap
-        ? Boolean(opts.personalUsageMap[s.toolId])
-        : undefined;
-      const usage = opts?.usageByTool?.[s.toolId];
-      const erp = opts?.erpEditions?.find((e) => e.toolId === s.toolId);
-      const canConvertOrRenew =
+  // Do not filter on tool_skus.available (Cart visibility) — Tool Market allowlist is
+  // Admin → Tools → Visible on home → Live via filterMarketCatalogByPlacementLive.
+  return skus.map((s) => {
+    const includedFree = s.includedFree;
+    const isLicensed = licensed.has(s.toolId) || includedFree;
+    const annualPricing = resolveSkuPricing(s, "year", pricingPolicy);
+    const personalUsage = opts?.personalUsageMap
+      ? Boolean(opts.personalUsageMap[s.toolId])
+      : undefined;
+    const usage = opts?.usageByTool?.[s.toolId];
+    const erp = opts?.erpEditions?.find((e) => e.toolId === s.toolId);
+    const canConvertOrRenew =
+      !includedFree &&
+      licensed.has(s.toolId) &&
+      Boolean(
+        usage &&
+          isLicenseConvertibleOrRenewable({
+            isTrial: usage.isTrial,
+            periodEnd: usage.periodEnd,
+            renewalWindowDays: pricingPolicy?.earlyRenewalWindowDays,
+          }),
+      );
+    return {
+      toolId: s.toolId,
+      name: s.name,
+      category: s.category,
+      tagline: s.tagline,
+      description: s.description ?? null,
+      priceInr: s.priceInr,
+      annualPriceInr: s.annualPriceInr,
+      resolvedAnnualPriceInr: annualPricing.annualPriceInr,
+      annualSavingsInr: annualPricing.annualSavingsInr,
+      annualSavingsPct: annualPricing.annualSavingsPct,
+      billingInterval: s.billingInterval,
+      includedFree,
+      accessPolicy: s.accessPolicy,
+      unlicensedRecordLimit: s.unlicensedRecordLimit,
+      featured: s.featured,
+      trialDays: s.trialDays,
+      licensed: isLicensed,
+      /** The profile actually holds a licence row (free tools count as `licensed` without one). */
+      licenseHeld: licensed.has(s.toolId),
+      canConvertOrRenew,
+      trialEligible:
         !includedFree &&
-        licensed.has(s.toolId) &&
-        Boolean(
-          usage &&
-            isLicenseConvertibleOrRenewable({
-              isTrial: usage.isTrial,
-              periodEnd: usage.periodEnd,
-              renewalWindowDays: pricingPolicy?.earlyRenewalWindowDays,
-            }),
-        );
-      return {
-        toolId: s.toolId,
-        name: s.name,
-        category: s.category,
-        tagline: s.tagline,
-        description: s.description ?? null,
-        priceInr: s.priceInr,
-        annualPriceInr: s.annualPriceInr,
-        resolvedAnnualPriceInr: annualPricing.annualPriceInr,
-        annualSavingsInr: annualPricing.annualSavingsInr,
-        annualSavingsPct: annualPricing.annualSavingsPct,
-        billingInterval: s.billingInterval,
-        includedFree,
-        accessPolicy: s.accessPolicy,
-        unlicensedRecordLimit: s.unlicensedRecordLimit,
-        featured: s.featured,
-        trialDays: s.trialDays,
-        licensed: isLicensed,
-        /** The profile actually holds a licence row (free tools count as `licensed` without one). */
-        licenseHeld: licensed.has(s.toolId),
-        canConvertOrRenew,
-        trialEligible:
-          !includedFree &&
-          !isLicensed &&
-          s.trialDays > 0 &&
-          !trialConsumed.has(s.toolId),
-        ...(personalUsage !== undefined ? { personalUsage } : {}),
-        ...(usage ? { usage } : {}),
-        ...(erp ? { erp: { product: erp.product, saas: erp.saas, onprem: erp.onprem } } : {}),
-      };
-    });
+        !isLicensed &&
+        s.trialDays > 0 &&
+        !trialConsumed.has(s.toolId),
+      ...(personalUsage !== undefined ? { personalUsage } : {}),
+      ...(usage ? { usage } : {}),
+      ...(erp ? { erp: { product: erp.product, saas: erp.saas, onprem: erp.onprem } } : {}),
+    };
+  });
 }

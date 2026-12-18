@@ -60,10 +60,12 @@ describe("free tool licences", () => {
   it("grants an open-ended active licence for free tools only", async () => {
     queries.length = 0;
     const granted = await grantFreeToolLicenses(7, ["gstcalc", "invoice", "mystery", "hiddenfree", "qrscanner", "gstcalc"]);
-    expect(granted).toEqual(["gstcalc", "qrscanner"]);
+    // Cart-hidden free tools are still grantable; Placement Live is enforced at the route layer.
+    expect(granted).toEqual(["gstcalc", "hiddenfree", "qrscanner"]);
     const inserts = licenseInserts();
     expect(inserts.map((q) => q.params)).toEqual([
       { profileId: 7, toolId: "gstcalc" },
+      { profileId: 7, toolId: "hiddenfree" },
       { profileId: 7, toolId: "qrscanner" },
     ]);
     // No payment trail: no claim id, no period end.
@@ -77,6 +79,7 @@ describe("free tool licences", () => {
     expect(by.gstcalc).toMatchObject({ licensed: true, licenseHeld: true });
     expect(by.qrscanner).toMatchObject({ licensed: true, licenseHeld: false });
     expect(by.invoice).toMatchObject({ licensed: true, licenseHeld: true });
-    expect(rows.some((r) => r.toolId === "hiddenfree")).toBe(false);
+    // Cart visibility no longer drops SKUs from catalogPayload — Placement Live filters the market.
+    expect(by.hiddenfree).toMatchObject({ licensed: true, licenseHeld: false, includedFree: true });
   });
 });
