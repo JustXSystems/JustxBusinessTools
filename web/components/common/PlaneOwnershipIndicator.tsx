@@ -13,7 +13,9 @@ export type PlaneOwnership = {
 export function resolvePlaneOwnership(
   toolId: string,
   opts?: {
-    catalog?: ReadonlyArray<Pick<ToolCatalogSku, "toolId" | "editions" | "erp" | "licenseHeld" | "licensed">> | null;
+    catalog?: ReadonlyArray<
+      Pick<ToolCatalogSku, "toolId"> & Partial<Pick<ToolCatalogSku, "editions" | "erp" | "licenseHeld" | "licensed">>
+    > | null;
     /** True when this session is the On-Prem appliance (Host). */
     onPremHost?: boolean;
     /** Tool is entitled/runnable in the current session. */

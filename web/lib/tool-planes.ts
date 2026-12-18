@@ -19,9 +19,10 @@ export function toolDeploymentCapability(
   return "both";
 }
 
-export function planeHolds(
-  sku: Pick<ToolCatalogSku, "editions" | "erp" | "licenseHeld" | "licensed">,
-): { saas: PlaneHold; onprem: PlaneHold } {
+type PlaneHoldSku = Pick<ToolCatalogSku, "editions" | "erp"> &
+  Partial<Pick<ToolCatalogSku, "licenseHeld" | "licensed">>;
+
+export function planeHolds(sku: PlaneHoldSku): { saas: PlaneHold; onprem: PlaneHold } {
   if (sku.editions) return { saas: sku.editions.saas, onprem: sku.editions.onprem };
   if (sku.erp) return { saas: sku.erp.saas, onprem: sku.erp.onprem };
   const saasHeld = Boolean(sku.licenseHeld ?? sku.licensed);
@@ -40,7 +41,7 @@ export function planeScenario(holds: { saas: PlaneHold; onprem: PlaneHold }): Pl
   return "none";
 }
 
-export function planeScenarioForSku(sku: Pick<ToolCatalogSku, "editions" | "erp" | "licenseHeld" | "licensed">): PlaneScenario {
+export function planeScenarioForSku(sku: PlaneHoldSku): PlaneScenario {
   return planeScenario(planeHolds(sku));
 }
 
