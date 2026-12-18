@@ -81,6 +81,7 @@ import {
   preflightTenantMigration,
   summarizeMigrationBundle,
 } from "../lib/tenant-migration.js";
+import { createToolMigrationRouter } from "../routes/tool-migration.js";
 import { healthCheckFromBundle, runMigrationHealthCheck } from "../lib/tenant-migration-health.js";
 import {
   enqueueMigrationJob,
@@ -2387,6 +2388,34 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
         });
       }
     },
+  );
+
+  // Per-tool packs (Quotation V1 first) — same handlers as SaaS, scoped via On-Prem session context.
+  onPremAdminRouter.use(
+    "/migration/tools",
+    (req, res, next) => {
+      const sess = req.onpremSession;
+      if (!sess) {
+        res.status(401).json({ error: "Not signed in" });
+        return;
+      }
+      const role =
+        sess.role === "owner" || sess.role === "admin" || sess.role === "staff" || sess.role === "viewer"
+          ? sess.role
+          : "staff";
+      runWithContext(
+        {
+          userId: sess.userId,
+          organizationId: sess.branches[0]?.organizationId ?? 1,
+          businessProfileId: sess.activeTenantId,
+          role,
+          sessionId: sess.sessionId,
+          isPlatformAdmin: Boolean(sess.isLocalAdmin),
+        },
+        () => next(),
+      );
+    },
+    createToolMigrationRouter({ db, surface: "onprem" }),
   );
 
   onPremAdminRouter.use("/sso", adminSsoRouter);

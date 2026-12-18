@@ -387,3 +387,105 @@
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+
+/* Per-tool migration panel (Quotation V1+) — distinct from suite wizard .tmig-* */
+.toolmig-panel {
+  display: grid;
+  gap: 16px;
+  padding: 18px 18px 20px;
+  border-radius: 16px;
+  border: 1px solid var(--bos-border-soft, rgba(148, 163, 184, 0.28));
+  background: var(--bos-surface, #fff);
+  box-shadow: var(--bos-shadow-sm, 0 1px 3px rgba(16, 24, 40, 0.08));
+}
+.toolmig-kicker {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--bos-text-faint, #94a3b8);
+}
+.toolmig-title {
+  margin: 4px 0 0;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--bos-text, #0f172a);
+}
+.toolmig-sub {
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--bos-text-muted, #64748b);
+  max-width: 52rem;
+}
+.toolmig-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+@media (max-width: 720px) {
+  .toolmig-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.toolmig-select {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--bos-border, rgba(148, 163, 184, 0.35));
+  background: var(--bos-surface, #fff);
+  font: inherit;
+}
+.toolmig-preflight {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--bos-blue, #2563eb) 6%, transparent);
+  border: 1px solid color-mix(in srgb, var(--bos-blue, #2563eb) 18%, transparent);
+  font-size: 13px;
+}
+.toolmig-preflight ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  color: var(--bos-text-muted, #64748b);
+}
+.toolmig-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.toolmig-file {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px dashed var(--bos-border, rgba(148, 163, 184, 0.4));
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  color: var(--bos-text, #0f172a);
+}
+.toolmig-file input {
+  display: none;
+}
+.toolmig-result {
+  padding: 12px 14px;
+  border-radius: 12px;
+  font-size: 13px;
+  border: 1px solid var(--bos-border-soft, rgba(148, 163, 184, 0.28));
+}
+.toolmig-result.is-ok {
+  background: color-mix(in srgb, #16a34a 8%, transparent);
+  border-color: color-mix(in srgb, #16a34a 35%, transparent);
+}
+.toolmig-result.is-bad {
+  background: color-mix(in srgb, #e11d48 8%, transparent);
+  border-color: color-mix(in srgb, #e11d48 35%, transparent);
+}
+.toolmig-result ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
+}

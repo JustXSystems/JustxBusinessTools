@@ -1935,6 +1935,30 @@ export async function runInstallationPipeline(params) {
       await writeFirstLoginFile(installDir, { appUrl, email: effectiveAdminEmail, password: effectiveAdminPassword }).catch(() => undefined);
     }
 
+    // Optional: import SaaS tool packs dropped into installDir/tool-packs (non-fatal).
+    let toolPacks = { attempted: 0, imported: 0, skipped: 0, failures: [] };
+    if (activated) {
+      try {
+        const { importToolPacksAfterActivate } = await import(new URL("./tool-packs.mjs", import.meta.url));
+        toolPacks = await importToolPacksAfterActivate({
+          installDir,
+          apiBaseUrl,
+          fetchImpl,
+          log,
+          adminEmail: effectiveAdminEmail,
+          adminPassword: effectiveAdminPassword,
+        });
+        if (toolPacks.attempted) {
+          log(
+            `Tool packs: imported ${toolPacks.imported}/${toolPacks.attempted} (skipped ${toolPacks.skipped}, failed ${toolPacks.failures.length})`,
+            toolPacks.failures.length ? "warn" : "ok",
+          );
+        }
+      } catch (err) {
+        log(`Tool pack stage skipped: ${err instanceof Error ? err.message : String(err)}`, "warn");
+      }
+    }
+
     const productLabel =
       manifest.product === "suite" ? "IMS + BOS Suite" : String(manifest.product || "ERP").toUpperCase();
     const shortcutPath = await createOsLaunchShortcut(installDir, appUrl, productLabel);
@@ -1970,6 +1994,7 @@ export async function runInstallationPipeline(params) {
       adminPasswordSource: adminCreds.source,
       alreadySetUp: Boolean(act.alreadySetUp),
       shortcutPath,
+      toolPacks,
     };
     emit("stage", { stage: "activate", status: "done", progressPct: 100, message: "Installation complete! Your ERP is live." });
     emit("completed", { summary });

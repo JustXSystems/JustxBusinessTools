@@ -10,6 +10,7 @@ import { OnPremLicensesPanel } from "@/components/subscription/OnPremLicensesPan
 import { OnPremPricingCards } from "@/components/subscription/OnPremPricingCards";
 import { DrPlaybookPanel } from "@/components/migration/DrPlaybookPanel";
 import { TenantMigrationWizard } from "@/components/migration/TenantMigrationWizard";
+import { ToolMigrationPanel } from "@/components/migration/ToolMigrationPanel";
 import {
   BILLING_SECTIONS,
   parseBillingSection,
@@ -223,6 +224,13 @@ export function BillingTab({
 
             {billingAllowed ? (
               <>
+                <BillingDisclose
+                  title="Move tool data (Quotation)"
+                  summary="Export an encrypted Quotation pack for On-Premise Host import — heal + per-tool rollback."
+                  defaultOpen={false}
+                >
+                  <ToolMigrationPanel surface="saas" initialToolId="quotationv1" />
+                </BillingDisclose>
                 <BillingDisclose
                   title="Move ERP data"
                   summary="One-time secure transfer between Cloud and On-Premise (not live sync)."
