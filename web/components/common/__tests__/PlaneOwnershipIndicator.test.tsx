@@ -50,7 +50,7 @@ describe("resolvePlaneOwnership", () => {
 });
 
 describe("PlaneOwnershipIndicator", () => {
-  it("renders green chips for held planes and Both when hybrid", () => {
+  it("renders green chips for held planes without a redundant Both pill", () => {
     render(
       <PlaneOwnershipIndicator
         ownership={{
@@ -62,7 +62,7 @@ describe("PlaneOwnershipIndicator", () => {
     );
     expect(screen.getByText("SaaS").className).toMatch(/is-on/);
     expect(screen.getByText("On-Prem").className).toMatch(/is-on/);
-    expect(screen.getByText("Both")).toBeTruthy();
+    expect(screen.queryByText("Both")).toBeNull();
   });
 
   it("hides when empty and hideWhenEmpty", () => {

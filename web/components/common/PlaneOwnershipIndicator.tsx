@@ -59,7 +59,7 @@ type Props = {
 
 /**
  * Green-dot indicators for what the organization currently holds:
- * Cloud SaaS, On-Premise, or both.
+ * Cloud SaaS and/or On-Premise (both held = both chips lit — no separate BOTH pill).
  */
 export function PlaneOwnershipIndicator({
   ownership,
@@ -107,7 +107,7 @@ export function PlaneOwnershipIndicator({
     );
   }
 
-  // chips
+  // chips — SaaS + On-Prem only; lighting both chips already means both editions
   return (
     <span className={`plane-own plane-own-chips ${className}`.trim()} aria-label={planeOwnershipSummary(ownership)}>
       <span className={`plane-own-chip${saasHeld ? " is-on" : ""}`} title={saasHeld ? "Cloud SaaS active" : "Cloud SaaS not licensed"}>
@@ -121,11 +121,6 @@ export function PlaneOwnershipIndicator({
         <i className="plane-own-dot" aria-hidden />
         On-Prem
       </span>
-      {saasHeld && onpremHeld ? (
-        <span className="plane-own-chip is-on is-both" title="Both editions active">
-          Both
-        </span>
-      ) : null}
     </span>
   );
 }
