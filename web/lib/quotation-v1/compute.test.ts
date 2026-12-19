@@ -6,6 +6,7 @@ import {
   mergeCompanyFromBusinessProfile,
   newQuotationDraft,
   numToWordsIndian,
+  printedQuoteTotals,
   resolveDocumentDiscountAmount,
   sanitizeSignedNumStr,
 } from "@/lib/quotation-v1";
@@ -169,6 +170,37 @@ describe("clientQuoteNoSegment", () => {
     expect(clientQuoteNoSegment("code", { code: "acme-01", name: "Ignored" })).toBe("ACME01");
     expect(clientQuoteNoSegment("name", { name: "Zigma Tech", code: "Z01" })).toBe("ZIGMATEC");
     expect(clientQuoteNoSegment("code", { code: "", name: "" })).toBe("CLIENT");
+  });
+});
+
+describe("printedQuoteTotals", () => {
+  it("keeps GST-inclusive grand when GST is shown on the sheet", () => {
+    const q = newQuotationDraft("solar", "epc");
+    q.customer.state = "Karnataka";
+    q.items = [{ id: "1", desc: "A", qty: 1, rate: 1000, gst: 18, discount: 0 }];
+    q.extraCharge = { label: "Transport", amount: 0, gst: 0 };
+    q.gstOverride = { mode: "manual", cgst: 0, sgst: 0, igst: null };
+    q.showGstColumns = true;
+    const company = { ...DEFAULT_COMPANY, state: "Karnataka" };
+    expect(printedQuoteTotals(q, company).grand).toBe(computeTotals(q, company).grand);
+  });
+
+  it("drops GST from the printed grand when GST is hidden", () => {
+    const q = newQuotationDraft("solar", "epc");
+    q.customer.state = "Karnataka";
+    q.items = [{ id: "1", desc: "A", qty: 1, rate: 1000, gst: 18, discount: 0 }];
+    q.extraCharge = { label: "Transport", amount: 100, gst: 18 };
+    q.gstOverride = { mode: "auto", cgst: null, sgst: null, igst: null };
+    q.showGstColumns = false;
+    const t = printedQuoteTotals(q, { ...DEFAULT_COMPANY, state: "Karnataka" });
+    expect(t.subtotalGst).toBe(0);
+    expect(t.cgst).toBe(0);
+    expect(t.sgst).toBe(0);
+    expect(t.igst).toBe(0);
+    expect(t.totalGst).toBe(0);
+    expect(t.exGstAmt).toBe(0);
+    expect(t.exTotal).toBe(100);
+    expect(t.grand).toBe(Math.round(t.taxable));
   });
 });
 

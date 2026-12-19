@@ -3,12 +3,12 @@
 import type { CompanyProfileV1, QuotationV1 } from "@/lib/quotation-v1";
 import {
   buybackLabelOf,
-  computeTotals,
   fmtDate,
   gstNoteOf,
   money,
   normalizeQuotation,
   numToWordsIndian,
+  printedQuoteTotals,
   showGstColumnsOf,
   typeLabel,
 } from "@/lib/quotation-v1";
@@ -29,7 +29,7 @@ type Props = {
 
 export function QuoteSheet({ quote: raw, company: c, showBreakMarkers, customFieldDefs }: Props) {
   const q = normalizeQuotation(raw);
-  const t = computeTotals(q, c);
+  const t = printedQuoteTotals(q, c);
   const showGstCols = showGstColumnsOf(q);
   const letterhead = resolveLetterheadLogo({
     logo: c.logo,
@@ -37,10 +37,12 @@ export function QuoteSheet({ quote: raw, company: c, showBreakMarkers, customFie
     letterheadLogoMode: c.letterheadLogoMode,
   });
   const docCustom = docVisibleCustomFields(customFieldDefs ?? [], q.customFields);
-  const gstNoteLines = gstNoteOf(q)
-    .split("\n")
-    .map((l) => l.trim())
-    .filter(Boolean);
+  const gstNoteLines = showGstCols
+    ? gstNoteOf(q)
+        .split("\n")
+        .map((l) => l.trim())
+        .filter(Boolean)
+    : [];
   const accentStyle = {
     ...documentAccentCssVars(c.documentAccentColor),
     ...(c.documentFontFamily ? { ["--q-font-family" as string]: c.documentFontFamily } : null),
@@ -191,8 +193,12 @@ export function QuoteSheet({ quote: raw, company: c, showBreakMarkers, customFie
             Phone: {q.customer.phone || "—"}
             <br />
             Email: {q.customer.email || "—"}
-            <br />
-            Tax treatment: {t.interState ? "Inter-state (IGST)" : "Intra-state (CGST+SGST)"}
+            {showGstCols ? (
+              <>
+                <br />
+                Tax treatment: {t.interState ? "Inter-state (IGST)" : "Intra-state (CGST+SGST)"}
+              </>
+            ) : null}
           </div>
         </div>
       </div>
@@ -227,7 +233,7 @@ export function QuoteSheet({ quote: raw, company: c, showBreakMarkers, customFie
                 {showGstCols ? <td>{it.gst}%</td> : null}
                 <td>₹{money(base)}</td>
                 {showGstCols ? <td>₹{money(gstAmt)}</td> : null}
-                <td>₹{money(base + gstAmt)}</td>
+                <td>₹{money(showGstCols ? base + gstAmt : base)}</td>
               </tr>
             );
           })}
@@ -241,7 +247,7 @@ export function QuoteSheet({ quote: raw, company: c, showBreakMarkers, customFie
               {showGstCols ? <td>{q.extraCharge.gst}%</td> : null}
               <td>₹{money(t.exBase)}</td>
               {showGstCols ? <td>₹{money(t.exGstAmt)}</td> : null}
-              <td>₹{money(t.exTotal)}</td>
+              <td>₹{money(showGstCols ? t.exTotal : t.exBase)}</td>
             </tr>
           ) : null}
         </tbody>
@@ -277,34 +283,38 @@ export function QuoteSheet({ quote: raw, company: c, showBreakMarkers, customFie
               </tr>
             ) : null}
             <tr>
-              <td>Taxable Value</td>
+              <td>{showGstCols ? "Taxable Value" : "Total"}</td>
               <td className="amt">₹{money(t.taxable)}</td>
             </tr>
-            <tr>
-              <td>Subtotal GST</td>
-              <td className="amt">₹{money(t.subtotalGst)}</td>
-            </tr>
-            {t.interState ? (
-              <tr>
-                <td>IGST ({t.igstRate.toFixed(2)}%)</td>
-                <td className="amt">₹{money(t.igst)}</td>
-              </tr>
-            ) : (
+            {showGstCols ? (
               <>
                 <tr>
-                  <td>CGST ({t.cgstRate.toFixed(2)}%)</td>
-                  <td className="amt">₹{money(t.cgst)}</td>
+                  <td>Subtotal GST</td>
+                  <td className="amt">₹{money(t.subtotalGst)}</td>
                 </tr>
+                {t.interState ? (
+                  <tr>
+                    <td>IGST ({t.igstRate.toFixed(2)}%)</td>
+                    <td className="amt">₹{money(t.igst)}</td>
+                  </tr>
+                ) : (
+                  <>
+                    <tr>
+                      <td>CGST ({t.cgstRate.toFixed(2)}%)</td>
+                      <td className="amt">₹{money(t.cgst)}</td>
+                    </tr>
+                    <tr>
+                      <td>SGST ({t.sgstRate.toFixed(2)}%)</td>
+                      <td className="amt">₹{money(t.sgst)}</td>
+                    </tr>
+                  </>
+                )}
                 <tr>
-                  <td>SGST ({t.sgstRate.toFixed(2)}%)</td>
-                  <td className="amt">₹{money(t.sgst)}</td>
+                  <td>Total GST</td>
+                  <td className="amt">₹{money(t.totalGst)}</td>
                 </tr>
               </>
-            )}
-            <tr>
-              <td>Total GST</td>
-              <td className="amt">₹{money(t.totalGst)}</td>
-            </tr>
+            ) : null}
             {t.oldBuybackLess ? (
               <tr>
                 <td>{buybackLabelOf(q)}</td>

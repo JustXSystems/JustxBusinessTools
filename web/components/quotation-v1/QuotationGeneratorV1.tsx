@@ -1674,8 +1674,8 @@ export function QuotationGeneratorV1() {
                             onChange={(e) =>
                               patch((q) => ({ ...q, showGstColumns: e.target.checked }))
                             }
-                            title="Show GST% and GST Amount on Live preview & PDF"
-                            aria-label="Show GST% and GST Amount on Live preview and PDF"
+                            title="Show GST on Live preview & PDF"
+                            aria-label="Show GST on Live preview and PDF"
                           />
                           GST%
                         </span>
@@ -1830,7 +1830,7 @@ export function QuotationGeneratorV1() {
                   checked={showGstColumnsOf(current)}
                   onChange={(e) => patch((q) => ({ ...q, showGstColumns: e.target.checked }))}
                 />
-                <span>Show GST% &amp; GST Amount columns on Live preview &amp; PDF</span>
+                <span>Show GST on Live preview &amp; PDF</span>
               </label>
 
               <div className="qgv1-grid3" style={{ marginTop: 14 }}>

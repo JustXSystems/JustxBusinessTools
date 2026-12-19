@@ -56,7 +56,7 @@ export function gstNoteOf(q: Pick<QuotationV1, "gstNote">): string {
   return q.gstNote;
 }
 
-/** Live preview / PDF item columns; legacy quotes without the field keep columns visible. */
+/** Live preview / PDF GST; legacy quotes without the field keep GST visible. */
 export function showGstColumnsOf(q: Pick<QuotationV1, "showGstColumns">): boolean {
   return q.showGstColumns !== false;
 }

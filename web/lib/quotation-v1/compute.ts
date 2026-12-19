@@ -141,20 +141,7 @@ export function computeTotals(q: QuotationV1, company: CompanyProfileV1): QuoteT
   const totalGst = subtotalGst + totalTax;
   const grandRaw =
     subtotal - documentDiscountAmount + totalGst - Math.abs(oldBuybackLess);
-
-  const roundMode = resolveRoundOffMode(q);
-  let grand: number;
-  let roundOff: number;
-  if (roundMode === "off") {
-    grand = Math.round(grandRaw * 100) / 100;
-    roundOff = grand - grandRaw;
-  } else if (roundMode === "manual") {
-    roundOff = Number(q.roundOffManual) || 0;
-    grand = Math.round((grandRaw + roundOff) * 100) / 100;
-  } else {
-    grand = Math.round(grandRaw);
-    roundOff = grand - grandRaw;
-  }
+  const { grand, roundOff } = applyRoundOff(q, grandRaw);
 
   return {
     subtotal,
@@ -180,6 +167,51 @@ export function computeTotals(q: QuotationV1, company: CompanyProfileV1): QuoteT
     exGstRate,
     exGstAmt,
     exTotal,
+  };
+}
+
+function applyRoundOff(
+  q: Pick<QuotationV1, "roundOffMode" | "roundOffManual">,
+  grandRaw: number,
+): { grand: number; roundOff: number } {
+  const roundMode = resolveRoundOffMode(q);
+  if (roundMode === "off") {
+    const grand = Math.round(grandRaw * 100) / 100;
+    return { grand, roundOff: grand - grandRaw };
+  }
+  if (roundMode === "manual") {
+    const roundOff = Number(q.roundOffManual) || 0;
+    return { grand: Math.round((grandRaw + roundOff) * 100) / 100, roundOff };
+  }
+  const grand = Math.round(grandRaw);
+  return { grand, roundOff: grand - grandRaw };
+}
+
+/**
+ * Totals printed on the live preview / PDF.
+ * When GST is hidden, drop every GST amount and round the GST-exclusive grand.
+ */
+export function printedQuoteTotals(q: QuotationV1, company: CompanyProfileV1): QuoteTotals {
+  const t = computeTotals(q, company);
+  if (q.showGstColumns !== false) return t;
+  const grandRaw = t.taxable - Math.abs(t.oldBuybackLess);
+  const { grand, roundOff } = applyRoundOff(q, grandRaw);
+  return {
+    ...t,
+    subtotalGst: 0,
+    totalGst: 0,
+    cgst: 0,
+    sgst: 0,
+    igst: 0,
+    cgstRate: 0,
+    sgstRate: 0,
+    igstRate: 0,
+    totalTax: 0,
+    grand,
+    roundOff,
+    isManual: false,
+    exGstAmt: 0,
+    exTotal: t.exBase,
   };
 }
 

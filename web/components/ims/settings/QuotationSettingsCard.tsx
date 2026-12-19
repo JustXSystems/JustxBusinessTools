@@ -250,8 +250,8 @@ export function QuotationSettingsCard({ draft, set, errors, readOnly }: TabProps
       </FormGrid>
 
       <ToggleRow
-        label="Show GST% and GST Amount columns by default"
-        desc="New quotations start with GST columns visible on the live preview and PDF. Can still be toggled per quotation."
+        label="Show GST on live preview and PDF by default"
+        desc="New quotations start with GST columns, CGST/SGST/IGST, and GST notes visible on the live preview and PDF. Can still be toggled per quotation."
         checked={qs.defaultShowGstColumns}
         disabled={readOnly}
         onChange={(v) => patch({ defaultShowGstColumns: v })}

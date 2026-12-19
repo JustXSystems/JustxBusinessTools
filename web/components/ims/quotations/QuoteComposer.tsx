@@ -1197,7 +1197,7 @@ export function QuoteComposer({
                     checked={showGstCols}
                     onChange={(checked) => setField("showGstColumns", checked)}
                   />
-                  <span>Show GST% &amp; GST Amount columns on PDF / preview</span>
+                  <span>Show GST on PDF / preview</span>
                 </label>
               </div>
 

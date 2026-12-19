@@ -125,8 +125,9 @@ export type QuotationV1 = {
    */
   gstNote?: string;
   /**
-   * When false, omit GST% and GST Amount columns on the live preview / PDF sheet.
-   * Undefined on older docs defaults to true (columns shown).
+   * When false, omit all GST on the live preview / PDF sheet: GST% and GST Amount
+   * columns, CGST/SGST/IGST, Total GST, tax-treatment line, and the GST note.
+   * Undefined on older docs defaults to true (GST shown).
    */
   showGstColumns?: boolean;
   /** Header discount (% of post-line taxable or fixed ₹); applied before GST. */
