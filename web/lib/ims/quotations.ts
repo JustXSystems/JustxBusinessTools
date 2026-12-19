@@ -54,6 +54,8 @@ export type ImsQuoteConvertResult = {
 export const DEFAULT_IMS_QUOTE_SETTINGS: ImsQuoteSettings = {
   quotePrefix: "",
   numberingMode: "v1_category",
+  includeClientInQuoteNo: false,
+  clientQuoteNoSource: "code",
   defaultValidityDays: 15,
   tagline: "Quotations · Service · Sales",
   landline: "",

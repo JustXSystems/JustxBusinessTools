@@ -115,6 +115,12 @@ describe("PREFIX_FIELDS", () => {
     expect(quoteNoSample("QT", "v1_category", "2026-11-30", "Zigma Technologies")).toBe("QT-SOL/INST-2026/11-0001");
     expect(quoteNoSample("", "ims_fy", "2026-11-30", "Zigma Technologies")).toBe("ZIG-QTN-2026/11-0001");
     expect(quoteNoSample("QT", "ims_fy", "2026-11-30", "Zigma Technologies")).toBe("ZIG-QT-2026/11-0001");
+    expect(
+      quoteNoSample("QT", "v1_category", "2026-11-30", "Zigma Technologies", 1, {
+        includeClient: true,
+        clientSegment: "ACME",
+      }),
+    ).toBe("QT-ACME-SOL/INST-2026/11-0001");
   });
 });
 

@@ -58,6 +58,15 @@ export type GstOverride = {
   igst: number | string | null;
 };
 
+/** Document-level discount applied after line discounts, before GST. */
+export type DocumentDiscount = {
+  mode: "percent" | "fixed";
+  value: number | string;
+};
+
+/** How grand total is rounded to a whole rupee (or left in paise). */
+export type RoundOffMode = "off" | "nearest" | "manual";
+
 export type HistoryEvent = { ts: string; event: string };
 
 export type QuotationV1 = {
@@ -118,6 +127,15 @@ export type QuotationV1 = {
    * Undefined on older docs defaults to true (columns shown).
    */
   showGstColumns?: boolean;
+  /** Header discount (% of post-line taxable or fixed ₹); applied before GST. */
+  documentDiscount?: DocumentDiscount;
+  /**
+   * Round-off behaviour. Undefined on older docs = nearest rupee (legacy).
+   * `manual` uses {@link roundOffManual}.
+   */
+  roundOffMode?: RoundOffMode;
+  /** Signed ₹ adjustment when {@link roundOffMode} is `manual`. */
+  roundOffManual?: number | string;
   gstOverride: GstOverride;
   createdAt: string;
   updatedAt?: string;
@@ -158,10 +176,28 @@ export type CompanyProfileV1 = {
   website: string;
   quotePrefix: string;
   place: string;
+  /** When true, mint quote numbers with a client code/name segment. */
+  includeClientInQuoteNo?: boolean;
+  /** Prefer party/client code (`code`) or sanitized client name (`name`) in quote numbers. */
+  clientQuoteNoSource?: "code" | "name";
   /** Letterhead / sheet accent from Business Profile (`#rrggbb`). */
   documentAccentColor?: string;
   /** Business Profile preview text tone; `dark` replaces soft gray text with near-black. */
   documentTextTone?: "standard" | "dark";
+  /** Quotation paper font family (CSS stack name or allowlisted family). */
+  documentFontFamily?: string;
+  /** Base body font size in px for the quote sheet (10–14). */
+  documentFontSize?: number;
+  /** Body font weight (400/500/600/700). */
+  documentFontWeight?: number;
+  /** Bank details printed on the quotation sheet when set. */
+  bankName?: string;
+  bankBranch?: string;
+  bankAccount?: string;
+  bankIfsc?: string;
+  bankUpi?: string;
+  /** Authorized signature image URL for the sign-off block. */
+  authorizedSignatureUrl?: string | null;
   /** Business Profile sign-off footer template. */
   documentFooter?: DocumentFooterSettings;
 };
@@ -175,8 +211,16 @@ export type QuoteTotals = {
   totalGst: number;
   /** Sum of negative line amounts (qty × rate); zero or negative. Excluded from subtotal, taxable and GST; deducted from grand. */
   oldBuybackLess: number;
+  /** Line discounts + document discount. */
   discountTotal: number;
-  /** Same as {@link subtotal}; manual CGST/SGST/IGST rates apply to this. */
+  /** Line-level discount only (before document discount). */
+  lineDiscountTotal: number;
+  /** Document-level discount amount applied before GST. */
+  documentDiscountAmount: number;
+  /**
+   * Taxable base after line + document discounts (+ extra charge base).
+   * Manual CGST/SGST/IGST rates apply to this.
+   */
   taxable: number;
   cgst: number;
   sgst: number;
@@ -185,7 +229,11 @@ export type QuoteTotals = {
   sgstRate: number;
   igstRate: number;
   totalTax: number;
-  /** round(subtotal + totalGst - |oldBuybackLess|); equals subtotal + totalGst + roundOff - |oldBuybackLess|. */
+  /**
+   * Grand after discounts, GST, buyback, and round-off.
+   * Identity: subtotal - documentDiscountAmount + totalGst + roundOff - |oldBuybackLess|
+   * (line discounts already reduce GST buckets; subtotal stays gross for sheet display).
+   */
   grand: number;
   roundOff: number;
   interState: boolean;

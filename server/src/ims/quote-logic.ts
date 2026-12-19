@@ -621,12 +621,22 @@ export function computeQuoteTotals(input: {
 }
 
 /** Format V1-style quote number: `${PREFIX}-${CATCODE}/${ENGCODE}-${YYYY}/${MM}-${0001}` */
+export function clientQuoteNoSegment(raw: string | null | undefined): string {
+  const cleaned = String(raw ?? "")
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, "")
+    .slice(0, 8);
+  return cleaned || "CLIENT";
+}
+
 export function formatV1QuoteNo(input: {
   prefix: string;
   category: QuoteCategory;
   engagement: QuoteEngagement;
   dateIso: string;
   seq: number;
+  /** Optional client code/name segment inserted after prefix. */
+  clientSegment?: string | null;
 }): string {
   const p =
     (input.prefix || "QT")
@@ -635,6 +645,7 @@ export function formatV1QuoteNo(input: {
       .replace(/-{2,}/g, "-")
       .replace(/^-+|-+$/g, "")
       .slice(0, 12) || "QT";
+  const client = input.clientSegment ? clientQuoteNoSegment(input.clientSegment) : "";
   const catCode = (
     isBuiltinQuoteCategory(input.category)
       ? QUOTE_CATEGORY_META[input.category].code
@@ -645,7 +656,8 @@ export function formatV1QuoteNo(input: {
   const yyyy = d.slice(0, 4);
   const mm = d.slice(5, 7);
   const seqStr = String(Math.max(1, Math.trunc(input.seq))).padStart(4, "0");
-  return `${p}-${catCode}/${engCode}-${yyyy}/${mm}-${seqStr}`;
+  const mid = client ? `${client}-${catCode}/${engCode}` : `${catCode}/${engCode}`;
+  return `${p}-${mid}-${yyyy}/${mm}-${seqStr}`;
 }
 
 /** Parse trailing numeric sequence from a V1 quote number (e.g. `...-0042` -> 42). */
@@ -661,6 +673,10 @@ export type ImsQuoteSettings = {
   quotePrefix: string;
   /** `v1_category` = PREFIX-CAT/ENG-YYYY/MM-0001 (V1 parity); `ims_fy` = PREFIX/26-27/0001. */
   numberingMode: QuoteNumberingMode;
+  /** Insert client code/name into V1-format quotation numbers. */
+  includeClientInQuoteNo: boolean;
+  /** Prefer party/client code or sanitized customer name for the client segment. */
+  clientQuoteNoSource: "code" | "name";
   /** Default validity window in days from quotation date. */
   defaultValidityDays: number;
   /** Letterhead extras (V1 Company Profile parity). */
@@ -687,6 +703,8 @@ export type ImsQuoteSettings = {
 export const DEFAULT_IMS_QUOTE_SETTINGS: ImsQuoteSettings = {
   quotePrefix: "",
   numberingMode: "v1_category",
+  includeClientInQuoteNo: false,
+  clientQuoteNoSource: "code",
   defaultValidityDays: 15,
   tagline: "Quotations · Service · Sales",
   landline: "",
@@ -742,6 +760,8 @@ export function normalizeImsQuoteSettings(raw: unknown): ImsQuoteSettings {
   return {
     quotePrefix: clip(obj.quotePrefix, 8).toUpperCase().replace(/[^A-Z0-9]/g, ""),
     numberingMode,
+    includeClientInQuoteNo: obj.includeClientInQuoteNo === true,
+    clientQuoteNoSource: obj.clientQuoteNoSource === "name" ? "name" : "code",
     defaultValidityDays,
     tagline: clip(obj.tagline, 160) || DEFAULT_IMS_QUOTE_SETTINGS.tagline,
     landline: clip(obj.landline, 40),

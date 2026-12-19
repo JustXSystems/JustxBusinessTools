@@ -124,6 +124,15 @@ export type ImsQuotationHostProfile = {
   email?: string | null;
   documentAccentColor?: string;
   documentTextTone?: string;
+  documentFontFamily?: string;
+  documentFontSize?: number;
+  documentFontWeight?: number;
+  bankName?: string | null;
+  bankBranch?: string | null;
+  bankAccount?: string | null;
+  bankIfsc?: string | null;
+  bankUpi?: string | null;
+  authorizedSignatureUrl?: string | null;
   documentFooter?: unknown;
   quoteTerms?: Record<string, string>;
   /** Shared Category + For taxonomy (also on business_profiles.quote_taxonomy). */

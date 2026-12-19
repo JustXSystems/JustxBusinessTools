@@ -731,6 +731,68 @@ function ProfilePageInner() {
                 it.
               </p>
             </div>
+            <div className="field-row2" style={{ marginTop: 16 }}>
+              <label className="field">
+                <span className="label" htmlFor="documentFontFamily">
+                  Document font family
+                </span>
+                <select
+                  id="documentFontFamily"
+                  value={profile.documentFontFamily || ""}
+                  disabled={!canEdit}
+                  onChange={(e) => setProfile({ ...profile, documentFontFamily: e.target.value })}
+                >
+                  <option value="">Default (system)</option>
+                  <option value="Segoe UI">Segoe UI</option>
+                  <option value="Calibri">Calibri</option>
+                  <option value="Georgia">Georgia</option>
+                  <option value="Garamond">Garamond</option>
+                  <option value="Trebuchet MS">Trebuchet MS</option>
+                  <option value="Arial">Arial</option>
+                </select>
+              </label>
+              <label className="field">
+                <span className="label" htmlFor="documentFontSize">
+                  Font size (px)
+                </span>
+                <select
+                  id="documentFontSize"
+                  value={String(profile.documentFontSize || 12)}
+                  disabled={!canEdit}
+                  onChange={(e) =>
+                    setProfile({ ...profile, documentFontSize: Number(e.target.value) || 12 })
+                  }
+                >
+                  {[10, 11, 12, 13, 14].map((n) => (
+                    <option key={n} value={n}>
+                      {n}px
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="field">
+                <span className="label" htmlFor="documentFontWeight">
+                  Font weight
+                </span>
+                <select
+                  id="documentFontWeight"
+                  value={String(profile.documentFontWeight || 400)}
+                  disabled={!canEdit}
+                  onChange={(e) =>
+                    setProfile({ ...profile, documentFontWeight: Number(e.target.value) || 400 })
+                  }
+                >
+                  <option value={400}>Regular (400)</option>
+                  <option value={500}>Medium (500)</option>
+                  <option value={600}>Semibold (600)</option>
+                  <option value={700}>Bold (700)</option>
+                </select>
+              </label>
+            </div>
+            <p className="section-note">
+              Font choices apply to Quotation live preview and exported PDFs (SaaS Profile and On-Prem
+              company letterhead).
+            </p>
           </div>
         </div>
       </CollapsibleSection>
@@ -1221,6 +1283,18 @@ function ProfilePageInner() {
             disabled={!canEdit}
             onChange={(e) => setProfile({ ...profile, bankUpi: e.target.value })}
           />
+        </label>
+        <label className="field" style={{ marginTop: 12 }}>
+          <span className="label">Authorized signature image URL</span>
+          <input
+            value={profile.authorizedSignatureUrl ?? ""}
+            disabled={!canEdit}
+            placeholder="https://… or /uploads/…"
+            onChange={(e) =>
+              setProfile({ ...profile, authorizedSignatureUrl: e.target.value.trim() || null })
+            }
+          />
+          <p className="section-note">Printed on quotation PDFs above the sign-off block.</p>
         </label>
       </CollapsibleSection>
 

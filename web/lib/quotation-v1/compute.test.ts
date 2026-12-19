@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  clientQuoteNoSegment,
   computeTotals,
   DEFAULT_COMPANY,
   mergeCompanyFromBusinessProfile,
   newQuotationDraft,
+  numToWordsIndian,
+  resolveDocumentDiscountAmount,
   sanitizeSignedNumStr,
 } from "@/lib/quotation-v1";
 
@@ -91,6 +94,74 @@ describe("quotation-v1 computeTotals", () => {
     expect(t.interState).toBe(true);
     expect(t.igst).toBeCloseTo(180, 5);
     expect(t.cgst).toBe(0);
+  });
+
+  it("applies document percent discount before GST and keeps grand identity", () => {
+    const q = newQuotationDraft("solar", "epc");
+    q.customer.state = "Karnataka";
+    q.items = [{ id: "1", desc: "A", qty: 1, rate: 1000, gst: 18, discount: 0 }];
+    q.extraCharge = { label: "x", amount: 0, gst: 0 };
+    q.documentDiscount = { mode: "percent", value: 10 };
+    q.gstOverride = { mode: "manual", cgst: 0, sgst: 0, igst: null };
+    const t = computeTotals(q, { ...DEFAULT_COMPANY, state: "Karnataka" });
+    expect(t.documentDiscountAmount).toBeCloseTo(100, 5);
+    expect(t.taxable).toBeCloseTo(900, 5);
+    expect(t.subtotalGst).toBeCloseTo(162, 5); // 180 * 0.9
+    expect(t.subtotal - t.documentDiscountAmount + t.totalGst + t.roundOff).toBeCloseTo(t.grand, 5);
+  });
+
+  it("applies fixed document discount and respects round-off modes", () => {
+    const q = newQuotationDraft("solar", "epc");
+    q.customer.state = "Karnataka";
+    q.items = [{ id: "1", desc: "A", qty: 1, rate: 1000.4, gst: 0, discount: 0 }];
+    q.extraCharge = { label: "x", amount: 0, gst: 0 };
+    q.documentDiscount = { mode: "fixed", value: 0.4 };
+    q.gstOverride = { mode: "manual", cgst: 0, sgst: 0, igst: null };
+    q.roundOffMode = "off";
+    const off = computeTotals(q, { ...DEFAULT_COMPANY, state: "Karnataka" });
+    expect(off.documentDiscountAmount).toBeCloseTo(0.4, 5);
+    expect(off.grand).toBeCloseTo(1000, 5);
+    expect(Math.abs(off.roundOff)).toBeLessThan(0.001);
+
+    q.roundOffMode = "manual";
+    q.roundOffManual = 1;
+    const manual = computeTotals(q, { ...DEFAULT_COMPANY, state: "Karnataka" });
+    expect(manual.roundOff).toBe(1);
+    expect(manual.grand).toBeCloseTo(1001, 5);
+  });
+
+  it("uses line discount net for sheet subtotal GST", () => {
+    const q = newQuotationDraft("solar", "epc");
+    q.customer.state = "Karnataka";
+    q.items = [{ id: "1", desc: "A", qty: 1, rate: 1000, gst: 18, discount: 10 }];
+    q.extraCharge = { label: "x", amount: 0, gst: 0 };
+    q.gstOverride = { mode: "manual", cgst: 0, sgst: 0, igst: null };
+    const t = computeTotals(q, { ...DEFAULT_COMPANY, state: "Karnataka" });
+    expect(t.lineDiscountTotal).toBeCloseTo(100, 5);
+    expect(t.subtotalGst).toBeCloseTo(162, 5);
+  });
+});
+
+describe("numToWordsIndian", () => {
+  it("uses Indian Rupees format", () => {
+    expect(numToWordsIndian(0)).toBe("Indian Rupees Zero Only");
+    expect(numToWordsIndian(1500)).toBe("Indian Rupees One Thousand Five Hundred Only");
+  });
+});
+
+describe("resolveDocumentDiscountAmount", () => {
+  it("caps percent and fixed discounts at the base", () => {
+    expect(resolveDocumentDiscountAmount({ mode: "percent", value: 10 }, 1000)).toBe(100);
+    expect(resolveDocumentDiscountAmount({ mode: "fixed", value: 5000 }, 1000)).toBe(1000);
+    expect(resolveDocumentDiscountAmount({ mode: "percent", value: 0 }, 1000)).toBe(0);
+  });
+});
+
+describe("clientQuoteNoSegment", () => {
+  it("prefers code or sanitized name", () => {
+    expect(clientQuoteNoSegment("code", { code: "acme-01", name: "Ignored" })).toBe("ACME01");
+    expect(clientQuoteNoSegment("name", { name: "Zigma Tech", code: "Z01" })).toBe("ZIGMATEC");
+    expect(clientQuoteNoSegment("code", { code: "", name: "" })).toBe("CLIENT");
   });
 });
 

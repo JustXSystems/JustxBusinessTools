@@ -1,4 +1,39 @@
-import type { CompanyProfileV1, QuotationV1, QuoteTotals } from "./types";
+import type {
+  CompanyProfileV1,
+  DocumentDiscount,
+  QuotationV1,
+  QuoteTotals,
+  RoundOffMode,
+} from "./types";
+
+/** Resolve document discount ₹ from % of base or fixed amount (capped at base). */
+export function resolveDocumentDiscountAmount(
+  discount: DocumentDiscount | null | undefined,
+  baseAfterLineDiscounts: number,
+): number {
+  if (!discount) return 0;
+  const base = Math.max(0, Number.isFinite(baseAfterLineDiscounts) ? baseAfterLineDiscounts : 0);
+  const raw = Number(discount.value);
+  if (!Number.isFinite(raw) || raw <= 0 || base <= 0) return 0;
+  if (discount.mode === "fixed") return Math.min(base, raw);
+  const pct = Math.min(100, Math.max(0, raw));
+  return (base * pct) / 100;
+}
+
+function scaleBuckets(buckets: Record<number, number>, factor: number): Record<number, number> {
+  if (!(factor < 1) || factor < 0) return buckets;
+  const out: Record<number, number> = {};
+  for (const [rate, amt] of Object.entries(buckets)) {
+    out[Number(rate)] = amt * factor;
+  }
+  return out;
+}
+
+export function resolveRoundOffMode(q: Pick<QuotationV1, "roundOffMode">): RoundOffMode {
+  const m = q.roundOffMode;
+  if (m === "off" || m === "manual" || m === "nearest") return m;
+  return "nearest";
+}
 
 export function computeTotals(q: QuotationV1, company: CompanyProfileV1): QuoteTotals {
   const interState = Boolean(
@@ -7,7 +42,7 @@ export function computeTotals(q: QuotationV1, company: CompanyProfileV1): QuoteT
   let subtotal = 0;
   let oldBuybackLess = 0;
   let subtotalGst = 0;
-  let discountTotal = 0;
+  let lineDiscountTotal = 0;
   let itemsTaxable = 0;
   const gstBuckets: Record<number, number> = {};
 
@@ -20,11 +55,12 @@ export function computeTotals(q: QuotationV1, company: CompanyProfileV1): QuoteT
     const disc = gross * ((Number(it.discount) || 0) / 100);
     const net = gross - disc;
     subtotal += gross;
-    discountTotal += disc;
+    lineDiscountTotal += disc;
     itemsTaxable += net;
     const rate = Number(it.gst) || 0;
     gstBuckets[rate] = (gstBuckets[rate] || 0) + net;
-    const lineGst = (gross * rate) / 100;
+    // Line GST on the quote sheet uses net (after line discount).
+    const lineGst = (net * rate) / 100;
     if (lineGst > 0) subtotalGst += lineGst;
   }
 
@@ -34,12 +70,26 @@ export function computeTotals(q: QuotationV1, company: CompanyProfileV1): QuoteT
   const exTotal = exBase + exGstAmt;
   if (exBase > 0) subtotal += exBase;
   if (exGstAmt > 0) subtotalGst += exGstAmt;
-  const taxable = subtotal;
+
+  // Document discount applies to post-line-discount taxable + extra charge base.
+  const preDocBase = itemsTaxable + (exBase > 0 ? exBase : 0);
+  const documentDiscountAmount = resolveDocumentDiscountAmount(q.documentDiscount, preDocBase);
+  const discountTotal = lineDiscountTotal + documentDiscountAmount;
+  const scale =
+    preDocBase > 0 && documentDiscountAmount > 0
+      ? Math.max(0, (preDocBase - documentDiscountAmount) / preDocBase)
+      : 1;
+  const scaledBuckets = scaleBuckets(gstBuckets, scale);
+  // Manual GST base: legacy used gross subtotal; subtract document discount only.
+  const taxable = Math.max(0, subtotal - documentDiscountAmount);
+  if (scale < 1) {
+    subtotalGst *= scale;
+  }
 
   let autoCgst = 0;
   let autoSgst = 0;
   let autoIgst = 0;
-  for (const [rate, amt] of Object.entries(gstBuckets)) {
+  for (const [rate, amt] of Object.entries(scaledBuckets)) {
     const r = Number(rate) / 100;
     if (interState) autoIgst += amt * r;
     else {
@@ -48,9 +98,10 @@ export function computeTotals(q: QuotationV1, company: CompanyProfileV1): QuoteT
     }
   }
 
-  const autoCgstRate = itemsTaxable > 0 ? (autoCgst / itemsTaxable) * 100 : 0;
-  const autoSgstRate = itemsTaxable > 0 ? (autoSgst / itemsTaxable) * 100 : 0;
-  const autoIgstRate = itemsTaxable > 0 ? (autoIgst / itemsTaxable) * 100 : 0;
+  const autoDenom = itemsTaxable > 0 ? itemsTaxable * (scale < 1 ? scale : 1) : 0;
+  const autoCgstRate = autoDenom > 0 ? (autoCgst / autoDenom) * 100 : 0;
+  const autoSgstRate = autoDenom > 0 ? (autoSgst / autoDenom) * 100 : 0;
+  const autoIgstRate = autoDenom > 0 ? (autoIgst / autoDenom) * 100 : 0;
 
   const manual = q.gstOverride?.mode === "manual";
   let cgstRate: number;
@@ -87,9 +138,22 @@ export function computeTotals(q: QuotationV1, company: CompanyProfileV1): QuoteT
 
   const totalTax = cgst + sgst + igst;
   const totalGst = subtotalGst + totalTax;
-  const grandRaw = subtotal + totalGst - Math.abs(oldBuybackLess);
-  const grand = Math.round(grandRaw);
-  const roundOff = grand - grandRaw;
+  const grandRaw =
+    subtotal - documentDiscountAmount + totalGst - Math.abs(oldBuybackLess);
+
+  const roundMode = resolveRoundOffMode(q);
+  let grand: number;
+  let roundOff: number;
+  if (roundMode === "off") {
+    grand = Math.round(grandRaw * 100) / 100;
+    roundOff = grand - grandRaw;
+  } else if (roundMode === "manual") {
+    roundOff = Number(q.roundOffManual) || 0;
+    grand = Math.round((grandRaw + roundOff) * 100) / 100;
+  } else {
+    grand = Math.round(grandRaw);
+    roundOff = grand - grandRaw;
+  }
 
   return {
     subtotal,
@@ -97,6 +161,8 @@ export function computeTotals(q: QuotationV1, company: CompanyProfileV1): QuoteT
     totalGst,
     oldBuybackLess,
     discountTotal,
+    lineDiscountTotal,
+    documentDiscountAmount,
     taxable,
     cgst,
     sgst,
@@ -214,7 +280,7 @@ export function fmtDateSlash(iso: string): string {
 
 export function numToWordsIndian(num: number): string {
   let n = Math.round(num);
-  if (n === 0) return "Zero Rupees Only";
+  if (n === 0) return "Indian Rupees Zero Only";
   const a = [
     "",
     "One",
@@ -257,7 +323,23 @@ export function numToWordsIndian(num: number): string {
   if (lakh) str += `${three(lakh)} Lakh `;
   if (thousand) str += `${three(thousand)} Thousand `;
   if (n) str += three(n);
-  return `${str.trim()} Rupees Only`;
+  return `Indian Rupees ${str.trim()} Only`;
+}
+
+/** Sanitize a customer/party code or name into a short quote-number segment. */
+export function clientQuoteNoSegment(
+  source: "code" | "name",
+  opts: { code?: string | null; name?: string | null; company?: string | null },
+): string {
+  const raw =
+    source === "code"
+      ? String(opts.code ?? "").trim() || String(opts.name ?? opts.company ?? "").trim()
+      : String(opts.name ?? opts.company ?? opts.code ?? "").trim();
+  const cleaned = raw
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, "")
+    .slice(0, 8);
+  return cleaned || "CLIENT";
 }
 
 export function sanitizeNumStr(raw: string): string {

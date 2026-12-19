@@ -213,6 +213,9 @@ export type ImsQuoteTaxonomy = {
 export type ImsQuoteSettings = {
   quotePrefix: string;
   numberingMode: QuoteNumberingMode;
+  /** Insert client code/name into quotation numbers. */
+  includeClientInQuoteNo?: boolean;
+  clientQuoteNoSource?: "code" | "name";
   defaultValidityDays: number;
   tagline: string;
   landline: string;

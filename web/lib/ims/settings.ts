@@ -141,19 +141,29 @@ export function quoteNoSample(
   today: string,
   companyName: string,
   seq = 1,
+  opts?: { includeClient?: boolean; clientSegment?: string },
 ): string {
   const cleanPrefix = String(quotePrefix ?? "")
     .toUpperCase()
     .replace(/[^A-Z0-9]/g, "")
     .slice(0, 8);
+  const clientSeg = String(opts?.clientSegment ?? "CLIENT")
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, "")
+    .slice(0, 8) || "CLIENT";
+  const yyyy = String(today || "").slice(0, 4) || String(new Date().getFullYear());
+  const mm = String(today || "").slice(5, 7) || "01";
+  const seqStr = String(seq).padStart(4, "0");
   if (numberingMode === "ims_fy") {
-    return docNoSample(cleanPrefix || "QTN", today, companyName, seq);
+    const base = docNoSample(cleanPrefix || "QTN", today, companyName, seq);
+    if (!opts?.includeClient) return base;
+    const m = base.match(/^(.*?-)(\d{4}\/\d{2}-\d+)$/);
+    return m ? `${m[1]}${clientSeg}-${m[2]}` : `${base}-${clientSeg}`;
   }
   const code = companyCodeFromName(companyName);
   const effPrefix = cleanPrefix || `${code}-QT`;
-  const yyyy = String(today || "").slice(0, 4) || String(new Date().getFullYear());
-  const mm = String(today || "").slice(5, 7) || "01";
-  return `${effPrefix}-SOL/INST-${yyyy}/${mm}-${String(seq).padStart(4, "0")}`;
+  const mid = opts?.includeClient ? `${clientSeg}-SOL/INST` : "SOL/INST";
+  return `${effPrefix}-${mid}-${yyyy}/${mm}-${seqStr}`;
 }
 
 export const PREFIX_RE = /^[A-Za-z0-9-]{1,12}$/;

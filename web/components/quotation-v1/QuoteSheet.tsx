@@ -39,7 +39,17 @@ export function QuoteSheet({ quote: q, company: c, showBreakMarkers, customField
     .split("\n")
     .map((l) => l.trim())
     .filter(Boolean);
-  const accentStyle = documentAccentCssVars(c.documentAccentColor) as CSSProperties;
+  const accentStyle = {
+    ...documentAccentCssVars(c.documentAccentColor),
+    ...(c.documentFontFamily ? { ["--q-font-family" as string]: c.documentFontFamily } : null),
+    ...(c.documentFontSize ? { ["--q-font-size" as string]: `${c.documentFontSize}px` } : null),
+    ...(c.documentFontWeight ? { ["--q-font-weight" as string]: String(c.documentFontWeight) } : null),
+  } as CSSProperties;
+  const hasBank =
+    Boolean(c.bankName?.trim()) ||
+    Boolean(c.bankAccount?.trim()) ||
+    Boolean(c.bankIfsc?.trim()) ||
+    Boolean(c.bankUpi?.trim());
   return (
     <div
       id="quote-sheet"
@@ -194,7 +204,9 @@ export function QuoteSheet({ quote: q, company: c, showBreakMarkers, customField
         </thead>
         <tbody>
           {q.items.map((it, i) => {
-            const base = (Number(it.qty) || 0) * (Number(it.rate) || 0);
+            const gross = (Number(it.qty) || 0) * (Number(it.rate) || 0);
+            const lineDisc = gross * ((Number(it.discount) || 0) / 100);
+            const base = gross - lineDisc;
             const gstAmt = (base * (Number(it.gst) || 0)) / 100;
             return (
               <tr key={it.id}>
@@ -242,6 +254,17 @@ export function QuoteSheet({ quote: q, company: c, showBreakMarkers, customField
               <td>Subtotal</td>
               <td className="amt">₹{money(t.subtotal)}</td>
             </tr>
+            {t.documentDiscountAmount > 0 ? (
+              <tr>
+                <td>
+                  Discount
+                  {q.documentDiscount?.mode === "percent"
+                    ? ` (${Number(q.documentDiscount.value) || 0}%)`
+                    : ""}
+                </td>
+                <td className="amt">−₹{money(t.documentDiscountAmount)}</td>
+              </tr>
+            ) : null}
             <tr>
               <td>Taxable Value</td>
               <td className="amt">₹{money(t.taxable)}</td>
@@ -301,6 +324,39 @@ export function QuoteSheet({ quote: q, company: c, showBreakMarkers, customField
           </span>
         ))}
       </div>
+      {hasBank ? (
+        <div className="qgv1-qs-bank-details">
+          <b>Bank details</b>
+          <div className="ln">
+            {c.bankName ? (
+              <>
+                Bank: {c.bankName}
+                {c.bankBranch ? ` (${c.bankBranch})` : ""}
+                <br />
+              </>
+            ) : null}
+            {c.bankAccount ? (
+              <>
+                A/C: {c.bankAccount}
+                <br />
+              </>
+            ) : null}
+            {c.bankIfsc ? (
+              <>
+                IFSC: {c.bankIfsc}
+                <br />
+              </>
+            ) : null}
+            {c.bankUpi ? <>UPI: {c.bankUpi}</> : null}
+          </div>
+        </div>
+      ) : null}
+      {c.authorizedSignatureUrl ? (
+        <div className="qgv1-qs-signature">
+          <img src={publicAssetUrl(c.authorizedSignatureUrl)} alt="Authorized signature" />
+          <div className="ln">Authorized signatory</div>
+        </div>
+      ) : null}
       <QuoteSheetFooter
         company={c}
         date={q.date}
