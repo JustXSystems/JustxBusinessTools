@@ -74,13 +74,13 @@ import { hasValidGstin } from "@/lib/personal-account";
 type ProfileTab = ProfileTabId;
 
 const BUSINESS_PROFILE_TABS: Array<{ id: ProfileTab; label: string; hint: string }> = [
-  { id: "company", label: "Company", hint: "Identity, fonts, address, bank & terms" },
+  { id: "company", label: "Company", hint: "Identity, address, bank & document terms" },
   { id: "brand", label: "Brand & UI", hint: "Theme, clock, alerts" },
   { id: "send", label: "Send Via", hint: "WhatsApp, email & follow-ups" },
   { id: "delivery", label: "Delivery", hint: "Downloads & file webhooks" },
   { id: "tools", label: "My Tools", hint: "Licensed tools on Home" },
   { id: "team", label: "Team", hint: "Roles & profile access" },
-  { id: "quotations", label: "Quotations", hint: "Category, For & terms" },
+  { id: "quotations", label: "Quotations", hint: "Fonts, footer, category, For & terms" },
 ];
 
 /** Individual / no-GSTIN accounts: personal details + home tools only. */
@@ -98,13 +98,13 @@ const TEAM_TAB: { id: ProfileTab; label: string; hint: string } = {
 /** Tabs with more than one section render them collapsed by default. */
 const TAB_SECTIONS: Record<ProfileTab, string[]> = {
   personal: ["personal"],
-  company: ["identity", "fonts", "address", "footer", "bank", "terms"],
+  company: ["identity", "address", "bank", "terms"],
   brand: ["theme", "clock", "flash", "pageWidth", "navLauncher", "homeHeroCard"],
   send: ["sendDefaults", "followUp"],
   delivery: ["delivery"],
   tools: ["homeTools"],
   team: ["team"],
-  quotations: ["quoteTaxonomy", "quoteTerms"],
+  quotations: ["fonts", "footer", "signature", "quoteTaxonomy", "quoteTerms"],
 };
 
 function syncProfileTabInUrl(next: ProfileTab, hasBusinessGstin: boolean) {
@@ -704,96 +704,8 @@ function ProfilePageInner() {
                 email. Owner and Admin can change this.
               </p>
             </div>
-            <div className="profile-accent-field" style={{ marginTop: 16 }}>
-              <label className="label" htmlFor="documentTextTone">
-                Document text tone
-              </label>
-              <select
-                id="documentTextTone"
-                value={normalizeDocumentTextTone(profile.documentTextTone)}
-                disabled={!canEdit}
-                onChange={(e) =>
-                  setProfile({
-                    ...profile,
-                    documentTextTone: normalizeDocumentTextTone(e.target.value),
-                  })
-                }
-                style={{ maxWidth: 260 }}
-              >
-                <option value="standard">Standard (soft gray)</option>
-                <option value="dark">Dark (high contrast black)</option>
-              </select>
-              <p className="section-note">
-                Choose Dark if gray details (address, customer contact, notes, terms) are hard to
-                read on the quotation preview. Applies to the preview and the PDF downloaded from
-                it.
-              </p>
-            </div>
           </div>
         </div>
-      </CollapsibleSection>
-
-      <CollapsibleSection
-        {...sectionProps("fonts")}
-        title="Font settings"
-        hint="Family, size & weight for quotation preview and PDF"
-      >
-        <div className="field-row2">
-          <label className="field" htmlFor="documentFontFamily">
-            <span className="label">Document font family</span>
-            <select
-              id="documentFontFamily"
-              value={profile.documentFontFamily || ""}
-              disabled={!canEdit}
-              onChange={(e) => setProfile({ ...profile, documentFontFamily: e.target.value })}
-            >
-              <option value="">Default (system)</option>
-              <option value="Segoe UI">Segoe UI</option>
-              <option value="Calibri">Calibri</option>
-              <option value="Georgia">Georgia</option>
-              <option value="Garamond">Garamond</option>
-              <option value="Trebuchet MS">Trebuchet MS</option>
-              <option value="Arial">Arial</option>
-            </select>
-          </label>
-          <label className="field" htmlFor="documentFontSize">
-            <span className="label">Font size (px)</span>
-            <select
-              id="documentFontSize"
-              value={String(profile.documentFontSize || 12)}
-              disabled={!canEdit}
-              onChange={(e) =>
-                setProfile({ ...profile, documentFontSize: Number(e.target.value) || 12 })
-              }
-            >
-              {[10, 11, 12, 13, 14].map((n) => (
-                <option key={n} value={n}>
-                  {n}px
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field" htmlFor="documentFontWeight">
-            <span className="label">Font weight</span>
-            <select
-              id="documentFontWeight"
-              value={String(profile.documentFontWeight || 400)}
-              disabled={!canEdit}
-              onChange={(e) =>
-                setProfile({ ...profile, documentFontWeight: Number(e.target.value) || 400 })
-              }
-            >
-              <option value={400}>Regular (400)</option>
-              <option value={500}>Medium (500)</option>
-              <option value={600}>Semibold (600)</option>
-              <option value={700}>Bold (700)</option>
-            </select>
-          </label>
-        </div>
-        <p className="section-note">
-          Font choices apply to Quotation live preview and exported PDFs (SaaS Profile and On-Prem
-          company letterhead).
-        </p>
       </CollapsibleSection>
 
       <CollapsibleSection
@@ -897,44 +809,9 @@ function ProfilePageInner() {
       </CollapsibleSection>
 
       <CollapsibleSection
-        {...sectionProps("footer")}
-        title="Quotation footer & sender contact"
-        hint="Sign-off layout and the Prepared by employee's name, mobile & email"
-        badge={
-          DOCUMENT_FOOTER_TEMPLATE_OPTIONS.find(
-            (o) => o.id === normalizeDocumentFooter(profile.documentFooter).template,
-          )?.label
-        }
-        badgeTone={
-          normalizeDocumentFooter(profile.documentFooter).template === "classic" ? "default" : "accent"
-        }
-      >
-        <DocumentFooterPanel
-          value={profile.documentFooter}
-          disabled={!canEdit}
-          onChange={(documentFooter) => {
-            if (!canEdit) return;
-            setProfile((p) => ({ ...p, documentFooter }));
-          }}
-          company={{
-            name: profile.businessName,
-            phone: profile.phone ?? "",
-            email: profile.email ?? "",
-            accentColor: normalizeDocumentAccentColor(profile.documentAccentColor),
-            textTone: normalizeDocumentTextTone(profile.documentTextTone),
-          }}
-          sender={{
-            name: (user?.name ?? "").trim(),
-            phone: (user?.phone ?? "").trim(),
-            email: (user?.email ?? "").trim(),
-          }}
-        />
-      </CollapsibleSection>
-
-      <CollapsibleSection
         {...sectionProps("bank")}
-        title="Bank details & signature"
-        hint="Bank, branch, account, IFSC, UPI and authorized signature printed on quotations / PDFs"
+        title="Bank details"
+        hint="Bank, branch, account, IFSC and UPI printed on quotations and invoices"
       >
         <div className="field-row2">
           <label className="field">
@@ -979,18 +856,6 @@ function ProfilePageInner() {
             disabled={!canEdit}
             onChange={(e) => setProfile({ ...profile, bankUpi: e.target.value })}
           />
-        </label>
-        <label className="field" style={{ marginTop: 12 }}>
-          <span className="label">Authorized signature image URL</span>
-          <input
-            value={profile.authorizedSignatureUrl ?? ""}
-            disabled={!canEdit}
-            placeholder="https://… or /uploads/…"
-            onChange={(e) =>
-              setProfile({ ...profile, authorizedSignatureUrl: e.target.value.trim() || null })
-            }
-          />
-          <p className="section-note">Printed on quotation PDFs above the sign-off block.</p>
         </label>
       </CollapsibleSection>
 
@@ -1281,6 +1146,141 @@ function ProfilePageInner() {
 
           {activeTab === "quotations" && hasBusinessGstin ? (
             <>
+              <CollapsibleSection
+                {...sectionProps("fonts")}
+                title="Font settings"
+                hint="Family, size, weight & text tone for quotation preview and PDF"
+              >
+                <div className="field-row2">
+                  <label className="field" htmlFor="documentFontFamily">
+                    <span className="label">Document font family</span>
+                    <select
+                      id="documentFontFamily"
+                      value={profile.documentFontFamily || ""}
+                      disabled={!canEdit}
+                      onChange={(e) => setProfile({ ...profile, documentFontFamily: e.target.value })}
+                    >
+                      <option value="">Default (system)</option>
+                      <option value="Segoe UI">Segoe UI</option>
+                      <option value="Calibri">Calibri</option>
+                      <option value="Georgia">Georgia</option>
+                      <option value="Garamond">Garamond</option>
+                      <option value="Trebuchet MS">Trebuchet MS</option>
+                      <option value="Arial">Arial</option>
+                    </select>
+                  </label>
+                  <label className="field" htmlFor="documentFontSize">
+                    <span className="label">Font size (px)</span>
+                    <select
+                      id="documentFontSize"
+                      value={String(profile.documentFontSize || 12)}
+                      disabled={!canEdit}
+                      onChange={(e) =>
+                        setProfile({ ...profile, documentFontSize: Number(e.target.value) || 12 })
+                      }
+                    >
+                      {[10, 11, 12, 13, 14].map((n) => (
+                        <option key={n} value={n}>
+                          {n}px
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="field" htmlFor="documentFontWeight">
+                    <span className="label">Font weight</span>
+                    <select
+                      id="documentFontWeight"
+                      value={String(profile.documentFontWeight || 400)}
+                      disabled={!canEdit}
+                      onChange={(e) =>
+                        setProfile({ ...profile, documentFontWeight: Number(e.target.value) || 400 })
+                      }
+                    >
+                      <option value={400}>Regular (400)</option>
+                      <option value={500}>Medium (500)</option>
+                      <option value={600}>Semibold (600)</option>
+                      <option value={700}>Bold (700)</option>
+                    </select>
+                  </label>
+                </div>
+                <label className="field" htmlFor="documentTextTone" style={{ marginTop: 12, maxWidth: 260 }}>
+                  <span className="label">Document text tone</span>
+                  <select
+                    id="documentTextTone"
+                    value={normalizeDocumentTextTone(profile.documentTextTone)}
+                    disabled={!canEdit}
+                    onChange={(e) =>
+                      setProfile({
+                        ...profile,
+                        documentTextTone: normalizeDocumentTextTone(e.target.value),
+                      })
+                    }
+                  >
+                    <option value="standard">Standard (soft gray)</option>
+                    <option value="dark">Dark (high contrast black)</option>
+                  </select>
+                </label>
+                <p className="section-note">
+                  Font choices and text tone apply to Quotation live preview and exported PDFs. Choose
+                  Dark if gray details are hard to read.
+                </p>
+              </CollapsibleSection>
+
+              <CollapsibleSection
+                {...sectionProps("footer")}
+                title="Quotation footer & sender contact"
+                hint="Sign-off layout and the Prepared by employee's name, mobile & email"
+                badge={
+                  DOCUMENT_FOOTER_TEMPLATE_OPTIONS.find(
+                    (o) => o.id === normalizeDocumentFooter(profile.documentFooter).template,
+                  )?.label
+                }
+                badgeTone={
+                  normalizeDocumentFooter(profile.documentFooter).template === "classic"
+                    ? "default"
+                    : "accent"
+                }
+              >
+                <DocumentFooterPanel
+                  value={profile.documentFooter}
+                  disabled={!canEdit}
+                  onChange={(documentFooter) => {
+                    if (!canEdit) return;
+                    setProfile((p) => ({ ...p, documentFooter }));
+                  }}
+                  company={{
+                    name: profile.businessName,
+                    phone: profile.phone ?? "",
+                    email: profile.email ?? "",
+                    accentColor: normalizeDocumentAccentColor(profile.documentAccentColor),
+                    textTone: normalizeDocumentTextTone(profile.documentTextTone),
+                  }}
+                  sender={{
+                    name: (user?.name ?? "").trim(),
+                    phone: (user?.phone ?? "").trim(),
+                    email: (user?.email ?? "").trim(),
+                  }}
+                />
+              </CollapsibleSection>
+
+              <CollapsibleSection
+                {...sectionProps("signature")}
+                title="Authorized signature"
+                hint="Signature image printed on quotation PDFs above the sign-off block"
+              >
+                <label className="field">
+                  <span className="label">Authorized signature image URL</span>
+                  <input
+                    value={profile.authorizedSignatureUrl ?? ""}
+                    disabled={!canEdit}
+                    placeholder="https://… or /uploads/…"
+                    onChange={(e) =>
+                      setProfile({ ...profile, authorizedSignatureUrl: e.target.value.trim() || null })
+                    }
+                  />
+                </label>
+              </CollapsibleSection>
+
               <CollapsibleSection
                 title="Categories & For types"
                 hint="Add / update / hide / remove · same catalog as IMS Settings → Sales & Billing"
