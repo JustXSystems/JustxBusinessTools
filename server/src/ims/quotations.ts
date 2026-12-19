@@ -114,6 +114,8 @@ type DisplayJson = {
   documentDiscount?: { mode: "percent" | "fixed"; value: number | string };
   roundOffMode?: "off" | "nearest" | "manual";
   roundOffManual?: number | string;
+  /** Optional client/party code for quotation numbering (not a DB column). */
+  customerCode?: string;
 };
 
 const clip = (v: unknown, max: number): string | null => {
@@ -155,6 +157,7 @@ function mapQuoteRow(r: QuoteRow) {
     customer: {
       name: r.customer_name ?? "",
       company: r.customer_company ?? "",
+      code: display.customerCode ?? "",
       address: r.customer_address ?? "",
       city: r.customer_city ?? "",
       state: r.customer_state ?? "",
@@ -843,6 +846,7 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
             buybackLabel: typeof d.buybackLabel === "string" ? d.buybackLabel : undefined,
             engagementCustomLabel: clip(d.engagementCustomLabel, 120) ?? undefined,
             typeDisplayLabel: clip(d.typeDisplayLabel, 160) ?? undefined,
+            customerCode: clip((d.customer as { code?: string } | undefined)?.code, 40) ?? undefined,
           }),
           notes: clip(d.notes, 8000),
           snapshotJson: d.companySnapshot ? JSON.stringify(d.companySnapshot) : null,
@@ -1031,7 +1035,8 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
         existing?.quote_no ||
         clip(body.quoteNo, 64) ||
         (await allocateQuoteNo(conn, actor.tenantId, settings, company.quotePrefix, category, engagement, quoteDate, {
-          code: clip(customer.gstin, 20) || clip(customer.company, 40) || clip(customer.name, 40),
+          // Prefer explicit client/party code; fallback firm/name (never GSTIN).
+          code: clip(customer.code, 40) || clip(customer.company, 40) || clip(customer.name, 40),
           name: clip(customer.name, 120),
           company: clip(customer.company, 120),
         }));
@@ -1069,6 +1074,7 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
           body.roundOffManual !== undefined && body.roundOffManual !== null
             ? (body.roundOffManual as number | string)
             : undefined,
+        customerCode: clip(customer.code, 40) ?? undefined,
       };
       const snapshot = body.companySnapshot && typeof body.companySnapshot === "object" ? body.companySnapshot : company;
 

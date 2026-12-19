@@ -30,6 +30,7 @@ export function blankCustomer(): QuoteCustomer {
   return {
     name: "",
     company: "",
+    code: "",
     address: "",
     city: "",
     state: DEFAULT_STATE,
@@ -81,6 +82,7 @@ export function normalizeQuotation(q: QuotationV1): QuotationV1 {
     customer: {
       ...blankCustomer(),
       ...(q.customer ?? {}),
+      code: q.customer?.code ?? "",
       city: q.customer?.city ?? "",
       country: normalizeCountryName(q.customer?.country ?? DEFAULT_COUNTRY),
       state: q.customer?.state ?? DEFAULT_STATE,

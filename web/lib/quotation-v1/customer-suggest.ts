@@ -88,6 +88,7 @@ export function uniqueCustomersFromQuotations(list: QuotationV1[]): SuggestedCus
       sourceQuoteId: q.id,
       name,
       company: String(c.company ?? "").trim(),
+      code: String(c.code ?? "").trim(),
       address: String(c.address ?? "").trim(),
       city: String(c.city ?? "").trim(),
       state: String(c.state ?? "").trim() || blankCustomer().state,
@@ -155,6 +156,7 @@ export function customerFromSuggestion(s: SuggestedCustomer): QuoteCustomer {
   return {
     name: s.name,
     company: s.company,
+    code: s.code ?? "",
     address: s.address,
     city: s.city,
     state: s.state || blankCustomer().state,

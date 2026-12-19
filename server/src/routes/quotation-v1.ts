@@ -208,6 +208,17 @@ function mergeCompanyWithBusinessBrand(
     website: "",
     quotePrefix: "QT",
     place: "Bengaluru",
+    includeClientInQuoteNo: false,
+    clientQuoteNoSource: "code",
+    documentFontFamily: "",
+    documentFontSize: 12,
+    documentFontWeight: 400,
+    bankName: "",
+    bankBranch: "",
+    bankAccount: "",
+    bankIfsc: "",
+    bankUpi: "",
+    authorizedSignatureUrl: null,
     documentAccentColor: normalizeDocumentAccentColor(null),
     documentTextTone: normalizeDocumentTextTone(null),
     ...storedObj,
@@ -689,11 +700,11 @@ async function nextQuoteNo(q: QuoteBody, prefix: string, companyCfg?: Record<str
   if (includeClient) {
     const cust = (q.customer && typeof q.customer === "object" ? q.customer : {}) as Record<string, unknown>;
     const source = companyCfg?.clientQuoteNoSource === "name" ? "name" : "code";
+    // Prefer explicit client/party code; never GSTIN (too long/noisy for doc numbers).
     const raw =
       source === "code"
-        ? String(cust.gstin ?? cust.company ?? cust.name ?? "")
-            .trim()
-        : String(cust.name ?? cust.company ?? cust.gstin ?? "").trim();
+        ? String(cust.code ?? cust.company ?? cust.name ?? "").trim()
+        : String(cust.name ?? cust.company ?? cust.code ?? "").trim();
     const seg =
       raw
         .toUpperCase()

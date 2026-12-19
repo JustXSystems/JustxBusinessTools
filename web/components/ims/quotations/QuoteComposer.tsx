@@ -217,6 +217,7 @@ export function QuoteComposer({
             partyId: s.id || s.partyId,
             name: s.name,
             company: s.company ?? "",
+            code: (s as { code?: string }).code ?? "",
             phone: s.phone ?? "",
             email: s.email ?? "",
             gstin: s.gstin ?? "",
@@ -877,6 +878,25 @@ export function QuoteComposer({
                   </Field>
                   <Field label="Company / Firm">
                     {({ id }) => <Input id={id} value={quote.customer.company} onChange={(e) => setCustomer("company", e.target.value)} />}
+                  </Field>
+                  <Field label="Client / party code" hint="Optional · used in quotation number when enabled in settings">
+                    {({ id }) => (
+                      <Input
+                        id={id}
+                        value={quote.customer.code || ""}
+                        maxLength={24}
+                        placeholder="e.g. C001"
+                        onChange={(e) =>
+                          setCustomer(
+                            "code",
+                            e.target.value
+                              .toUpperCase()
+                              .replace(/[^A-Z0-9_-]/gi, "")
+                              .slice(0, 24),
+                          )
+                        }
+                      />
+                    )}
                   </Field>
                 </FormGrid>
               </div>

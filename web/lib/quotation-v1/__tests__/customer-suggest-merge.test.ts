@@ -6,6 +6,7 @@ const base = (over: Partial<SuggestedCustomer>): SuggestedCustomer => ({
   sourceQuoteId: "",
   name: "Acme",
   company: "",
+  code: "",
   address: "",
   city: "",
   state: "Karnataka",

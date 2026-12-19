@@ -36,7 +36,7 @@ export function QuotationSettingsCard({ draft, set, errors, readOnly }: TabProps
   return (
     <SectionCard
       title="Quotations (V1 parity)"
-      desc="Numbering, letterhead extras, and per-engagement terms. Category & For is managed in the card above (and Business Profile → Quotations). Business name, logo, GSTIN, address and accent come from Business Profile."
+      desc="Numbering, company profile extras, fonts, and per-engagement terms. Category & For is managed in the card above (and Business Profile → Quotations). Business name, logo, GSTIN, address and accent come from Business Profile."
     >
       <FormGrid>
         <Field label="Quotation prefix" error={errors.quotePrefix} hint={errors.quotePrefix ? undefined : `Preview: ${sampleQuoteNo}`}>
@@ -123,7 +123,7 @@ export function QuotationSettingsCard({ draft, set, errors, readOnly }: TabProps
             </Select>
           )}
         </Field>
-        <Field label="Letterhead tagline">
+        <Field label="Company profile tagline">
           {({ id }) => (
             <Input
               id={id}
@@ -134,7 +134,7 @@ export function QuotationSettingsCard({ draft, set, errors, readOnly }: TabProps
             />
           )}
         </Field>
-        <Field label="Jurisdiction / Place" hint="Printed on letterhead & default terms">
+        <Field label="Jurisdiction / Place" hint="Printed on company profile & default terms">
           {({ id }) => (
             <Input
               id={id}

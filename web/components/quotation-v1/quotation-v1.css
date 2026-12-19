@@ -2029,14 +2029,18 @@ html[data-scheme="dark"] .qgv1-cat {
 }
 
 .qgv1-qs-parties {
-  display: flex;
-  gap: 24px;
-  margin-bottom: 16px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  margin: 14px 0 16px;
+  padding: 12px;
+  background: color-mix(in srgb, var(--bos-pastel-blue, #c8d3dc) 22%, #ffffff);
+  border: 1px solid var(--q-line);
+  border-radius: 8px;
 }
 
 .qgv1-qs-party {
-  flex: 1;
-  background: var(--q-paper);
+  background: color-mix(in srgb, var(--bos-pastel-mint, #c6e6e0) 18%, var(--q-paper, #fff));
   border: 1px solid var(--q-line);
   border-radius: 8px;
   padding: 12px 14px;
@@ -2767,7 +2771,7 @@ html[data-scheme="light"] .qgv1-root select option {
   z-index: -1;
 }
 
-/* ---------- Other tabs (Saved, Alerts, History, Letterhead) ---------- */
+/* ---------- Other tabs (Saved, Alerts, History, Company Profile) ---------- */
 .qgv1-tab-panel {
   min-width: 0;
   max-width: min(1200px, 100%);

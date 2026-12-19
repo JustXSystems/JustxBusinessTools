@@ -34,6 +34,8 @@ export type QuoteItem = {
 export type QuoteCustomer = {
   name: string;
   company: string;
+  /** Short client / party code used in quotation numbers (optional). */
+  code: string;
   address: string;
   /** City / locality; list UI falls back to state when blank. */
   city: string;

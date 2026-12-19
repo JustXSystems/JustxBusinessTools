@@ -338,6 +338,7 @@ export function QuotationGeneratorV1() {
               partyId: s.id || s.partyId,
               name: s.name,
               company: s.company ?? "",
+              code: s.code ?? "",
               address: s.address ?? "",
               city: s.city ?? "",
               state: s.state ?? "",
@@ -1137,7 +1138,7 @@ export function QuotationGeneratorV1() {
     { id: "list", label: "Saved", hint: "Open & manage" },
     { id: "notifications", label: "Alerts", hint: "Approvals & sends" },
     { id: "history", label: "Activity", hint: "Save audit", hidden: history.length === 0 },
-    { id: "company", label: "Letterhead", hint: "Company details" },
+    { id: "company", label: "Company", hint: "Profile · bank · fonts · signature" },
   ];
 
   useEffect(() => {
@@ -1474,6 +1475,20 @@ export function QuotationGeneratorV1() {
                         onChange={(e) =>
                           patch((q) => ({ ...q, customer: { ...q.customer, company: e.target.value } }))
                         }
+                      />
+                    </label>
+                    <label className="field">
+                      <span>Client / party code</span>
+                      <input
+                        value={current.customer.code || ""}
+                        onChange={(e) =>
+                          patch((q) => ({
+                            ...q,
+                            customer: { ...q.customer, code: e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/gi, "").slice(0, 24) },
+                          }))
+                        }
+                        placeholder="Optional · used in quote number"
+                        maxLength={24}
                       />
                     </label>
                   </div>
@@ -2924,9 +2939,10 @@ export function QuotationGeneratorV1() {
           <section className="qgv1-card qgv1-card-compact qgv1-letterhead-panel">
             <div className="qgv1-page-head qgv1-panel-head">
               <div>
-                <h1>Letterhead</h1>
+                <h1>Company Profile</h1>
                 <p className="qgv1-tab-lede">
-                  Logo &amp; name from <Link href="/profile">Business Profile</Link> — fields below print on PDF.
+                  Logo &amp; name from <Link href="/profile">Business Profile</Link> — update company details, bank,
+                  fonts and signature below for the PDF.
                 </p>
               </div>
             </div>
@@ -2947,7 +2963,7 @@ export function QuotationGeneratorV1() {
               <div>
                 <div className="qgv1-brand-sync-name">{company.name}</div>
                 <p className="muted" style={{ margin: "4px 0 0" }}>
-                  Letterhead uses{" "}
+                  Company profile uses{" "}
                   {company.letterheadLogoMode === "mark" ? "Logo (mark)" : "Large logo (preferred)"}
                   . Edit logos &amp; switch in Business Profile (or Admin → Branding).
                 </p>
@@ -3072,6 +3088,13 @@ export function QuotationGeneratorV1() {
                 <input
                   value={company.bankName || ""}
                   onChange={(e) => setCompany({ ...company, bankName: e.target.value })}
+                />
+              </label>
+              <label className="field">
+                <span>Bank branch</span>
+                <input
+                  value={company.bankBranch || ""}
+                  onChange={(e) => setCompany({ ...company, bankBranch: e.target.value })}
                 />
               </label>
               <label className="field">
