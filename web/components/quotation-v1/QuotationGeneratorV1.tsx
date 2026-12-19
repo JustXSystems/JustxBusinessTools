@@ -1665,21 +1665,7 @@ export function QuotationGeneratorV1() {
                       <th>Qty</th>
                       <th>Rate</th>
                       <th>Disc %</th>
-                      <th>
-                        <span className="qgv1-gst-col-head">
-                          <input
-                            type="checkbox"
-                            className="qgv1-gst-col-toggle"
-                            checked={showGstColumnsOf(current)}
-                            onChange={(e) =>
-                              patch((q) => ({ ...q, showGstColumns: e.target.checked }))
-                            }
-                            title="Show GST on Live preview & PDF"
-                            aria-label="Show GST on Live preview and PDF"
-                          />
-                          GST%
-                        </span>
-                      </th>
+                      <th>GST%</th>
                       <th title="Click amount to reverse-calculate rate from inclusive total">
                         Amount
                       </th>
