@@ -111,6 +111,9 @@ type DisplayJson = {
   engagementCustomLabel?: string;
   /** Frozen "Category — For" display line (user-defined taxonomy labels). */
   typeDisplayLabel?: string;
+  documentDiscount?: { mode: "percent" | "fixed"; value: number | string };
+  roundOffMode?: "off" | "nearest" | "manual";
+  roundOffManual?: number | string;
 };
 
 const clip = (v: unknown, max: number): string | null => {
@@ -166,6 +169,9 @@ function mapQuoteRow(r: QuoteRow) {
     showGstColumns: display.showGstColumns,
     gstNote: display.gstNote,
     buybackLabel: display.buybackLabel,
+    documentDiscount: display.documentDiscount,
+    roundOffMode: display.roundOffMode,
+    roundOffManual: display.roundOffManual,
     notes: r.notes ?? "",
     billingMilestones: milestonesFromJson(r.billing_milestones_json),
     customFields: customFieldsFromJson(r.custom_fields_json),
@@ -262,9 +268,9 @@ export async function loadQuotationConfig(deps: ImsDeps, tenantId: number, setti
     clientQuoteNoSource: qs.clientQuoteNoSource === "name" ? "name" : "code",
     documentAccentColor: hostProfile?.documentAccentColor ?? brand?.accent ?? "#2563eb",
     documentTextTone: hostProfile?.documentTextTone ?? "dark",
-    documentFontFamily: hostProfile?.documentFontFamily ?? "",
-    documentFontSize: hostProfile?.documentFontSize ?? 12,
-    documentFontWeight: hostProfile?.documentFontWeight ?? 400,
+    documentFontFamily: qs.documentFontFamily || hostProfile?.documentFontFamily || "",
+    documentFontSize: qs.documentFontSize || hostProfile?.documentFontSize || 12,
+    documentFontWeight: qs.documentFontWeight || hostProfile?.documentFontWeight || 400,
     bankName: hostProfile?.bankName ?? settings.bankName ?? "",
     bankBranch: hostProfile?.bankBranch ?? "",
     bankAccount: hostProfile?.bankAccount ?? settings.bankAccountNo ?? "",
@@ -928,10 +934,21 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
     const items = Array.isArray(body.items) ? (body.items as QuoteLineInput[]) : [];
     const extraCharge = (body.extraCharge as QuoteExtraCharge | undefined) ?? { label: "", amount: "", gst: 18 };
     const gstOverride = (body.gstOverride as QuoteGstOverride | undefined) ?? { mode: "auto", cgst: null, sgst: null, igst: null };
+    const documentDiscount =
+      body.documentDiscount && typeof body.documentDiscount === "object"
+        ? (body.documentDiscount as { mode: "percent" | "fixed"; value: number | string })
+        : undefined;
+    const roundOffMode =
+      body.roundOffMode === "off" || body.roundOffMode === "manual" || body.roundOffMode === "nearest"
+        ? body.roundOffMode
+        : undefined;
     const totals = computeQuoteTotals({
       items,
       extraCharge,
       gstOverride,
+      documentDiscount,
+      roundOffMode,
+      roundOffManual: body.roundOffManual as number | string | undefined,
       customerState: String(customer.state ?? ""),
       companyState: company.state,
     });
@@ -1046,6 +1063,12 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
         buybackLabel: typeof body.buybackLabel === "string" ? body.buybackLabel : undefined,
         engagementCustomLabel,
         typeDisplayLabel,
+        documentDiscount,
+        roundOffMode,
+        roundOffManual:
+          body.roundOffManual !== undefined && body.roundOffManual !== null
+            ? (body.roundOffManual as number | string)
+            : undefined,
       };
       const snapshot = body.companySnapshot && typeof body.companySnapshot === "object" ? body.companySnapshot : company;
 

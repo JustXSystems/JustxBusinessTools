@@ -197,6 +197,58 @@ export function QuotationSettingsCard({ draft, set, errors, readOnly }: TabProps
         onChange={(v) => patch({ includeClientInQuoteNo: v })}
       />
 
+      <FormGrid>
+        <Field label="Document font family" hint="Applied to quotation preview & PDF">
+          {({ id, describedBy }) => (
+            <Select
+              id={id}
+              aria-describedby={describedBy}
+              value={qs.documentFontFamily || ""}
+              onChange={(e) => patch({ documentFontFamily: e.target.value })}
+            >
+              <option value="">Default (system)</option>
+              <option value="Segoe UI">Segoe UI</option>
+              <option value="Calibri">Calibri</option>
+              <option value="Georgia">Georgia</option>
+              <option value="Garamond">Garamond</option>
+              <option value="Trebuchet MS">Trebuchet MS</option>
+              <option value="Arial">Arial</option>
+            </Select>
+          )}
+        </Field>
+        <Field label="Font size (px)">
+          {({ id, describedBy }) => (
+            <Select
+              id={id}
+              aria-describedby={describedBy}
+              value={String(qs.documentFontSize || 12)}
+              onChange={(e) => patch({ documentFontSize: Number(e.target.value) || 12 })}
+            >
+              {[10, 11, 12, 13, 14].map((n) => (
+                <option key={n} value={n}>
+                  {n}px
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+        <Field label="Font weight">
+          {({ id, describedBy }) => (
+            <Select
+              id={id}
+              aria-describedby={describedBy}
+              value={String(qs.documentFontWeight || 400)}
+              onChange={(e) => patch({ documentFontWeight: Number(e.target.value) || 400 })}
+            >
+              <option value={400}>Regular (400)</option>
+              <option value={500}>Medium (500)</option>
+              <option value={600}>Semibold (600)</option>
+              <option value={700}>Bold (700)</option>
+            </Select>
+          )}
+        </Field>
+      </FormGrid>
+
       <ToggleRow
         label="Show GST% and GST Amount columns by default"
         desc="New quotations start with GST columns visible on the live preview and PDF. Can still be toggled per quotation."

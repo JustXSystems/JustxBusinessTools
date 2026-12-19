@@ -81,7 +81,7 @@ const BUSINESS_PROFILE_TABS: Array<{ id: ProfileTab; label: string; hint: string
   { id: "tools", label: "My Tools", hint: "Licensed tools on Home" },
   { id: "team", label: "Team", hint: "Roles & profile access" },
   { id: "quotations", label: "Quotations", hint: "Category, For & terms" },
-  { id: "legal", label: "Bank & terms", hint: "Banking & T&C" },
+  { id: "legal", label: "Company docs", hint: "Bank, signature & T&C" },
 ];
 
 /** Individual / no-GSTIN accounts: personal details + home tools only. */
@@ -732,10 +732,8 @@ function ProfilePageInner() {
               </p>
             </div>
             <div className="field-row2" style={{ marginTop: 16 }}>
-              <label className="field">
-                <span className="label" htmlFor="documentFontFamily">
-                  Document font family
-                </span>
+              <label className="field" htmlFor="documentFontFamily">
+                <span className="label">Document font family</span>
                 <select
                   id="documentFontFamily"
                   value={profile.documentFontFamily || ""}
@@ -751,10 +749,8 @@ function ProfilePageInner() {
                   <option value="Arial">Arial</option>
                 </select>
               </label>
-              <label className="field">
-                <span className="label" htmlFor="documentFontSize">
-                  Font size (px)
-                </span>
+              <label className="field" htmlFor="documentFontSize">
+                <span className="label">Font size (px)</span>
                 <select
                   id="documentFontSize"
                   value={String(profile.documentFontSize || 12)}
@@ -770,10 +766,8 @@ function ProfilePageInner() {
                   ))}
                 </select>
               </label>
-              <label className="field">
-                <span className="label" htmlFor="documentFontWeight">
-                  Font weight
-                </span>
+              <label className="field" htmlFor="documentFontWeight">
+                <span className="label">Font weight</span>
                 <select
                   id="documentFontWeight"
                   value={String(profile.documentFontWeight || 400)}
@@ -1237,8 +1231,8 @@ function ProfilePageInner() {
             <>
       <CollapsibleSection
         {...sectionProps("bank")}
-        title="Bank details"
-        hint="Bank, branch, account, IFSC & UPI shown on documents"
+        title="Company profile for documents"
+        hint="Bank, branch, account, IFSC, UPI and authorized signature printed on quotations / PDFs"
       >
         <div className="field-row2">
           <label className="field">

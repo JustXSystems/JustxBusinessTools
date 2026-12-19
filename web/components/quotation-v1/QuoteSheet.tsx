@@ -196,6 +196,7 @@ export function QuoteSheet({ quote: q, company: c, showBreakMarkers, customField
             <th>Description</th>
             <th>Qty</th>
             <th>Unit Price</th>
+            <th>Disc %</th>
             {showGstCols ? <th>GST%</th> : null}
             <th>Base Total</th>
             {showGstCols ? <th>GST Amount</th> : null}
@@ -214,6 +215,7 @@ export function QuoteSheet({ quote: q, company: c, showBreakMarkers, customField
                 <td>{it.desc}</td>
                 <td>{it.qty}</td>
                 <td>₹{money(Number(it.rate) || 0)}</td>
+                <td>{Number(it.discount) || 0}%</td>
                 {showGstCols ? <td>{it.gst}%</td> : null}
                 <td>₹{money(base)}</td>
                 {showGstCols ? <td>₹{money(gstAmt)}</td> : null}
@@ -227,6 +229,7 @@ export function QuoteSheet({ quote: q, company: c, showBreakMarkers, customField
               <td>{q.extraCharge.label}</td>
               <td>1</td>
               <td>₹{money(t.exBase)}</td>
+              <td>0%</td>
               {showGstCols ? <td>{q.extraCharge.gst}%</td> : null}
               <td>₹{money(t.exBase)}</td>
               {showGstCols ? <td>₹{money(t.exGstAmt)}</td> : null}

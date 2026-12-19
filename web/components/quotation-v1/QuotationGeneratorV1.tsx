@@ -1630,6 +1630,7 @@ export function QuotationGeneratorV1() {
                       <th>Description</th>
                       <th>Qty</th>
                       <th>Rate</th>
+                      <th>Disc %</th>
                       <th>
                         <span className="qgv1-gst-col-head">
                           <input
@@ -1653,7 +1654,9 @@ export function QuotationGeneratorV1() {
                   </thead>
                   <tbody>
                     {current.items.map((it) => {
-                      const amt = (Number(it.qty) || 0) * (Number(it.rate) || 0);
+                      const gross = (Number(it.qty) || 0) * (Number(it.rate) || 0);
+                      const disc = gross * ((Number(it.discount) || 0) / 100);
+                      const amt = gross - disc;
                       return (
                         <tr key={it.id}>
                           <td>
@@ -1689,6 +1692,20 @@ export function QuotationGeneratorV1() {
                                 patch((q) => ({
                                   ...q,
                                   items: q.items.map((x) => (x.id === it.id ? { ...x, rate: v } : x)),
+                                }));
+                              }}
+                            />
+                          </td>
+                          <td>
+                            <input
+                              value={String(it.discount ?? 0)}
+                              onChange={(e) => {
+                                const v = sanitizeNumStr(e.target.value);
+                                patch((q) => ({
+                                  ...q,
+                                  items: q.items.map((x) =>
+                                    x.id === it.id ? { ...x, discount: v } : x,
+                                  ),
                                 }));
                               }}
                             />
@@ -1772,6 +1789,15 @@ export function QuotationGeneratorV1() {
                   />
                 </label>
               </div>
+
+              <label className="field" style={{ marginTop: 12, display: "flex", alignItems: "center", gap: 8 }}>
+                <input
+                  type="checkbox"
+                  checked={showGstColumnsOf(current)}
+                  onChange={(e) => patch((q) => ({ ...q, showGstColumns: e.target.checked }))}
+                />
+                <span>Show GST% &amp; GST Amount columns on Live preview &amp; PDF</span>
+              </label>
 
               <div className="qgv1-grid3" style={{ marginTop: 14 }}>
                 <label className="field">

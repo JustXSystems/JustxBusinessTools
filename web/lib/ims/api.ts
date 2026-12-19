@@ -216,6 +216,9 @@ export type ImsQuoteSettings = {
   /** Insert client code/name into quotation numbers. */
   includeClientInQuoteNo?: boolean;
   clientQuoteNoSource?: "code" | "name";
+  documentFontFamily?: string;
+  documentFontSize?: number;
+  documentFontWeight?: number;
   defaultValidityDays: number;
   tagline: string;
   landline: string;
