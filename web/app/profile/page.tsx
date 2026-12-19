@@ -74,14 +74,13 @@ import { hasValidGstin } from "@/lib/personal-account";
 type ProfileTab = ProfileTabId;
 
 const BUSINESS_PROFILE_TABS: Array<{ id: ProfileTab; label: string; hint: string }> = [
-  { id: "company", label: "Company", hint: "Identity, fonts, address, quote footer" },
+  { id: "company", label: "Company", hint: "Identity, fonts, address, bank & terms" },
   { id: "brand", label: "Brand & UI", hint: "Theme, clock, alerts" },
   { id: "send", label: "Send Via", hint: "WhatsApp, email & follow-ups" },
   { id: "delivery", label: "Delivery", hint: "Downloads & file webhooks" },
   { id: "tools", label: "My Tools", hint: "Licensed tools on Home" },
   { id: "team", label: "Team", hint: "Roles & profile access" },
   { id: "quotations", label: "Quotations", hint: "Category, For & terms" },
-  { id: "legal", label: "Company docs", hint: "Bank, signature & T&C" },
 ];
 
 /** Individual / no-GSTIN accounts: personal details + home tools only. */
@@ -99,14 +98,13 @@ const TEAM_TAB: { id: ProfileTab; label: string; hint: string } = {
 /** Tabs with more than one section render them collapsed by default. */
 const TAB_SECTIONS: Record<ProfileTab, string[]> = {
   personal: ["personal"],
-  company: ["identity", "fonts", "address", "footer"],
+  company: ["identity", "fonts", "address", "footer", "bank", "terms"],
   brand: ["theme", "clock", "flash", "pageWidth", "navLauncher", "homeHeroCard"],
   send: ["sendDefaults", "followUp"],
   delivery: ["delivery"],
   tools: ["homeTools"],
   team: ["team"],
   quotations: ["quoteTaxonomy", "quoteTerms"],
-  legal: ["bank", "terms"],
 };
 
 function syncProfileTabInUrl(next: ProfileTab, hasBusinessGstin: boolean) {
@@ -932,6 +930,89 @@ function ProfilePageInner() {
           }}
         />
       </CollapsibleSection>
+
+      <CollapsibleSection
+        {...sectionProps("bank")}
+        title="Bank details & signature"
+        hint="Bank, branch, account, IFSC, UPI and authorized signature printed on quotations / PDFs"
+      >
+        <div className="field-row2">
+          <label className="field">
+            <span className="label">Bank name</span>
+            <input
+              value={profile.bankName ?? ""}
+              disabled={!canEdit}
+              onChange={(e) => setProfile({ ...profile, bankName: e.target.value })}
+            />
+          </label>
+          <label className="field">
+            <span className="label">Branch</span>
+            <input
+              value={profile.bankBranch ?? ""}
+              disabled={!canEdit}
+              onChange={(e) => setProfile({ ...profile, bankBranch: e.target.value })}
+            />
+          </label>
+        </div>
+        <div className="field-row2">
+          <label className="field">
+            <span className="label">Account number</span>
+            <input
+              value={profile.bankAccount ?? ""}
+              disabled={!canEdit}
+              onChange={(e) => setProfile({ ...profile, bankAccount: e.target.value })}
+            />
+          </label>
+          <label className="field">
+            <span className="label">IFSC</span>
+            <input
+              value={profile.bankIfsc ?? ""}
+              disabled={!canEdit}
+              onChange={(e) => setProfile({ ...profile, bankIfsc: e.target.value })}
+            />
+          </label>
+        </div>
+        <label className="field">
+          <span className="label">UPI ID</span>
+          <input
+            value={profile.bankUpi ?? ""}
+            disabled={!canEdit}
+            onChange={(e) => setProfile({ ...profile, bankUpi: e.target.value })}
+          />
+        </label>
+        <label className="field" style={{ marginTop: 12 }}>
+          <span className="label">Authorized signature image URL</span>
+          <input
+            value={profile.authorizedSignatureUrl ?? ""}
+            disabled={!canEdit}
+            placeholder="https://… or /uploads/…"
+            onChange={(e) =>
+              setProfile({ ...profile, authorizedSignatureUrl: e.target.value.trim() || null })
+            }
+          />
+          <p className="section-note">Printed on quotation PDFs above the sign-off block.</p>
+        </label>
+      </CollapsibleSection>
+
+      <CollapsibleSection
+        {...sectionProps("terms")}
+        title="Default document terms"
+        hint="Used on invoices, orders and other non-quotation documents"
+      >
+        <label className="field">
+          <span className="label">Terms (shown on documents)</span>
+          <textarea
+            rows={5}
+            value={profile.terms ?? ""}
+            disabled={!canEdit}
+            onChange={(e) => setProfile({ ...profile, terms: e.target.value })}
+          />
+        </label>
+        <p className="section-note">
+          Quotation terms stay on the Quotations tab, per For (Installation, AMC, Sales…). Existing
+          saved terms are kept as-is.
+        </p>
+      </CollapsibleSection>
             </>
           ) : null}
 
@@ -1234,88 +1315,6 @@ function ProfilePageInner() {
             </>
           ) : null}
 
-          {activeTab === "legal" && hasBusinessGstin ? (
-            <>
-      <CollapsibleSection
-        {...sectionProps("bank")}
-        title="Company profile for documents"
-        hint="Bank, branch, account, IFSC, UPI and authorized signature printed on quotations / PDFs"
-      >
-        <div className="field-row2">
-          <label className="field">
-            <span className="label">Bank name</span>
-            <input
-              value={profile.bankName ?? ""}
-              disabled={!canEdit}
-              onChange={(e) => setProfile({ ...profile, bankName: e.target.value })}
-            />
-          </label>
-          <label className="field">
-            <span className="label">Branch</span>
-            <input
-              value={profile.bankBranch ?? ""}
-              disabled={!canEdit}
-              onChange={(e) => setProfile({ ...profile, bankBranch: e.target.value })}
-            />
-          </label>
-        </div>
-        <div className="field-row2">
-          <label className="field">
-            <span className="label">Account number</span>
-            <input
-              value={profile.bankAccount ?? ""}
-              disabled={!canEdit}
-              onChange={(e) => setProfile({ ...profile, bankAccount: e.target.value })}
-            />
-          </label>
-          <label className="field">
-            <span className="label">IFSC</span>
-            <input
-              value={profile.bankIfsc ?? ""}
-              disabled={!canEdit}
-              onChange={(e) => setProfile({ ...profile, bankIfsc: e.target.value })}
-            />
-          </label>
-        </div>
-        <label className="field">
-          <span className="label">UPI ID</span>
-          <input
-            value={profile.bankUpi ?? ""}
-            disabled={!canEdit}
-            onChange={(e) => setProfile({ ...profile, bankUpi: e.target.value })}
-          />
-        </label>
-        <label className="field" style={{ marginTop: 12 }}>
-          <span className="label">Authorized signature image URL</span>
-          <input
-            value={profile.authorizedSignatureUrl ?? ""}
-            disabled={!canEdit}
-            placeholder="https://… or /uploads/…"
-            onChange={(e) =>
-              setProfile({ ...profile, authorizedSignatureUrl: e.target.value.trim() || null })
-            }
-          />
-          <p className="section-note">Printed on quotation PDFs above the sign-off block.</p>
-        </label>
-      </CollapsibleSection>
-
-      <CollapsibleSection
-        {...sectionProps("terms")}
-        title="Default terms & conditions"
-        hint="Terms printed on documents"
-      >
-        <label className="field">
-          <span className="label">Terms (shown on documents)</span>
-          <textarea
-            rows={5}
-            value={profile.terms ?? ""}
-            disabled={!canEdit}
-            onChange={(e) => setProfile({ ...profile, terms: e.target.value })}
-          />
-        </label>
-      </CollapsibleSection>
-            </>
-          ) : null}
         </div>
 
         {canEdit ? (
