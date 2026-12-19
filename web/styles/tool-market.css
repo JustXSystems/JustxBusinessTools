@@ -444,9 +444,18 @@
   gap: 8px;
   flex-wrap: wrap;
 }
-.tm-hybrid-disclose {
-  margin-top: 6px;
+.tm-hybrid-disclose,
+.tm-card .tm-hybrid-disclose.btn {
+  margin: 0;
   align-self: flex-start;
+  padding: 0;
+  min-height: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-mid);
+  font-size: 11px;
+  font-weight: 600;
 }
 .tm-cycle-hint {
   margin: 6px 0 0;
@@ -496,8 +505,9 @@
 
 .tm-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 292px), 1fr));
+  gap: 10px;
+  align-items: stretch;
 }
 
 /* ---------- Tool card ---------- */
@@ -505,8 +515,10 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 14px;
+  gap: 8px;
+  min-width: 0;
+  height: 100%;
+  padding: 12px;
   border-radius: var(--radius);
   border: 1px solid var(--border-hair);
   background: var(--tm-card);
@@ -533,24 +545,26 @@
   opacity: 0.7;
 }
 .tm-card-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 10px;
+  min-width: 0;
 }
 .tm-card-icon {
   flex: none;
-  min-width: 42px;
-  min-height: 42px;
-  width: max-content;
-  height: max-content;
-  max-width: 68px;
-  max-height: 68px;
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
+  max-width: 36px;
+  max-height: 36px;
   display: grid;
   place-items: center;
-  border-radius: 12px;
+  border-radius: 10px;
   background: var(--glass-3);
   border: 1px solid var(--border-hair);
-  font-size: 20px;
+  font-size: 18px;
   overflow: hidden;
   line-height: 0;
 }
@@ -564,10 +578,10 @@
   border-radius: 50%;
 }
 .tm-card-icon img {
-  width: var(--tool-icon-size, 34px) !important;
-  height: var(--tool-icon-size, 34px) !important;
-  max-width: 68px !important;
-  max-height: 68px !important;
+  width: 36px !important;
+  height: 36px !important;
+  max-width: 36px !important;
+  max-height: 36px !important;
   object-fit: contain;
   object-position: center;
   display: block;
@@ -576,41 +590,56 @@
   box-sizing: border-box;
 }
 .tm-card-title {
-  flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 1px;
 }
 .tm-card-title strong {
-  font-size: 14.5px;
+  font-size: 14px;
   color: var(--text-hi);
   line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .tm-card-title span {
-  font-size: 11.5px;
+  font-size: 11px;
   color: var(--text-low);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tm-card-planes {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.tm-card-planes .plane-own {
+  margin-left: 0;
 }
 .tm-card-tagline {
   margin: 0;
-  font-size: 12.5px;
-  line-height: 1.5;
+  font-size: 12px;
+  line-height: 1.4;
   color: var(--text-mid);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  min-height: 3em;
 }
 .tm-card-price {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  align-items: stretch;
+  gap: 2px;
+  min-width: 0;
 }
 .tm-card-price strong {
-  font-size: 18px;
+  font-size: 17px;
   color: var(--text-hi);
   font-variant-numeric: tabular-nums;
+  line-height: 1.2;
 }
 .tm-card-price small {
   font-size: 12px;
@@ -618,28 +647,40 @@
   color: var(--text-mid);
   margin-left: 2px;
 }
-.tm-card-price span {
-  font-size: 11.5px;
+.tm-card-price > span {
+  font-size: 11px;
   color: var(--text-low);
+  line-height: 1.35;
+}
+.tm-card-price .tm-price-break,
+.tm-card-price .tm-suite-deal {
+  flex: 1 1 100%;
 }
 .tm-card-price .tm-save {
   color: var(--success);
 }
 .tm-card-note {
   margin: 0;
-  padding: 8px 10px;
+  padding: 6px 8px;
   border-radius: var(--radius-sm);
   background: var(--glass-2);
-  font-size: 11.5px;
-  line-height: 1.45;
+  font-size: 11px;
+  line-height: 1.35;
   color: var(--text-mid);
 }
 .tm-card-actions {
   margin-top: auto;
   display: flex;
-  gap: 8px;
+  gap: 6px;
   flex-wrap: wrap;
-  padding-top: 4px;
+  padding-top: 2px;
+}
+.tm-card-actions .btn {
+  flex: 1 1 7.5rem;
+  justify-content: center;
+  min-width: 0;
+  padding: 7px 10px;
+  white-space: nowrap;
 }
 
 /* Badges */
@@ -1329,12 +1370,34 @@
   flex-wrap: wrap;
   gap: 6px 14px;
 }
+.tm-editions.is-compact {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
 .tm-edition {
   display: flex;
   align-items: center;
   gap: 8px;
   font-size: 12.5px;
   color: var(--text-low);
+}
+.tm-editions.is-compact .tm-edition {
+  gap: 6px;
+  min-width: 0;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--glass-2);
+  font-size: 11px;
+}
+.tm-editions.is-compact .tm-edition strong {
+  font-size: 11px;
+}
+.tm-editions.is-compact .tm-edition span:last-child {
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .tm-edition strong {
   color: var(--text-mid);
@@ -1358,10 +1421,9 @@
   background: var(--success);
   border-color: var(--success);
 }
-.tm-erp .tm-editions {
-  padding: 10px 12px;
-  border-radius: var(--radius-sm);
-  background: var(--glass-2);
+.tm-erp .tm-editions.is-compact {
+  padding: 0;
+  background: transparent;
 }
 
 /* Compact SaaS / On-Prem ownership indicators (green = held) */
@@ -1414,7 +1476,6 @@
   border-color: color-mix(in srgb, var(--success, #16a34a) 45%, transparent);
   background: color-mix(in srgb, var(--success, #16a34a) 12%, transparent);
 }
-.tm-card-head .plane-own,
 .tm-row-title .plane-own {
   margin-left: auto;
 }
@@ -1429,17 +1490,18 @@
 }
 .tm-modes button {
   appearance: none;
-  flex: 1 1 auto;
+  flex: 1 1 0;
   border: 0;
   background: transparent;
   color: var(--text-mid);
   font: inherit;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 700;
-  padding: 6px 10px;
+  padding: 5px 8px;
   border-radius: var(--radius-pill);
   cursor: pointer;
   white-space: nowrap;
+  min-width: 0;
 }
 .tm-modes button:hover:not(.is-active) {
   color: var(--text-hi);
@@ -1458,7 +1520,7 @@
   letter-spacing: 0.04em;
 }
 .tm-hybrid-note {
-  margin: 0 0 10px;
+  margin: 0;
   padding: 10px 12px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-hair);

@@ -8,8 +8,6 @@ import { OpenToolButton } from "@/components/market/OpenToolButton";
 import { getToolDefinition } from "@/config/tools.config";
 import {
   erpBuyChoiceFromMode,
-  erpDeploymentCopy,
-  erpEditionLabel,
   erpHybridAddSaasCopy,
   erpModeForOption,
   erpOptions,
@@ -41,6 +39,11 @@ type Props = {
   /** When false, Hybrid is not offered. Default true with progressive disclosure. */
   hybridEnabled?: boolean;
 };
+
+function editionHoldLabel(hold: { held: boolean; until: string | null }): string {
+  if (!hold.held) return "Not added";
+  return hold.until ? hold.until.slice(0, 10) : "Active";
+}
 
 function EditionRow({ title, held, label }: { title: string; held: boolean; label: string }) {
   return (
@@ -183,27 +186,29 @@ export function ErpMarketCard({
         </span>
         <div className="tm-card-title">
           <strong>{sku.name}</strong>
-          <span>{sku.category || "General"} · pick Cloud or On-Premise (hybrid optional)</span>
+          <span>{sku.category || "General"}</span>
         </div>
         {businessLocked ? (
           <span className="tm-badge is-muted">Business</span>
         ) : badge ? (
           <span className={`tm-badge is-${badge.tone}`}>{badge.text}</span>
         ) : null}
-        {!businessLocked && (saasHeld || onpremHeld) ? (
+      </header>
+      {!businessLocked && (saasHeld || onpremHeld) ? (
+        <div className="tm-card-planes">
           <PlaneOwnershipIndicator
             ownership={{ saas: sku.erp?.saas ?? { held: false, until: null }, onprem: sku.erp?.onprem ?? { held: false, until: null } }}
             variant="chips"
             hideWhenEmpty
           />
-        ) : null}
-      </header>
+        </div>
+      ) : null}
 
       {sku.tagline ? <p className="tm-card-tagline">{sku.tagline}</p> : null}
 
-      <ul className="tm-editions" aria-label="Editions">
-        <EditionRow title="Cloud SaaS" held={saasHeld} label={erpEditionLabel(sku.erp?.saas ?? { held: false, until: null })} />
-        <EditionRow title="On-Premise" held={onpremHeld} label={erpEditionLabel(sku.erp?.onprem ?? { held: false, until: null })} />
+      <ul className="tm-editions is-compact" aria-label="Editions">
+        <EditionRow title="SaaS" held={saasHeld} label={editionHoldLabel(sku.erp?.saas ?? { held: false, until: null })} />
+        <EditionRow title="On-Prem" held={onpremHeld} label={editionHoldLabel(sku.erp?.onprem ?? { held: false, until: null })} />
       </ul>
 
       {businessLocked ? (
@@ -279,7 +284,7 @@ export function ErpMarketCard({
                       : chosenMode === "both"
                         ? "First-time hybrid: Cloud seat + On-Premise list"
                         : chosenMode
-                          ? erpDeploymentCopy(chosenMode).blurb
+                          ? "Cloud workspace, no server to install"
                           : null}
                 </span>
                 {chosenMode === "both" && onpremUnit != null && !priceIsQuote ? (
