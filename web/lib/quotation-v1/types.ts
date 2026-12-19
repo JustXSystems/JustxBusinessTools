@@ -130,6 +130,13 @@ export type QuotationV1 = {
    * Undefined on older docs defaults to true (GST shown).
    */
   showGstColumns?: boolean;
+  /**
+   * When false, omit Discount on the live preview / PDF sheet: Disc % column
+   * and the document Discount totals row. Printed unit prices and Subtotal stay
+   * net of the hidden discount so payable amounts still add up.
+   * Undefined on older docs defaults to true.
+   */
+  showDiscountColumns?: boolean;
   /** Header discount (% of post-line taxable or fixed ₹); applied before GST. */
   documentDiscount?: DocumentDiscount;
   /**

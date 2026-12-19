@@ -67,6 +67,7 @@ export const DEFAULT_IMS_QUOTE_SETTINGS: ImsQuoteSettings = {
   salesEmail: "",
   managerEmail: "",
   defaultShowGstColumns: true,
+  defaultShowDiscountColumns: true,
   defaultGstNote: "",
   defaultBuybackLabel: "",
   termsByEngagement: {},

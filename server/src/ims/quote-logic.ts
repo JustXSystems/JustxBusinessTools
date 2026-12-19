@@ -742,6 +742,7 @@ export type ImsQuoteSettings = {
   managerEmail: string;
   /** Default sheet display options. */
   defaultShowGstColumns: boolean;
+  defaultShowDiscountColumns: boolean;
   defaultGstNote: string;
   defaultBuybackLabel: string;
   /** Custom Terms & Notes per engagement ("For"). Blank/missing falls back to V1 BASE_TERMS. */
@@ -770,6 +771,7 @@ export const DEFAULT_IMS_QUOTE_SETTINGS: ImsQuoteSettings = {
   salesEmail: "",
   managerEmail: "",
   defaultShowGstColumns: true,
+  defaultShowDiscountColumns: true,
   defaultGstNote: "",
   defaultBuybackLabel: "",
   termsByEngagement: {},
@@ -839,6 +841,10 @@ export function normalizeImsQuoteSettings(raw: unknown): ImsQuoteSettings {
       typeof obj.defaultShowGstColumns === "boolean"
         ? obj.defaultShowGstColumns
         : DEFAULT_IMS_QUOTE_SETTINGS.defaultShowGstColumns,
+    defaultShowDiscountColumns:
+      typeof obj.defaultShowDiscountColumns === "boolean"
+        ? obj.defaultShowDiscountColumns
+        : DEFAULT_IMS_QUOTE_SETTINGS.defaultShowDiscountColumns,
     defaultGstNote: clip(obj.defaultGstNote, 300),
     defaultBuybackLabel: clip(obj.defaultBuybackLabel, 120),
     termsByEngagement,

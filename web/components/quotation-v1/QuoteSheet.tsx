@@ -9,6 +9,7 @@ import {
   normalizeQuotation,
   numToWordsIndian,
   printedQuoteTotals,
+  showDiscountColumnsOf,
   showGstColumnsOf,
   typeLabel,
 } from "@/lib/quotation-v1";
@@ -31,6 +32,8 @@ export function QuoteSheet({ quote: raw, company: c, showBreakMarkers, customFie
   const q = normalizeQuotation(raw);
   const t = printedQuoteTotals(q, c);
   const showGstCols = showGstColumnsOf(q);
+  const showDiscCols = showDiscountColumnsOf(q);
+  const printedSubtotal = showDiscCols ? t.subtotal : Math.max(0, t.subtotal - t.documentDiscountAmount);
   const letterhead = resolveLetterheadLogo({
     logo: c.logo,
     logoLarge: c.logoLarge,
@@ -210,7 +213,7 @@ export function QuoteSheet({ quote: raw, company: c, showBreakMarkers, customFie
             <th>Description</th>
             <th>Qty</th>
             <th>Unit Price</th>
-            <th>Disc %</th>
+            {showDiscCols ? <th>Disc %</th> : null}
             {showGstCols ? <th>GST%</th> : null}
             <th>Base Total</th>
             {showGstCols ? <th>GST Amount</th> : null}
@@ -219,17 +222,20 @@ export function QuoteSheet({ quote: raw, company: c, showBreakMarkers, customFie
         </thead>
         <tbody>
           {q.items.map((it, i) => {
-            const gross = (Number(it.qty) || 0) * (Number(it.rate) || 0);
-            const lineDisc = gross * ((Number(it.discount) || 0) / 100);
+            const rate = Number(it.rate) || 0;
+            const discPct = Number(it.discount) || 0;
+            const gross = (Number(it.qty) || 0) * rate;
+            const lineDisc = gross * (discPct / 100);
             const base = gross - lineDisc;
             const gstAmt = (base * (Number(it.gst) || 0)) / 100;
+            const printedRate = showDiscCols ? rate : rate * (1 - discPct / 100);
             return (
               <tr key={it.id}>
                 <td>{i + 1}</td>
                 <td>{it.desc}</td>
                 <td>{it.qty}</td>
-                <td>₹{money(Number(it.rate) || 0)}</td>
-                <td>{Number(it.discount) || 0}%</td>
+                <td>₹{money(printedRate)}</td>
+                {showDiscCols ? <td>{discPct}%</td> : null}
                 {showGstCols ? <td>{it.gst}%</td> : null}
                 <td>₹{money(base)}</td>
                 {showGstCols ? <td>₹{money(gstAmt)}</td> : null}
@@ -243,7 +249,7 @@ export function QuoteSheet({ quote: raw, company: c, showBreakMarkers, customFie
               <td>{q.extraCharge.label}</td>
               <td>1</td>
               <td>₹{money(t.exBase)}</td>
-              <td>0%</td>
+              {showDiscCols ? <td>0%</td> : null}
               {showGstCols ? <td>{q.extraCharge.gst}%</td> : null}
               <td>₹{money(t.exBase)}</td>
               {showGstCols ? <td>₹{money(t.exGstAmt)}</td> : null}
@@ -269,9 +275,9 @@ export function QuoteSheet({ quote: raw, company: c, showBreakMarkers, customFie
           <tbody>
             <tr>
               <td>Subtotal</td>
-              <td className="amt">₹{money(t.subtotal)}</td>
+              <td className="amt">₹{money(printedSubtotal)}</td>
             </tr>
-            {t.documentDiscountAmount > 0 ? (
+            {showDiscCols && t.documentDiscountAmount > 0 ? (
               <tr>
                 <td>
                   Discount

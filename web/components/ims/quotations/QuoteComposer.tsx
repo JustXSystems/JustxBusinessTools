@@ -64,6 +64,7 @@ import {
   quotationPdfToBase64,
   sanitizeNumStr,
   sanitizeSignedNumStr,
+  showDiscountColumnsOf,
   showGstColumnsOf,
   suggestCustomersFromQuotations,
   templateItems,
@@ -180,6 +181,7 @@ export function QuoteComposer({
 
   const totals = useMemo(() => computeTotals(quote, company), [quote, company]);
   const showGstCols = showGstColumnsOf(quote);
+  const showDiscCols = showDiscountColumnsOf(quote);
   const profileTerms = (quoteSettings.termsByEngagement ?? {}) as ProfileQuoteTerms;
   const quoteCustomDefs = useImsData(() => customFieldsApi.list("quotation").then((r) => r.fields.filter((f) => f.active)), []);
   const partyPriceList = useImsData(
@@ -1198,6 +1200,13 @@ export function QuoteComposer({
                     onChange={(checked) => setField("showGstColumns", checked)}
                   />
                   <span>Show GST on PDF / preview</span>
+                </label>
+                <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 13, cursor: "pointer" }}>
+                  <Checkbox
+                    checked={showDiscCols}
+                    onChange={(checked) => setField("showDiscountColumns", checked)}
+                  />
+                  <span>Show Discount on PDF / preview</span>
                 </label>
               </div>
 

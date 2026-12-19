@@ -61,6 +61,11 @@ export function showGstColumnsOf(q: Pick<QuotationV1, "showGstColumns">): boolea
   return q.showGstColumns !== false;
 }
 
+/** Live preview / PDF Discount; legacy quotes without the field keep Discount visible. */
+export function showDiscountColumnsOf(q: Pick<QuotationV1, "showDiscountColumns">): boolean {
+  return q.showDiscountColumns !== false;
+}
+
 const DEFAULT_DOCUMENT_DISCOUNT = { mode: "percent" as const, value: 0 };
 
 const DEFAULT_EXTRA_CHARGE = { label: "Transport / Miscellaneous", amount: 0, gst: 0 };
@@ -94,6 +99,7 @@ export function normalizeQuotation(q: QuotationV1): QuotationV1 {
     followUpDate: src.followUpDate ?? "",
     gstNote: src.gstNote ?? DEFAULT_GST_NOTE,
     showGstColumns: src.showGstColumns !== false,
+    showDiscountColumns: src.showDiscountColumns !== false,
     documentDiscount: {
       mode: discMode,
       value: src.documentDiscount?.value ?? DEFAULT_DOCUMENT_DISCOUNT.value,
@@ -171,6 +177,7 @@ export function newQuotationDraft(
     customFields: {},
     gstNote: DEFAULT_GST_NOTE,
     showGstColumns: true,
+    showDiscountColumns: true,
     documentDiscount: { ...DEFAULT_DOCUMENT_DISCOUNT },
     roundOffMode: "nearest",
     roundOffManual: 0,

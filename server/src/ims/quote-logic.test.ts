@@ -134,6 +134,7 @@ describe("IMS quote-logic (V1 parity)", () => {
       numberingMode: "ims_fy",
       defaultValidityDays: 30,
       defaultShowGstColumns: false,
+      defaultShowDiscountColumns: false,
       termsByEngagement: { epc: "Custom EPC terms", bogus: "ignore" },
       taxonomy: {
         categories: [{ key: "solar", label: "PV", code: "SOL", enabled: true }],
@@ -144,12 +145,14 @@ describe("IMS quote-logic (V1 parity)", () => {
     expect(s.numberingMode).toBe("ims_fy");
     expect(s.defaultValidityDays).toBe(30);
     expect(s.defaultShowGstColumns).toBe(false);
+    expect(s.defaultShowDiscountColumns).toBe(false);
     expect(s.termsByEngagement).toEqual({ epc: "Custom EPC terms" });
     expect(s.taxonomy.categories.find((c) => c.key === "solar")?.label).toBe("PV");
     expect(s.taxonomy.byCategory.solar).toEqual(["amc"]);
     const blank = normalizeImsQuoteSettings(null);
     expect(blank.taxonomy.categories).toHaveLength(5);
     expect(blank.numberingMode).toBe(DEFAULT_IMS_QUOTE_SETTINGS.numberingMode);
+    expect(blank.defaultShowDiscountColumns).toBe(true);
   });
 });
 

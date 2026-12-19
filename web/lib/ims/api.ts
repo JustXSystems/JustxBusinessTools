@@ -227,6 +227,7 @@ export type ImsQuoteSettings = {
   salesEmail: string;
   managerEmail: string;
   defaultShowGstColumns: boolean;
+  defaultShowDiscountColumns: boolean;
   defaultGstNote: string;
   defaultBuybackLabel: string;
   termsByEngagement: Record<string, string>;

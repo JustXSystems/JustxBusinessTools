@@ -257,6 +257,14 @@ export function QuotationSettingsCard({ draft, set, errors, readOnly }: TabProps
         onChange={(v) => patch({ defaultShowGstColumns: v })}
       />
 
+      <ToggleRow
+        label="Show Discount on live preview and PDF by default"
+        desc="New quotations start with Disc % and document Discount visible on the live preview and PDF. Can still be toggled per quotation."
+        checked={qs.defaultShowDiscountColumns}
+        disabled={readOnly}
+        onChange={(v) => patch({ defaultShowDiscountColumns: v })}
+      />
+
       <div style={{ marginTop: 14, display: "grid", gap: 10 }}>
         <div className="ims-between" style={{ flexWrap: "wrap", gap: 8 }}>
           <div>

@@ -106,6 +106,7 @@ type QuoteRow = {
 
 type DisplayJson = {
   showGstColumns?: boolean;
+  showDiscountColumns?: boolean;
   gstNote?: string;
   buybackLabel?: string;
   engagementCustomLabel?: string;
@@ -170,6 +171,7 @@ function mapQuoteRow(r: QuoteRow) {
     extraCharge,
     gstOverride,
     showGstColumns: display.showGstColumns,
+    showDiscountColumns: display.showDiscountColumns !== false,
     gstNote: display.gstNote,
     buybackLabel: display.buybackLabel,
     documentDiscount: display.documentDiscount,
@@ -842,6 +844,7 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
           gstJson: JSON.stringify(gstOverride),
           displayJson: JSON.stringify({
             showGstColumns: typeof d.showGstColumns === "boolean" ? d.showGstColumns : true,
+            showDiscountColumns: typeof d.showDiscountColumns === "boolean" ? d.showDiscountColumns : true,
             gstNote: typeof d.gstNote === "string" ? d.gstNote : undefined,
             buybackLabel: typeof d.buybackLabel === "string" ? d.buybackLabel : undefined,
             engagementCustomLabel: clip(d.engagementCustomLabel, 120) ?? undefined,
@@ -1064,6 +1067,10 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
         );
       const display: DisplayJson = {
         showGstColumns: typeof body.showGstColumns === "boolean" ? body.showGstColumns : settings.quoteSettings.defaultShowGstColumns,
+        showDiscountColumns:
+          typeof body.showDiscountColumns === "boolean"
+            ? body.showDiscountColumns
+            : settings.quoteSettings.defaultShowDiscountColumns,
         gstNote: typeof body.gstNote === "string" ? body.gstNote : undefined,
         buybackLabel: typeof body.buybackLabel === "string" ? body.buybackLabel : undefined,
         engagementCustomLabel,

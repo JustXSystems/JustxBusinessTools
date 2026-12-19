@@ -36,6 +36,7 @@ import {
   renderPageBreakMarkers,
   sanitizeNumStr,
   sanitizeSignedNumStr,
+  showDiscountColumnsOf,
   showGstColumnsOf,
   snapshotOf,
   templateItems,
@@ -1817,6 +1818,15 @@ export function QuotationGeneratorV1() {
                   onChange={(e) => patch((q) => ({ ...q, showGstColumns: e.target.checked }))}
                 />
                 <span>Show GST on Live preview &amp; PDF</span>
+              </label>
+
+              <label className="field" style={{ marginTop: 8, display: "flex", alignItems: "center", gap: 8 }}>
+                <input
+                  type="checkbox"
+                  checked={showDiscountColumnsOf(current)}
+                  onChange={(e) => patch((q) => ({ ...q, showDiscountColumns: e.target.checked }))}
+                />
+                <span>Show Discount on Live preview &amp; PDF</span>
               </label>
 
               <div className="qgv1-grid3" style={{ marginTop: 14 }}>

@@ -10,6 +10,7 @@ import {
   newQuotationDraft,
   normalizeQuotation,
   quoteTermsForOptions,
+  showDiscountColumnsOf,
   showGstColumnsOf,
   typeLabel,
 } from "@/lib/quotation-v1";
@@ -86,6 +87,24 @@ describe("showGstColumns", () => {
 
   it("honours an explicit hide", () => {
     expect(showGstColumnsOf({ showGstColumns: false })).toBe(false);
+  });
+});
+
+describe("showDiscountColumns", () => {
+  it("seeds drafts with Discount visible", () => {
+    expect(newQuotationDraft().showDiscountColumns).toBe(true);
+    expect(showDiscountColumnsOf(newQuotationDraft())).toBe(true);
+  });
+
+  it("keeps Discount visible for legacy quotes without the field", () => {
+    const q = newQuotationDraft();
+    delete q.showDiscountColumns;
+    expect(showDiscountColumnsOf(q)).toBe(true);
+    expect(normalizeQuotation(q).showDiscountColumns).toBe(true);
+  });
+
+  it("honours an explicit hide", () => {
+    expect(showDiscountColumnsOf({ showDiscountColumns: false })).toBe(false);
   });
 });
 

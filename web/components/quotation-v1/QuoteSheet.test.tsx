@@ -54,3 +54,32 @@ describe("QuoteSheet GST visibility", () => {
     expect(text).toContain("GSTIN");
   });
 });
+
+function discountedQuote(showDiscountColumns: boolean) {
+  const q = sampleQuote(true);
+  q.items = [{ id: "1", desc: "UPS 1kVA", qty: 1, rate: 1000, gst: 18, discount: 10 }];
+  q.documentDiscount = { mode: "percent", value: 10 };
+  q.showDiscountColumns = showDiscountColumns;
+  return q;
+}
+
+describe("QuoteSheet Discount visibility", () => {
+  it("prints Disc % and the document Discount row when Discount is shown", () => {
+    render(<QuoteSheet quote={discountedQuote(true)} company={company} />);
+    expect(screen.getByText("Disc %")).toBeTruthy();
+    expect(screen.getAllByText("10%").length).toBeGreaterThan(0);
+    expect(screen.getByText(/Discount \(10%\)/)).toBeTruthy();
+    expect(screen.getAllByText("₹1,000.00").length).toBeGreaterThan(0);
+  });
+
+  it("hides Disc % and the document Discount row when Discount is off", () => {
+    const { container } = render(<QuoteSheet quote={discountedQuote(false)} company={company} />);
+    const text = container.textContent ?? "";
+    expect(text).not.toMatch(/Disc %/);
+    expect(text).not.toMatch(/Discount \(10%\)/);
+    expect(screen.queryByText("Discount")).toBeNull();
+    expect(text).toContain("₹900.00");
+    expect(text).toContain("₹910.00");
+    expect(text).not.toContain("₹1,000.00");
+  });
+});

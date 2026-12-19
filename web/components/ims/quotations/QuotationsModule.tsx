@@ -53,6 +53,7 @@ function freshDraftFor(
   draft.preparedBy = preparedBy;
   draft.preparedByEmail = actor.email ?? "";
   draft.showGstColumns = qs.defaultShowGstColumns;
+  draft.showDiscountColumns = qs.defaultShowDiscountColumns;
   if (qs.defaultGstNote) draft.gstNote = qs.defaultGstNote;
   if (qs.defaultBuybackLabel) draft.buybackLabel = qs.defaultBuybackLabel;
   if (qs.defaultValidityDays > 0 && draft.date) {
