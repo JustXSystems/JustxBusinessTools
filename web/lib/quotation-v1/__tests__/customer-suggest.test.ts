@@ -126,6 +126,7 @@ describe("quotation-v1 customer suggest", () => {
     expect(customerFromSuggestion(s)).toEqual({
       name: "Site Owner",
       company: "Acme",
+      code: "",
       address: "12 Road",
       city: "Hubli",
       state: "Karnataka",
