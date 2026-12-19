@@ -9,11 +9,12 @@ import { HomeToolPicker } from "@/components/profile/HomeToolPicker";
 import type { ToolDefinition } from "@/config/tools.config";
 
 let mockConfig: { catalog?: Array<{ id: string; available: boolean }> } | null = null;
+let mockSubscription: { catalog?: unknown[] } | null = null;
 vi.mock("@/components/config/ConfigProvider", () => ({
   useOptionalPlatformConfig: () => ({ config: mockConfig }),
 }));
 vi.mock("@/components/subscription/SubscriptionProvider", () => ({
-  useOptionalSubscriptionContext: () => null,
+  useOptionalSubscriptionContext: () => ({ subscription: mockSubscription }),
 }));
 vi.mock("@/lib/deployment-mode", () => ({
   isOnPremDeployment: () => false,
@@ -26,6 +27,7 @@ vi.mock("next/link", () => ({
 afterEach(() => {
   cleanup();
   mockConfig = null;
+  mockSubscription = null;
 });
 
 const LICENSED = new Set(["invoice", "gstcalc"]);
@@ -132,6 +134,33 @@ describe("HomeToolPicker opt-in tools (IMS / BOS)", () => {
     mockConfig = { catalog: [] };
     render(<Harness licensed={(id) => id === "imsdealer" || id === "invoice"} />);
     expect(screen.queryByRole("button", { name: /Inventory Management System|IMS/i })).toBeNull();
+  });
+
+  it("keeps per-tool SaaS and On-Premise chips for available licences", () => {
+    mockConfig = { catalog: [{ id: "imsdealer", available: true }] };
+    mockSubscription = {
+      catalog: [
+        {
+          toolId: "invoice",
+          editions: { saas: { held: true, until: null }, onprem: { held: false, until: null } },
+        },
+        {
+          toolId: "imsdealer",
+          editions: { saas: { held: true, until: null }, onprem: { held: true, until: null } },
+        },
+      ],
+    };
+    render(<Harness licensed={(id) => id === "invoice" || id === "imsdealer"} />);
+
+    const invoice = screen.getByRole("button", { name: /invoice/i });
+    expect(invoice.querySelector(".plane-own-chip.is-on")?.textContent).toMatch(/SaaS/);
+    expect(invoice.querySelectorAll(".plane-own-chip")).toHaveLength(2);
+    expect(invoice.querySelectorAll(".plane-own-chip.is-on")).toHaveLength(1);
+
+    const ims = screen.getByRole("button", { name: /Inventory Management System|IMS/i });
+    expect(ims.querySelectorAll(".plane-own-chip.is-on")).toHaveLength(2);
+    expect(ims.textContent).toMatch(/SaaS/);
+    expect(ims.textContent).toMatch(/On-Prem/);
   });
 
   it("hides licensed tools when Placement is Hidden (admin settings are final)", () => {

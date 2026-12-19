@@ -6,8 +6,8 @@ import { useSearchParams } from "next/navigation";
 import { HomeToolPicker } from "@/components/profile/HomeToolPicker";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { usePlatformConfig } from "@/components/config/ConfigProvider";
-import { ErpEditionsPanel } from "@/components/profile/ErpEditionsPanel";
-import { canEditBusinessProfile, canManageBilling, canManageBusinessTeam } from "@/lib/auth-access";
+import { MyToolsOnPremActions } from "@/components/profile/MyToolsOnPremActions";
+import { canEditBusinessProfile, canManageBusinessTeam } from "@/lib/auth-access";
 import { parseProfileTab, type ProfileTabId } from "@/lib/profile-tabs";
 import {
   EMPTY_PROFILE,
@@ -1062,12 +1062,15 @@ function ProfilePageInner() {
 
           {activeTab === "tools" ? (
       <div className="panel">
-        <h3 className="panel-title">My Tools on Home</h3>
+        <div className="profile-tools-head">
+          <h3 className="panel-title">My Tools on Home</h3>
+          {hasBusinessGstin ? <MyToolsOnPremActions /> : null}
+        </div>
         <p className="section-note">
           Every tool this organization is licensed for is listed here — including ERP suites and modules.
           Only your selections appear on Home / Launchpad after login (free tools too: add them in the Tool
-          Market; no payment needed). Click a tool to select it; double-click to open it. The Tool Market
-          always shows the full catalog
+          Market; no payment needed). Click a tool to select it; double-click to open it. SaaS and On-Premise
+          chips on each tool show which licences you hold. The Tool Market always shows the full catalog
           {hasBusinessGstin
             ? ". Justxsystems admins assign commercial licenses in Admin → Access Fabric."
             : "."}
@@ -1084,7 +1087,6 @@ function ProfilePageInner() {
           }}
           disabled={!canEdit}
         />
-        {hasBusinessGstin ? <ErpEditionsPanel canManage={canManageBilling(user)} /> : null}
       </div>
           ) : null}
 
