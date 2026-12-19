@@ -74,7 +74,7 @@ import { hasValidGstin } from "@/lib/personal-account";
 type ProfileTab = ProfileTabId;
 
 const BUSINESS_PROFILE_TABS: Array<{ id: ProfileTab; label: string; hint: string }> = [
-  { id: "company", label: "Company", hint: "Identity, address, quote footer" },
+  { id: "company", label: "Company", hint: "Identity, fonts, address, quote footer" },
   { id: "brand", label: "Brand & UI", hint: "Theme, clock, alerts" },
   { id: "send", label: "Send Via", hint: "WhatsApp, email & follow-ups" },
   { id: "delivery", label: "Delivery", hint: "Downloads & file webhooks" },
@@ -99,7 +99,7 @@ const TEAM_TAB: { id: ProfileTab; label: string; hint: string } = {
 /** Tabs with more than one section render them collapsed by default. */
 const TAB_SECTIONS: Record<ProfileTab, string[]> = {
   personal: ["personal"],
-  company: ["identity", "address", "footer"],
+  company: ["identity", "fonts", "address", "footer"],
   brand: ["theme", "clock", "flash", "pageWidth", "navLauncher", "homeHeroCard"],
   send: ["sendDefaults", "followUp"],
   delivery: ["delivery"],
@@ -140,7 +140,7 @@ function ProfilePageInner() {
   const [error, setError] = useState("");
   const [webhookSecretDraft, setWebhookSecretDraft] = useState("");
   const [activeTab, setActiveTab] = useState<ProfileTab>(() => parseProfileTab(searchParams.get("tab")) ?? "company");
-  const [openSections, setOpenSections] = useState<Record<string, boolean>>({});
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>({ fonts: true });
 
   const branchGstin = user?.branches?.find((b) => b.id === user.businessProfileId)?.gstin;
   const hasBusinessGstin = hasValidGstin(profile.gstin) || hasValidGstin(branchGstin);
@@ -731,64 +731,71 @@ function ProfilePageInner() {
                 it.
               </p>
             </div>
-            <div className="field-row2" style={{ marginTop: 16 }}>
-              <label className="field" htmlFor="documentFontFamily">
-                <span className="label">Document font family</span>
-                <select
-                  id="documentFontFamily"
-                  value={profile.documentFontFamily || ""}
-                  disabled={!canEdit}
-                  onChange={(e) => setProfile({ ...profile, documentFontFamily: e.target.value })}
-                >
-                  <option value="">Default (system)</option>
-                  <option value="Segoe UI">Segoe UI</option>
-                  <option value="Calibri">Calibri</option>
-                  <option value="Georgia">Georgia</option>
-                  <option value="Garamond">Garamond</option>
-                  <option value="Trebuchet MS">Trebuchet MS</option>
-                  <option value="Arial">Arial</option>
-                </select>
-              </label>
-              <label className="field" htmlFor="documentFontSize">
-                <span className="label">Font size (px)</span>
-                <select
-                  id="documentFontSize"
-                  value={String(profile.documentFontSize || 12)}
-                  disabled={!canEdit}
-                  onChange={(e) =>
-                    setProfile({ ...profile, documentFontSize: Number(e.target.value) || 12 })
-                  }
-                >
-                  {[10, 11, 12, 13, 14].map((n) => (
-                    <option key={n} value={n}>
-                      {n}px
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="field" htmlFor="documentFontWeight">
-                <span className="label">Font weight</span>
-                <select
-                  id="documentFontWeight"
-                  value={String(profile.documentFontWeight || 400)}
-                  disabled={!canEdit}
-                  onChange={(e) =>
-                    setProfile({ ...profile, documentFontWeight: Number(e.target.value) || 400 })
-                  }
-                >
-                  <option value={400}>Regular (400)</option>
-                  <option value={500}>Medium (500)</option>
-                  <option value={600}>Semibold (600)</option>
-                  <option value={700}>Bold (700)</option>
-                </select>
-              </label>
-            </div>
-            <p className="section-note">
-              Font choices apply to Quotation live preview and exported PDFs (SaaS Profile and On-Prem
-              company letterhead).
-            </p>
           </div>
         </div>
+      </CollapsibleSection>
+
+      <CollapsibleSection
+        {...sectionProps("fonts")}
+        title="Font settings"
+        hint="Family, size & weight for quotation preview and PDF"
+      >
+        <div className="field-row2">
+          <label className="field" htmlFor="documentFontFamily">
+            <span className="label">Document font family</span>
+            <select
+              id="documentFontFamily"
+              value={profile.documentFontFamily || ""}
+              disabled={!canEdit}
+              onChange={(e) => setProfile({ ...profile, documentFontFamily: e.target.value })}
+            >
+              <option value="">Default (system)</option>
+              <option value="Segoe UI">Segoe UI</option>
+              <option value="Calibri">Calibri</option>
+              <option value="Georgia">Georgia</option>
+              <option value="Garamond">Garamond</option>
+              <option value="Trebuchet MS">Trebuchet MS</option>
+              <option value="Arial">Arial</option>
+            </select>
+          </label>
+          <label className="field" htmlFor="documentFontSize">
+            <span className="label">Font size (px)</span>
+            <select
+              id="documentFontSize"
+              value={String(profile.documentFontSize || 12)}
+              disabled={!canEdit}
+              onChange={(e) =>
+                setProfile({ ...profile, documentFontSize: Number(e.target.value) || 12 })
+              }
+            >
+              {[10, 11, 12, 13, 14].map((n) => (
+                <option key={n} value={n}>
+                  {n}px
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field" htmlFor="documentFontWeight">
+            <span className="label">Font weight</span>
+            <select
+              id="documentFontWeight"
+              value={String(profile.documentFontWeight || 400)}
+              disabled={!canEdit}
+              onChange={(e) =>
+                setProfile({ ...profile, documentFontWeight: Number(e.target.value) || 400 })
+              }
+            >
+              <option value={400}>Regular (400)</option>
+              <option value={500}>Medium (500)</option>
+              <option value={600}>Semibold (600)</option>
+              <option value={700}>Bold (700)</option>
+            </select>
+          </label>
+        </div>
+        <p className="section-note">
+          Font choices apply to Quotation live preview and exported PDFs (SaaS Profile and On-Prem
+          company letterhead).
+        </p>
       </CollapsibleSection>
 
       <CollapsibleSection
