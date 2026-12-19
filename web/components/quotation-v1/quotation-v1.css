@@ -1874,7 +1874,7 @@ html[data-scheme="dark"] .qgv1-cat {
 .qgv1-qs-bank-details {
   margin: 14px 0 8px;
   padding: 10px 12px;
-  background: color-mix(in srgb, var(--q-pastel-wash) 35%, #ffffff);
+  background: #e8f4f1;
   border: 1px solid var(--q-line);
   border-radius: 6px;
   font-size: 11px;
@@ -2034,13 +2034,13 @@ html[data-scheme="dark"] .qgv1-cat {
   gap: 14px;
   margin: 14px 0 16px;
   padding: 12px;
-  background: color-mix(in srgb, var(--bos-pastel-blue, #c8d3dc) 22%, #ffffff);
+  background: #eef2f5;
   border: 1px solid var(--q-line);
   border-radius: 8px;
 }
 
 .qgv1-qs-party {
-  background: color-mix(in srgb, var(--bos-pastel-mint, #c6e6e0) 18%, var(--q-paper, #fff));
+  background: #f3faf8;
   border: 1px solid var(--q-line);
   border-radius: 8px;
   padding: 12px 14px;
@@ -2760,15 +2760,17 @@ html[data-scheme="light"] .qgv1-root select option {
   justify-content: flex-end;
 }
 
-/* Offscreen host so Saved-tab PDF download can capture QuoteSheet. */
+/* Offscreen host so Saved-tab PDF download can capture QuoteSheet.
+   Keep opacity at 1 — html2canvas skips fully transparent trees and produced blank PDFs. */
 .qgv1-pdf-host {
   position: fixed;
   left: -12000px;
   top: 0;
   width: 794px;
   pointer-events: none;
-  opacity: 0;
+  opacity: 1;
   z-index: -1;
+  background: #ffffff;
 }
 
 /* ---------- Other tabs (Saved, Alerts, History, Company Profile) ---------- */

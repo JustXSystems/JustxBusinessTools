@@ -11,6 +11,13 @@ import {
 } from "@/lib/quotation-v1";
 
 describe("quotation-v1 computeTotals", () => {
+  it("does not throw when a legacy quote is missing items or customer", () => {
+    const q = newQuotationDraft("solar", "epc");
+    const legacy = { ...q, items: undefined, customer: undefined, extraCharge: undefined } as unknown as typeof q;
+    const t = computeTotals(legacy, { ...DEFAULT_COMPANY, state: "Karnataka" });
+    expect(t.grand).toBe(0);
+  });
+
   it("splits CGST/SGST for intra-state and folds extra charge into subtotal", () => {
     const q = newQuotationDraft("solar", "epc");
     q.customer.state = "Karnataka";

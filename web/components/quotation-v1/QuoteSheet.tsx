@@ -7,6 +7,7 @@ import {
   fmtDate,
   gstNoteOf,
   money,
+  normalizeQuotation,
   numToWordsIndian,
   showGstColumnsOf,
   typeLabel,
@@ -26,7 +27,8 @@ type Props = {
   customFieldDefs?: ReadonlyArray<CustomFieldDef>;
 };
 
-export function QuoteSheet({ quote: q, company: c, showBreakMarkers, customFieldDefs }: Props) {
+export function QuoteSheet({ quote: raw, company: c, showBreakMarkers, customFieldDefs }: Props) {
+  const q = normalizeQuotation(raw);
   const t = computeTotals(q, c);
   const showGstCols = showGstColumnsOf(q);
   const letterhead = resolveLetterheadLogo({

@@ -424,7 +424,15 @@ export function QuotationGeneratorV1() {
     }
     setHistory(h.history ?? []);
     setNotifications(n.notifications ?? []);
-    setList((q.quotations ?? []).map((row) => normalizeQuotation(row)));
+    setList(
+      (q.quotations ?? []).flatMap((row) => {
+        try {
+          return [normalizeQuotation(row)];
+        } catch {
+          return [];
+        }
+      }),
+    );
   }, []);
 
   useLiveRefresh(async () => {
@@ -566,9 +574,20 @@ export function QuotationGeneratorV1() {
     q: QuotationV1,
     opts?: { requireClean?: boolean },
   ): Promise<{ filename: string; pdfBase64: string } | null> {
-    if (!validateSaved(q, opts)) return null;
-    await new Promise((r) => setTimeout(r, 40));
-    const node = document.getElementById("quote-sheet");
+    if (!q.quoteNo) {
+      flash("Please Save this quotation first.", "err");
+      return null;
+    }
+    if (opts?.requireClean && snapshotOf(q) !== lastSaved) {
+      flash("Please Save this quotation first — pending edits must be saved.", "err");
+      return null;
+    }
+    let node: HTMLElement | null = null;
+    for (let i = 0; i < 25; i++) {
+      node = document.getElementById("quote-sheet");
+      if (node && node.offsetWidth >= 200 && node.scrollHeight >= 40) break;
+      await new Promise((r) => window.setTimeout(r, 40));
+    }
     if (!node) throw new Error("Preview not ready");
     const fit = node.closest(".paper-fit, .qgv1-preview-fit");
     fit?.classList.add("is-exporting");
@@ -603,7 +622,7 @@ export function QuotationGeneratorV1() {
         });
         await new Promise<void>((resolve) => {
           requestAnimationFrame(() => {
-            window.setTimeout(() => resolve(), 60);
+            window.setTimeout(() => resolve(), 80);
           });
         });
       }

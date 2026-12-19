@@ -413,7 +413,7 @@ export async function buildQuotationPdf(
   if (!node) throw new Error("Preview not ready");
 
   // A scaled preview must be captured at its true width.
-  const fit = node.closest(".paper-fit");
+  const fit = node.closest(".paper-fit, .qgv1-preview-fit");
   if (fit && !fit.classList.contains("is-exporting")) {
     fit.classList.add("is-exporting");
     try {
@@ -479,7 +479,16 @@ export async function buildQuotationPdf(
       cloned.style.color = "#1b1f27";
       cloned.style.transform = "none";
       cloned.style.zoom = "1";
+      cloned.style.opacity = "1";
+      cloned.style.visibility = "visible";
       cloned.setAttribute("data-scheme", "light");
+      const host = cloned.closest(".qgv1-pdf-host") as HTMLElement | null;
+      if (host) {
+        host.style.opacity = "1";
+        host.style.visibility = "visible";
+        host.style.left = "0";
+        host.style.top = "0";
+      }
     },
   });
 

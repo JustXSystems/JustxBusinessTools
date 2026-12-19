@@ -63,29 +63,57 @@ export function showGstColumnsOf(q: Pick<QuotationV1, "showGstColumns">): boolea
 
 const DEFAULT_DOCUMENT_DISCOUNT = { mode: "percent" as const, value: 0 };
 
+const DEFAULT_EXTRA_CHARGE = { label: "Transport / Miscellaneous", amount: 0, gst: 0 };
+const DEFAULT_GST_OVERRIDE = { mode: "auto" as const, cgst: null, sgst: null, igst: null };
+
 /** Backfill fields added after v1 (city, country, followUpDate, gstNote, showGstColumns, engagementCustomLabel) on older saved docs. */
 export function normalizeQuotation(q: QuotationV1): QuotationV1 {
-  const discMode = q.documentDiscount?.mode === "fixed" ? "fixed" : "percent";
+  const src = (q && typeof q === "object" ? q : {}) as QuotationV1;
+  const discMode = src.documentDiscount?.mode === "fixed" ? "fixed" : "percent";
+  const items = Array.isArray(src.items) ? src.items : [];
+  const extra =
+    src.extraCharge && typeof src.extraCharge === "object"
+      ? {
+          label: String(src.extraCharge.label ?? DEFAULT_EXTRA_CHARGE.label),
+          amount: src.extraCharge.amount ?? 0,
+          gst: src.extraCharge.gst ?? 0,
+        }
+      : { ...DEFAULT_EXTRA_CHARGE };
+  const gstOverride =
+    src.gstOverride && typeof src.gstOverride === "object"
+      ? {
+          mode: src.gstOverride.mode === "manual" ? ("manual" as const) : ("auto" as const),
+          cgst: src.gstOverride.cgst ?? null,
+          sgst: src.gstOverride.sgst ?? null,
+          igst: src.gstOverride.igst ?? null,
+        }
+      : { ...DEFAULT_GST_OVERRIDE };
+  const typeLabelRaw = src.typeDisplayLabel;
   return {
-    ...q,
-    followUpDate: q.followUpDate ?? "",
-    gstNote: q.gstNote ?? DEFAULT_GST_NOTE,
-    showGstColumns: q.showGstColumns !== false,
+    ...src,
+    followUpDate: src.followUpDate ?? "",
+    gstNote: src.gstNote ?? DEFAULT_GST_NOTE,
+    showGstColumns: src.showGstColumns !== false,
     documentDiscount: {
       mode: discMode,
-      value: q.documentDiscount?.value ?? DEFAULT_DOCUMENT_DISCOUNT.value,
+      value: src.documentDiscount?.value ?? DEFAULT_DOCUMENT_DISCOUNT.value,
     },
-    roundOffMode: q.roundOffMode === "off" || q.roundOffMode === "manual" ? q.roundOffMode : "nearest",
-    roundOffManual: q.roundOffManual ?? 0,
-    engagementCustomLabel: q.engagementCustomLabel ?? "",
-    typeDisplayLabel: q.typeDisplayLabel?.trim() || undefined,
+    roundOffMode: src.roundOffMode === "off" || src.roundOffMode === "manual" ? src.roundOffMode : "nearest",
+    roundOffManual: src.roundOffManual ?? 0,
+    engagementCustomLabel: src.engagementCustomLabel ?? "",
+    typeDisplayLabel: typeof typeLabelRaw === "string" ? typeLabelRaw.trim() || undefined : undefined,
+    notes: typeof src.notes === "string" ? src.notes : "",
+    items,
+    extraCharge: extra,
+    gstOverride,
+    history: Array.isArray(src.history) ? src.history : [],
     customer: {
       ...blankCustomer(),
-      ...(q.customer ?? {}),
-      code: q.customer?.code ?? "",
-      city: q.customer?.city ?? "",
-      country: normalizeCountryName(q.customer?.country ?? DEFAULT_COUNTRY),
-      state: q.customer?.state ?? DEFAULT_STATE,
+      ...(src.customer && typeof src.customer === "object" ? src.customer : {}),
+      code: src.customer?.code ?? "",
+      city: src.customer?.city ?? "",
+      country: normalizeCountryName(src.customer?.country ?? DEFAULT_COUNTRY),
+      state: src.customer?.state ?? DEFAULT_STATE,
     },
   };
 }
@@ -162,8 +190,8 @@ export function getMissingRequiredFields(q: QuotationV1): string[] {
     missing.push('"For" details (Other)');
   }
   if (!q.preparedBy?.trim()) missing.push("Prepared By");
-  if (!q.customer.name?.trim()) missing.push("Customer Name");
-  if (!q.customer.phone?.trim()) missing.push("Customer Phone");
+  if (!q.customer?.name?.trim()) missing.push("Customer Name");
+  if (!q.customer?.phone?.trim()) missing.push("Customer Phone");
   return missing;
 }
 

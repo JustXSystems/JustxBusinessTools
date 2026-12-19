@@ -36,8 +36,9 @@ export function resolveRoundOffMode(q: Pick<QuotationV1, "roundOffMode">): Round
 }
 
 export function computeTotals(q: QuotationV1, company: CompanyProfileV1): QuoteTotals {
+  const customerState = q.customer?.state;
   const interState = Boolean(
-    q.customer.state && company.state && q.customer.state !== company.state,
+    customerState && company?.state && customerState !== company.state,
   );
   let subtotal = 0;
   let oldBuybackLess = 0;
@@ -46,7 +47,7 @@ export function computeTotals(q: QuotationV1, company: CompanyProfileV1): QuoteT
   let itemsTaxable = 0;
   const gstBuckets: Record<number, number> = {};
 
-  for (const it of q.items) {
+  for (const it of Array.isArray(q.items) ? q.items : []) {
     const gross = (Number(it.qty) || 0) * (Number(it.rate) || 0);
     if (gross < 0) {
       oldBuybackLess += gross;

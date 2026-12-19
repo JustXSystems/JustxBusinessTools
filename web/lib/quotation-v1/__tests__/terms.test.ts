@@ -48,6 +48,24 @@ describe("gstNote", () => {
     expect(normalizeQuotation(q).gstNote).toBe(DEFAULT_GST_NOTE);
   });
 
+  it("fills missing items, extraCharge, notes and customer on legacy saved quotes", () => {
+    const q = newQuotationDraft();
+    const legacy = {
+      ...q,
+      items: undefined,
+      extraCharge: undefined,
+      notes: undefined,
+      customer: undefined,
+      gstOverride: undefined,
+    } as unknown as typeof q;
+    const full = normalizeQuotation(legacy);
+    expect(full.items).toEqual([]);
+    expect(full.extraCharge.amount).toBe(0);
+    expect(full.notes).toBe("");
+    expect(full.customer.name).toBe("");
+    expect(full.gstOverride.mode).toBe("auto");
+  });
+
   it("allows clearing the note so the sheet can hide it", () => {
     expect(gstNoteOf({ gstNote: "" })).toBe("");
   });
