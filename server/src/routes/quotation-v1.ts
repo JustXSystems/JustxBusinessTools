@@ -670,7 +670,7 @@ router.get("/:id", async (req, res) => {
   res.json({ quotation: mapRow(row as Record<string, unknown>) });
 });
 
-async function nextQuoteNo(q: QuoteBody, prefix: string): Promise<string> {
+async function nextQuoteNo(q: QuoteBody, prefix: string, companyCfg?: Record<string, unknown>): Promise<string> {
   const category = String(q.category ?? "other");
   const engagement = String(q.engagement ?? "misc");
   const now = new Date();
@@ -684,7 +684,24 @@ async function nextQuoteNo(q: QuoteBody, prefix: string): Promise<string> {
   const catCode = String(q._catCode ?? category.slice(0, 3).toUpperCase()).slice(0, 6);
   const engCode = String(q._engCode ?? engagement.slice(0, 3).toUpperCase()).slice(0, 6);
   const p = (prefix || "QT").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6) || "QT";
-  return `${p}-${catCode}/${engCode}-${yyyy}/${mm}-${seq}`;
+  const includeClient = companyCfg?.includeClientInQuoteNo === true;
+  let mid = `${catCode}/${engCode}`;
+  if (includeClient) {
+    const cust = (q.customer && typeof q.customer === "object" ? q.customer : {}) as Record<string, unknown>;
+    const source = companyCfg?.clientQuoteNoSource === "name" ? "name" : "code";
+    const raw =
+      source === "code"
+        ? String(cust.gstin ?? cust.company ?? cust.name ?? "")
+            .trim()
+        : String(cust.name ?? cust.company ?? cust.gstin ?? "").trim();
+    const seg =
+      raw
+        .toUpperCase()
+        .replace(/[^A-Z0-9]+/g, "")
+        .slice(0, 8) || "CLIENT";
+    mid = `${seg}-${catCode}/${engCode}`;
+  }
+  return `${p}-${mid}-${yyyy}/${mm}-${seq}`;
 }
 
 router.post("/", async (req, res) => {
@@ -693,7 +710,7 @@ router.post("/", async (req, res) => {
   let quoteNo = body.quoteNo ? String(body.quoteNo) : "";
   const isNew = !quoteNo;
   if (isNew) {
-    quoteNo = await nextQuoteNo(body, company.quotePrefix ?? "QT");
+    quoteNo = await nextQuoteNo(body, company.quotePrefix ?? "QT", company as Record<string, unknown>);
   }
 
   const id = String(body.id ?? newDocumentId(TOOL_ID));

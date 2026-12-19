@@ -14,6 +14,7 @@ import { enqueueOpenDocChange, quotationOpenDocPayload } from "../lib/hybrid-syn
 import { milestonesFromJson, normalizeBillingMilestones } from "./quote-logic.js";
 import {
   computeQuoteTotals,
+  clientQuoteNoSegment,
   formatV1QuoteNo,
   normalizeImsQuoteSettings,
   normalizeQuoteCategory,
@@ -110,6 +111,9 @@ type DisplayJson = {
   engagementCustomLabel?: string;
   /** Frozen "Category — For" display line (user-defined taxonomy labels). */
   typeDisplayLabel?: string;
+  documentDiscount?: { mode: "percent" | "fixed"; value: number | string };
+  roundOffMode?: "off" | "nearest" | "manual";
+  roundOffManual?: number | string;
 };
 
 const clip = (v: unknown, max: number): string | null => {
@@ -165,6 +169,9 @@ function mapQuoteRow(r: QuoteRow) {
     showGstColumns: display.showGstColumns,
     gstNote: display.gstNote,
     buybackLabel: display.buybackLabel,
+    documentDiscount: display.documentDiscount,
+    roundOffMode: display.roundOffMode,
+    roundOffManual: display.roundOffManual,
     notes: r.notes ?? "",
     billingMilestones: milestonesFromJson(r.billing_milestones_json),
     customFields: customFieldsFromJson(r.custom_fields_json),
@@ -257,8 +264,19 @@ export async function loadQuotationConfig(deps: ImsDeps, tenantId: number, setti
     website: qs.website || String(legacyCompany.website ?? ""),
     quotePrefix,
     place: qs.place || String(legacyCompany.place ?? "Bengaluru"),
+    includeClientInQuoteNo: qs.includeClientInQuoteNo === true,
+    clientQuoteNoSource: qs.clientQuoteNoSource === "name" ? "name" : "code",
     documentAccentColor: hostProfile?.documentAccentColor ?? brand?.accent ?? "#2563eb",
     documentTextTone: hostProfile?.documentTextTone ?? "dark",
+    documentFontFamily: qs.documentFontFamily || hostProfile?.documentFontFamily || "",
+    documentFontSize: qs.documentFontSize || hostProfile?.documentFontSize || 12,
+    documentFontWeight: qs.documentFontWeight || hostProfile?.documentFontWeight || 400,
+    bankName: hostProfile?.bankName ?? settings.bankName ?? "",
+    bankBranch: hostProfile?.bankBranch ?? "",
+    bankAccount: hostProfile?.bankAccount ?? settings.bankAccountNo ?? "",
+    bankIfsc: hostProfile?.bankIfsc ?? settings.bankIfsc ?? "",
+    bankUpi: hostProfile?.bankUpi ?? settings.bankUpi ?? "",
+    authorizedSignatureUrl: hostProfile?.authorizedSignatureUrl ?? null,
     documentFooter: hostProfile?.documentFooter ?? null,
   };
 
@@ -279,9 +297,27 @@ export async function allocateQuoteNo(
   category: QuoteCategory,
   engagement: QuoteEngagement,
   quoteDate: string,
+  client?: { code?: string | null; name?: string | null; company?: string | null },
 ): Promise<string> {
   if (settings.quoteSettings.numberingMode === "ims_fy") {
-    return nextDocNo(conn, tenantId, "quotation", settings.quoteSettings.quotePrefix || "QTN", quoteDate, docSeriesCode(settings));
+    const base = await nextDocNo(
+      conn,
+      tenantId,
+      "quotation",
+      settings.quoteSettings.quotePrefix || "QTN",
+      quoteDate,
+      docSeriesCode(settings),
+    );
+    if (!settings.quoteSettings.includeClientInQuoteNo) return base;
+    const source = settings.quoteSettings.clientQuoteNoSource === "name" ? "name" : "code";
+    const raw =
+      source === "code"
+        ? String(client?.code ?? "").trim() || String(client?.name ?? client?.company ?? "").trim()
+        : String(client?.name ?? client?.company ?? client?.code ?? "").trim();
+    const seg = clientQuoteNoSegment(raw);
+    // Insert client segment after the company/prefix head: CODE-PREFIX-CLIENT-YYYY/MM-####
+    const m = base.match(/^(.*?-)(\d{4}\/\d{2}-\d+)$/);
+    return m ? `${m[1]}${seg}-${m[2]}` : `${base}-${seg}`;
   }
   const ym = /^\d{4}-\d{2}/.test(quoteDate) ? quoteDate.slice(0, 7) : todayISO().slice(0, 7);
   const seqKey = `qtn:${category}:${engagement}`;
@@ -327,7 +363,23 @@ export async function allocateQuoteNo(
     );
   }
 
-  return formatV1QuoteNo({ prefix, category, engagement, dateIso: quoteDate, seq: nextNo });
+  let clientSegment: string | null = null;
+  if (settings.quoteSettings.includeClientInQuoteNo) {
+    const source = settings.quoteSettings.clientQuoteNoSource === "name" ? "name" : "code";
+    const raw =
+      source === "code"
+        ? String(client?.code ?? "").trim() || String(client?.name ?? client?.company ?? "").trim()
+        : String(client?.name ?? client?.company ?? client?.code ?? "").trim();
+    clientSegment = raw || "CLIENT";
+  }
+  return formatV1QuoteNo({
+    prefix,
+    category,
+    engagement,
+    dateIso: quoteDate,
+    seq: nextNo,
+    clientSegment,
+  });
 }
 
 async function addAlert(db: Queryable, tenantId: number, quotationId: string | null, message: string) {
@@ -882,10 +934,21 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
     const items = Array.isArray(body.items) ? (body.items as QuoteLineInput[]) : [];
     const extraCharge = (body.extraCharge as QuoteExtraCharge | undefined) ?? { label: "", amount: "", gst: 18 };
     const gstOverride = (body.gstOverride as QuoteGstOverride | undefined) ?? { mode: "auto", cgst: null, sgst: null, igst: null };
+    const documentDiscount =
+      body.documentDiscount && typeof body.documentDiscount === "object"
+        ? (body.documentDiscount as { mode: "percent" | "fixed"; value: number | string })
+        : undefined;
+    const roundOffMode =
+      body.roundOffMode === "off" || body.roundOffMode === "manual" || body.roundOffMode === "nearest"
+        ? body.roundOffMode
+        : undefined;
     const totals = computeQuoteTotals({
       items,
       extraCharge,
       gstOverride,
+      documentDiscount,
+      roundOffMode,
+      roundOffManual: body.roundOffManual as number | string | undefined,
       customerState: String(customer.state ?? ""),
       companyState: company.state,
     });
@@ -967,7 +1030,11 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
       const quoteNo =
         existing?.quote_no ||
         clip(body.quoteNo, 64) ||
-        (await allocateQuoteNo(conn, actor.tenantId, settings, company.quotePrefix, category, engagement, quoteDate));
+        (await allocateQuoteNo(conn, actor.tenantId, settings, company.quotePrefix, category, engagement, quoteDate, {
+          code: clip(customer.gstin, 20) || clip(customer.company, 40) || clip(customer.name, 40),
+          name: clip(customer.name, 120),
+          company: clip(customer.company, 120),
+        }));
 
       const approvalToken = existing?.approval_token || clip(body.approvalToken, 64) || newApprovalToken();
       const nowIso = new Date().toISOString();
@@ -996,6 +1063,12 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
         buybackLabel: typeof body.buybackLabel === "string" ? body.buybackLabel : undefined,
         engagementCustomLabel,
         typeDisplayLabel,
+        documentDiscount,
+        roundOffMode,
+        roundOffManual:
+          body.roundOffManual !== undefined && body.roundOffManual !== null
+            ? (body.roundOffManual as number | string)
+            : undefined,
       };
       const snapshot = body.companySnapshot && typeof body.companySnapshot === "object" ? body.companySnapshot : company;
 

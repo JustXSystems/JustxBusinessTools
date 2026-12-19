@@ -116,6 +116,16 @@ describe("IMS quote-logic (V1 parity)", () => {
         seq: 7,
       }),
     ).toBe("JUS-QT-SOL/INST-2026/11-0007");
+    expect(
+      formatV1QuoteNo({
+        prefix: "QT",
+        category: "solar",
+        engagement: "epc",
+        dateIso: "2026-11-27",
+        seq: 1,
+        clientSegment: "Acme-01",
+      }),
+    ).toBe("QT-ACME01-SOL/INST-2026/11-0001");
   });
 
   it("normalizes IMS quote settings safely", () => {

@@ -46,6 +46,8 @@ const ATOMIC_BLOCK_SELECTOR = [
   ".qgv1-qs-notes",
   ".qgv1-qs-callback",
   ".qgv1-qs-bank",
+  ".qgv1-qs-bank-details",
+  ".qgv1-qs-signature",
   ".qgv1-sun-rule",
   ".qgv1-qs-foot",
 ].join(", ");
@@ -54,9 +56,10 @@ type AtomicBlock = { top: number; bottom: number };
 
 /**
  * JPEG keeps print-sharp look at far smaller size than PNG page rasters.
- * Quality 0.92 is visually identical to the preview for document pages.
+ * Quality 0.95 + scale 3 reduces blur/bleed vs older 0.92 @ scale 2 captures.
  */
-const PDF_PAGE_JPEG_QUALITY = 0.92;
+const PDF_PAGE_JPEG_QUALITY = 0.95;
+const PDF_CAPTURE_SCALE = 3;
 
 export function sanitizePdfFilename(str: string) {
   return String(str || "")
@@ -427,15 +430,26 @@ export async function buildQuotationPdf(
   const textRuns = collectTextRuns(node);
 
   const canvas = await html2canvas(node, {
-    scale: 2,
+    scale: PDF_CAPTURE_SCALE,
     useCORS: true,
     backgroundColor: "#ffffff",
+    logging: false,
+    imageTimeout: 15000,
     ignoreElements: (el) => Boolean(el.classList?.contains("page-break-marker")),
     onclone: (clonedDoc, cloned) => {
       // Soft-BOS light paper island — ignore app dark scheme during rasterize.
       const style = clonedDoc.createElement("style");
       style.textContent = `
-        #quote-sheet, #quote-sheet * { color-scheme: light !important; }
+        #quote-sheet, #quote-sheet * {
+          color-scheme: light !important;
+          -webkit-font-smoothing: antialiased !important;
+          -moz-osx-font-smoothing: grayscale !important;
+          text-rendering: geometricPrecision !important;
+          text-shadow: none !important;
+          box-shadow: none !important;
+          filter: none !important;
+          transform: none !important;
+        }
         #quote-sheet {
           background: #ffffff !important;
           color: #1b1f27 !important;
@@ -463,6 +477,8 @@ export async function buildQuotationPdf(
       cloned.style.colorScheme = "light";
       cloned.style.backgroundColor = "#ffffff";
       cloned.style.color = "#1b1f27";
+      cloned.style.transform = "none";
+      cloned.style.zoom = "1";
       cloned.setAttribute("data-scheme", "light");
     },
   });
@@ -547,7 +563,8 @@ export async function buildQuotationPdf(
     }
 
     const sliceHPt = slice.heightPx / ptToCanvasPx;
-    pdf.addImage(slice.dataUrl, "JPEG", marginX, contentTopY, imgW, sliceHPt, undefined, "MEDIUM");
+    // NONE avoids a second lossy recompress that softens glyphs after JPEG encode.
+    pdf.addImage(slice.dataUrl, "JPEG", marginX, contentTopY, imgW, sliceHPt, undefined, "NONE");
 
     // Invisible selectable text on top — look stays the screenshot (exact preview).
     const sliceTopCss = slice.sy / scaleY;

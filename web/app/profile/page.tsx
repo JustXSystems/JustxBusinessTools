@@ -81,7 +81,7 @@ const BUSINESS_PROFILE_TABS: Array<{ id: ProfileTab; label: string; hint: string
   { id: "tools", label: "My Tools", hint: "Licensed tools on Home" },
   { id: "team", label: "Team", hint: "Roles & profile access" },
   { id: "quotations", label: "Quotations", hint: "Category, For & terms" },
-  { id: "legal", label: "Bank & terms", hint: "Banking & T&C" },
+  { id: "legal", label: "Company docs", hint: "Bank, signature & T&C" },
 ];
 
 /** Individual / no-GSTIN accounts: personal details + home tools only. */
@@ -731,6 +731,62 @@ function ProfilePageInner() {
                 it.
               </p>
             </div>
+            <div className="field-row2" style={{ marginTop: 16 }}>
+              <label className="field" htmlFor="documentFontFamily">
+                <span className="label">Document font family</span>
+                <select
+                  id="documentFontFamily"
+                  value={profile.documentFontFamily || ""}
+                  disabled={!canEdit}
+                  onChange={(e) => setProfile({ ...profile, documentFontFamily: e.target.value })}
+                >
+                  <option value="">Default (system)</option>
+                  <option value="Segoe UI">Segoe UI</option>
+                  <option value="Calibri">Calibri</option>
+                  <option value="Georgia">Georgia</option>
+                  <option value="Garamond">Garamond</option>
+                  <option value="Trebuchet MS">Trebuchet MS</option>
+                  <option value="Arial">Arial</option>
+                </select>
+              </label>
+              <label className="field" htmlFor="documentFontSize">
+                <span className="label">Font size (px)</span>
+                <select
+                  id="documentFontSize"
+                  value={String(profile.documentFontSize || 12)}
+                  disabled={!canEdit}
+                  onChange={(e) =>
+                    setProfile({ ...profile, documentFontSize: Number(e.target.value) || 12 })
+                  }
+                >
+                  {[10, 11, 12, 13, 14].map((n) => (
+                    <option key={n} value={n}>
+                      {n}px
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="field" htmlFor="documentFontWeight">
+                <span className="label">Font weight</span>
+                <select
+                  id="documentFontWeight"
+                  value={String(profile.documentFontWeight || 400)}
+                  disabled={!canEdit}
+                  onChange={(e) =>
+                    setProfile({ ...profile, documentFontWeight: Number(e.target.value) || 400 })
+                  }
+                >
+                  <option value={400}>Regular (400)</option>
+                  <option value={500}>Medium (500)</option>
+                  <option value={600}>Semibold (600)</option>
+                  <option value={700}>Bold (700)</option>
+                </select>
+              </label>
+            </div>
+            <p className="section-note">
+              Font choices apply to Quotation live preview and exported PDFs (SaaS Profile and On-Prem
+              company letterhead).
+            </p>
           </div>
         </div>
       </CollapsibleSection>
@@ -1175,8 +1231,8 @@ function ProfilePageInner() {
             <>
       <CollapsibleSection
         {...sectionProps("bank")}
-        title="Bank details"
-        hint="Bank, branch, account, IFSC & UPI shown on documents"
+        title="Company profile for documents"
+        hint="Bank, branch, account, IFSC, UPI and authorized signature printed on quotations / PDFs"
       >
         <div className="field-row2">
           <label className="field">
@@ -1221,6 +1277,18 @@ function ProfilePageInner() {
             disabled={!canEdit}
             onChange={(e) => setProfile({ ...profile, bankUpi: e.target.value })}
           />
+        </label>
+        <label className="field" style={{ marginTop: 12 }}>
+          <span className="label">Authorized signature image URL</span>
+          <input
+            value={profile.authorizedSignatureUrl ?? ""}
+            disabled={!canEdit}
+            placeholder="https://… or /uploads/…"
+            onChange={(e) =>
+              setProfile({ ...profile, authorizedSignatureUrl: e.target.value.trim() || null })
+            }
+          />
+          <p className="section-note">Printed on quotation PDFs above the sign-off block.</p>
         </label>
       </CollapsibleSection>
 

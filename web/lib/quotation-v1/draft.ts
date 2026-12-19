@@ -60,13 +60,22 @@ export function showGstColumnsOf(q: Pick<QuotationV1, "showGstColumns">): boolea
   return q.showGstColumns !== false;
 }
 
+const DEFAULT_DOCUMENT_DISCOUNT = { mode: "percent" as const, value: 0 };
+
 /** Backfill fields added after v1 (city, country, followUpDate, gstNote, showGstColumns, engagementCustomLabel) on older saved docs. */
 export function normalizeQuotation(q: QuotationV1): QuotationV1 {
+  const discMode = q.documentDiscount?.mode === "fixed" ? "fixed" : "percent";
   return {
     ...q,
     followUpDate: q.followUpDate ?? "",
     gstNote: q.gstNote ?? DEFAULT_GST_NOTE,
     showGstColumns: q.showGstColumns !== false,
+    documentDiscount: {
+      mode: discMode,
+      value: q.documentDiscount?.value ?? DEFAULT_DOCUMENT_DISCOUNT.value,
+    },
+    roundOffMode: q.roundOffMode === "off" || q.roundOffMode === "manual" ? q.roundOffMode : "nearest",
+    roundOffManual: q.roundOffManual ?? 0,
     engagementCustomLabel: q.engagementCustomLabel ?? "",
     typeDisplayLabel: q.typeDisplayLabel?.trim() || undefined,
     customer: {
@@ -132,6 +141,9 @@ export function newQuotationDraft(
     customFields: {},
     gstNote: DEFAULT_GST_NOTE,
     showGstColumns: true,
+    documentDiscount: { ...DEFAULT_DOCUMENT_DISCOUNT },
+    roundOffMode: "nearest",
+    roundOffManual: 0,
     gstOverride: { mode: "manual", cgst: 0, sgst: 0, igst: null },
     createdAt: new Date().toISOString(),
     history: [{ ts: new Date().toISOString(), event: "Draft created" }],
