@@ -5,6 +5,7 @@ import {
   filterDiscover,
   groupMyTools,
   isMyTool,
+  marketCardBlurb,
   marketCardState,
   parseMarketTab,
   sortFeaturedFirst,
@@ -119,5 +120,11 @@ describe("tool market helpers", () => {
     expect(st(CATALOG[0])).toBe("paid_licensed");
     expect(st(sku("r", { licensed: true, canConvertOrRenew: true }))).toBe("paid_renewable");
     expect(st(CATALOG[3], true)).toBe("locked");
+  });
+
+  it("fills a card blurb from the SKU tagline, then the built-in tool description", () => {
+    expect(marketCardBlurb(sku("invoice", { tagline: "Bill faster" }))).toBe("Bill faster");
+    expect(marketCardBlurb(sku("invoice"))).toBe("GST-ready tax invoices");
+    expect(marketCardBlurb(sku("custom-tool", { description: "Custom copy" }))).toBe("Custom copy");
   });
 });

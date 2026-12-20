@@ -1,13 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PlaneOwnershipIndicator } from "@/components/common/PlaneOwnershipIndicator";
 import { ToolIconMark } from "@/components/common/ToolIconMark";
 import { OpenToolButton } from "@/components/market/OpenToolButton";
 import { getToolDefinition } from "@/config/tools.config";
 import { type ErpDeploymentMode } from "@/lib/erp-deployment";
-import type { MarketCardState } from "@/lib/market-helpers";
+import { marketCardBlurb, type MarketCardState } from "@/lib/market-helpers";
 import { describeToolUsage, formatInr, resolveClientSkuPrice } from "@/lib/subscription-store-helpers";
 import {
   hasMissingPlane,
@@ -94,8 +94,14 @@ export function ToolMarketCard({
   const visibleBuy =
     hybridOpt && !showHybrid ? primaryBuy : buyOptions.length ? buyOptions : primaryBuy;
   const [choice, setChoice] = useState<PlaneOptionId>(() => planeChoiceFromMode(erpMode, visibleBuy));
+  const lastErpMode = useRef(erpMode);
   useEffect(() => {
-    setChoice(planeChoiceFromMode(erpMode, visibleBuy));
+    const modeChanged = lastErpMode.current !== erpMode;
+    lastErpMode.current = erpMode;
+    setChoice((current) => {
+      if (!modeChanged && visibleBuy.some((o) => o.id === current)) return current;
+      return planeChoiceFromMode(erpMode, visibleBuy);
+    });
   }, [erpMode, scenario, showHybrid]); // eslint-disable-line react-hooks/exhaustive-deps
   const chosen = visibleBuy.find((o) => o.id === choice) ?? visibleBuy[0];
   const chosenMode = chosen ? planeModeForOption(chosen.id) : null;
@@ -103,7 +109,7 @@ export function ToolMarketCard({
   const holds = planeHolds(sku);
   const canTrial = state === "paid_available" && sku.trialEligible && chosenMode !== "onprem";
   const showPlanePicker = planeUi && (scenario === "none" || missingPlane);
-  const blurb = sku.tagline || (sku.description && sku.description !== sku.tagline ? sku.description : "");
+  const blurb = marketCardBlurb(sku);
   function addToCart() {
     if (planeUi && chosenMode) onToggleCart(chosenMode);
     else onToggleCart();
@@ -139,7 +145,7 @@ export function ToolMarketCard({
       ) : null}
 
       {showPlanePicker && visibleBuy.length > 0 ? (
-        <>
+        <div className="tm-card-modebar">
           <div className="tm-modes" role="radiogroup" aria-label="Choose how to run it">
             {visibleBuy.map((o) => (
               <button
@@ -168,7 +174,7 @@ export function ToolMarketCard({
               Need both?
             </button>
           ) : null}
-        </>
+        </div>
       ) : null}
 
       <div className="tm-card-price">

@@ -1,3 +1,4 @@
+import { getToolDefinition } from "@/config/tools.config";
 import type { ToolCatalogSku, UserCategory, WorkspaceUsageSummary } from "@/lib/types/subscription";
 import type { CatalogScope } from "@/lib/subscription-store-helpers";
 import { hasMissingPlane, planeHolds } from "@/lib/tool-planes";
@@ -163,6 +164,17 @@ export function filterDiscover(
     }
   });
   return sortFeaturedFirst(filtered);
+}
+
+/** Short card copy: admin tagline, then built-in tool desc, then SKU description. */
+export function marketCardBlurb(
+  sku: Pick<ToolCatalogSku, "toolId" | "tagline" | "description">,
+): string {
+  const tagline = sku.tagline?.trim();
+  if (tagline) return tagline;
+  const builtin = getToolDefinition(sku.toolId)?.desc?.trim();
+  if (builtin) return builtin;
+  return sku.description?.trim() || "";
 }
 
 /** Featured SKUs (admin flag) float to the top while preserving relative order. */
