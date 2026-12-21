@@ -626,7 +626,14 @@ export function computeQuoteTotals(input: {
   }
 
   const totalTax = cgst + sgst + igst;
-  const totalGst = subtotalGst + totalTax;
+  const documentGstEntered =
+    Boolean(manual && input.gstOverride) &&
+    [input.gstOverride?.cgst, input.gstOverride?.sgst, input.gstOverride?.igst].some((v) => {
+      if (v == null || v === "") return false;
+      const n = Number(v);
+      return Number.isFinite(n) && n > 0;
+    });
+  const totalGst = documentGstEntered ? totalTax : subtotalGst + totalTax;
   const grandRaw = subtotal - documentDiscountAmount + totalGst - Math.abs(oldBuybackLess);
   const roundMode: QuoteRoundOffMode =
     input.roundOffMode === "off" || input.roundOffMode === "manual" ? input.roundOffMode : "nearest";

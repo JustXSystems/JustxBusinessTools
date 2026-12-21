@@ -185,6 +185,27 @@ describe("printedQuoteTotals", () => {
     expect(printedQuoteTotals(q, company).grand).toBe(computeTotals(q, company).grand);
   });
 
+  it("uses entered CGST/SGST as the only GST in totals and grand", () => {
+    const q = newQuotationDraft("solar", "epc");
+    q.customer.state = "Karnataka";
+    q.items = [{ id: "1", desc: "A", qty: 1, rate: 1000, gst: 18, discount: 0 }];
+    q.extraCharge = { label: "Transport", amount: 0, gst: 0 };
+    q.gstOverride = { mode: "manual", cgst: 9, sgst: 9, igst: null };
+    q.showGstColumns = false;
+    const company = { ...DEFAULT_COMPANY, state: "Karnataka" };
+    const t = computeTotals(q, company);
+    expect(t.cgst).toBeCloseTo(90, 5);
+    expect(t.sgst).toBeCloseTo(90, 5);
+    expect(t.totalGst).toBeCloseTo(180, 5);
+    expect(t.grand).toBe(1180);
+    const printed = printedQuoteTotals(q, company);
+    expect(printed.cgst).toBeCloseTo(90, 5);
+    expect(printed.sgst).toBeCloseTo(90, 5);
+    expect(printed.totalGst).toBeCloseTo(180, 5);
+    expect(printed.subtotalGst).toBe(0);
+    expect(printed.grand).toBe(1180);
+  });
+
   it("drops GST from the printed grand when GST is hidden", () => {
     const q = newQuotationDraft("solar", "epc");
     q.customer.state = "Karnataka";

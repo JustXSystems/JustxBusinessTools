@@ -12,7 +12,9 @@ import {
   quoteTermsForOptions,
   showDiscountColumnsOf,
   showGstColumnsOf,
+  showGstTotalsOf,
   typeLabel,
+  withGstOverride,
 } from "@/lib/quotation-v1";
 
 describe("buildTerms with Business Profile terms per For", () => {
@@ -87,6 +89,17 @@ describe("showGstColumns", () => {
 
   it("honours an explicit hide", () => {
     expect(showGstColumnsOf({ showGstColumns: false })).toBe(false);
+  });
+
+  it("hides line GST columns and keeps totals when CGST or SGST is entered", () => {
+    const q = newQuotationDraft();
+    const entered = withGstOverride(q, { mode: "manual", cgst: 9, sgst: 0, igst: null });
+    expect(entered.showGstColumns).toBe(false);
+    expect(showGstColumnsOf(entered)).toBe(false);
+    expect(showGstTotalsOf(entered)).toBe(true);
+    const cleared = withGstOverride(entered, { mode: "manual", cgst: 0, sgst: 0, igst: null });
+    expect(cleared.showGstColumns).toBe(true);
+    expect(showGstColumnsOf(cleared)).toBe(true);
   });
 });
 

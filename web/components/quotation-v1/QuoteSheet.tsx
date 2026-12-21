@@ -11,6 +11,7 @@ import {
   printedQuoteTotals,
   showDiscountColumnsOf,
   showGstColumnsOf,
+  showGstTotalsOf,
   typeLabel,
 } from "@/lib/quotation-v1";
 import { docVisibleCustomFields, type CustomFieldDef } from "@/lib/ims/custom-fields";
@@ -32,6 +33,7 @@ export function QuoteSheet({ quote: raw, company: c, showBreakMarkers, customFie
   const q = normalizeQuotation(raw);
   const t = printedQuoteTotals(q, c);
   const showGstCols = showGstColumnsOf(q);
+  const showGstTotals = showGstTotalsOf(q);
   const showDiscCols = showDiscountColumnsOf(q);
   const printedSubtotal = showDiscCols ? t.subtotal : Math.max(0, t.subtotal - t.documentDiscountAmount);
   const letterhead = resolveLetterheadLogo({
@@ -40,7 +42,7 @@ export function QuoteSheet({ quote: raw, company: c, showBreakMarkers, customFie
     letterheadLogoMode: c.letterheadLogoMode,
   });
   const docCustom = docVisibleCustomFields(customFieldDefs ?? [], q.customFields);
-  const gstNoteLines = showGstCols
+  const gstNoteLines = showGstTotals
     ? gstNoteOf(q)
         .split("\n")
         .map((l) => l.trim())
@@ -196,7 +198,7 @@ export function QuoteSheet({ quote: raw, company: c, showBreakMarkers, customFie
             Phone: {q.customer.phone || "—"}
             <br />
             Email: {q.customer.email || "—"}
-            {showGstCols ? (
+            {showGstTotals ? (
               <>
                 <br />
                 Tax treatment: {t.interState ? "Inter-state (IGST)" : "Intra-state (CGST+SGST)"}
@@ -289,15 +291,17 @@ export function QuoteSheet({ quote: raw, company: c, showBreakMarkers, customFie
               </tr>
             ) : null}
             <tr>
-              <td>{showGstCols ? "Taxable Value" : "Total"}</td>
+              <td>{showGstTotals ? "Taxable Value" : "Total"}</td>
               <td className="amt">₹{money(t.taxable)}</td>
             </tr>
-            {showGstCols ? (
+            {showGstTotals ? (
               <>
-                <tr>
-                  <td>Subtotal GST</td>
-                  <td className="amt">₹{money(t.subtotalGst)}</td>
-                </tr>
+                {showGstCols ? (
+                  <tr>
+                    <td>Subtotal GST</td>
+                    <td className="amt">₹{money(t.subtotalGst)}</td>
+                  </tr>
+                ) : null}
                 {t.interState ? (
                   <tr>
                     <td>IGST ({t.igstRate.toFixed(2)}%)</td>

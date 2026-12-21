@@ -56,6 +56,7 @@ import {
   countryHasStates,
   defaultStateForCountry,
   getMissingRequiredFields,
+  hasEnteredDocumentGst,
   listCountries,
   mergeCustomerSuggestions,
   money,
@@ -66,6 +67,7 @@ import {
   sanitizeSignedNumStr,
   showDiscountColumnsOf,
   showGstColumnsOf,
+  withGstOverride,
   suggestCustomersFromQuotations,
   templateItems,
   typeLabel,
@@ -249,6 +251,9 @@ export function QuoteComposer({
 
   const setField = <K extends keyof ImsQuotation>(key: K, value: ImsQuotation[K]) => {
     onChange({ ...quote, [key]: value });
+  };
+  const onChangeQuoteGst = (gstOverride: ImsQuotation["gstOverride"]) => {
+    onChange(withGstOverride(quote, gstOverride));
   };
 
   const setCustomer = <K extends keyof ImsQuotation["customer"]>(key: K, value: string) => {
@@ -1146,7 +1151,7 @@ export function QuoteComposer({
                       id={id}
                       value={quote.gstOverride?.mode ?? "auto"}
                       onChange={(e) =>
-                        setField("gstOverride", {
+                        onChangeQuoteGst({
                           ...quote.gstOverride,
                           mode: e.target.value === "manual" ? "manual" : "auto",
                         })
@@ -1164,7 +1169,9 @@ export function QuoteComposer({
                         <Input
                           id={id}
                           value={String(quote.gstOverride.igst ?? "")}
-                          onChange={(e) => setField("gstOverride", { ...quote.gstOverride, igst: sanitizeNumStr(e.target.value) })}
+                          onChange={(e) =>
+                            onChangeQuoteGst({ ...quote.gstOverride, igst: sanitizeNumStr(e.target.value) })
+                          }
                         />
                       )}
                     </Field>
@@ -1175,7 +1182,9 @@ export function QuoteComposer({
                           <Input
                             id={id}
                             value={String(quote.gstOverride.cgst ?? "")}
-                            onChange={(e) => setField("gstOverride", { ...quote.gstOverride, cgst: sanitizeNumStr(e.target.value) })}
+                            onChange={(e) =>
+                              onChangeQuoteGst({ ...quote.gstOverride, cgst: sanitizeNumStr(e.target.value) })
+                            }
                           />
                         )}
                       </Field>
@@ -1184,7 +1193,9 @@ export function QuoteComposer({
                           <Input
                             id={id}
                             value={String(quote.gstOverride.sgst ?? "")}
-                            onChange={(e) => setField("gstOverride", { ...quote.gstOverride, sgst: sanitizeNumStr(e.target.value) })}
+                            onChange={(e) =>
+                              onChangeQuoteGst({ ...quote.gstOverride, sgst: sanitizeNumStr(e.target.value) })
+                            }
                           />
                         )}
                       </Field>
@@ -1197,6 +1208,7 @@ export function QuoteComposer({
                 <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 13, cursor: "pointer" }}>
                   <Checkbox
                     checked={showGstCols}
+                    disabled={hasEnteredDocumentGst(quote)}
                     onChange={(checked) => setField("showGstColumns", checked)}
                   />
                   <span>Show GST on PDF / preview</span>

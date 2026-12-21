@@ -1,10 +1,27 @@
 import type {
   CompanyProfileV1,
   DocumentDiscount,
+  GstOverride,
   QuotationV1,
   QuoteTotals,
   RoundOffMode,
 } from "./types";
+
+/** True when a GST % field has a positive rate (empty, 0, and blanks do not count). */
+export function gstRateEntered(value: number | string | null | undefined): boolean {
+  if (value == null || value === "") return false;
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0;
+}
+
+/** Manual CGST, SGST, or IGST was typed as a positive rate. */
+export function hasEnteredDocumentGst(
+  q: Pick<QuotationV1, "gstOverride"> | { gstOverride?: GstOverride | null },
+): boolean {
+  const o = q.gstOverride;
+  if (!o || o.mode !== "manual") return false;
+  return gstRateEntered(o.cgst) || gstRateEntered(o.sgst) || gstRateEntered(o.igst);
+}
 
 /** Resolve document discount ₹ from % of base or fixed amount (capped at base). */
 export function resolveDocumentDiscountAmount(
@@ -138,7 +155,8 @@ export function computeTotals(q: QuotationV1, company: CompanyProfileV1): QuoteT
   }
 
   const totalTax = cgst + sgst + igst;
-  const totalGst = subtotalGst + totalTax;
+  // Document CGST/SGST/IGST replace line GST so tax is not counted twice.
+  const totalGst = hasEnteredDocumentGst(q) ? totalTax : subtotalGst + totalTax;
   const grandRaw =
     subtotal - documentDiscountAmount + totalGst - Math.abs(oldBuybackLess);
   const { grand, roundOff } = applyRoundOff(q, grandRaw);
@@ -193,7 +211,17 @@ function applyRoundOff(
  */
 export function printedQuoteTotals(q: QuotationV1, company: CompanyProfileV1): QuoteTotals {
   const t = computeTotals(q, company);
-  if (q.showGstColumns !== false) return t;
+  if (q.showGstColumns !== false && !hasEnteredDocumentGst(q)) return t;
+  if (hasEnteredDocumentGst(q)) {
+    // Line GST columns are hidden; keep document CGST/SGST/IGST on the sheet.
+    return {
+      ...t,
+      subtotalGst: 0,
+      totalGst: t.totalTax,
+      exGstAmt: 0,
+      exTotal: t.exBase,
+    };
+  }
   const grandRaw = t.taxable - Math.abs(t.oldBuybackLess);
   const { grand, roundOff } = applyRoundOff(q, grandRaw);
   return {

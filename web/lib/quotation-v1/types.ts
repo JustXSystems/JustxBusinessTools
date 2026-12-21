@@ -217,7 +217,7 @@ export type QuoteTotals = {
   subtotal: number;
   /** Sum of positive per-line GST amounts on the quote sheet (items + extra charge). */
   subtotalGst: number;
-  /** subtotalGst + CGST + SGST (+ IGST when inter-state). */
+  /** Line GST + document tax, or document CGST/SGST/IGST alone when those rates are entered. */
   totalGst: number;
   /** Sum of negative line amounts (qty × rate); zero or negative. Excluded from subtotal, taxable and GST; deducted from grand. */
   oldBuybackLess: number;

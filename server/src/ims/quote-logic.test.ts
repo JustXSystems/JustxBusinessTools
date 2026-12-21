@@ -84,6 +84,8 @@ describe("IMS quote-logic (V1 parity)", () => {
     expect(t.sgstRate).toBe(9);
     expect(t.cgst).toBe(900);
     expect(t.sgst).toBe(900);
+    expect(t.totalGst).toBe(1800);
+    expect(t.grand).toBe(11800);
   });
 
   it("formats V1 category/engagement quote numbers and parses trailing sequence", () => {

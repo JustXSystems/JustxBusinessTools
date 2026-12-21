@@ -53,6 +53,22 @@ describe("QuoteSheet GST visibility", () => {
     expect(screen.getByText("Total")).toBeTruthy();
     expect(text).toContain("GSTIN");
   });
+
+  it("keeps CGST, SGST, Total GST and the taxed grand when document rates are entered", () => {
+    const q = sampleQuote(true);
+    q.gstOverride = { mode: "manual", cgst: 9, sgst: 9, igst: null };
+    q.showGstColumns = false;
+    const { container } = render(<QuoteSheet quote={q} company={company} />);
+    const totals = container.querySelector(".qgv1-qs-totals")?.textContent ?? "";
+    expect(container.textContent ?? "").not.toMatch(/GST%/);
+    expect(totals).toMatch(/CGST \(9\.00%\)/);
+    expect(totals).toMatch(/SGST \(9\.00%\)/);
+    expect(totals).toContain("₹90.00");
+    expect(totals).toContain("Total GST");
+    expect(totals).toContain("₹180.00");
+    expect(totals).toContain("₹1,180.00");
+    expect(totals).not.toMatch(/Subtotal GST/);
+  });
 });
 
 function discountedQuote(showDiscountColumns: boolean) {

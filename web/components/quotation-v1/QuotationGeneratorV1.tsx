@@ -21,6 +21,7 @@ import {
   DEFAULT_WHATSAPP_MESSAGE,
   fillSendTemplate,
   getMissingRequiredFields,
+  hasEnteredDocumentGst,
   INDIAN_STATES,
   countryHasStates,
   defaultStateForCountry,
@@ -38,6 +39,7 @@ import {
   sanitizeSignedNumStr,
   showDiscountColumnsOf,
   showGstColumnsOf,
+  withGstOverride,
   snapshotOf,
   templateItems,
   buildSavedQuoteListRow,
@@ -1815,6 +1817,7 @@ export function QuotationGeneratorV1() {
                 <input
                   type="checkbox"
                   checked={showGstColumnsOf(current)}
+                  disabled={hasEnteredDocumentGst(current)}
                   onChange={(e) => patch((q) => ({ ...q, showGstColumns: e.target.checked }))}
                 />
                 <span>Show GST on Live preview &amp; PDF</span>
@@ -1928,15 +1931,14 @@ export function QuotationGeneratorV1() {
                           className="qgv1-rate"
                           value={String(current.gstOverride.igst ?? totals.igstRate.toFixed(2))}
                           onChange={(e) =>
-                            patch((q) => ({
-                              ...q,
-                              gstOverride: {
+                            patch((q) =>
+                              withGstOverride(q, {
                                 mode: "manual",
                                 cgst: q.gstOverride.cgst,
                                 sgst: q.gstOverride.sgst,
                                 igst: sanitizeNumStr(e.target.value),
-                              },
-                            }))
+                              }),
+                            )
                           }
                         />
                       </td>
@@ -1951,15 +1953,14 @@ export function QuotationGeneratorV1() {
                             className="qgv1-rate"
                             value={String(current.gstOverride.cgst ?? totals.cgstRate.toFixed(2))}
                             onChange={(e) =>
-                              patch((q) => ({
-                                ...q,
-                                gstOverride: {
+                              patch((q) =>
+                                withGstOverride(q, {
                                   mode: "manual",
                                   cgst: sanitizeNumStr(e.target.value),
                                   sgst: q.gstOverride.sgst,
                                   igst: q.gstOverride.igst,
-                                },
-                              }))
+                                }),
+                              )
                             }
                           />
                         </td>
@@ -1972,15 +1973,14 @@ export function QuotationGeneratorV1() {
                             className="qgv1-rate"
                             value={String(current.gstOverride.sgst ?? totals.sgstRate.toFixed(2))}
                             onChange={(e) =>
-                              patch((q) => ({
-                                ...q,
-                                gstOverride: {
+                              patch((q) =>
+                                withGstOverride(q, {
                                   mode: "manual",
                                   cgst: q.gstOverride.cgst,
                                   sgst: sanitizeNumStr(e.target.value),
                                   igst: q.gstOverride.igst,
-                                },
-                              }))
+                                }),
+                              )
                             }
                           />
                         </td>
@@ -2025,10 +2025,9 @@ export function QuotationGeneratorV1() {
                 type="button"
                 className="btn btn-ghost btn-sm"
                 onClick={() =>
-                  patch((q) => ({
-                    ...q,
-                    gstOverride: { mode: "auto", cgst: null, sgst: null, igst: null },
-                  }))
+                  patch((q) =>
+                    withGstOverride(q, { mode: "auto", cgst: null, sgst: null, igst: null }),
+                  )
                 }
               >
                 Reset GST to auto

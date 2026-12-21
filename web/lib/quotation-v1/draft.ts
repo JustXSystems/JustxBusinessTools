@@ -1,6 +1,6 @@
 import itemTemplatesJson from "./item-templates.json";
 import { buildTerms, CATEGORY_ENGAGEMENTS, isOtherEngagement, type ProfileQuoteTerms } from "./catalog";
-import { newApprovalToken, todayISO, uid } from "./compute";
+import { hasEnteredDocumentGst, newApprovalToken, todayISO, uid } from "./compute";
 import { DEFAULT_COUNTRY, DEFAULT_STATE, normalizeCountryName } from "./geo";
 import type {
   BuiltinCategoryKey,
@@ -56,9 +56,27 @@ export function gstNoteOf(q: Pick<QuotationV1, "gstNote">): string {
   return q.gstNote;
 }
 
-/** Live preview / PDF GST; legacy quotes without the field keep GST visible. */
-export function showGstColumnsOf(q: Pick<QuotationV1, "showGstColumns">): boolean {
+/** Live preview / PDF line GST columns; hidden when document CGST/SGST/IGST is entered. */
+export function showGstColumnsOf(
+  q: Pick<QuotationV1, "showGstColumns"> & Partial<Pick<QuotationV1, "gstOverride">>,
+): boolean {
+  if (hasEnteredDocumentGst(q)) return false;
   return q.showGstColumns !== false;
+}
+
+/** Totals block: line GST, or document CGST/SGST/IGST after those rates are entered. */
+export function showGstTotalsOf(
+  q: Pick<QuotationV1, "showGstColumns"> & Partial<Pick<QuotationV1, "gstOverride">>,
+): boolean {
+  return showGstColumnsOf(q) || hasEnteredDocumentGst(q);
+}
+
+/** Apply a GST override and lock Show GST off while CGST/SGST/IGST is entered. */
+export function withGstOverride(q: QuotationV1, gstOverride: QuotationV1["gstOverride"]): QuotationV1 {
+  const next = { ...q, gstOverride };
+  if (hasEnteredDocumentGst(next)) return { ...next, showGstColumns: false };
+  if (hasEnteredDocumentGst(q)) return { ...next, showGstColumns: true };
+  return next;
 }
 
 /** Live preview / PDF Discount; legacy quotes without the field keep Discount visible. */
@@ -98,7 +116,7 @@ export function normalizeQuotation(q: QuotationV1): QuotationV1 {
     ...src,
     followUpDate: src.followUpDate ?? "",
     gstNote: src.gstNote ?? DEFAULT_GST_NOTE,
-    showGstColumns: src.showGstColumns !== false,
+    showGstColumns: hasEnteredDocumentGst({ gstOverride }) ? false : src.showGstColumns !== false,
     showDiscountColumns: src.showDiscountColumns !== false,
     documentDiscount: {
       mode: discMode,
