@@ -106,25 +106,30 @@ describe("QuoteSheet Discount visibility", () => {
     expect(text).not.toContain("₹1,000.00");
   });
 
-  it("hides Discount columns and folds common discount into line amounts", () => {
+  it("keeps common discount on the totals Discount row and leaves line amounts unchanged", () => {
     const { container } = render(<QuoteSheet quote={commonDiscountQuote()} company={company} />);
-    const text = container.textContent ?? "";
-    expect(text).not.toMatch(/Disc %/);
-    expect(screen.queryByText("Discount")).toBeNull();
-    expect(text).toContain("₹900.00");
-    expect(text).toContain("₹162.00");
-    expect(text).toContain("₹1,062.00");
-    expect(text).not.toContain("₹1,000.00");
+    const totals = container.querySelector(".qgv1-qs-totals")?.textContent ?? "";
+    const table = container.querySelector(".qgv1-qs-table")?.textContent ?? "";
+    expect(table).not.toMatch(/Disc %/);
+    expect(table).toContain("₹1,000.00");
+    expect(totals).toMatch(/Discount \(10%\)/);
+    expect(totals).toContain("₹1,000.00");
+    expect(totals).toContain("₹100.00");
+    expect(totals).toContain("₹900.00");
+    expect(totals).toContain("₹162.00");
+    expect(totals).toContain("₹1,062.00");
   });
 
-  it("scales extra charge with common discount so lines and GST match taxable", () => {
+  it("keeps extra charge undiscounted on the line and applies common discount only in totals", () => {
     const q = commonDiscountQuote();
     q.extraCharge = { label: "Transport", amount: 100, gst: 18 };
     const { container } = render(<QuoteSheet quote={q} company={company} />);
     const totals = container.querySelector(".qgv1-qs-totals")?.textContent ?? "";
-    const text = container.textContent ?? "";
-    expect(text).toContain("₹90.00");
-    expect(text).toContain("₹16.20");
+    const table = container.querySelector(".qgv1-qs-table")?.textContent ?? "";
+    expect(table).toContain("₹1,000.00");
+    expect(table).toContain("₹100.00");
+    expect(totals).toContain("₹1,100.00");
+    expect(totals).toContain("₹110.00");
     expect(totals).toContain("₹990.00");
     expect(totals).toContain("₹178.20");
     expect(totals).toContain("₹1,168.00");

@@ -36,13 +36,11 @@ export function QuoteSheet({ quote: raw, company: c, showBreakMarkers, customFie
   const showGstCols = showGstColumnsOf(q);
   const showGstTotals = showGstTotalsOf(q);
   const showDiscCols = showDiscountColumnsOf(q);
-  const preDocBase = t.taxable + t.documentDiscountAmount;
-  const hideDiscScale =
-    !showDiscCols && preDocBase > 0 && t.documentDiscountAmount > 0
-      ? Math.max(0, t.taxable / preDocBase)
-      : 1;
-  const printedSubtotal = showDiscCols ? t.subtotal : t.taxable;
-  const printedDiscount = t.discountTotal;
+  const commonDisc = hasCommonDiscount(q);
+  const foldLineDisc = !showDiscCols && !commonDisc;
+  const printedSubtotal = foldLineDisc ? t.taxable : t.subtotal;
+  const printedDiscount = commonDisc ? t.documentDiscountAmount : t.discountTotal;
+  const showDiscountRow = (showDiscCols || commonDisc) && printedDiscount > 0;
   const letterhead = resolveLetterheadLogo({
     logo: c.logo,
     logoLarge: c.logoLarge,
@@ -239,10 +237,9 @@ export function QuoteSheet({ quote: raw, company: c, showBreakMarkers, customFie
             const buyback = gross < 0;
             const lineDisc = buyback ? 0 : gross * (discPct / 100);
             const afterLine = gross - lineDisc;
-            const lineScale = buyback ? 1 : hideDiscScale;
-            const base = afterLine * lineScale;
+            const base = afterLine;
             const gstAmt = buyback ? 0 : (base * (Number(it.gst) || 0)) / 100;
-            const printedRate = showDiscCols || buyback ? rate : rate * (1 - discPct / 100) * hideDiscScale;
+            const printedRate = foldLineDisc && !buyback ? rate * (1 - discPct / 100) : rate;
             return (
               <tr key={it.id}>
                 <td>{i + 1}</td>
@@ -262,18 +259,12 @@ export function QuoteSheet({ quote: raw, company: c, showBreakMarkers, customFie
               <td>{q.items.length + 1}</td>
               <td>{q.extraCharge.label}</td>
               <td>1</td>
-              <td>₹{money(t.exBase * hideDiscScale)}</td>
+              <td>₹{money(t.exBase)}</td>
               {showDiscCols ? <td>0%</td> : null}
               {showGstCols ? <td>{q.extraCharge.gst}%</td> : null}
-              <td>₹{money(t.exBase * hideDiscScale)}</td>
-              {showGstCols ? <td>₹{money(t.exGstAmt * hideDiscScale)}</td> : null}
-              <td>
-                ₹{money(
-                  showGstCols
-                    ? t.exBase * hideDiscScale + t.exGstAmt * hideDiscScale
-                    : t.exBase * hideDiscScale,
-                )}
-              </td>
+              <td>₹{money(t.exBase)}</td>
+              {showGstCols ? <td>₹{money(t.exGstAmt)}</td> : null}
+              <td>₹{money(showGstCols ? t.exTotal : t.exBase)}</td>
             </tr>
           ) : null}
         </tbody>
@@ -297,7 +288,7 @@ export function QuoteSheet({ quote: raw, company: c, showBreakMarkers, customFie
               <td>Subtotal</td>
               <td className="amt">₹{money(printedSubtotal)}</td>
             </tr>
-            {showDiscCols && printedDiscount > 0 ? (
+            {showDiscountRow ? (
               <tr>
                 <td>
                   Discount
