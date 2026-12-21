@@ -938,13 +938,20 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
     const quoteDate = clip(body.date, 10) ?? todayISO();
     const validTill = clip(body.validTill, 10) ?? (settings.quoteSettings.defaultValidityDays > 0 ? addDaysISO(quoteDate, settings.quoteSettings.defaultValidityDays) : null);
     const followUpDate = clip(body.followUpDate, 10);
-    const items = Array.isArray(body.items) ? (body.items as QuoteLineInput[]) : [];
+    const rawItems = Array.isArray(body.items) ? (body.items as QuoteLineInput[]) : [];
     const extraCharge = (body.extraCharge as QuoteExtraCharge | undefined) ?? { label: "", amount: "", gst: 18 };
     const gstOverride = (body.gstOverride as QuoteGstOverride | undefined) ?? { mode: "auto", cgst: null, sgst: null, igst: null };
     const documentDiscount =
       body.documentDiscount && typeof body.documentDiscount === "object"
         ? (body.documentDiscount as { mode: "percent" | "fixed"; value: number | string })
         : undefined;
+    const commonDiscountOn = (() => {
+      const raw = documentDiscount?.value;
+      if (raw == null || raw === "") return false;
+      const n = Number(raw);
+      return Number.isFinite(n) && n > 0;
+    })();
+    const items = commonDiscountOn ? rawItems.map((it) => ({ ...it, discount: 0 })) : rawItems;
     const roundOffMode =
       body.roundOffMode === "off" || body.roundOffMode === "manual" || body.roundOffMode === "nearest"
         ? body.roundOffMode
@@ -1067,8 +1074,9 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
         );
       const display: DisplayJson = {
         showGstColumns: typeof body.showGstColumns === "boolean" ? body.showGstColumns : settings.quoteSettings.defaultShowGstColumns,
-        showDiscountColumns:
-          typeof body.showDiscountColumns === "boolean"
+        showDiscountColumns: commonDiscountOn
+          ? false
+          : typeof body.showDiscountColumns === "boolean"
             ? body.showDiscountColumns
             : settings.quoteSettings.defaultShowDiscountColumns,
         gstNote: typeof body.gstNote === "string" ? body.gstNote : undefined,

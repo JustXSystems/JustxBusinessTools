@@ -44,12 +44,58 @@ describe("IMS quote-logic (V1 parity)", () => {
     expect(t.interState).toBe(false);
     expect(t.subtotal).toBe(115000);
     expect(t.discountTotal).toBe(10000);
+    expect(t.taxable).toBe(105000);
     expect(t.exBase).toBe(5000);
     expect(t.exGstAmt).toBe(900);
     expect(t.cgst).toBe(9000);
     expect(t.sgst).toBe(9000);
     expect(t.igst).toBe(0);
-    expect(t.grand).toBe(Math.round(t.subtotal + t.totalGst));
+    expect(t.grand).toBe(Math.round(t.taxable + t.totalGst));
+  });
+
+  it("ignores line discounts when common discount is positive and keeps taxable/grand identity", () => {
+    const t = computeQuoteTotals({
+      items: [{ desc: "UPS", qty: 1, rate: 1000, gst: 18, discount: 10 }],
+      extraCharge: { label: "x", amount: 0, gst: 0 },
+      gstOverride: { mode: "manual", cgst: 0, sgst: 0, igst: null },
+      documentDiscount: { mode: "percent", value: 10 },
+      customerState: "Karnataka",
+      companyState: "Karnataka",
+    });
+    expect(t.lineDiscountTotal).toBe(0);
+    expect(t.documentDiscountAmount).toBe(100);
+    expect(t.taxable).toBe(900);
+    expect(t.subtotalGst).toBe(162);
+    expect(t.grand).toBe(1062);
+  });
+
+  it("applies line discount to taxable and grand", () => {
+    const t = computeQuoteTotals({
+      items: [{ desc: "UPS", qty: 1, rate: 1000, gst: 18, discount: 10 }],
+      extraCharge: { label: "x", amount: 0, gst: 0 },
+      gstOverride: { mode: "manual", cgst: 0, sgst: 0, igst: null },
+      customerState: "Karnataka",
+      companyState: "Karnataka",
+    });
+    expect(t.lineDiscountTotal).toBe(100);
+    expect(t.taxable).toBe(900);
+    expect(t.grand).toBe(1062);
+  });
+
+  it("applies document discount before manual CGST/SGST", () => {
+    const t = computeQuoteTotals({
+      items: [{ desc: "UPS", qty: 1, rate: 1000, gst: 18, discount: 0 }],
+      extraCharge: { label: "x", amount: 0, gst: 0 },
+      gstOverride: { mode: "manual", cgst: 9, sgst: 9, igst: null },
+      documentDiscount: { mode: "percent", value: 10 },
+      customerState: "Karnataka",
+      companyState: "Karnataka",
+    });
+    expect(t.taxable).toBe(900);
+    expect(t.cgst).toBe(81);
+    expect(t.sgst).toBe(81);
+    expect(t.totalGst).toBe(162);
+    expect(t.grand).toBe(1062);
   });
 
   it("handles inter-state IGST and negative buyback lines without taxing buyback", () => {

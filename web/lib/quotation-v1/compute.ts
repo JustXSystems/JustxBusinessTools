@@ -23,6 +23,16 @@ export function hasEnteredDocumentGst(
   return gstRateEntered(o.cgst) || gstRateEntered(o.sgst) || gstRateEntered(o.igst);
 }
 
+/** True when the common/document discount value is greater than zero. */
+export function hasCommonDiscount(
+  q: Pick<QuotationV1, "documentDiscount"> | { documentDiscount?: DocumentDiscount | null },
+): boolean {
+  const raw = q.documentDiscount?.value;
+  if (raw == null || raw === "") return false;
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0;
+}
+
 /** Resolve document discount ₹ from % of base or fixed amount (capped at base). */
 export function resolveDocumentDiscountAmount(
   discount: DocumentDiscount | null | undefined,
@@ -70,7 +80,8 @@ export function computeTotals(q: QuotationV1, company: CompanyProfileV1): QuoteT
       oldBuybackLess += gross;
       continue;
     }
-    const disc = gross * ((Number(it.discount) || 0) / 100);
+    const lineDiscPct = hasCommonDiscount(q) ? 0 : Math.min(100, Math.max(0, Number(it.discount) || 0));
+    const disc = gross * (lineDiscPct / 100);
     const net = gross - disc;
     subtotal += gross;
     lineDiscountTotal += disc;
@@ -98,8 +109,8 @@ export function computeTotals(q: QuotationV1, company: CompanyProfileV1): QuoteT
       ? Math.max(0, (preDocBase - documentDiscountAmount) / preDocBase)
       : 1;
   const scaledBuckets = scaleBuckets(gstBuckets, scale);
-  // Manual GST base: legacy used gross subtotal; subtract document discount only.
-  const taxable = Math.max(0, subtotal - documentDiscountAmount);
+  // Taxable is after line discounts, extra charge base, and document discount.
+  const taxable = Math.max(0, preDocBase - documentDiscountAmount);
   if (scale < 1) {
     subtotalGst *= scale;
   }
@@ -157,8 +168,7 @@ export function computeTotals(q: QuotationV1, company: CompanyProfileV1): QuoteT
   const totalTax = cgst + sgst + igst;
   // Document CGST/SGST/IGST replace line GST so tax is not counted twice.
   const totalGst = hasEnteredDocumentGst(q) ? totalTax : subtotalGst + totalTax;
-  const grandRaw =
-    subtotal - documentDiscountAmount + totalGst - Math.abs(oldBuybackLess);
+  const grandRaw = taxable + totalGst - Math.abs(oldBuybackLess);
   const { grand, roundOff } = applyRoundOff(q, grandRaw);
 
   return {

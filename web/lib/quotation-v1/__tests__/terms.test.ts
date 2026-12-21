@@ -14,6 +14,7 @@ import {
   showGstColumnsOf,
   showGstTotalsOf,
   typeLabel,
+  withDocumentDiscount,
   withGstOverride,
 } from "@/lib/quotation-v1";
 
@@ -118,6 +119,29 @@ describe("showDiscountColumns", () => {
 
   it("honours an explicit hide", () => {
     expect(showDiscountColumnsOf({ showDiscountColumns: false })).toBe(false);
+  });
+
+  it("locks Discount off and zeros line discounts while common discount is positive", () => {
+    const q = newQuotationDraft();
+    q.items = [{ id: "1", desc: "A", qty: 1, rate: 1000, gst: 18, discount: 10 }];
+    const entered = withDocumentDiscount(q, { value: 10 });
+    expect(entered.showDiscountColumns).toBe(false);
+    expect(showDiscountColumnsOf(entered)).toBe(false);
+    expect(entered.items[0]?.discount).toBe(0);
+    const cleared = withDocumentDiscount(entered, { value: 0 });
+    expect(cleared.showDiscountColumns).toBe(true);
+    expect(showDiscountColumnsOf(cleared)).toBe(true);
+    expect(cleared.documentDiscount?.value).toBe(0);
+  });
+
+  it("normalizes saved mixed discounts by dropping line discounts when common discount is on", () => {
+    const q = newQuotationDraft();
+    q.items = [{ id: "1", desc: "A", qty: 1, rate: 1000, gst: 18, discount: 15 }];
+    q.documentDiscount = { mode: "percent", value: 5 };
+    q.showDiscountColumns = true;
+    const n = normalizeQuotation(q);
+    expect(n.showDiscountColumns).toBe(false);
+    expect(n.items[0]?.discount).toBe(0);
   });
 });
 

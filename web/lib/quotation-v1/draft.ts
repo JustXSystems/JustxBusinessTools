@@ -1,11 +1,12 @@
 import itemTemplatesJson from "./item-templates.json";
 import { buildTerms, CATEGORY_ENGAGEMENTS, isOtherEngagement, type ProfileQuoteTerms } from "./catalog";
-import { hasEnteredDocumentGst, newApprovalToken, todayISO, uid } from "./compute";
+import { hasCommonDiscount, hasEnteredDocumentGst, newApprovalToken, todayISO, uid } from "./compute";
 import { DEFAULT_COUNTRY, DEFAULT_STATE, normalizeCountryName } from "./geo";
 import type {
   BuiltinCategoryKey,
   BuiltinEngagementKey,
   CategoryKey,
+  DocumentDiscount,
   EngagementKey,
   QuotationV1,
   QuoteCustomer,
@@ -80,8 +81,39 @@ export function withGstOverride(q: QuotationV1, gstOverride: QuotationV1["gstOve
 }
 
 /** Live preview / PDF Discount; legacy quotes without the field keep Discount visible. */
-export function showDiscountColumnsOf(q: Pick<QuotationV1, "showDiscountColumns">): boolean {
+export function showDiscountColumnsOf(
+  q: Pick<QuotationV1, "showDiscountColumns"> &
+    Partial<Pick<QuotationV1, "documentDiscount">>,
+): boolean {
+  if (hasCommonDiscount(q)) return false;
   return q.showDiscountColumns !== false;
+}
+
+function zeroLineDiscounts(items: QuoteItem[]): QuoteItem[] {
+  return items.map((item) => (Number(item.discount) ? { ...item, discount: 0 } : item));
+}
+
+/** Document discount > 0 hides Show Discount and zeros every line discount. */
+export function withDocumentDiscount<
+  T extends Pick<QuotationV1, "items"> &
+    Partial<Pick<QuotationV1, "documentDiscount" | "showDiscountColumns">>,
+>(q: T, patch: Partial<DocumentDiscount>): T {
+  const documentDiscount: DocumentDiscount = {
+    mode: patch.mode ?? (q.documentDiscount?.mode === "fixed" ? "fixed" : "percent"),
+    value: patch.value !== undefined ? patch.value : (q.documentDiscount?.value ?? 0),
+  };
+  if (hasCommonDiscount({ documentDiscount })) {
+    return {
+      ...q,
+      documentDiscount,
+      showDiscountColumns: false,
+      items: zeroLineDiscounts(q.items),
+    };
+  }
+  if (hasCommonDiscount(q)) {
+    return { ...q, documentDiscount, showDiscountColumns: true };
+  }
+  return { ...q, documentDiscount };
 }
 
 const DEFAULT_DOCUMENT_DISCOUNT = { mode: "percent" as const, value: 0 };
@@ -93,7 +125,13 @@ const DEFAULT_GST_OVERRIDE = { mode: "auto" as const, cgst: null, sgst: null, ig
 export function normalizeQuotation(q: QuotationV1): QuotationV1 {
   const src = (q && typeof q === "object" ? q : {}) as QuotationV1;
   const discMode = src.documentDiscount?.mode === "fixed" ? "fixed" : "percent";
-  const items = Array.isArray(src.items) ? src.items : [];
+  const documentDiscount: DocumentDiscount = {
+    mode: discMode,
+    value: src.documentDiscount?.value ?? DEFAULT_DOCUMENT_DISCOUNT.value,
+  };
+  const commonDiscount = hasCommonDiscount({ documentDiscount });
+  const rawItems = Array.isArray(src.items) ? src.items : [];
+  const items = commonDiscount ? zeroLineDiscounts(rawItems) : rawItems;
   const extra =
     src.extraCharge && typeof src.extraCharge === "object"
       ? {
@@ -117,11 +155,8 @@ export function normalizeQuotation(q: QuotationV1): QuotationV1 {
     followUpDate: src.followUpDate ?? "",
     gstNote: src.gstNote ?? DEFAULT_GST_NOTE,
     showGstColumns: hasEnteredDocumentGst({ gstOverride }) ? false : src.showGstColumns !== false,
-    showDiscountColumns: src.showDiscountColumns !== false,
-    documentDiscount: {
-      mode: discMode,
-      value: src.documentDiscount?.value ?? DEFAULT_DOCUMENT_DISCOUNT.value,
-    },
+    showDiscountColumns: commonDiscount ? false : src.showDiscountColumns !== false,
+    documentDiscount,
     roundOffMode: src.roundOffMode === "off" || src.roundOffMode === "manual" ? src.roundOffMode : "nearest",
     roundOffManual: src.roundOffManual ?? 0,
     engagementCustomLabel: src.engagementCustomLabel ?? "",

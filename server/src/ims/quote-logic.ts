@@ -549,7 +549,13 @@ export function computeQuoteTotals(input: {
       oldBuybackLess += gross;
       continue;
     }
-    const disc = gross * ((Number(it.discount) || 0) / 100);
+    const commonRaw = input.documentDiscount?.value;
+    const commonDisc = commonRaw == null || commonRaw === "" ? 0 : Number(commonRaw);
+    const lineDiscPct =
+      Number.isFinite(commonDisc) && commonDisc > 0
+        ? 0
+        : Math.min(100, Math.max(0, Number(it.discount) || 0));
+    const disc = gross * (lineDiscPct / 100);
     const net = gross - disc;
     subtotal += gross;
     lineDiscountTotal += disc;
@@ -575,7 +581,7 @@ export function computeQuoteTotals(input: {
       ? Math.max(0, (preDocBase - documentDiscountAmount) / preDocBase)
       : 1;
   if (scale < 1) subtotalGst *= scale;
-  const taxable = Math.max(0, subtotal - documentDiscountAmount);
+  const taxable = Math.max(0, preDocBase - documentDiscountAmount);
 
   let autoCgst = 0;
   let autoSgst = 0;
@@ -634,7 +640,7 @@ export function computeQuoteTotals(input: {
       return Number.isFinite(n) && n > 0;
     });
   const totalGst = documentGstEntered ? totalTax : subtotalGst + totalTax;
-  const grandRaw = subtotal - documentDiscountAmount + totalGst - Math.abs(oldBuybackLess);
+  const grandRaw = taxable + totalGst - Math.abs(oldBuybackLess);
   const roundMode: QuoteRoundOffMode =
     input.roundOffMode === "off" || input.roundOffMode === "manual" ? input.roundOffMode : "nearest";
   let grand: number;

@@ -56,6 +56,7 @@ import {
   countryHasStates,
   defaultStateForCountry,
   getMissingRequiredFields,
+  hasCommonDiscount,
   hasEnteredDocumentGst,
   listCountries,
   mergeCustomerSuggestions,
@@ -67,6 +68,7 @@ import {
   sanitizeSignedNumStr,
   showDiscountColumnsOf,
   showGstColumnsOf,
+  withDocumentDiscount,
   withGstOverride,
   suggestCustomersFromQuotations,
   templateItems,
@@ -289,6 +291,7 @@ export function QuoteComposer({
   const lines = quote.items as ExtendedLine[];
 
   const updateLine = (idx: number, patch: Partial<ExtendedLine>) => {
+    if (patch.discount !== undefined && hasCommonDiscount(quote)) return;
     const next = lines.map((it, i) => (i === idx ? { ...it, ...patch } : it));
     setField("items", next);
   };
@@ -1083,7 +1086,8 @@ export function QuoteComposer({
                           </td>
                           <td>
                             <Input
-                              value={String(it.discount ?? "")}
+                              value={String(hasCommonDiscount(quote) ? 0 : (it.discount ?? ""))}
+                              disabled={hasCommonDiscount(quote)}
                               onChange={(e) => updateLine(idx, { discount: sanitizeNumStr(e.target.value) })}
                             />
                           </td>
@@ -1216,6 +1220,7 @@ export function QuoteComposer({
                 <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 13, cursor: "pointer" }}>
                   <Checkbox
                     checked={showDiscCols}
+                    disabled={hasCommonDiscount(quote)}
                     onChange={(checked) => setField("showDiscountColumns", checked)}
                   />
                   <span>Show Discount on PDF / preview</span>
@@ -1229,10 +1234,11 @@ export function QuoteComposer({
                       id={id}
                       value={quote.documentDiscount?.mode === "fixed" ? "fixed" : "percent"}
                       onChange={(e) =>
-                        setField("documentDiscount", {
-                          mode: e.target.value === "fixed" ? "fixed" : "percent",
-                          value: quote.documentDiscount?.value ?? 0,
-                        })
+                        onChange(
+                          withDocumentDiscount(quote, {
+                            mode: e.target.value === "fixed" ? "fixed" : "percent",
+                          }),
+                        )
                       }
                     >
                       <option value="percent">Percent (%)</option>
@@ -1246,10 +1252,11 @@ export function QuoteComposer({
                       id={id}
                       value={String(quote.documentDiscount?.value ?? 0)}
                       onChange={(e) =>
-                        setField("documentDiscount", {
-                          mode: quote.documentDiscount?.mode === "fixed" ? "fixed" : "percent",
-                          value: sanitizeNumStr(e.target.value),
-                        })
+                        onChange(
+                          withDocumentDiscount(quote, {
+                            value: sanitizeNumStr(e.target.value),
+                          }),
+                        )
                       }
                     />
                   )}
@@ -1315,10 +1322,10 @@ export function QuoteComposer({
                   <span>Subtotal</span>
                   <span className="ims-mono">₹{money(totals.subtotal)}</span>
                 </div>
-                {totals.documentDiscountAmount > 0 ? (
+                {totals.discountTotal > 0 ? (
                   <div className="ims-q-totals-row">
                     <span>Discount</span>
-                    <span className="ims-mono">−₹{money(totals.documentDiscountAmount)}</span>
+                    <span className="ims-mono">−₹{money(totals.discountTotal)}</span>
                   </div>
                 ) : null}
                 {totals.totalGst > 0 ? (

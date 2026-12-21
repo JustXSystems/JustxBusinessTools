@@ -21,6 +21,7 @@ import {
   DEFAULT_WHATSAPP_MESSAGE,
   fillSendTemplate,
   getMissingRequiredFields,
+  hasCommonDiscount,
   hasEnteredDocumentGst,
   INDIAN_STATES,
   countryHasStates,
@@ -39,6 +40,7 @@ import {
   sanitizeSignedNumStr,
   showDiscountColumnsOf,
   showGstColumnsOf,
+  withDocumentDiscount,
   withGstOverride,
   snapshotOf,
   templateItems,
@@ -1678,7 +1680,10 @@ export function QuotationGeneratorV1() {
                   <tbody>
                     {current.items.map((it) => {
                       const gross = (Number(it.qty) || 0) * (Number(it.rate) || 0);
-                      const disc = gross * ((Number(it.discount) || 0) / 100);
+                      const lineDiscPct = hasCommonDiscount(current)
+                        ? 0
+                        : Math.min(100, Math.max(0, Number(it.discount) || 0));
+                      const disc = gross > 0 ? gross * (lineDiscPct / 100) : 0;
                       const amt = gross - disc;
                       return (
                         <tr key={it.id}>
@@ -1721,7 +1726,8 @@ export function QuotationGeneratorV1() {
                           </td>
                           <td>
                             <input
-                              value={String(it.discount ?? 0)}
+                              value={String(hasCommonDiscount(current) ? 0 : (it.discount ?? 0))}
+                              disabled={hasCommonDiscount(current)}
                               onChange={(e) => {
                                 const v = sanitizeNumStr(e.target.value);
                                 patch((q) => ({
@@ -1827,6 +1833,7 @@ export function QuotationGeneratorV1() {
                 <input
                   type="checkbox"
                   checked={showDiscountColumnsOf(current)}
+                  disabled={hasCommonDiscount(current)}
                   onChange={(e) => patch((q) => ({ ...q, showDiscountColumns: e.target.checked }))}
                 />
                 <span>Show Discount on Live preview &amp; PDF</span>
@@ -1838,13 +1845,11 @@ export function QuotationGeneratorV1() {
                   <select
                     value={current.documentDiscount?.mode === "fixed" ? "fixed" : "percent"}
                     onChange={(e) =>
-                      patch((q) => ({
-                        ...q,
-                        documentDiscount: {
+                      patch((q) =>
+                        withDocumentDiscount(q, {
                           mode: e.target.value === "fixed" ? "fixed" : "percent",
-                          value: q.documentDiscount?.value ?? 0,
-                        },
-                      }))
+                        }),
+                      )
                     }
                   >
                     <option value="percent">Percent (%)</option>
@@ -1858,13 +1863,11 @@ export function QuotationGeneratorV1() {
                   <input
                     value={String(current.documentDiscount?.value ?? 0)}
                     onChange={(e) =>
-                      patch((q) => ({
-                        ...q,
-                        documentDiscount: {
-                          mode: q.documentDiscount?.mode === "fixed" ? "fixed" : "percent",
+                      patch((q) =>
+                        withDocumentDiscount(q, {
                           value: sanitizeNumStr(e.target.value),
-                        },
-                      }))
+                        }),
+                      )
                     }
                   />
                 </label>
@@ -1909,10 +1912,10 @@ export function QuotationGeneratorV1() {
                     <td>Subtotal</td>
                     <td className="amt">₹{money(totals.subtotal)}</td>
                   </tr>
-                  {totals.documentDiscountAmount > 0 ? (
+                  {totals.discountTotal > 0 ? (
                     <tr>
                       <td>Discount</td>
-                      <td className="amt">−₹{money(totals.documentDiscountAmount)}</td>
+                      <td className="amt">−₹{money(totals.discountTotal)}</td>
                     </tr>
                   ) : null}
                   <tr>

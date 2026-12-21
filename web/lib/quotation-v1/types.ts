@@ -241,8 +241,9 @@ export type QuoteTotals = {
   totalTax: number;
   /**
    * Grand after discounts, GST, buyback, and round-off.
-   * Identity: subtotal - documentDiscountAmount + totalGst + roundOff - |oldBuybackLess|
-   * (line discounts already reduce GST buckets; subtotal stays gross for sheet display).
+   * Identity: taxable + totalGst + roundOff - |oldBuybackLess|
+   * Taxable is after line discounts, extra charge base, and document discount.
+   * Subtotal stays gross for sheet display.
    */
   grand: number;
   roundOff: number;

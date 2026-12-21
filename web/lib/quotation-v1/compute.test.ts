@@ -3,6 +3,7 @@ import {
   clientQuoteNoSegment,
   computeTotals,
   DEFAULT_COMPANY,
+  hasCommonDiscount,
   mergeCompanyFromBusinessProfile,
   newQuotationDraft,
   numToWordsIndian,
@@ -115,7 +116,7 @@ describe("quotation-v1 computeTotals", () => {
     expect(t.documentDiscountAmount).toBeCloseTo(100, 5);
     expect(t.taxable).toBeCloseTo(900, 5);
     expect(t.subtotalGst).toBeCloseTo(162, 5); // 180 * 0.9
-    expect(t.subtotal - t.documentDiscountAmount + t.totalGst + t.roundOff).toBeCloseTo(t.grand, 5);
+    expect(t.taxable + t.totalGst + t.roundOff).toBeCloseTo(t.grand, 5);
   });
 
   it("applies fixed document discount and respects round-off modes", () => {
@@ -146,7 +147,157 @@ describe("quotation-v1 computeTotals", () => {
     q.gstOverride = { mode: "manual", cgst: 0, sgst: 0, igst: null };
     const t = computeTotals(q, { ...DEFAULT_COMPANY, state: "Karnataka" });
     expect(t.lineDiscountTotal).toBeCloseTo(100, 5);
+    expect(t.taxable).toBeCloseTo(900, 5);
     expect(t.subtotalGst).toBeCloseTo(162, 5);
+    expect(t.grand).toBe(1062);
+    expect(t.subtotal - t.discountTotal + t.totalGst + t.roundOff).toBeCloseTo(t.grand, 5);
+  });
+
+  it("ignores line discounts when common discount is positive and keeps grand identity", () => {
+    const q = newQuotationDraft("solar", "epc");
+    q.customer.state = "Karnataka";
+    q.items = [{ id: "1", desc: "A", qty: 1, rate: 1000, gst: 18, discount: 10 }];
+    q.extraCharge = { label: "x", amount: 0, gst: 0 };
+    q.documentDiscount = { mode: "percent", value: 10 };
+    q.gstOverride = { mode: "manual", cgst: 0, sgst: 0, igst: null };
+    const t = computeTotals(q, { ...DEFAULT_COMPANY, state: "Karnataka" });
+    expect(t.lineDiscountTotal).toBe(0);
+    expect(t.documentDiscountAmount).toBeCloseTo(100, 5);
+    expect(t.taxable).toBeCloseTo(900, 5);
+    expect(t.subtotalGst).toBeCloseTo(162, 5);
+    expect(t.grand).toBe(1062);
+  });
+
+  it("treats any common discount greater than zero as active", () => {
+    expect(hasCommonDiscount({ documentDiscount: { mode: "percent", value: 0 } })).toBe(false);
+    expect(hasCommonDiscount({ documentDiscount: { mode: "percent", value: "" } })).toBe(false);
+    expect(hasCommonDiscount({ documentDiscount: { mode: "percent", value: 0.5 } })).toBe(true);
+    expect(hasCommonDiscount({ documentDiscount: { mode: "fixed", value: 1 } })).toBe(true);
+  });
+
+  it("caps line discount at 100% and keeps taxable non-negative", () => {
+    const q = newQuotationDraft("solar", "epc");
+    q.customer.state = "Karnataka";
+    q.items = [{ id: "1", desc: "A", qty: 1, rate: 1000, gst: 18, discount: 150 }];
+    q.extraCharge = { label: "x", amount: 0, gst: 0 };
+    q.gstOverride = { mode: "manual", cgst: 0, sgst: 0, igst: null };
+    const t = computeTotals(q, { ...DEFAULT_COMPANY, state: "Karnataka" });
+    expect(t.lineDiscountTotal).toBeCloseTo(1000, 5);
+    expect(t.taxable).toBe(0);
+    expect(t.subtotalGst).toBe(0);
+    expect(t.grand).toBe(0);
+  });
+
+  it("applies 100% document discount and caps a fixed discount above the base", () => {
+    const q = newQuotationDraft("solar", "epc");
+    q.customer.state = "Karnataka";
+    q.items = [{ id: "1", desc: "A", qty: 1, rate: 1000, gst: 18, discount: 0 }];
+    q.extraCharge = { label: "x", amount: 0, gst: 0 };
+    q.gstOverride = { mode: "manual", cgst: 0, sgst: 0, igst: null };
+    q.documentDiscount = { mode: "percent", value: 100 };
+    const full = computeTotals(q, { ...DEFAULT_COMPANY, state: "Karnataka" });
+    expect(full.taxable).toBe(0);
+    expect(full.totalGst).toBe(0);
+    expect(full.grand).toBe(0);
+
+    q.documentDiscount = { mode: "fixed", value: 5000 };
+    const capped = computeTotals(q, { ...DEFAULT_COMPANY, state: "Karnataka" });
+    expect(capped.documentDiscountAmount).toBe(1000);
+    expect(capped.taxable).toBe(0);
+    expect(capped.grand).toBe(0);
+  });
+
+  it("applies document discount to extra charge and line GST together", () => {
+    const q = newQuotationDraft("solar", "epc");
+    q.customer.state = "Karnataka";
+    q.items = [{ id: "1", desc: "A", qty: 1, rate: 1000, gst: 18, discount: 0 }];
+    q.extraCharge = { label: "Transport", amount: 100, gst: 18 };
+    q.documentDiscount = { mode: "percent", value: 10 };
+    q.gstOverride = { mode: "manual", cgst: 0, sgst: 0, igst: null };
+    const t = computeTotals(q, { ...DEFAULT_COMPANY, state: "Karnataka" });
+    expect(t.subtotal).toBe(1100);
+    expect(t.documentDiscountAmount).toBeCloseTo(110, 5);
+    expect(t.taxable).toBeCloseTo(990, 5);
+    expect(t.subtotalGst).toBeCloseTo(178.2, 5);
+    expect(t.grand).toBe(Math.round(990 + 178.2));
+  });
+
+  it("uses taxable for manual CGST/SGST after document discount", () => {
+    const q = newQuotationDraft("solar", "epc");
+    q.customer.state = "Karnataka";
+    q.items = [{ id: "1", desc: "A", qty: 1, rate: 1000, gst: 18, discount: 0 }];
+    q.extraCharge = { label: "x", amount: 0, gst: 0 };
+    q.documentDiscount = { mode: "percent", value: 10 };
+    q.gstOverride = { mode: "manual", cgst: 9, sgst: 9, igst: null };
+    q.showGstColumns = false;
+    const t = computeTotals(q, { ...DEFAULT_COMPANY, state: "Karnataka" });
+    expect(t.taxable).toBeCloseTo(900, 5);
+    expect(t.cgst).toBeCloseTo(81, 5);
+    expect(t.sgst).toBeCloseTo(81, 5);
+    expect(t.totalGst).toBeCloseTo(162, 5);
+    expect(t.grand).toBe(1062);
+    const printed = printedQuoteTotals(q, { ...DEFAULT_COMPANY, state: "Karnataka" });
+    expect(printed.totalGst).toBeCloseTo(162, 5);
+    expect(printed.grand).toBe(1062);
+  });
+
+  it("deducts buyback after discounted taxable plus GST", () => {
+    const q = newQuotationDraft("solar", "epc");
+    q.customer.state = "Karnataka";
+    q.items = [
+      { id: "1", desc: "Item", qty: 1, rate: 1000, gst: 18, discount: 0 },
+      { id: "2", desc: "Buyback", qty: 1, rate: -200, gst: 18, discount: 0 },
+    ];
+    q.extraCharge = { label: "x", amount: 0, gst: 0 };
+    q.documentDiscount = { mode: "fixed", value: 100 };
+    q.gstOverride = { mode: "manual", cgst: 0, sgst: 0, igst: null };
+    const t = computeTotals(q, { ...DEFAULT_COMPANY, state: "Karnataka" });
+    expect(t.taxable).toBeCloseTo(900, 5);
+    expect(t.subtotalGst).toBeCloseTo(162, 5);
+    expect(t.oldBuybackLess).toBe(-200);
+    expect(t.grand).toBe(Math.round(900 + 162 - 200));
+  });
+
+  it("uses IGST on discounted taxable for inter-state quotes", () => {
+    const q = newQuotationDraft("ups", "sale");
+    q.customer.state = "Maharashtra";
+    q.items = [{ id: "1", desc: "A", qty: 1, rate: 1000, gst: 18, discount: 0 }];
+    q.extraCharge = { label: "x", amount: 0, gst: 0 };
+    q.documentDiscount = { mode: "percent", value: 10 };
+    q.gstOverride = { mode: "manual", cgst: 0, sgst: 0, igst: 18 };
+    const t = computeTotals(q, { ...DEFAULT_COMPANY, state: "Karnataka" });
+    expect(t.interState).toBe(true);
+    expect(t.taxable).toBeCloseTo(900, 5);
+    expect(t.igst).toBeCloseTo(162, 5);
+    expect(t.grand).toBe(1062);
+  });
+
+  it("drops GST from the printed grand after document discount when GST is hidden", () => {
+    const q = newQuotationDraft("solar", "epc");
+    q.customer.state = "Karnataka";
+    q.items = [{ id: "1", desc: "A", qty: 1, rate: 1000, gst: 18, discount: 0 }];
+    q.extraCharge = { label: "x", amount: 0, gst: 0 };
+    q.documentDiscount = { mode: "percent", value: 10 };
+    q.gstOverride = { mode: "manual", cgst: 0, sgst: 0, igst: null };
+    q.showGstColumns = false;
+    const t = printedQuoteTotals(q, { ...DEFAULT_COMPANY, state: "Karnataka" });
+    expect(t.taxable).toBeCloseTo(900, 5);
+    expect(t.totalGst).toBe(0);
+    expect(t.grand).toBe(900);
+  });
+
+  it("keeps line-discount grand identity with nearest round-off", () => {
+    const q = newQuotationDraft("solar", "epc");
+    q.customer.state = "Karnataka";
+    q.items = [{ id: "1", desc: "A", qty: 1, rate: 1000.4, gst: 18, discount: 10 }];
+    q.extraCharge = { label: "x", amount: 0, gst: 0 };
+    q.gstOverride = { mode: "manual", cgst: 0, sgst: 0, igst: null };
+    q.roundOffMode = "nearest";
+    const t = computeTotals(q, { ...DEFAULT_COMPANY, state: "Karnataka" });
+    expect(t.taxable).toBeCloseTo(900.36, 5);
+    expect(t.subtotalGst).toBeCloseTo(162.0648, 5);
+    expect(t.grand).toBe(Math.round(t.taxable + t.totalGst));
+    expect(t.taxable + t.totalGst + t.roundOff).toBeCloseTo(t.grand, 5);
   });
 });
 
