@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS business_profiles (
   document_accent_color VARCHAR(7) NULL,
   document_text_tone VARCHAR(16) NULL,
   document_footer JSON NULL,
+  show_gstin_on_quotation TINYINT(1) NULL,
   theme_preset VARCHAR(120) NULL,
   home_tool_ids JSON NULL,
   ims_modules JSON NULL,

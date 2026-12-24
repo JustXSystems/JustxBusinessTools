@@ -293,6 +293,11 @@ export type BusinessProfile = {
   /** Authorized signature image URL printed on quotations. */
   authorizedSignatureUrl: string | null;
   /**
+   * When false, omit GSTIN on quotation live preview and PDF
+   * (letterhead and customer details). Undefined / missing defaults to show.
+   */
+  showGstinOnQuotation: boolean;
+  /**
    * Quotation sign-off footer: template and which details of the
    * Prepared by employee (name, mobile, email) are printed.
    */
@@ -411,6 +416,7 @@ export const EMPTY_PROFILE: BusinessProfile = {
   documentFontSize: 12,
   documentFontWeight: 400,
   authorizedSignatureUrl: null,
+  showGstinOnQuotation: true,
   documentFooter: { ...DEFAULT_DOCUMENT_FOOTER },
   themePreset: null,
   themePresets: [],

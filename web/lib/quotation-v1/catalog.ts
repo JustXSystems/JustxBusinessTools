@@ -9,6 +9,7 @@ import { formatLetterheadAddress } from "@jbt/shared";
 import { normalizeDocumentAccentColor, normalizeDocumentTextTone } from "@/lib/document-accent";
 import { DEFAULT_DOCUMENT_FOOTER, normalizeDocumentFooter } from "@/lib/document-footer";
 import { normalizeLetterheadLogoMode } from "@/lib/letterhead-logo";
+import { normalizeShowGstinOnQuotation } from "@/lib/show-gstin-on-quotation";
 import {
   DEFAULT_SEND_SETTINGS,
   DEFAULT_WHATSAPP_MESSAGE,
@@ -308,6 +309,7 @@ export const DEFAULT_COMPANY: CompanyProfileV1 = {
   bankIfsc: "",
   bankUpi: "",
   authorizedSignatureUrl: null,
+  showGstinOnQuotation: true,
   documentFooter: { ...DEFAULT_DOCUMENT_FOOTER },
 };
 
@@ -337,6 +339,7 @@ export type BusinessProfileBrandSource = {
   documentFontSize?: number | null;
   documentFontWeight?: number | null;
   documentFooter?: unknown;
+  showGstinOnQuotation?: boolean | number | string | null;
 };
 
 /**
@@ -359,6 +362,7 @@ export function mergeCompanyFromBusinessProfile(
       ),
       documentTextTone: normalizeDocumentTextTone(company.documentTextTone),
       documentFooter: normalizeDocumentFooter(company.documentFooter),
+      showGstinOnQuotation: normalizeShowGstinOnQuotation(company.showGstinOnQuotation),
     };
   }
 
@@ -418,5 +422,8 @@ export function mergeCompanyFromBusinessProfile(
     authorizedSignatureUrl:
       base.authorizedSignatureUrl || profile.authorizedSignatureUrl || null,
     documentFooter: normalizeDocumentFooter(profile.documentFooter ?? base.documentFooter),
+    showGstinOnQuotation: normalizeShowGstinOnQuotation(
+      profile.showGstinOnQuotation ?? base.showGstinOnQuotation,
+    ),
   };
 }

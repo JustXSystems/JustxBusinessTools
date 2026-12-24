@@ -15,6 +15,7 @@ function sampleQuote(showGstColumns: boolean) {
   q.customer.name = "Site Owner";
   q.customer.phone = "9999999999";
   q.customer.state = "Karnataka";
+  q.customer.gstin = "29BBBFZ4321M1ZU";
   q.items = [{ id: "1", desc: "UPS 1kVA", qty: 1, rate: 1000, gst: 18, discount: 0 }];
   q.extraCharge = { label: "Transport", amount: 0, gst: 0 };
   q.gstOverride = { mode: "manual", cgst: 0, sgst: 0, igst: null };
@@ -86,6 +87,28 @@ function commonDiscountQuote() {
   q.showDiscountColumns = true;
   return q;
 }
+
+describe("QuoteSheet GSTIN visibility", () => {
+  it("prints seller and customer GSTIN by default", () => {
+    const { container } = render(<QuoteSheet quote={sampleQuote(true)} company={company} />);
+    const text = container.textContent ?? "";
+    expect(text).toContain("GSTIN: 29AAAFZ4321M1ZU");
+    expect(text).toContain("GSTIN: 29BBBFZ4321M1ZU");
+  });
+
+  it("omits seller and customer GSTIN when Business Profile hides GSTIN", () => {
+    const { container } = render(
+      <QuoteSheet
+        quote={sampleQuote(true)}
+        company={{ ...company, showGstinOnQuotation: false }}
+      />,
+    );
+    const text = container.textContent ?? "";
+    expect(text).not.toMatch(/GSTIN/);
+    expect(text).toContain("Zigma");
+    expect(text).toContain("Site Owner");
+  });
+});
 
 describe("QuoteSheet Discount visibility", () => {
   it("prints Disc % and a line Discount row when Discount is shown", () => {

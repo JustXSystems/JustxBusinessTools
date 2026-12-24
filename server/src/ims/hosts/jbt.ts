@@ -10,6 +10,10 @@ import {
   normalizeLetterheadLogoMode,
 } from "../../lib/letterhead-logo.js";
 import { ensureDocumentFooterColumn, normalizeDocumentFooter } from "../../lib/document-footer.js";
+import {
+  ensureShowGstinOnQuotationColumn,
+  normalizeShowGstinOnQuotation,
+} from "../../lib/show-gstin-on-quotation.js";
 import { createEmailOutbox, emailWebhookConfigured, mapOutboxPublic, postEmailWebhookPayload } from "../../lib/email-outbox.js";
 import { getOrgFeatureSwitches, isFeatureSwitchKey } from "../../lib/feature-switches.js";
 import { getProfileImsModules } from "../../lib/ims-profile-modules.js";
@@ -382,6 +386,7 @@ export const jbtImsHost: ImsHost = {
   async quotationProfile(tenantId: number): Promise<ImsQuotationHostProfile | null> {
     await ensureDocumentAccentColorColumn().catch(() => undefined);
     await ensureDocumentFooterColumn().catch(() => undefined);
+    await ensureShowGstinOnQuotationColumn().catch(() => undefined);
     await ensureSendSettingsColumn().catch(() => undefined);
     await ensureProfileTaxonomySeeded(tenantId).catch(() => undefined);
 
@@ -416,6 +421,7 @@ export const jbtImsHost: ImsHost = {
       bank_upi?: string | null;
       authorized_signature_url?: string | null;
       document_footer?: unknown;
+      show_gstin_on_quotation?: number | boolean | string | null;
       quote_terms?: unknown;
       quote_taxonomy?: unknown;
       send_settings?: unknown;
@@ -425,7 +431,7 @@ export const jbtImsHost: ImsHost = {
               address_line1, address_line2, state, state_code, pincode, gstin, phone, email,
               document_accent_color, document_text_tone, document_font_family, document_font_size, document_font_weight,
               bank_name, bank_branch, bank_account, bank_ifsc, bank_upi, authorized_signature_url,
-              document_footer, quote_terms, quote_taxonomy, send_settings
+              document_footer, show_gstin_on_quotation, quote_terms, quote_taxonomy, send_settings
        FROM business_profiles WHERE id = :id LIMIT 1`,
       { id: tenantId },
     ).catch(() =>
@@ -446,6 +452,7 @@ export const jbtImsHost: ImsHost = {
         document_accent_color?: string | null;
         document_text_tone?: string | null;
         document_footer?: unknown;
+        show_gstin_on_quotation?: number | boolean | string | null;
         quote_terms?: unknown;
         quote_taxonomy?: unknown;
         send_settings?: unknown;
@@ -453,7 +460,7 @@ export const jbtImsHost: ImsHost = {
         pool,
         `SELECT organization_id, business_name, logo_data_url, logo_large_data_url, letterhead_logo_mode,
                 address_line1, address_line2, state, state_code, pincode, gstin, phone, email,
-                document_accent_color, document_text_tone, document_footer, quote_terms, quote_taxonomy, send_settings
+                document_accent_color, document_text_tone, document_footer, show_gstin_on_quotation, quote_terms, quote_taxonomy, send_settings
          FROM business_profiles WHERE id = :id LIMIT 1`,
         { id: tenantId },
       ).catch(() => null),
@@ -517,6 +524,7 @@ export const jbtImsHost: ImsHost = {
         ? withFileAccessToken(profileRow.authorized_signature_url)
         : null,
       documentFooter: normalizeDocumentFooter(profileRow?.document_footer),
+      showGstinOnQuotation: normalizeShowGstinOnQuotation(profileRow?.show_gstin_on_quotation),
       quoteTerms: json<Record<string, string>>(profileRow?.quote_terms, {}),
       quoteTaxonomy: profileRow?.quote_taxonomy ?? undefined,
       sendSettings: normalizeProfileSendSettings(profileRow?.send_settings),

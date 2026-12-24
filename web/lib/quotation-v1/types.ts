@@ -208,6 +208,11 @@ export type CompanyProfileV1 = {
   bankUpi?: string;
   /** Authorized signature image URL for the sign-off block. */
   authorizedSignatureUrl?: string | null;
+  /**
+   * When false, omit GSTIN on quotation live preview / PDF.
+   * Undefined on older snapshots defaults to true (GSTIN shown).
+   */
+  showGstinOnQuotation?: boolean;
   /** Business Profile sign-off footer template. */
   documentFooter?: DocumentFooterSettings;
 };

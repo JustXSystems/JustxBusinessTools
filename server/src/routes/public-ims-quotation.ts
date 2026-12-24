@@ -5,6 +5,7 @@ import { pool } from "../db.js";
 import type { ImsHost } from "../ims/host.js";
 import { normalizeDocumentAccentColor, normalizeDocumentTextTone } from "../lib/document-accent.js";
 import { normalizeDocumentFooter } from "../lib/document-footer.js";
+import { normalizeShowGstinOnQuotation } from "../lib/show-gstin-on-quotation.js";
 
 function parseJsonVal<T>(raw: unknown, fallback: T): T {
   if (raw == null) return fallback;
@@ -88,6 +89,13 @@ export function createPublicImsQuotationRouter(opts: { db?: Pool; host: ImsHost 
       if (typeof s.logo === "string" && host.fileUrl) {
         s.logo = host.fileUrl(s.logo);
       }
+      s.showGstinOnQuotation = normalizeShowGstinOnQuotation(s.showGstinOnQuotation);
+      if (tenantId && host.quotationProfile) {
+        const profile = await host.quotationProfile(tenantId).catch(() => null);
+        if (profile?.showGstinOnQuotation !== undefined) {
+          s.showGstinOnQuotation = normalizeShowGstinOnQuotation(profile.showGstinOnQuotation);
+        }
+      }
       return s;
     }
     if (!tenantId) {
@@ -126,6 +134,7 @@ export function createPublicImsQuotationRouter(opts: { db?: Pool; host: ImsHost 
       documentAccentColor: normalizeDocumentAccentColor(profile?.documentAccentColor ?? brand?.accent ?? null),
       documentTextTone: normalizeDocumentTextTone(profile?.documentTextTone ?? null),
       documentFooter: normalizeDocumentFooter(profile?.documentFooter ?? null),
+      showGstinOnQuotation: normalizeShowGstinOnQuotation(profile?.showGstinOnQuotation),
     };
   };
 

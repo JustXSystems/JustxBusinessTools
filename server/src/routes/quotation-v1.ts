@@ -38,6 +38,10 @@ import {
   type DocumentFooterSettings,
 } from "../lib/document-footer.js";
 import {
+  ensureShowGstinOnQuotationColumn,
+  normalizeShowGstinOnQuotation,
+} from "../lib/show-gstin-on-quotation.js";
+import {
   createEmailOutbox,
   emailWebhookConfigured,
   mapOutboxPublic,
@@ -132,15 +136,17 @@ async function loadActiveBusinessBrand(): Promise<{
   documentAccentColor: string;
   documentTextTone: DocumentTextTone;
   documentFooter: DocumentFooterSettings;
+  showGstinOnQuotation: boolean;
 } | null> {
   await ensureDocumentAccentColorColumn();
   await ensureDocumentFooterColumn();
+  await ensureShowGstinOnQuotationColumn();
   await ensureLetterheadLogoColumns();
   await ensureProfilePincodeColumn();
   const [rows] = await pool.query(
     `SELECT business_name, logo_data_url, logo_large_data_url, letterhead_logo_mode,
             address_line1, address_line2, state, state_code, pincode, gstin, phone, email,
-            document_accent_color, document_text_tone, document_footer
+            document_accent_color, document_text_tone, document_footer, show_gstin_on_quotation
      FROM business_profiles WHERE id = :id LIMIT 1`,
     { id: getActiveProfileId() },
   );
@@ -162,6 +168,7 @@ async function loadActiveBusinessBrand(): Promise<{
             document_accent_color?: string | null;
             document_text_tone?: string | null;
             document_footer?: unknown;
+            show_gstin_on_quotation?: number | boolean | string | null;
           }
         | undefined)
     : undefined;
@@ -182,6 +189,7 @@ async function loadActiveBusinessBrand(): Promise<{
     documentAccentColor: normalizeDocumentAccentColor(row.document_accent_color),
     documentTextTone: normalizeDocumentTextTone(row.document_text_tone),
     documentFooter: normalizeDocumentFooter(row.document_footer),
+    showGstinOnQuotation: normalizeShowGstinOnQuotation(row.show_gstin_on_quotation),
   };
 }
 
@@ -221,6 +229,7 @@ function mergeCompanyWithBusinessBrand(
     authorizedSignatureUrl: null,
     documentAccentColor: normalizeDocumentAccentColor(null),
     documentTextTone: normalizeDocumentTextTone(null),
+    showGstinOnQuotation: true,
     ...storedObj,
   };
   if (!brand) {
@@ -229,6 +238,7 @@ function mergeCompanyWithBusinessBrand(
       documentAccentColor: normalizeDocumentAccentColor(company.documentAccentColor),
       documentTextTone: normalizeDocumentTextTone(company.documentTextTone),
       documentFooter: normalizeDocumentFooter(company.documentFooter),
+      showGstinOnQuotation: normalizeShowGstinOnQuotation(company.showGstinOnQuotation),
     };
   }
 
@@ -264,6 +274,7 @@ function mergeCompanyWithBusinessBrand(
     documentAccentColor: brand.documentAccentColor,
     documentTextTone: brand.documentTextTone,
     documentFooter: brand.documentFooter,
+    showGstinOnQuotation: brand.showGstinOnQuotation,
   };
 }
 

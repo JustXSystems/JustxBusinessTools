@@ -38,6 +38,10 @@ import {
 } from "../lib/letterhead-logo.js";
 import { ensureDocumentFooterColumn, normalizeDocumentFooter } from "../lib/document-footer.js";
 import {
+  ensureShowGstinOnQuotationColumn,
+  normalizeShowGstinOnQuotation,
+} from "../lib/show-gstin-on-quotation.js";
+import {
   ensureDocumentTypographyColumns,
   normalizeDocumentFontFamily,
   normalizeDocumentFontSize,
@@ -128,6 +132,7 @@ type ProfileRow = {
   document_font_size?: number | null;
   document_font_weight?: number | null;
   authorized_signature_url?: string | null;
+  show_gstin_on_quotation?: number | boolean | string | null;
   document_footer?: unknown;
   theme_preset?: string | null;
   clock_display_visible?: number | boolean | null;
@@ -229,6 +234,7 @@ function toApi(
     documentFontSize: normalizeDocumentFontSize(row.document_font_size),
     documentFontWeight: normalizeDocumentFontWeight(row.document_font_weight),
     authorizedSignatureUrl: withFileAccessToken(row.authorized_signature_url ?? null),
+    showGstinOnQuotation: normalizeShowGstinOnQuotation(row.show_gstin_on_quotation),
     documentFooter: normalizeDocumentFooter(row.document_footer),
     themePreset: normalizeThemePreset(row.theme_preset),
     themePresets: THEME_PRESETS.map((p) => ({
@@ -269,6 +275,7 @@ async function ensureProfileExtras() {
   await ensureDocumentAccentColorColumn();
   await ensureLetterheadLogoColumns();
   await ensureDocumentFooterColumn();
+  await ensureShowGstinOnQuotationColumn();
   await ensureDocumentTypographyColumns();
   await ensureThemePresetColumn();
   await ensureClockDisplayColumns();
@@ -503,6 +510,12 @@ router.put("/", requireWriteAccess, requireBusinessProfileOwner, async (req, res
     body.documentFooter !== undefined
       ? JSON.stringify(normalizeDocumentFooter(body.documentFooter))
       : undefined;
+  const showGstinOnQuotation =
+    body.showGstinOnQuotation !== undefined
+      ? normalizeShowGstinOnQuotation(body.showGstinOnQuotation)
+        ? 1
+        : 0
+      : undefined;
 
   let themePreset: string | null | undefined;
   if (body.themePreset !== undefined) {
@@ -585,6 +598,7 @@ router.put("/", requireWriteAccess, requireBusinessProfileOwner, async (req, res
       ${documentFontSize !== undefined ? ", document_font_size = :documentFontSize" : ""}
       ${documentFontWeight !== undefined ? ", document_font_weight = :documentFontWeight" : ""}
       ${authorizedSignatureUrl !== undefined ? ", authorized_signature_url = :authorizedSignatureUrl" : ""}
+      ${showGstinOnQuotation !== undefined ? ", show_gstin_on_quotation = :showGstinOnQuotation" : ""}
       ${documentFooter !== undefined ? ", document_footer = :documentFooter" : ""}
       ${themePreset !== undefined ? ", theme_preset = :themePreset" : ""}
       ${
@@ -645,6 +659,7 @@ router.put("/", requireWriteAccess, requireBusinessProfileOwner, async (req, res
       ...(documentFontSize !== undefined ? { documentFontSize } : {}),
       ...(documentFontWeight !== undefined ? { documentFontWeight } : {}),
       ...(authorizedSignatureUrl !== undefined ? { authorizedSignatureUrl } : {}),
+      ...(showGstinOnQuotation !== undefined ? { showGstinOnQuotation } : {}),
       ...(documentFooter !== undefined ? { documentFooter } : {}),
       ...(themePreset !== undefined ? { themePreset } : {}),
       ...(clockDisplay !== undefined

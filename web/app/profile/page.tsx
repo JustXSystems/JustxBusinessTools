@@ -17,6 +17,7 @@ import {
   type BusinessProfileSendSettings,
 } from "@/lib/types/business-profile";
 import { normalizeDocumentAccentColor, normalizeDocumentTextTone } from "@/lib/document-accent";
+import { normalizeShowGstinOnQuotation } from "@/lib/show-gstin-on-quotation";
 import {
   normalizeLetterheadLogoMode,
   type LetterheadLogoMode,
@@ -80,7 +81,7 @@ const BUSINESS_PROFILE_TABS: Array<{ id: ProfileTab; label: string; hint: string
   { id: "delivery", label: "Delivery", hint: "Downloads & file webhooks" },
   { id: "tools", label: "My Tools", hint: "Licensed tools on Home" },
   { id: "team", label: "Team", hint: "Roles & profile access" },
-  { id: "quotations", label: "Quotations", hint: "Fonts, footer, category, For & terms" },
+  { id: "quotations", label: "Quotations", hint: "Fonts, GSTIN, footer, category, For & terms" },
 ];
 
 /** Individual / no-GSTIN accounts: personal details + home tools only. */
@@ -104,7 +105,7 @@ const TAB_SECTIONS: Record<ProfileTab, string[]> = {
   delivery: ["delivery"],
   tools: ["homeTools"],
   team: ["team"],
-  quotations: ["fonts", "footer", "signature", "quoteTaxonomy", "quoteTerms"],
+  quotations: ["previewPdf", "fonts", "footer", "signature", "quoteTaxonomy", "quoteTerms"],
 };
 
 function syncProfileTabInUrl(next: ProfileTab, hasBusinessGstin: boolean) {
@@ -138,7 +139,10 @@ function ProfilePageInner() {
   const [error, setError] = useState("");
   const [webhookSecretDraft, setWebhookSecretDraft] = useState("");
   const [activeTab, setActiveTab] = useState<ProfileTab>(() => parseProfileTab(searchParams.get("tab")) ?? "company");
-  const [openSections, setOpenSections] = useState<Record<string, boolean>>({ fonts: true });
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>({
+    fonts: true,
+    previewPdf: true,
+  });
 
   const branchGstin = user?.branches?.find((b) => b.id === user.businessProfileId)?.gstin;
   const hasBusinessGstin = hasValidGstin(profile.gstin) || hasValidGstin(branchGstin);
@@ -224,6 +228,7 @@ function ProfilePageInner() {
           quoteTaxonomy: ensureGstinQuoteTaxonomy(p.gstin, p.quoteTaxonomy),
           documentAccentColor: normalizeDocumentAccentColor(p.documentAccentColor),
           documentTextTone: normalizeDocumentTextTone(p.documentTextTone),
+          showGstinOnQuotation: normalizeShowGstinOnQuotation(p.showGstinOnQuotation),
           documentFooter: normalizeDocumentFooter(p.documentFooter),
           themePreset: normalizeThemePreset(p.themePreset),
           themePresets: p.themePresets ?? [],
@@ -296,6 +301,7 @@ function ProfilePageInner() {
         quoteTaxonomy: ensureGstinQuoteTaxonomy(profile.gstin, profile.quoteTaxonomy),
         documentAccentColor: normalizeDocumentAccentColor(profile.documentAccentColor),
         documentTextTone: normalizeDocumentTextTone(profile.documentTextTone),
+        showGstinOnQuotation: normalizeShowGstinOnQuotation(profile.showGstinOnQuotation),
         documentFooter: normalizeDocumentFooter(profile.documentFooter),
         themePreset: normalizeThemePreset(profile.themePreset),
         clockDisplay: normalizeClockDisplaySettings(profile.clockDisplay),
@@ -325,6 +331,7 @@ function ProfilePageInner() {
         quoteTaxonomy: ensureGstinQuoteTaxonomy(saved.gstin, saved.quoteTaxonomy),
         documentAccentColor: normalizeDocumentAccentColor(saved.documentAccentColor),
         documentTextTone: normalizeDocumentTextTone(saved.documentTextTone),
+        showGstinOnQuotation: normalizeShowGstinOnQuotation(saved.showGstinOnQuotation),
         documentFooter: normalizeDocumentFooter(saved.documentFooter),
         themePreset: normalizeThemePreset(saved.themePreset),
         themePresets: saved.themePresets ?? [],
@@ -1148,6 +1155,35 @@ function ProfilePageInner() {
 
           {activeTab === "quotations" && hasBusinessGstin ? (
             <>
+              <CollapsibleSection
+                {...sectionProps("previewPdf")}
+                title="Preview & PDF"
+                hint="Choose which identity details print on quotation preview and PDF"
+                badge={
+                  normalizeShowGstinOnQuotation(profile.showGstinOnQuotation) ? "GSTIN shown" : "GSTIN hidden"
+                }
+                badgeTone={
+                  normalizeShowGstinOnQuotation(profile.showGstinOnQuotation) ? "default" : "accent"
+                }
+              >
+                <label className="field toggle-row toggle-inline" htmlFor="showGstinOnQuotation">
+                  <input
+                    id="showGstinOnQuotation"
+                    type="checkbox"
+                    checked={normalizeShowGstinOnQuotation(profile.showGstinOnQuotation)}
+                    disabled={!canEdit}
+                    onChange={(e) =>
+                      setProfile({ ...profile, showGstinOnQuotation: e.target.checked })
+                    }
+                  />
+                  <span className="toggle-hint">Show GSTIN on quotation preview and PDF</span>
+                </label>
+                <p className="section-note">
+                  Turn this off to omit GSTIN from the letterhead and customer details on the quotation
+                  preview and exported PDF. The GSTIN stored on this Business Profile stays the same.
+                </p>
+              </CollapsibleSection>
+
               <CollapsibleSection
                 {...sectionProps("fonts")}
                 title="Font settings"

@@ -18,6 +18,7 @@ import {
 import { docVisibleCustomFields, type CustomFieldDef } from "@/lib/ims/custom-fields";
 import { documentAccentCssVars } from "@/lib/document-accent";
 import { resolveLetterheadLogo } from "@/lib/letterhead-logo";
+import { normalizeShowGstinOnQuotation } from "@/lib/show-gstin-on-quotation";
 import { publicAssetUrl } from "@/lib/base-path";
 import type { CSSProperties } from "react";
 import { QuoteSheetFooter } from "./QuoteSheetFooter";
@@ -64,6 +65,8 @@ export function QuoteSheet({ quote: raw, company: c, showBreakMarkers, customFie
     Boolean(c.bankAccount?.trim()) ||
     Boolean(c.bankIfsc?.trim()) ||
     Boolean(c.bankUpi?.trim());
+  const showGstin = normalizeShowGstinOnQuotation(c.showGstinOnQuotation);
+  const sellerGstin = String(q.sellerGstin || c.gstin || "").trim();
   return (
     <div
       id="quote-sheet"
@@ -133,14 +136,14 @@ export function QuoteSheet({ quote: raw, company: c, showBreakMarkers, customFie
                 <br />
               </>
             ) : null}
-            {(q.sellerGstin || c.gstin) ? (
+            {showGstin && sellerGstin ? (
               <>
-                GSTIN: <b>{q.sellerGstin || c.gstin}</b>
+                GSTIN: <b>{sellerGstin}</b>
               </>
             ) : null}
             {q.seriesCode ? (
               <>
-                <br />
+                {c.phone || (showGstin && sellerGstin) ? <br /> : null}
                 Series: <b>{q.seriesCode}</b>
               </>
             ) : null}
@@ -189,7 +192,7 @@ export function QuoteSheet({ quote: raw, company: c, showBreakMarkers, customFie
               .filter((x) => String(x ?? "").trim())
               .join(", ") ||
               (q.customer.state ? `State: ${q.customer.state}` : null)}
-            {q.customer.gstin ? (
+            {showGstin && q.customer.gstin ? (
               <>
                 <br />
                 GSTIN: {q.customer.gstin}

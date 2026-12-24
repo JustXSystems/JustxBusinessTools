@@ -283,6 +283,7 @@ export async function loadQuotationConfig(deps: ImsDeps, tenantId: number, setti
     bankUpi: hostProfile?.bankUpi ?? settings.bankUpi ?? "",
     authorizedSignatureUrl: hostProfile?.authorizedSignatureUrl ?? null,
     documentFooter: hostProfile?.documentFooter ?? null,
+    showGstinOnQuotation: hostProfile?.showGstinOnQuotation !== false,
   };
 
   const sendSettings = hostProfile?.sendSettings ?? null;

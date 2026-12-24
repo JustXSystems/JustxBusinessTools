@@ -63,6 +63,10 @@ import {
   uninstallHostPackage,
 } from "../lib/tool-packages/index.js";
 import { runWithContext } from "../lib/request-context.js";
+import {
+  ensureOnPremShowGstinOnQuotationColumn,
+  normalizeShowGstinOnQuotation,
+} from "../lib/show-gstin-on-quotation.js";
 import quotationV1Router from "../routes/quotation-v1.js";
 import publicQuotationV1Router from "../routes/public-quotation-v1.js";
 import {
@@ -2634,6 +2638,7 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
       res.status(401).json({ error: "Not signed in" });
       return;
     }
+    await ensureOnPremShowGstinOnQuotationColumn(db).catch(() => undefined);
     const [rows] = await db.query<RowDataPacket[]>(
       `SELECT * FROM onprem_tenants WHERE id = :id LIMIT 1`,
       { id: sess.activeTenantId },
@@ -2670,6 +2675,7 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
         bankAccount: r.bank_account ?? null,
         bankIfsc: r.bank_ifsc ?? null,
         bankUpi: r.bank_upi ?? null,
+        showGstinOnQuotation: normalizeShowGstinOnQuotation(r.show_gstin_on_quotation),
       },
     });
   });
@@ -2708,6 +2714,11 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
     setStr("bank_account", "bankAccount", body.bankAccount, 64);
     setStr("bank_ifsc", "bankIfsc", body.bankIfsc, 32);
     setStr("bank_upi", "bankUpi", body.bankUpi, 120);
+    if (body.showGstinOnQuotation !== undefined) {
+      await ensureOnPremShowGstinOnQuotationColumn(db);
+      updates.push("show_gstin_on_quotation = :showGstinOnQuotation");
+      params.showGstinOnQuotation = normalizeShowGstinOnQuotation(body.showGstinOnQuotation) ? 1 : 0;
+    }
     if (rawLogo === null || rawLogo === "") {
       updates.push("logo_url = NULL");
       await licenseClient.markLocalLogoOverride(false);

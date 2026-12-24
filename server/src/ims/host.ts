@@ -134,6 +134,8 @@ export type ImsQuotationHostProfile = {
   bankUpi?: string | null;
   authorizedSignatureUrl?: string | null;
   documentFooter?: unknown;
+  /** When false, quotation preview / PDF omit GSTIN. */
+  showGstinOnQuotation?: boolean;
   quoteTerms?: Record<string, string>;
   /** Shared Category + For taxonomy (also on business_profiles.quote_taxonomy). */
   quoteTaxonomy?: unknown;

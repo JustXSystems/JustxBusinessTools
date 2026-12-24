@@ -405,6 +405,21 @@ describe("mergeCompanyFromBusinessProfile", () => {
     expect(merged.phone).toBe("999");
     expect(merged.address).toBe("12 Main St");
     expect(merged.documentAccentColor).toBe("#224466");
+    expect(merged.showGstinOnQuotation).toBe(true);
+  });
+
+  it("applies Business Profile show/hide GSTIN for quotation preview and PDF", () => {
+    const hidden = mergeCompanyFromBusinessProfile(
+      { ...DEFAULT_COMPANY, showGstinOnQuotation: true },
+      { businessName: "Acme Solar", showGstinOnQuotation: false },
+    );
+    expect(hidden.showGstinOnQuotation).toBe(false);
+
+    const shown = mergeCompanyFromBusinessProfile(
+      { ...DEFAULT_COMPANY, showGstinOnQuotation: false },
+      { businessName: "Acme Solar", showGstinOnQuotation: true },
+    );
+    expect(shown.showGstinOnQuotation).toBe(true);
   });
 
   it("appends state and pincode onto address line 2 for letterhead", () => {
