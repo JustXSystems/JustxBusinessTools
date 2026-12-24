@@ -95,6 +95,13 @@ export function createPublicImsQuotationRouter(opts: { db?: Pool; host: ImsHost 
         if (profile?.showGstinOnQuotation !== undefined) {
           s.showGstinOnQuotation = normalizeShowGstinOnQuotation(profile.showGstinOnQuotation);
         }
+        if (profile?.documentFooter != null) {
+          s.documentFooter = normalizeDocumentFooter(profile.documentFooter);
+        }
+        const livePhone = String(profile?.phone ?? "").trim();
+        const liveEmail = String(profile?.email ?? "").trim();
+        if (livePhone) s.phone = livePhone;
+        if (liveEmail) s.email = liveEmail;
       }
       return s;
     }

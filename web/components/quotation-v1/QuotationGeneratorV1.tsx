@@ -2958,8 +2958,8 @@ export function QuotationGeneratorV1() {
               <div>
                 <h1>Company Profile</h1>
                 <p className="qgv1-tab-lede">
-                  Logo &amp; name from <Link href="/profile">Business Profile</Link> — update company details, bank,
-                  fonts and signature below for the PDF.
+                  Logo, name, phone, email and GSTIN from <Link href="/profile">Business Profile</Link> — update
+                  quotation extras, bank, fonts and signature below for the PDF.
                 </p>
               </div>
             </div>
@@ -3016,6 +3016,12 @@ export function QuotationGeneratorV1() {
                   ) : (
                     <input
                       value={company[key]}
+                      readOnly={key === "phone" || key === "email" || key === "gstin"}
+                      title={
+                        key === "phone" || key === "email" || key === "gstin"
+                          ? "From Business Profile"
+                          : undefined
+                      }
                       onChange={(e) => setCompany({ ...company, [key]: e.target.value })}
                     />
                   )}

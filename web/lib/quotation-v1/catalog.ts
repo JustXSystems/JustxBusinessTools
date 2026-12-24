@@ -343,8 +343,9 @@ export type BusinessProfileBrandSource = {
 };
 
 /**
- * Business Profile name + logos always win. Other letterhead fields fill from
- * the profile only when the quotation company record still has blanks.
+ * Business Profile name, logos, phone and email always win so quotation
+ * letterhead / footer stay aligned with /profile. Other letterhead fields fill
+ * from the profile only when the quotation company record still has blanks.
  */
 export function mergeCompanyFromBusinessProfile(
   company: CompanyProfileV1,
@@ -393,8 +394,8 @@ export function mergeCompanyFromBusinessProfile(
     address: addressFromProfile || base.address,
     state: base.state.trim() && base.state !== DEFAULT_COMPANY.state ? base.state : profile.state || base.state,
     gstin: base.gstin.trim() ? base.gstin : profile.gstin || base.gstin,
-    phone: base.phone.trim() ? base.phone : profile.phone || base.phone,
-    email: base.email.trim() ? base.email : profile.email || base.email,
+    phone: String(profile.phone ?? "").trim() || base.phone,
+    email: String(profile.email ?? "").trim() || base.email,
     quotePrefix:
       base.quotePrefix && base.quotePrefix !== DEFAULT_COMPANY.quotePrefix
         ? base.quotePrefix

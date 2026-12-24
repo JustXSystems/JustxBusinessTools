@@ -3,6 +3,7 @@
  */
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import { DEFAULT_DOCUMENT_FOOTER } from "@/lib/document-footer";
 import { DEFAULT_COMPANY, newQuotationDraft } from "@/lib/quotation-v1";
 import { QuoteSheet } from "./QuoteSheet";
 
@@ -107,6 +108,31 @@ describe("QuoteSheet GSTIN visibility", () => {
     expect(text).not.toMatch(/GSTIN/);
     expect(text).toContain("Zigma");
     expect(text).toContain("Site Owner");
+  });
+});
+
+describe("QuoteSheet classic footer contact", () => {
+  it("prints Business Profile company phone and email, not the sender mobile", () => {
+    const q = sampleQuote(true);
+    q.preparedBy = "Alex";
+    q.preparedByPhone = "7000000000";
+    q.preparedByEmail = "alex@example.com";
+    const { container } = render(
+      <QuoteSheet
+        quote={q}
+        company={{
+          ...company,
+          phone: "8111111111",
+          email: "office@zigma.example",
+          documentFooter: { ...DEFAULT_DOCUMENT_FOOTER, template: "classic" },
+        }}
+      />,
+    );
+    const footer = container.querySelector(".qgv1-qs-callback")?.textContent ?? "";
+    expect(footer).toContain("Phone: 8111111111");
+    expect(footer).toContain("Email: office@zigma.example");
+    expect(footer).not.toContain("7000000000");
+    expect(footer).not.toContain("alex@example.com");
   });
 });
 

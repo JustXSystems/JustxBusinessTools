@@ -402,10 +402,23 @@ describe("mergeCompanyFromBusinessProfile", () => {
     expect(merged.logo).toBe("/uploads/logo.png");
     expect(merged.logoLarge).toBe("/uploads/wordmark.png");
     expect(merged.letterheadLogoMode).toBe("large");
-    expect(merged.phone).toBe("999");
+    expect(merged.phone).toBe("111");
     expect(merged.address).toBe("12 Main St");
     expect(merged.documentAccentColor).toBe("#224466");
     expect(merged.showGstinOnQuotation).toBe(true);
+  });
+
+  it("always applies Business Profile phone and email for quotation footer contact", () => {
+    const merged = mergeCompanyFromBusinessProfile(
+      { ...DEFAULT_COMPANY, phone: "9999999999", email: "old@example.com" },
+      {
+        businessName: "Acme Solar",
+        phone: "8888888888",
+        email: "hello@acme.example",
+      },
+    );
+    expect(merged.phone).toBe("8888888888");
+    expect(merged.email).toBe("hello@acme.example");
   });
 
   it("applies Business Profile show/hide GSTIN for quotation preview and PDF", () => {
