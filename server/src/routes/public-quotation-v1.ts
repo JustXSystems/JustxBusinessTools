@@ -30,18 +30,37 @@ function parseData(data: unknown): Record<string, unknown> {
   return (data as Record<string, unknown>) ?? {};
 }
 
-async function liveShowGstinOnQuotation(businessProfileId: number): Promise<boolean | null> {
+async function liveQuotationProfileContact(businessProfileId: number): Promise<{
+  showGstinOnQuotation: boolean;
+  phone: string;
+  email: string;
+  documentFooter: ReturnType<typeof normalizeDocumentFooter>;
+} | null> {
   try {
+    await ensureDocumentFooterColumn();
     await ensureShowGstinOnQuotationColumn();
     const [rows] = await pool.query(
-      `SELECT show_gstin_on_quotation FROM business_profiles WHERE id = :id LIMIT 1`,
+      `SELECT phone, email, document_footer, show_gstin_on_quotation
+       FROM business_profiles WHERE id = :id LIMIT 1`,
       { id: businessProfileId },
     );
     const row = Array.isArray(rows)
-      ? (rows[0] as { show_gstin_on_quotation?: number | boolean | string | null } | undefined)
+      ? (rows[0] as
+          | {
+              phone?: string | null;
+              email?: string | null;
+              document_footer?: unknown;
+              show_gstin_on_quotation?: number | boolean | string | null;
+            }
+          | undefined)
       : undefined;
     if (!row) return null;
-    return normalizeShowGstinOnQuotation(row.show_gstin_on_quotation);
+    return {
+      showGstinOnQuotation: normalizeShowGstinOnQuotation(row.show_gstin_on_quotation),
+      phone: String(row.phone ?? "").trim(),
+      email: String(row.email ?? "").trim(),
+      documentFooter: normalizeDocumentFooter(row.document_footer),
+    };
   } catch {
     return null;
   }
@@ -59,8 +78,13 @@ async function companyForRecord(
     }
     s.showGstinOnQuotation = normalizeShowGstinOnQuotation(s.showGstinOnQuotation);
     if (businessProfileId) {
-      const live = await liveShowGstinOnQuotation(businessProfileId);
-      if (live != null) s.showGstinOnQuotation = live;
+      const live = await liveQuotationProfileContact(businessProfileId);
+      if (live) {
+        s.showGstinOnQuotation = live.showGstinOnQuotation;
+        s.documentFooter = live.documentFooter;
+        if (live.phone) s.phone = live.phone;
+        if (live.email) s.email = live.email;
+      }
     }
     return s;
   }

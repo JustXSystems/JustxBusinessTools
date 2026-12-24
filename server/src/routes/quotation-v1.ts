@@ -267,8 +267,8 @@ function mergeCompanyWithBusinessBrand(
     address: addressFromProfile || storedAddress || company.address,
     state: storedState && storedState !== "Karnataka" ? storedState : brand.state || company.state,
     gstin: storedGstin || brand.gstin || company.gstin,
-    phone: storedPhone || brand.phone || company.phone,
-    email: storedEmail || brand.email || company.email,
+    phone: String(brand.phone ?? "").trim() || storedPhone || company.phone,
+    email: String(brand.email ?? "").trim() || storedEmail || company.email,
     quotePrefix:
       storedPrefix && storedPrefix !== "QT" ? storedPrefix : prefixFromName || company.quotePrefix,
     documentAccentColor: brand.documentAccentColor,
