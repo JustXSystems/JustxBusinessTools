@@ -9,6 +9,7 @@ import { formatLetterheadAddress } from "@jbt/shared";
 import { normalizeDocumentAccentColor, normalizeDocumentTextTone } from "@/lib/document-accent";
 import { DEFAULT_DOCUMENT_FOOTER, normalizeDocumentFooter } from "@/lib/document-footer";
 import { normalizeLetterheadLogoMode } from "@/lib/letterhead-logo";
+import { normalizeShowGstinOnQuotation } from "@/lib/show-gstin-on-quotation";
 import {
   DEFAULT_SEND_SETTINGS,
   DEFAULT_WHATSAPP_MESSAGE,
@@ -295,8 +296,20 @@ export const DEFAULT_COMPANY: CompanyProfileV1 = {
   website: "",
   quotePrefix: "QT",
   place: "Bengaluru",
+  includeClientInQuoteNo: false,
+  clientQuoteNoSource: "code",
   documentAccentColor: "#0f3d3e",
   documentTextTone: "standard",
+  documentFontFamily: "",
+  documentFontSize: 12,
+  documentFontWeight: 400,
+  bankName: "",
+  bankBranch: "",
+  bankAccount: "",
+  bankIfsc: "",
+  bankUpi: "",
+  authorizedSignatureUrl: null,
+  showGstinOnQuotation: true,
   documentFooter: { ...DEFAULT_DOCUMENT_FOOTER },
 };
 
@@ -314,9 +327,19 @@ export type BusinessProfileBrandSource = {
   gstin?: string | null;
   phone?: string | null;
   email?: string | null;
+  bankName?: string | null;
+  bankBranch?: string | null;
+  bankAccount?: string | null;
+  bankIfsc?: string | null;
+  bankUpi?: string | null;
+  authorizedSignatureUrl?: string | null;
   documentAccentColor?: string | null;
   documentTextTone?: string | null;
+  documentFontFamily?: string | null;
+  documentFontSize?: number | null;
+  documentFontWeight?: number | null;
   documentFooter?: unknown;
+  showGstinOnQuotation?: boolean | number | string | null;
 };
 
 /**
@@ -339,6 +362,7 @@ export function mergeCompanyFromBusinessProfile(
       ),
       documentTextTone: normalizeDocumentTextTone(company.documentTextTone),
       documentFooter: normalizeDocumentFooter(company.documentFooter),
+      showGstinOnQuotation: normalizeShowGstinOnQuotation(company.showGstinOnQuotation),
     };
   }
 
@@ -379,6 +403,27 @@ export function mergeCompanyFromBusinessProfile(
       profile.documentAccentColor ?? base.documentAccentColor,
     ),
     documentTextTone: normalizeDocumentTextTone(profile.documentTextTone ?? base.documentTextTone),
+    documentFontFamily:
+      String(profile.documentFontFamily ?? base.documentFontFamily ?? "").trim() ||
+      base.documentFontFamily,
+    documentFontSize:
+      Number(profile.documentFontSize ?? base.documentFontSize ?? DEFAULT_COMPANY.documentFontSize) ||
+      DEFAULT_COMPANY.documentFontSize,
+    documentFontWeight:
+      Number(profile.documentFontWeight ?? base.documentFontWeight ?? DEFAULT_COMPANY.documentFontWeight) ||
+      DEFAULT_COMPANY.documentFontWeight,
+    bankName: base.bankName?.trim() ? base.bankName : profile.bankName || base.bankName || "",
+    bankBranch: base.bankBranch?.trim() ? base.bankBranch : profile.bankBranch || base.bankBranch || "",
+    bankAccount: base.bankAccount?.trim()
+      ? base.bankAccount
+      : profile.bankAccount || base.bankAccount || "",
+    bankIfsc: base.bankIfsc?.trim() ? base.bankIfsc : profile.bankIfsc || base.bankIfsc || "",
+    bankUpi: base.bankUpi?.trim() ? base.bankUpi : profile.bankUpi || base.bankUpi || "",
+    authorizedSignatureUrl:
+      base.authorizedSignatureUrl || profile.authorizedSignatureUrl || null,
     documentFooter: normalizeDocumentFooter(profile.documentFooter ?? base.documentFooter),
+    showGstinOnQuotation: normalizeShowGstinOnQuotation(
+      profile.showGstinOnQuotation ?? base.showGstinOnQuotation,
+    ),
   };
 }

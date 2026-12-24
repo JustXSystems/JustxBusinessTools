@@ -10,6 +10,10 @@ import {
   normalizeDocumentTextTone,
 } from "../lib/document-accent.js";
 import { ensureDocumentFooterColumn, normalizeDocumentFooter } from "../lib/document-footer.js";
+import {
+  ensureShowGstinOnQuotationColumn,
+  normalizeShowGstinOnQuotation,
+} from "../lib/show-gstin-on-quotation.js";
 import { ensureProfilePincodeColumn } from "../lib/profile-pincode.js";
 
 const TOOL_ID = "quotationv1";
@@ -26,6 +30,23 @@ function parseData(data: unknown): Record<string, unknown> {
   return (data as Record<string, unknown>) ?? {};
 }
 
+async function liveShowGstinOnQuotation(businessProfileId: number): Promise<boolean | null> {
+  try {
+    await ensureShowGstinOnQuotationColumn();
+    const [rows] = await pool.query(
+      `SELECT show_gstin_on_quotation FROM business_profiles WHERE id = :id LIMIT 1`,
+      { id: businessProfileId },
+    );
+    const row = Array.isArray(rows)
+      ? (rows[0] as { show_gstin_on_quotation?: number | boolean | string | null } | undefined)
+      : undefined;
+    if (!row) return null;
+    return normalizeShowGstinOnQuotation(row.show_gstin_on_quotation);
+  } catch {
+    return null;
+  }
+}
+
 async function companyForRecord(
   data: Record<string, unknown>,
   businessProfileId: number | null,
@@ -35,6 +56,11 @@ async function companyForRecord(
     const s = { ...(snapshot as Record<string, unknown>) };
     if (typeof s.logo === "string") {
       s.logo = withFileAccessToken(s.logo) ?? s.logo;
+    }
+    s.showGstinOnQuotation = normalizeShowGstinOnQuotation(s.showGstinOnQuotation);
+    if (businessProfileId) {
+      const live = await liveShowGstinOnQuotation(businessProfileId);
+      if (live != null) s.showGstinOnQuotation = live;
     }
     return s;
   }
@@ -53,10 +79,11 @@ async function companyForRecord(
   }
   await ensureDocumentAccentColorColumn();
   await ensureDocumentFooterColumn();
+  await ensureShowGstinOnQuotationColumn();
   await ensureProfilePincodeColumn();
   const [rows] = await pool.query(
     `SELECT business_name, logo_data_url, address_line1, address_line2, state, state_code, pincode, gstin, phone, email,
-            document_accent_color, document_text_tone, document_footer
+            document_accent_color, document_text_tone, document_footer, show_gstin_on_quotation
      FROM business_profiles WHERE id = :id LIMIT 1`,
     { id: businessProfileId },
   );
@@ -76,6 +103,7 @@ async function companyForRecord(
             document_accent_color?: string | null;
             document_text_tone?: string | null;
             document_footer?: unknown;
+            show_gstin_on_quotation?: number | boolean | string | null;
           }
         | undefined)
     : undefined;
@@ -105,6 +133,7 @@ async function companyForRecord(
     documentAccentColor: normalizeDocumentAccentColor(row.document_accent_color),
     documentTextTone: normalizeDocumentTextTone(row.document_text_tone),
     documentFooter: normalizeDocumentFooter(row.document_footer),
+    showGstinOnQuotation: normalizeShowGstinOnQuotation(row.show_gstin_on_quotation),
   };
 }
 
@@ -162,6 +191,7 @@ function mapImsQuotationToPublic(row: Record<string, unknown>) {
     extraCharge: parseJsonVal<Record<string, unknown>>(row.extra_charge_json, { label: "", amount: "", gst: 18 }),
     gstOverride: parseJsonVal<Record<string, unknown>>(row.gst_override_json, { mode: "auto", cgst: null, sgst: null, igst: null }),
     showGstColumns: typeof display.showGstColumns === "boolean" ? display.showGstColumns : true,
+    showDiscountColumns: typeof display.showDiscountColumns === "boolean" ? display.showDiscountColumns : true,
     gstNote: typeof display.gstNote === "string" ? display.gstNote : undefined,
     buybackLabel: typeof display.buybackLabel === "string" ? display.buybackLabel : undefined,
     notes: String(row.notes ?? ""),

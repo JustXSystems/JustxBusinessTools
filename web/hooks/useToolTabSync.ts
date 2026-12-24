@@ -7,6 +7,10 @@ import { parseToolTab } from "@/lib/host-command-palette";
 /**
  * Keeps an in-tool segmented route in sync with `?tab=` so ⌘K (and deep links)
  * can jump to Compose / Saved / Alerts / etc.
+ *
+ * Local tab changes must win until the URL catches up. Syncing whenever `route`
+ * changes used to snap Saved → Open back to `?tab=list` before `router.replace`
+ * removed the query, so saved quotations appeared not to open.
  */
 export function useToolTabSync<T extends string>(
   toolId: string,
@@ -15,12 +19,12 @@ export function useToolTabSync<T extends string>(
   const router = useRouter();
   const pathname = usePathname() || `/tools/${toolId}`;
   const searchParams = useSearchParams();
-  const urlTab = parseToolTab(toolId, searchParams.get("tab")) as T | null;
-  const [route, setRouteState] = useState<T>(() => urlTab ?? defaultTab);
+  const urlTab = ((parseToolTab(toolId, searchParams.get("tab")) as T | null) ?? defaultTab) as T;
+  const [route, setRouteState] = useState<T>(urlTab);
 
   useEffect(() => {
-    if (urlTab && urlTab !== route) setRouteState(urlTab);
-  }, [urlTab, route]);
+    setRouteState(urlTab);
+  }, [urlTab]);
 
   const setRoute = useCallback(
     (tab: T) => {

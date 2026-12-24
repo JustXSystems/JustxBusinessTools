@@ -44,12 +44,58 @@ describe("IMS quote-logic (V1 parity)", () => {
     expect(t.interState).toBe(false);
     expect(t.subtotal).toBe(115000);
     expect(t.discountTotal).toBe(10000);
+    expect(t.taxable).toBe(105000);
     expect(t.exBase).toBe(5000);
     expect(t.exGstAmt).toBe(900);
     expect(t.cgst).toBe(9000);
     expect(t.sgst).toBe(9000);
     expect(t.igst).toBe(0);
-    expect(t.grand).toBe(Math.round(t.subtotal + t.totalGst));
+    expect(t.grand).toBe(Math.round(t.taxable + t.totalGst));
+  });
+
+  it("ignores line discounts when common discount is positive and keeps taxable/grand identity", () => {
+    const t = computeQuoteTotals({
+      items: [{ desc: "UPS", qty: 1, rate: 1000, gst: 18, discount: 10 }],
+      extraCharge: { label: "x", amount: 0, gst: 0 },
+      gstOverride: { mode: "manual", cgst: 0, sgst: 0, igst: null },
+      documentDiscount: { mode: "percent", value: 10 },
+      customerState: "Karnataka",
+      companyState: "Karnataka",
+    });
+    expect(t.lineDiscountTotal).toBe(0);
+    expect(t.documentDiscountAmount).toBe(100);
+    expect(t.taxable).toBe(900);
+    expect(t.subtotalGst).toBe(162);
+    expect(t.grand).toBe(1062);
+  });
+
+  it("applies line discount to taxable and grand", () => {
+    const t = computeQuoteTotals({
+      items: [{ desc: "UPS", qty: 1, rate: 1000, gst: 18, discount: 10 }],
+      extraCharge: { label: "x", amount: 0, gst: 0 },
+      gstOverride: { mode: "manual", cgst: 0, sgst: 0, igst: null },
+      customerState: "Karnataka",
+      companyState: "Karnataka",
+    });
+    expect(t.lineDiscountTotal).toBe(100);
+    expect(t.taxable).toBe(900);
+    expect(t.grand).toBe(1062);
+  });
+
+  it("applies document discount before manual CGST/SGST", () => {
+    const t = computeQuoteTotals({
+      items: [{ desc: "UPS", qty: 1, rate: 1000, gst: 18, discount: 0 }],
+      extraCharge: { label: "x", amount: 0, gst: 0 },
+      gstOverride: { mode: "manual", cgst: 9, sgst: 9, igst: null },
+      documentDiscount: { mode: "percent", value: 10 },
+      customerState: "Karnataka",
+      companyState: "Karnataka",
+    });
+    expect(t.taxable).toBe(900);
+    expect(t.cgst).toBe(81);
+    expect(t.sgst).toBe(81);
+    expect(t.totalGst).toBe(162);
+    expect(t.grand).toBe(1062);
   });
 
   it("handles inter-state IGST and negative buyback lines without taxing buyback", () => {
@@ -84,6 +130,8 @@ describe("IMS quote-logic (V1 parity)", () => {
     expect(t.sgstRate).toBe(9);
     expect(t.cgst).toBe(900);
     expect(t.sgst).toBe(900);
+    expect(t.totalGst).toBe(1800);
+    expect(t.grand).toBe(11800);
   });
 
   it("formats V1 category/engagement quote numbers and parses trailing sequence", () => {
@@ -116,6 +164,16 @@ describe("IMS quote-logic (V1 parity)", () => {
         seq: 7,
       }),
     ).toBe("JUS-QT-SOL/INST-2026/11-0007");
+    expect(
+      formatV1QuoteNo({
+        prefix: "QT",
+        category: "solar",
+        engagement: "epc",
+        dateIso: "2026-11-27",
+        seq: 1,
+        clientSegment: "Acme-01",
+      }),
+    ).toBe("QT-ACME01-SOL/INST-2026/11-0001");
   });
 
   it("normalizes IMS quote settings safely", () => {
@@ -124,6 +182,7 @@ describe("IMS quote-logic (V1 parity)", () => {
       numberingMode: "ims_fy",
       defaultValidityDays: 30,
       defaultShowGstColumns: false,
+      defaultShowDiscountColumns: false,
       termsByEngagement: { epc: "Custom EPC terms", bogus: "ignore" },
       taxonomy: {
         categories: [{ key: "solar", label: "PV", code: "SOL", enabled: true }],
@@ -134,12 +193,14 @@ describe("IMS quote-logic (V1 parity)", () => {
     expect(s.numberingMode).toBe("ims_fy");
     expect(s.defaultValidityDays).toBe(30);
     expect(s.defaultShowGstColumns).toBe(false);
+    expect(s.defaultShowDiscountColumns).toBe(false);
     expect(s.termsByEngagement).toEqual({ epc: "Custom EPC terms" });
     expect(s.taxonomy.categories.find((c) => c.key === "solar")?.label).toBe("PV");
     expect(s.taxonomy.byCategory.solar).toEqual(["amc"]);
     const blank = normalizeImsQuoteSettings(null);
     expect(blank.taxonomy.categories).toHaveLength(5);
     expect(blank.numberingMode).toBe(DEFAULT_IMS_QUOTE_SETTINGS.numberingMode);
+    expect(blank.defaultShowDiscountColumns).toBe(true);
   });
 });
 

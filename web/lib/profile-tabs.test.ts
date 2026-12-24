@@ -8,6 +8,12 @@ describe("parseProfileTab", () => {
     expect(parseProfileTab(" company ")).toBe("company");
   });
 
+  it("maps the old Company docs tab onto Company", () => {
+    expect(parseProfileTab("legal")).toBe("company");
+    expect(parseProfileTab("docs")).toBe("company");
+    expect(parseProfileTab("company-docs")).toBe("company");
+  });
+
   it("rejects unknown or empty values", () => {
     expect(parseProfileTab(null)).toBeNull();
     expect(parseProfileTab("")).toBeNull();

@@ -1,11 +1,12 @@
 import itemTemplatesJson from "./item-templates.json";
 import { buildTerms, CATEGORY_ENGAGEMENTS, isOtherEngagement, type ProfileQuoteTerms } from "./catalog";
-import { newApprovalToken, todayISO, uid } from "./compute";
+import { hasCommonDiscount, hasEnteredDocumentGst, newApprovalToken, todayISO, uid } from "./compute";
 import { DEFAULT_COUNTRY, DEFAULT_STATE, normalizeCountryName } from "./geo";
 import type {
   BuiltinCategoryKey,
   BuiltinEngagementKey,
   CategoryKey,
+  DocumentDiscount,
   EngagementKey,
   QuotationV1,
   QuoteCustomer,
@@ -30,6 +31,7 @@ export function blankCustomer(): QuoteCustomer {
   return {
     name: "",
     company: "",
+    code: "",
     address: "",
     city: "",
     state: DEFAULT_STATE,
@@ -55,26 +57,122 @@ export function gstNoteOf(q: Pick<QuotationV1, "gstNote">): string {
   return q.gstNote;
 }
 
-/** Live preview / PDF item columns; legacy quotes without the field keep columns visible. */
-export function showGstColumnsOf(q: Pick<QuotationV1, "showGstColumns">): boolean {
+/** Live preview / PDF line GST columns; hidden when document CGST/SGST/IGST is entered. */
+export function showGstColumnsOf(
+  q: Pick<QuotationV1, "showGstColumns"> & Partial<Pick<QuotationV1, "gstOverride">>,
+): boolean {
+  if (hasEnteredDocumentGst(q)) return false;
   return q.showGstColumns !== false;
 }
 
+/** Totals block: line GST, or document CGST/SGST/IGST after those rates are entered. */
+export function showGstTotalsOf(
+  q: Pick<QuotationV1, "showGstColumns"> & Partial<Pick<QuotationV1, "gstOverride">>,
+): boolean {
+  return showGstColumnsOf(q) || hasEnteredDocumentGst(q);
+}
+
+/** Apply a GST override and lock Show GST off while CGST/SGST/IGST is entered. */
+export function withGstOverride(q: QuotationV1, gstOverride: QuotationV1["gstOverride"]): QuotationV1 {
+  const next = { ...q, gstOverride };
+  if (hasEnteredDocumentGst(next)) return { ...next, showGstColumns: false };
+  if (hasEnteredDocumentGst(q)) return { ...next, showGstColumns: true };
+  return next;
+}
+
+/** Live preview / PDF Discount; legacy quotes without the field keep Discount visible. */
+export function showDiscountColumnsOf(
+  q: Pick<QuotationV1, "showDiscountColumns"> &
+    Partial<Pick<QuotationV1, "documentDiscount">>,
+): boolean {
+  if (hasCommonDiscount(q)) return false;
+  return q.showDiscountColumns !== false;
+}
+
+function zeroLineDiscounts(items: QuoteItem[]): QuoteItem[] {
+  return items.map((item) => (Number(item.discount) ? { ...item, discount: 0 } : item));
+}
+
+/** Document discount > 0 hides Show Discount and zeros every line discount. */
+export function withDocumentDiscount<
+  T extends Pick<QuotationV1, "items"> &
+    Partial<Pick<QuotationV1, "documentDiscount" | "showDiscountColumns">>,
+>(q: T, patch: Partial<DocumentDiscount>): T {
+  const documentDiscount: DocumentDiscount = {
+    mode: patch.mode ?? (q.documentDiscount?.mode === "fixed" ? "fixed" : "percent"),
+    value: patch.value !== undefined ? patch.value : (q.documentDiscount?.value ?? 0),
+  };
+  if (hasCommonDiscount({ documentDiscount })) {
+    return {
+      ...q,
+      documentDiscount,
+      showDiscountColumns: false,
+      items: zeroLineDiscounts(q.items),
+    };
+  }
+  if (hasCommonDiscount(q)) {
+    return { ...q, documentDiscount, showDiscountColumns: true };
+  }
+  return { ...q, documentDiscount };
+}
+
+const DEFAULT_DOCUMENT_DISCOUNT = { mode: "percent" as const, value: 0 };
+
+const DEFAULT_EXTRA_CHARGE = { label: "Transport / Miscellaneous", amount: 0, gst: 0 };
+const DEFAULT_GST_OVERRIDE = { mode: "auto" as const, cgst: null, sgst: null, igst: null };
+
 /** Backfill fields added after v1 (city, country, followUpDate, gstNote, showGstColumns, engagementCustomLabel) on older saved docs. */
 export function normalizeQuotation(q: QuotationV1): QuotationV1 {
+  const src = (q && typeof q === "object" ? q : {}) as QuotationV1;
+  const discMode = src.documentDiscount?.mode === "fixed" ? "fixed" : "percent";
+  const documentDiscount: DocumentDiscount = {
+    mode: discMode,
+    value: src.documentDiscount?.value ?? DEFAULT_DOCUMENT_DISCOUNT.value,
+  };
+  const commonDiscount = hasCommonDiscount({ documentDiscount });
+  const rawItems = Array.isArray(src.items) ? src.items : [];
+  const items = commonDiscount ? zeroLineDiscounts(rawItems) : rawItems;
+  const extra =
+    src.extraCharge && typeof src.extraCharge === "object"
+      ? {
+          label: String(src.extraCharge.label ?? DEFAULT_EXTRA_CHARGE.label),
+          amount: src.extraCharge.amount ?? 0,
+          gst: src.extraCharge.gst ?? 0,
+        }
+      : { ...DEFAULT_EXTRA_CHARGE };
+  const gstOverride =
+    src.gstOverride && typeof src.gstOverride === "object"
+      ? {
+          mode: src.gstOverride.mode === "manual" ? ("manual" as const) : ("auto" as const),
+          cgst: src.gstOverride.cgst ?? null,
+          sgst: src.gstOverride.sgst ?? null,
+          igst: src.gstOverride.igst ?? null,
+        }
+      : { ...DEFAULT_GST_OVERRIDE };
+  const typeLabelRaw = src.typeDisplayLabel;
   return {
-    ...q,
-    followUpDate: q.followUpDate ?? "",
-    gstNote: q.gstNote ?? DEFAULT_GST_NOTE,
-    showGstColumns: q.showGstColumns !== false,
-    engagementCustomLabel: q.engagementCustomLabel ?? "",
-    typeDisplayLabel: q.typeDisplayLabel?.trim() || undefined,
+    ...src,
+    followUpDate: src.followUpDate ?? "",
+    gstNote: src.gstNote ?? DEFAULT_GST_NOTE,
+    showGstColumns: hasEnteredDocumentGst({ gstOverride }) ? false : src.showGstColumns !== false,
+    showDiscountColumns: commonDiscount ? false : src.showDiscountColumns !== false,
+    documentDiscount,
+    roundOffMode: src.roundOffMode === "off" || src.roundOffMode === "manual" ? src.roundOffMode : "nearest",
+    roundOffManual: src.roundOffManual ?? 0,
+    engagementCustomLabel: src.engagementCustomLabel ?? "",
+    typeDisplayLabel: typeof typeLabelRaw === "string" ? typeLabelRaw.trim() || undefined : undefined,
+    notes: typeof src.notes === "string" ? src.notes : "",
+    items,
+    extraCharge: extra,
+    gstOverride,
+    history: Array.isArray(src.history) ? src.history : [],
     customer: {
       ...blankCustomer(),
-      ...(q.customer ?? {}),
-      city: q.customer?.city ?? "",
-      country: normalizeCountryName(q.customer?.country ?? DEFAULT_COUNTRY),
-      state: q.customer?.state ?? DEFAULT_STATE,
+      ...(src.customer && typeof src.customer === "object" ? src.customer : {}),
+      code: src.customer?.code ?? "",
+      city: src.customer?.city ?? "",
+      country: normalizeCountryName(src.customer?.country ?? DEFAULT_COUNTRY),
+      state: src.customer?.state ?? DEFAULT_STATE,
     },
   };
 }
@@ -132,6 +230,10 @@ export function newQuotationDraft(
     customFields: {},
     gstNote: DEFAULT_GST_NOTE,
     showGstColumns: true,
+    showDiscountColumns: true,
+    documentDiscount: { ...DEFAULT_DOCUMENT_DISCOUNT },
+    roundOffMode: "nearest",
+    roundOffManual: 0,
     gstOverride: { mode: "manual", cgst: 0, sgst: 0, igst: null },
     createdAt: new Date().toISOString(),
     history: [{ ts: new Date().toISOString(), event: "Draft created" }],
@@ -148,8 +250,8 @@ export function getMissingRequiredFields(q: QuotationV1): string[] {
     missing.push('"For" details (Other)');
   }
   if (!q.preparedBy?.trim()) missing.push("Prepared By");
-  if (!q.customer.name?.trim()) missing.push("Customer Name");
-  if (!q.customer.phone?.trim()) missing.push("Customer Phone");
+  if (!q.customer?.name?.trim()) missing.push("Customer Name");
+  if (!q.customer?.phone?.trim()) missing.push("Customer Phone");
   return missing;
 }
 

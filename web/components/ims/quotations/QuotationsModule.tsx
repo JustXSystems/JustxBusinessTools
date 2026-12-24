@@ -17,6 +17,7 @@ import {
   DEFAULT_COMPANY,
   DEFAULT_SEND_SETTINGS,
   newQuotationDraft,
+  normalizeQuotation,
   uid,
   type ProfileQuoteTerms,
   type QuoteHistoryRow,
@@ -52,6 +53,7 @@ function freshDraftFor(
   draft.preparedBy = preparedBy;
   draft.preparedByEmail = actor.email ?? "";
   draft.showGstColumns = qs.defaultShowGstColumns;
+  draft.showDiscountColumns = qs.defaultShowDiscountColumns;
   if (qs.defaultGstNote) draft.gstNote = qs.defaultGstNote;
   if (qs.defaultBuybackLabel) draft.buybackLabel = qs.defaultBuybackLabel;
   if (qs.defaultValidityDays > 0 && draft.date) {
@@ -94,7 +96,7 @@ export default function QuotationsModule() {
     try {
       const { c, listRes, alertRes, actRes } = await fetchAll();
       setCfg(c);
-      setQuotations(listRes.quotations);
+      setQuotations(listRes.quotations.map((row) => ({ ...row, ...normalizeQuotation(row) })));
       setAlerts(alertRes.notifications);
       setHistory(actRes.history);
 
@@ -102,7 +104,7 @@ export default function QuotationsModule() {
         const found = listRes.quotations.find((x) => x.id === openIntent);
         if (found) {
           const detail = await imsQuotations.get(found.id).catch(() => null);
-          setActiveQuote(detail?.quotation ?? found);
+          setActiveQuote({ ...(detail?.quotation ?? found), ...normalizeQuotation(detail?.quotation ?? found) });
           setStockByItem(detail?.stockByItem ?? {});
           setTab("compose");
         } else {
@@ -124,7 +126,7 @@ export default function QuotationsModule() {
       .then(async ({ c, listRes, alertRes, actRes }) => {
         if (cancelled) return;
         setCfg(c);
-        setQuotations(listRes.quotations);
+        setQuotations(listRes.quotations.map((row) => ({ ...row, ...normalizeQuotation(row) })));
         setAlerts(alertRes.notifications);
         setHistory(actRes.history);
 
@@ -133,7 +135,7 @@ export default function QuotationsModule() {
           if (found) {
             const detail = await imsQuotations.get(found.id).catch(() => null);
             if (cancelled) return;
-            setActiveQuote(detail?.quotation ?? found);
+            setActiveQuote({ ...(detail?.quotation ?? found), ...normalizeQuotation(detail?.quotation ?? found) });
             setStockByItem(detail?.stockByItem ?? {});
             setTab("compose");
           } else {
@@ -156,11 +158,11 @@ export default function QuotationsModule() {
   }, [fetchAll, openIntent, session.actor, toast]);
 
   const openQuote = async (q: ImsQuotation) => {
-    setActiveQuote(q);
+    setActiveQuote({ ...q, ...normalizeQuotation(q) });
     setTab("compose");
     try {
       const detail = await imsQuotations.get(q.id);
-      setActiveQuote(detail.quotation);
+      setActiveQuote({ ...detail.quotation, ...normalizeQuotation(detail.quotation) });
       setStockByItem(detail.stockByItem);
     } catch {
       setStockByItem({});

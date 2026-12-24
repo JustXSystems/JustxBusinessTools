@@ -58,6 +58,7 @@ CREATE TABLE IF NOT EXISTS onprem_tenants (
   quote_terms_json JSON NULL,
   document_footer_json JSON NULL,
   send_settings_json JSON NULL,
+  show_gstin_on_quotation TINYINT(1) NULL,
   is_default TINYINT(1) NOT NULL DEFAULT 0,
   active TINYINT(1) NOT NULL DEFAULT 1,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,

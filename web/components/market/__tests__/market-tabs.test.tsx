@@ -70,10 +70,21 @@ function renderDiscover(over: Partial<React.ComponentProps<typeof DiscoverTab>> 
 describe("DiscoverTab", () => {
   it("shows one action per tool and wires them to the handlers", () => {
     const props = renderDiscover();
+    expect(screen.getByText("GST-ready tax invoices")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Add free" }));
     expect(props.onAddFree).toHaveBeenCalledWith(["emicalc"]);
     fireEvent.click(screen.getAllByRole("button", { name: /Add Cloud SaaS to cart|Add to cart/ })[0]);
     expect(vi.mocked(props.onToggleErpCart).mock.calls.length + vi.mocked(props.onToggleCart).mock.calls.length).toBeGreaterThan(0);
+  });
+
+  it("keeps Both selected after Need both is opened", () => {
+    const props = renderDiscover({
+      catalog: [sku("invoice", { deploymentMode: "both", trialEligible: true, trialDays: 14 })],
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Need both?" }));
+    expect(screen.getByRole("radio", { name: /Both/ })).toHaveProperty("ariaChecked", "true");
+    fireEvent.click(screen.getByRole("button", { name: /Add Both to cart/ }));
+    expect(props.onToggleErpCart).toHaveBeenCalledWith(expect.objectContaining({ toolId: "invoice" }), "both");
   });
 
   it("narrows by category from the rail", () => {

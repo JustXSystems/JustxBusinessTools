@@ -38,6 +38,10 @@ import {
   type DocumentFooterSettings,
 } from "../lib/document-footer.js";
 import {
+  ensureShowGstinOnQuotationColumn,
+  normalizeShowGstinOnQuotation,
+} from "../lib/show-gstin-on-quotation.js";
+import {
   createEmailOutbox,
   emailWebhookConfigured,
   mapOutboxPublic,
@@ -132,15 +136,17 @@ async function loadActiveBusinessBrand(): Promise<{
   documentAccentColor: string;
   documentTextTone: DocumentTextTone;
   documentFooter: DocumentFooterSettings;
+  showGstinOnQuotation: boolean;
 } | null> {
   await ensureDocumentAccentColorColumn();
   await ensureDocumentFooterColumn();
+  await ensureShowGstinOnQuotationColumn();
   await ensureLetterheadLogoColumns();
   await ensureProfilePincodeColumn();
   const [rows] = await pool.query(
     `SELECT business_name, logo_data_url, logo_large_data_url, letterhead_logo_mode,
             address_line1, address_line2, state, state_code, pincode, gstin, phone, email,
-            document_accent_color, document_text_tone, document_footer
+            document_accent_color, document_text_tone, document_footer, show_gstin_on_quotation
      FROM business_profiles WHERE id = :id LIMIT 1`,
     { id: getActiveProfileId() },
   );
@@ -162,6 +168,7 @@ async function loadActiveBusinessBrand(): Promise<{
             document_accent_color?: string | null;
             document_text_tone?: string | null;
             document_footer?: unknown;
+            show_gstin_on_quotation?: number | boolean | string | null;
           }
         | undefined)
     : undefined;
@@ -182,6 +189,7 @@ async function loadActiveBusinessBrand(): Promise<{
     documentAccentColor: normalizeDocumentAccentColor(row.document_accent_color),
     documentTextTone: normalizeDocumentTextTone(row.document_text_tone),
     documentFooter: normalizeDocumentFooter(row.document_footer),
+    showGstinOnQuotation: normalizeShowGstinOnQuotation(row.show_gstin_on_quotation),
   };
 }
 
@@ -208,8 +216,20 @@ function mergeCompanyWithBusinessBrand(
     website: "",
     quotePrefix: "QT",
     place: "Bengaluru",
+    includeClientInQuoteNo: false,
+    clientQuoteNoSource: "code",
+    documentFontFamily: "",
+    documentFontSize: 12,
+    documentFontWeight: 400,
+    bankName: "",
+    bankBranch: "",
+    bankAccount: "",
+    bankIfsc: "",
+    bankUpi: "",
+    authorizedSignatureUrl: null,
     documentAccentColor: normalizeDocumentAccentColor(null),
     documentTextTone: normalizeDocumentTextTone(null),
+    showGstinOnQuotation: true,
     ...storedObj,
   };
   if (!brand) {
@@ -218,6 +238,7 @@ function mergeCompanyWithBusinessBrand(
       documentAccentColor: normalizeDocumentAccentColor(company.documentAccentColor),
       documentTextTone: normalizeDocumentTextTone(company.documentTextTone),
       documentFooter: normalizeDocumentFooter(company.documentFooter),
+      showGstinOnQuotation: normalizeShowGstinOnQuotation(company.showGstinOnQuotation),
     };
   }
 
@@ -253,6 +274,7 @@ function mergeCompanyWithBusinessBrand(
     documentAccentColor: brand.documentAccentColor,
     documentTextTone: brand.documentTextTone,
     documentFooter: brand.documentFooter,
+    showGstinOnQuotation: brand.showGstinOnQuotation,
   };
 }
 
@@ -670,7 +692,7 @@ router.get("/:id", async (req, res) => {
   res.json({ quotation: mapRow(row as Record<string, unknown>) });
 });
 
-async function nextQuoteNo(q: QuoteBody, prefix: string): Promise<string> {
+async function nextQuoteNo(q: QuoteBody, prefix: string, companyCfg?: Record<string, unknown>): Promise<string> {
   const category = String(q.category ?? "other");
   const engagement = String(q.engagement ?? "misc");
   const now = new Date();
@@ -684,7 +706,24 @@ async function nextQuoteNo(q: QuoteBody, prefix: string): Promise<string> {
   const catCode = String(q._catCode ?? category.slice(0, 3).toUpperCase()).slice(0, 6);
   const engCode = String(q._engCode ?? engagement.slice(0, 3).toUpperCase()).slice(0, 6);
   const p = (prefix || "QT").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6) || "QT";
-  return `${p}-${catCode}/${engCode}-${yyyy}/${mm}-${seq}`;
+  const includeClient = companyCfg?.includeClientInQuoteNo === true;
+  let mid = `${catCode}/${engCode}`;
+  if (includeClient) {
+    const cust = (q.customer && typeof q.customer === "object" ? q.customer : {}) as Record<string, unknown>;
+    const source = companyCfg?.clientQuoteNoSource === "name" ? "name" : "code";
+    // Prefer explicit client/party code; never GSTIN (too long/noisy for doc numbers).
+    const raw =
+      source === "code"
+        ? String(cust.code ?? cust.company ?? cust.name ?? "").trim()
+        : String(cust.name ?? cust.company ?? cust.code ?? "").trim();
+    const seg =
+      raw
+        .toUpperCase()
+        .replace(/[^A-Z0-9]+/g, "")
+        .slice(0, 8) || "CLIENT";
+    mid = `${seg}-${catCode}/${engCode}`;
+  }
+  return `${p}-${mid}-${yyyy}/${mm}-${seq}`;
 }
 
 router.post("/", async (req, res) => {
@@ -693,7 +732,7 @@ router.post("/", async (req, res) => {
   let quoteNo = body.quoteNo ? String(body.quoteNo) : "";
   const isNew = !quoteNo;
   if (isNew) {
-    quoteNo = await nextQuoteNo(body, company.quotePrefix ?? "QT");
+    quoteNo = await nextQuoteNo(body, company.quotePrefix ?? "QT", company as Record<string, unknown>);
   }
 
   const id = String(body.id ?? newDocumentId(TOOL_ID));

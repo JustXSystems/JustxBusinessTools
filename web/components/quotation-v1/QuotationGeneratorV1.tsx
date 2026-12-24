@@ -21,6 +21,8 @@ import {
   DEFAULT_WHATSAPP_MESSAGE,
   fillSendTemplate,
   getMissingRequiredFields,
+  hasCommonDiscount,
+  hasEnteredDocumentGst,
   INDIAN_STATES,
   countryHasStates,
   defaultStateForCountry,
@@ -36,7 +38,10 @@ import {
   renderPageBreakMarkers,
   sanitizeNumStr,
   sanitizeSignedNumStr,
+  showDiscountColumnsOf,
   showGstColumnsOf,
+  withDocumentDiscount,
+  withGstOverride,
   snapshotOf,
   templateItems,
   buildSavedQuoteListRow,
@@ -338,6 +343,7 @@ export function QuotationGeneratorV1() {
               partyId: s.id || s.partyId,
               name: s.name,
               company: s.company ?? "",
+              code: s.code ?? "",
               address: s.address ?? "",
               city: s.city ?? "",
               state: s.state ?? "",
@@ -423,7 +429,15 @@ export function QuotationGeneratorV1() {
     }
     setHistory(h.history ?? []);
     setNotifications(n.notifications ?? []);
-    setList((q.quotations ?? []).map((row) => normalizeQuotation(row)));
+    setList(
+      (q.quotations ?? []).flatMap((row) => {
+        try {
+          return [normalizeQuotation(row)];
+        } catch {
+          return [];
+        }
+      }),
+    );
   }, []);
 
   useLiveRefresh(async () => {
@@ -565,9 +579,20 @@ export function QuotationGeneratorV1() {
     q: QuotationV1,
     opts?: { requireClean?: boolean },
   ): Promise<{ filename: string; pdfBase64: string } | null> {
-    if (!validateSaved(q, opts)) return null;
-    await new Promise((r) => setTimeout(r, 40));
-    const node = document.getElementById("quote-sheet");
+    if (!q.quoteNo) {
+      flash("Please Save this quotation first.", "err");
+      return null;
+    }
+    if (opts?.requireClean && snapshotOf(q) !== lastSaved) {
+      flash("Please Save this quotation first — pending edits must be saved.", "err");
+      return null;
+    }
+    let node: HTMLElement | null = null;
+    for (let i = 0; i < 25; i++) {
+      node = document.getElementById("quote-sheet");
+      if (node && node.offsetWidth >= 200 && node.scrollHeight >= 40) break;
+      await new Promise((r) => window.setTimeout(r, 40));
+    }
     if (!node) throw new Error("Preview not ready");
     const fit = node.closest(".paper-fit, .qgv1-preview-fit");
     fit?.classList.add("is-exporting");
@@ -602,7 +627,7 @@ export function QuotationGeneratorV1() {
         });
         await new Promise<void>((resolve) => {
           requestAnimationFrame(() => {
-            window.setTimeout(() => resolve(), 60);
+            window.setTimeout(() => resolve(), 80);
           });
         });
       }
@@ -1137,7 +1162,7 @@ export function QuotationGeneratorV1() {
     { id: "list", label: "Saved", hint: "Open & manage" },
     { id: "notifications", label: "Alerts", hint: "Approvals & sends" },
     { id: "history", label: "Activity", hint: "Save audit", hidden: history.length === 0 },
-    { id: "company", label: "Letterhead", hint: "Company details" },
+    { id: "company", label: "Company", hint: "Profile · bank · fonts · signature" },
   ];
 
   useEffect(() => {
@@ -1445,133 +1470,162 @@ export function QuotationGeneratorV1() {
             </section>
 
             <section className="qgv1-card qgv1-card-compact">
-              <h3>Customer</h3>
-              <div className="qgv1-grid2">
-                <CustomerNameSuggest
-                  value={current.customer.name}
-                  suggestions={customerSuggestions}
-                  open={customerSuggestOpen}
-                  activeIndex={customerSuggestIndex}
-                  onOpenChange={(next) => {
-                    setCustomerSuggestOpen(next);
-                    if (next) setCustomerSuggestIndex(0);
-                  }}
-                  onActiveIndexChange={setCustomerSuggestIndex}
-                  onValueChange={(name) => {
-                    setCustomerSuggestIndex(0);
-                    setCustomerSuggestOpen(name.trim().length >= CUSTOMER_SUGGEST_MIN_CHARS);
-                    patch((q) => ({ ...q, customer: { ...q.customer, name } }));
-                  }}
-                  onSelect={applySuggestedCustomer}
-                />
-                <label className="field">
-                  <span>Company (if any)</span>
-                  <input
-                    value={current.customer.company}
-                    onChange={(e) =>
-                      patch((q) => ({ ...q, customer: { ...q.customer, company: e.target.value } }))
-                    }
-                  />
-                </label>
-                <label className="field" style={{ gridColumn: "1 / -1" }}>
-                  <span>Site / Billing Address</span>
-                  <textarea
-                    rows={2}
-                    value={current.customer.address}
-                    onChange={(e) =>
-                      patch((q) => ({ ...q, customer: { ...q.customer, address: e.target.value } }))
-                    }
-                  />
-                </label>
-                <label className="field">
-                  <span>Country</span>
-                  <select
-                    value={current.customer.country || "India"}
-                    onChange={(e) => {
-                      const country = e.target.value;
-                      patch((q) => ({
-                        ...q,
-                        customer: {
-                          ...q.customer,
-                          country,
-                          state: defaultStateForCountry(country, q.customer.state),
-                        },
-                      }));
-                    }}
-                  >
-                    {listCountries().map((c) => (
-                      <option key={c.code} value={c.name}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="field">
-                  <span>State / Province</span>
-                  {countryHasStates(current.customer.country) ? (
-                    <select
-                      value={
-                        statesForCountry(current.customer.country).includes(current.customer.state)
-                          ? current.customer.state
-                          : defaultStateForCountry(current.customer.country)
-                      }
-                      onChange={(e) =>
-                        patch((q) => ({ ...q, customer: { ...q.customer, state: e.target.value } }))
-                      }
-                    >
-                      {statesForCountry(current.customer.country).map((s) => (
-                        <option key={s} value={s}>
-                          {s}
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
-                    <input
-                      value={current.customer.state || ""}
-                      onChange={(e) =>
-                        patch((q) => ({ ...q, customer: { ...q.customer, state: e.target.value } }))
-                      }
-                      placeholder="State / province / region"
+              <h3>Customer details</h3>
+              <div className="qgv1-customer-sections">
+                <div className="qgv1-customer-section">
+                  <h4>Identity</h4>
+                  <div className="qgv1-grid2">
+                    <CustomerNameSuggest
+                      value={current.customer.name}
+                      suggestions={customerSuggestions}
+                      open={customerSuggestOpen}
+                      activeIndex={customerSuggestIndex}
+                      onOpenChange={(next) => {
+                        setCustomerSuggestOpen(next);
+                        if (next) setCustomerSuggestIndex(0);
+                      }}
+                      onActiveIndexChange={setCustomerSuggestIndex}
+                      onValueChange={(name) => {
+                        setCustomerSuggestIndex(0);
+                        setCustomerSuggestOpen(name.trim().length >= CUSTOMER_SUGGEST_MIN_CHARS);
+                        patch((q) => ({ ...q, customer: { ...q.customer, name } }));
+                      }}
+                      onSelect={applySuggestedCustomer}
                     />
-                  )}
-                </label>
-                <label className="field">
-                  <span>City</span>
-                  <input
-                    value={current.customer.city || ""}
-                    onChange={(e) =>
-                      patch((q) => ({ ...q, customer: { ...q.customer, city: e.target.value } }))
-                    }
-                    placeholder="Falls back to State in Saved list if blank"
-                  />
-                </label>
-                <label className="field">
-                  <span>GSTIN</span>
-                  <input
-                    value={current.customer.gstin}
-                    onChange={(e) =>
-                      patch((q) => ({ ...q, customer: { ...q.customer, gstin: e.target.value } }))
-                    }
-                  />
-                </label>
-                <label className="field">
-                  <span>Phone (WhatsApp) *</span>
-                  <input
-                    value={current.customer.phone}
-                    onChange={(e) =>
-                      patch((q) => ({ ...q, customer: { ...q.customer, phone: e.target.value } }))
-                    }
-                  />
-                </label>
-                <label className="field">
-                  <span>Email</span>
-                  <input
-                    value={current.customer.email}
-                    onChange={(e) =>
-                      patch((q) => ({ ...q, customer: { ...q.customer, email: e.target.value } }))
-                    }
-                  />
-                </label>
+                    <label className="field">
+                      <span>Company / firm</span>
+                      <input
+                        value={current.customer.company}
+                        onChange={(e) =>
+                          patch((q) => ({ ...q, customer: { ...q.customer, company: e.target.value } }))
+                        }
+                      />
+                    </label>
+                    <label className="field">
+                      <span>Client / party code</span>
+                      <input
+                        value={current.customer.code || ""}
+                        onChange={(e) =>
+                          patch((q) => ({
+                            ...q,
+                            customer: { ...q.customer, code: e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/gi, "").slice(0, 24) },
+                          }))
+                        }
+                        placeholder="Optional · used in quote number"
+                        maxLength={24}
+                      />
+                    </label>
+                  </div>
+                </div>
+                <div className="qgv1-customer-section">
+                  <h4>Address</h4>
+                  <div className="qgv1-grid2">
+                    <label className="field" style={{ gridColumn: "1 / -1" }}>
+                      <span>Site / billing address</span>
+                      <textarea
+                        rows={3}
+                        value={current.customer.address}
+                        onChange={(e) =>
+                          patch((q) => ({ ...q, customer: { ...q.customer, address: e.target.value } }))
+                        }
+                      />
+                    </label>
+                    <label className="field">
+                      <span>Country</span>
+                      <select
+                        value={current.customer.country || "India"}
+                        onChange={(e) => {
+                          const country = e.target.value;
+                          patch((q) => ({
+                            ...q,
+                            customer: {
+                              ...q.customer,
+                              country,
+                              state: defaultStateForCountry(country, q.customer.state),
+                            },
+                          }));
+                        }}
+                      >
+                        {listCountries().map((c) => (
+                          <option key={c.code} value={c.name}>
+                            {c.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="field">
+                      <span>State / province</span>
+                      {countryHasStates(current.customer.country) ? (
+                        <select
+                          value={
+                            statesForCountry(current.customer.country).includes(current.customer.state)
+                              ? current.customer.state
+                              : defaultStateForCountry(current.customer.country)
+                          }
+                          onChange={(e) =>
+                            patch((q) => ({ ...q, customer: { ...q.customer, state: e.target.value } }))
+                          }
+                        >
+                          {statesForCountry(current.customer.country).map((s) => (
+                            <option key={s} value={s}>
+                              {s}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <input
+                          value={current.customer.state || ""}
+                          onChange={(e) =>
+                            patch((q) => ({ ...q, customer: { ...q.customer, state: e.target.value } }))
+                          }
+                          placeholder="State / province / region"
+                        />
+                      )}
+                    </label>
+                    <label className="field">
+                      <span>City</span>
+                      <input
+                        value={current.customer.city || ""}
+                        onChange={(e) =>
+                          patch((q) => ({ ...q, customer: { ...q.customer, city: e.target.value } }))
+                        }
+                        placeholder="Falls back to State in Saved list if blank"
+                      />
+                    </label>
+                  </div>
+                </div>
+                <div className="qgv1-customer-section">
+                  <h4>Tax &amp; contact</h4>
+                  <div className="qgv1-grid2">
+                    <label className="field">
+                      <span>GSTIN</span>
+                      <input
+                        value={current.customer.gstin}
+                        onChange={(e) =>
+                          patch((q) => ({ ...q, customer: { ...q.customer, gstin: e.target.value } }))
+                        }
+                      />
+                    </label>
+                    <label className="field">
+                      <span>Phone (WhatsApp) *</span>
+                      <input
+                        value={current.customer.phone}
+                        onChange={(e) =>
+                          patch((q) => ({ ...q, customer: { ...q.customer, phone: e.target.value } }))
+                        }
+                      />
+                    </label>
+                    <label className="field">
+                      <span>Email</span>
+                      <input
+                        value={current.customer.email}
+                        onChange={(e) =>
+                          patch((q) => ({ ...q, customer: { ...q.customer, email: e.target.value } }))
+                        }
+                      />
+                    </label>
+                  </div>
+                </div>
               </div>
             </section>
 
@@ -1615,21 +1669,8 @@ export function QuotationGeneratorV1() {
                       <th>Description</th>
                       <th>Qty</th>
                       <th>Rate</th>
-                      <th>
-                        <span className="qgv1-gst-col-head">
-                          <input
-                            type="checkbox"
-                            className="qgv1-gst-col-toggle"
-                            checked={showGstColumnsOf(current)}
-                            onChange={(e) =>
-                              patch((q) => ({ ...q, showGstColumns: e.target.checked }))
-                            }
-                            title="Show GST% and GST Amount on Live preview & PDF"
-                            aria-label="Show GST% and GST Amount on Live preview and PDF"
-                          />
-                          GST%
-                        </span>
-                      </th>
+                      <th>Disc %</th>
+                      <th>GST%</th>
                       <th title="Click amount to reverse-calculate rate from inclusive total">
                         Amount
                       </th>
@@ -1638,7 +1679,12 @@ export function QuotationGeneratorV1() {
                   </thead>
                   <tbody>
                     {current.items.map((it) => {
-                      const amt = (Number(it.qty) || 0) * (Number(it.rate) || 0);
+                      const gross = (Number(it.qty) || 0) * (Number(it.rate) || 0);
+                      const lineDiscPct = hasCommonDiscount(current)
+                        ? 0
+                        : Math.min(100, Math.max(0, Number(it.discount) || 0));
+                      const disc = gross > 0 ? gross * (lineDiscPct / 100) : 0;
+                      const amt = gross - disc;
                       return (
                         <tr key={it.id}>
                           <td>
@@ -1674,6 +1720,21 @@ export function QuotationGeneratorV1() {
                                 patch((q) => ({
                                   ...q,
                                   items: q.items.map((x) => (x.id === it.id ? { ...x, rate: v } : x)),
+                                }));
+                              }}
+                            />
+                          </td>
+                          <td>
+                            <input
+                              value={String(hasCommonDiscount(current) ? 0 : (it.discount ?? 0))}
+                              disabled={hasCommonDiscount(current)}
+                              onChange={(e) => {
+                                const v = sanitizeNumStr(e.target.value);
+                                patch((q) => ({
+                                  ...q,
+                                  items: q.items.map((x) =>
+                                    x.id === it.id ? { ...x, discount: v } : x,
+                                  ),
                                 }));
                               }}
                             />
@@ -1758,12 +1819,105 @@ export function QuotationGeneratorV1() {
                 </label>
               </div>
 
+              <label className="field" style={{ marginTop: 12, display: "flex", alignItems: "center", gap: 8 }}>
+                <input
+                  type="checkbox"
+                  checked={showGstColumnsOf(current)}
+                  disabled={hasEnteredDocumentGst(current)}
+                  onChange={(e) => patch((q) => ({ ...q, showGstColumns: e.target.checked }))}
+                />
+                <span>Show GST on Live preview &amp; PDF</span>
+              </label>
+
+              <label className="field" style={{ marginTop: 8, display: "flex", alignItems: "center", gap: 8 }}>
+                <input
+                  type="checkbox"
+                  checked={showDiscountColumnsOf(current)}
+                  disabled={hasCommonDiscount(current)}
+                  onChange={(e) => patch((q) => ({ ...q, showDiscountColumns: e.target.checked }))}
+                />
+                <span>Show Discount on Live preview &amp; PDF</span>
+              </label>
+
+              <div className="qgv1-grid3" style={{ marginTop: 14 }}>
+                <label className="field">
+                  <span>Document discount</span>
+                  <select
+                    value={current.documentDiscount?.mode === "fixed" ? "fixed" : "percent"}
+                    onChange={(e) =>
+                      patch((q) =>
+                        withDocumentDiscount(q, {
+                          mode: e.target.value === "fixed" ? "fixed" : "percent",
+                        }),
+                      )
+                    }
+                  >
+                    <option value="percent">Percent (%)</option>
+                    <option value="fixed">Fixed (₹)</option>
+                  </select>
+                </label>
+                <label className="field">
+                  <span>
+                    {current.documentDiscount?.mode === "fixed" ? "Discount ₹" : "Discount %"}
+                  </span>
+                  <input
+                    value={String(current.documentDiscount?.value ?? 0)}
+                    onChange={(e) =>
+                      patch((q) =>
+                        withDocumentDiscount(q, {
+                          value: sanitizeNumStr(e.target.value),
+                        }),
+                      )
+                    }
+                  />
+                </label>
+                <label className="field">
+                  <span>Round off</span>
+                  <select
+                    value={current.roundOffMode === "off" || current.roundOffMode === "manual" ? current.roundOffMode : "nearest"}
+                    onChange={(e) =>
+                      patch((q) => ({
+                        ...q,
+                        roundOffMode:
+                          e.target.value === "off" || e.target.value === "manual"
+                            ? e.target.value
+                            : "nearest",
+                      }))
+                    }
+                  >
+                    <option value="nearest">Nearest rupee</option>
+                    <option value="off">Off (paise)</option>
+                    <option value="manual">Manual</option>
+                  </select>
+                </label>
+                {current.roundOffMode === "manual" ? (
+                  <label className="field">
+                    <span>Manual round off ₹</span>
+                    <input
+                      value={String(current.roundOffManual ?? 0)}
+                      onChange={(e) =>
+                        patch((q) => ({
+                          ...q,
+                          roundOffManual: sanitizeSignedNumStr(e.target.value),
+                        }))
+                      }
+                    />
+                  </label>
+                ) : null}
+              </div>
+
               <table className="qgv1-totals">
                 <tbody>
                   <tr>
                     <td>Subtotal</td>
                     <td className="amt">₹{money(totals.subtotal)}</td>
                   </tr>
+                  {totals.discountTotal > 0 ? (
+                    <tr>
+                      <td>Discount</td>
+                      <td className="amt">−₹{money(totals.discountTotal)}</td>
+                    </tr>
+                  ) : null}
                   <tr>
                     <td>Taxable</td>
                     <td className="amt">₹{money(totals.taxable)}</td>
@@ -1780,15 +1934,14 @@ export function QuotationGeneratorV1() {
                           className="qgv1-rate"
                           value={String(current.gstOverride.igst ?? totals.igstRate.toFixed(2))}
                           onChange={(e) =>
-                            patch((q) => ({
-                              ...q,
-                              gstOverride: {
+                            patch((q) =>
+                              withGstOverride(q, {
                                 mode: "manual",
                                 cgst: q.gstOverride.cgst,
                                 sgst: q.gstOverride.sgst,
                                 igst: sanitizeNumStr(e.target.value),
-                              },
-                            }))
+                              }),
+                            )
                           }
                         />
                       </td>
@@ -1803,15 +1956,14 @@ export function QuotationGeneratorV1() {
                             className="qgv1-rate"
                             value={String(current.gstOverride.cgst ?? totals.cgstRate.toFixed(2))}
                             onChange={(e) =>
-                              patch((q) => ({
-                                ...q,
-                                gstOverride: {
+                              patch((q) =>
+                                withGstOverride(q, {
                                   mode: "manual",
                                   cgst: sanitizeNumStr(e.target.value),
                                   sgst: q.gstOverride.sgst,
                                   igst: q.gstOverride.igst,
-                                },
-                              }))
+                                }),
+                              )
                             }
                           />
                         </td>
@@ -1824,15 +1976,14 @@ export function QuotationGeneratorV1() {
                             className="qgv1-rate"
                             value={String(current.gstOverride.sgst ?? totals.sgstRate.toFixed(2))}
                             onChange={(e) =>
-                              patch((q) => ({
-                                ...q,
-                                gstOverride: {
+                              patch((q) =>
+                                withGstOverride(q, {
                                   mode: "manual",
                                   cgst: q.gstOverride.cgst,
                                   sgst: sanitizeNumStr(e.target.value),
                                   igst: q.gstOverride.igst,
-                                },
-                              }))
+                                }),
+                              )
                             }
                           />
                         </td>
@@ -1877,10 +2028,9 @@ export function QuotationGeneratorV1() {
                 type="button"
                 className="btn btn-ghost btn-sm"
                 onClick={() =>
-                  patch((q) => ({
-                    ...q,
-                    gstOverride: { mode: "auto", cgst: null, sgst: null, igst: null },
-                  }))
+                  patch((q) =>
+                    withGstOverride(q, { mode: "auto", cgst: null, sgst: null, igst: null }),
+                  )
                 }
               >
                 Reset GST to auto
@@ -2806,9 +2956,10 @@ export function QuotationGeneratorV1() {
           <section className="qgv1-card qgv1-card-compact qgv1-letterhead-panel">
             <div className="qgv1-page-head qgv1-panel-head">
               <div>
-                <h1>Letterhead</h1>
+                <h1>Company Profile</h1>
                 <p className="qgv1-tab-lede">
-                  Logo &amp; name from <Link href="/profile">Business Profile</Link> — fields below print on PDF.
+                  Logo &amp; name from <Link href="/profile">Business Profile</Link> — update company details, bank,
+                  fonts and signature below for the PDF.
                 </p>
               </div>
             </div>
@@ -2829,7 +2980,7 @@ export function QuotationGeneratorV1() {
               <div>
                 <div className="qgv1-brand-sync-name">{company.name}</div>
                 <p className="muted" style={{ margin: "4px 0 0" }}>
-                  Letterhead uses{" "}
+                  Company profile uses{" "}
                   {company.letterheadLogoMode === "mark" ? "Logo (mark)" : "Large logo (preferred)"}
                   . Edit logos &amp; switch in Business Profile (or Admin → Branding).
                 </p>
@@ -2876,6 +3027,125 @@ export function QuotationGeneratorV1() {
                   rows={3}
                   value={company.address}
                   onChange={(e) => setCompany({ ...company, address: e.target.value })}
+                />
+              </label>
+              <label className="field">
+                <span>Document font family</span>
+                <select
+                  value={company.documentFontFamily || ""}
+                  onChange={(e) => setCompany({ ...company, documentFontFamily: e.target.value })}
+                >
+                  <option value="">Default (system)</option>
+                  <option value="Segoe UI">Segoe UI</option>
+                  <option value="Calibri">Calibri</option>
+                  <option value="Georgia">Georgia</option>
+                  <option value="Garamond">Garamond</option>
+                  <option value="Trebuchet MS">Trebuchet MS</option>
+                  <option value="Arial">Arial</option>
+                </select>
+              </label>
+              <label className="field">
+                <span>Font size (px)</span>
+                <select
+                  value={String(company.documentFontSize || 12)}
+                  onChange={(e) =>
+                    setCompany({ ...company, documentFontSize: Number(e.target.value) || 12 })
+                  }
+                >
+                  {[10, 11, 12, 13, 14].map((n) => (
+                    <option key={n} value={n}>
+                      {n}px
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="field">
+                <span>Font weight</span>
+                <select
+                  value={String(company.documentFontWeight || 400)}
+                  onChange={(e) =>
+                    setCompany({ ...company, documentFontWeight: Number(e.target.value) || 400 })
+                  }
+                >
+                  <option value={400}>Regular (400)</option>
+                  <option value={500}>Medium (500)</option>
+                  <option value={600}>Semibold (600)</option>
+                  <option value={700}>Bold (700)</option>
+                </select>
+              </label>
+              <label className="field">
+                <span>Include client in quote number</span>
+                <select
+                  value={company.includeClientInQuoteNo ? "yes" : "no"}
+                  onChange={(e) =>
+                    setCompany({ ...company, includeClientInQuoteNo: e.target.value === "yes" })
+                  }
+                >
+                  <option value="no">No</option>
+                  <option value="yes">Yes</option>
+                </select>
+              </label>
+              <label className="field">
+                <span>Client segment source</span>
+                <select
+                  value={company.clientQuoteNoSource === "name" ? "name" : "code"}
+                  onChange={(e) =>
+                    setCompany({
+                      ...company,
+                      clientQuoteNoSource: e.target.value === "name" ? "name" : "code",
+                    })
+                  }
+                >
+                  <option value="code">Client code (fallback name)</option>
+                  <option value="name">Client name</option>
+                </select>
+              </label>
+              <label className="field">
+                <span>Bank name</span>
+                <input
+                  value={company.bankName || ""}
+                  onChange={(e) => setCompany({ ...company, bankName: e.target.value })}
+                />
+              </label>
+              <label className="field">
+                <span>Bank branch</span>
+                <input
+                  value={company.bankBranch || ""}
+                  onChange={(e) => setCompany({ ...company, bankBranch: e.target.value })}
+                />
+              </label>
+              <label className="field">
+                <span>Bank account</span>
+                <input
+                  value={company.bankAccount || ""}
+                  onChange={(e) => setCompany({ ...company, bankAccount: e.target.value })}
+                />
+              </label>
+              <label className="field">
+                <span>IFSC</span>
+                <input
+                  value={company.bankIfsc || ""}
+                  onChange={(e) => setCompany({ ...company, bankIfsc: e.target.value })}
+                />
+              </label>
+              <label className="field">
+                <span>UPI</span>
+                <input
+                  value={company.bankUpi || ""}
+                  onChange={(e) => setCompany({ ...company, bankUpi: e.target.value })}
+                />
+              </label>
+              <label className="field" style={{ gridColumn: "1 / -1" }}>
+                <span>Authorized signature image URL</span>
+                <input
+                  value={company.authorizedSignatureUrl || ""}
+                  onChange={(e) =>
+                    setCompany({
+                      ...company,
+                      authorizedSignatureUrl: e.target.value.trim() || null,
+                    })
+                  }
+                  placeholder="https://… or /uploads/…"
                 />
               </label>
             </div>

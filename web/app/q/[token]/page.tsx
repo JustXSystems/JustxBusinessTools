@@ -6,7 +6,7 @@ import { QuoteSheet } from "@/components/quotation-v1/QuoteSheet";
 import { PaperFit } from "@/components/common/PaperFit";
 import "@/components/quotation-v1/quotation-v1.css";
 import { apiUrl } from "@/lib/api-base";
-import { DEFAULT_COMPANY, type CompanyProfileV1, type QuotationV1 } from "@/lib/quotation-v1";
+import { DEFAULT_COMPANY, normalizeQuotation, type CompanyProfileV1, type QuotationV1 } from "@/lib/quotation-v1";
 
 function formatDateTime(iso: string): string {
   const d = new Date(iso);
@@ -50,7 +50,7 @@ export default function PublicQuoteApprovePage() {
       .then(async (r) => {
         const data = await r.json();
         if (!r.ok) throw new Error(data.error || "Not found");
-        setQuote(data.quotation);
+        setQuote(normalizeQuotation(data.quotation));
         const c = (data.company ?? data.quotation?.companySnapshot ?? null) as CompanyProfileV1 | null;
         if (c) setCompany({ ...DEFAULT_COMPANY, ...c, logo: c.logo ?? null });
         const customerName = String(data.quotation?.customer?.name ?? "").trim();
@@ -78,7 +78,7 @@ export default function PublicQuoteApprovePage() {
       });
       const data = await r.json();
       if (!r.ok) throw new Error(data.error || "Failed");
-      setQuote(data.quotation);
+      setQuote(normalizeQuotation(data.quotation));
       if (data.company) {
         setCompany({ ...DEFAULT_COMPANY, ...data.company, logo: data.company.logo ?? null });
       }

@@ -1,16 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PlaneOwnershipIndicator } from "@/components/common/PlaneOwnershipIndicator";
 import { ToolIconMark } from "@/components/common/ToolIconMark";
 import { OpenToolButton } from "@/components/market/OpenToolButton";
 import { getToolDefinition } from "@/config/tools.config";
-import {
-  erpDeploymentCopy,
-  type ErpDeploymentMode,
-} from "@/lib/erp-deployment";
-import type { MarketCardState } from "@/lib/market-helpers";
+import { type ErpDeploymentMode } from "@/lib/erp-deployment";
+import { marketCardBlurb, type MarketCardState } from "@/lib/market-helpers";
 import { describeToolUsage, formatInr, resolveClientSkuPrice } from "@/lib/subscription-store-helpers";
 import {
   hasMissingPlane,
@@ -97,8 +94,14 @@ export function ToolMarketCard({
   const visibleBuy =
     hybridOpt && !showHybrid ? primaryBuy : buyOptions.length ? buyOptions : primaryBuy;
   const [choice, setChoice] = useState<PlaneOptionId>(() => planeChoiceFromMode(erpMode, visibleBuy));
+  const lastErpMode = useRef(erpMode);
   useEffect(() => {
-    setChoice(planeChoiceFromMode(erpMode, visibleBuy));
+    const modeChanged = lastErpMode.current !== erpMode;
+    lastErpMode.current = erpMode;
+    setChoice((current) => {
+      if (!modeChanged && visibleBuy.some((o) => o.id === current)) return current;
+      return planeChoiceFromMode(erpMode, visibleBuy);
+    });
   }, [erpMode, scenario, showHybrid]); // eslint-disable-line react-hooks/exhaustive-deps
   const chosen = visibleBuy.find((o) => o.id === choice) ?? visibleBuy[0];
   const chosenMode = chosen ? planeModeForOption(chosen.id) : null;
@@ -106,7 +109,7 @@ export function ToolMarketCard({
   const holds = planeHolds(sku);
   const canTrial = state === "paid_available" && sku.trialEligible && chosenMode !== "onprem";
   const showPlanePicker = planeUi && (scenario === "none" || missingPlane);
-
+  const blurb = marketCardBlurb(sku);
   function addToCart() {
     if (planeUi && chosenMode) onToggleCart(chosenMode);
     else onToggleCart();
@@ -120,19 +123,17 @@ export function ToolMarketCard({
         </span>
         <div className="tm-card-title">
           <strong>{sku.name}</strong>
-          <span>
-            {sku.category || "General"}
-            {planeUi ? " · pick Cloud or On-Premise" : ""}
-          </span>
+          <span>{sku.category || "General"}</span>
         </div>
         {badge ? <span className={`tm-badge is-${badge.tone}`}>{badge.text}</span> : null}
-        {owned ? <PlaneOwnershipIndicator ownership={holds} variant="chips" hideWhenEmpty /> : null}
       </header>
-
-      {sku.tagline ? <p className="tm-card-tagline">{sku.tagline}</p> : null}
-      {sku.description && sku.description !== sku.tagline ? (
-        <p className="tm-card-tagline muted">{sku.description}</p>
+      {owned ? (
+        <div className="tm-card-planes">
+          <PlaneOwnershipIndicator ownership={holds} variant="chips" hideWhenEmpty />
+        </div>
       ) : null}
+
+      {blurb ? <p className="tm-card-tagline">{blurb}</p> : null}
       {!sku.includedFree &&
       !owned &&
       sku.accessPolicy !== "hard_lock" &&
@@ -143,23 +144,8 @@ export function ToolMarketCard({
         </p>
       ) : null}
 
-      {planeUi || (owned && (holds.saas.held || holds.onprem.held)) ? (
-        <ul className="tm-editions" aria-label="Editions">
-          <li className={`tm-edition${holds.saas.held ? " is-held" : ""}`}>
-            <span className="tm-edition-dot" aria-hidden />
-            <strong>Cloud SaaS</strong>
-            <span>{holds.saas.held ? (holds.saas.until ? `Until ${holds.saas.until.slice(0, 10)}` : "Active") : "Not added"}</span>
-          </li>
-          <li className={`tm-edition${holds.onprem.held ? " is-held" : ""}`}>
-            <span className="tm-edition-dot" aria-hidden />
-            <strong>On-Premise</strong>
-            <span>{holds.onprem.held ? (holds.onprem.until ? `Until ${holds.onprem.until.slice(0, 10)}` : "Active") : "Not added"}</span>
-          </li>
-        </ul>
-      ) : null}
-
       {showPlanePicker && visibleBuy.length > 0 ? (
-        <>
+        <div className="tm-card-modebar">
           <div className="tm-modes" role="radiogroup" aria-label="Choose how to run it">
             {visibleBuy.map((o) => (
               <button
@@ -188,7 +174,7 @@ export function ToolMarketCard({
               Need both?
             </button>
           ) : null}
-        </>
+        </div>
       ) : null}
 
       <div className="tm-card-price">
@@ -213,7 +199,13 @@ export function ToolMarketCard({
               <small>{price.periodSuffix}</small>
             </strong>
             {chosenMode ? (
-              <span>{erpDeploymentCopy(chosenMode).blurb}</span>
+              <span>
+                {chosenMode === "onprem"
+                  ? "Self-hosted with the Installation Kit"
+                  : chosenMode === "both"
+                    ? "Cloud workspace plus On-Premise kit"
+                    : "Cloud workspace, no server to install"}
+              </span>
             ) : cycle === "month" && price.annualSavingsPct > 0 ? (
               <span>
                 or {formatInr(price.annualPriceInr)}/yr · save {price.annualSavingsPct}%

@@ -784,16 +784,6 @@
   font-size: 12px;
 }
 
-.qgv1-compose .qgv1-items .qgv1-gst-col-toggle {
-  width: 14px;
-  height: 14px;
-  padding: 0;
-  border: none;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
 .qgv1-compose .qgv1-items .amt {
   padding-top: 4px;
   padding-bottom: 4px;
@@ -1660,22 +1650,6 @@ html[data-scheme="dark"] .qgv1-cat {
   padding: 9px 8px;
 }
 
-.qgv1-gst-col-head {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  white-space: nowrap;
-}
-
-.qgv1-gst-col-toggle {
-  width: 14px;
-  height: 14px;
-  margin: 0;
-  flex-shrink: 0;
-  accent-color: rgb(var(--accent-rgb));
-  cursor: pointer;
-}
-
 .qgv1-items td {
   padding: 7px 8px;
   border-bottom: 1px solid var(--border-hair);
@@ -1775,6 +1749,10 @@ html[data-scheme="dark"] .qgv1-cat {
   --q-paper: #f5f6f8;
   --q-line: #e5e8ec;
   --q-soft: #667085;
+  --q-font-family: var(--font-sans, "Segoe UI", system-ui, sans-serif);
+  --q-font-size: 12px;
+  --q-font-weight: 400;
+  --q-pastel-wash: var(--bos-pastel-mint, #c6e6e0);
   --text-hi: #1b1f27;
   --text-mid: #667085;
   --text-low: #98a2b3;
@@ -1800,11 +1778,16 @@ html[data-scheme="dark"] .qgv1-cat {
   width: 794px;
   max-width: 100%;
   margin: 0 auto;
-  padding: 36px 34px;
+  padding: 40px 38px 36px;
   border: 1px solid var(--q-line);
   position: relative;
   color: #1b1f27;
-  font-size: 12px;
+  font-family: var(--q-font-family);
+  font-size: var(--q-font-size);
+  font-weight: var(--q-font-weight);
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: geometricPrecision;
 }
 
 /* Never inherit dark zebra / hover fills from pack table rules. */
@@ -1862,13 +1845,72 @@ html[data-scheme="dark"] .qgv1-cat {
   margin-top: 4px;
 }
 
+.qgv1-qs-bank-details {
+  margin: 14px 0 8px;
+  padding: 10px 12px;
+  background: #e8f4f1;
+  border: 1px solid var(--q-line);
+  border-radius: 6px;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.qgv1-qs-bank-details b {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--q-teal-800);
+  font-size: 11.5px;
+}
+
+.qgv1-qs-signature {
+  margin: 16px 0 8px;
+  text-align: right;
+}
+
+.qgv1-qs-signature img {
+  max-height: 56px;
+  max-width: 180px;
+  object-fit: contain;
+  display: block;
+  margin-left: auto;
+}
+
+.qgv1-qs-signature .ln {
+  margin-top: 4px;
+  font-size: 10.5px;
+  color: var(--q-soft);
+}
+
+.qgv1-customer-sections {
+  display: grid;
+  gap: 14px;
+}
+
+.qgv1-customer-section {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-hair);
+  border-radius: var(--radius-sm, 8px);
+  background: color-mix(in srgb, var(--bos-pastel-blue, #c8d3dc) 18%, var(--glass-1, #fff));
+}
+
+.qgv1-customer-section h4 {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--text-hi);
+  letter-spacing: 0.01em;
+}
+
 .qgv1-qs-head {
   display: flex;
   justify-content: space-between;
-  gap: 20px;
+  align-items: flex-start;
+  gap: 24px;
   border-bottom: 2px solid var(--q-teal-800);
-  padding-bottom: 10px;
-  margin-bottom: 14px;
+  padding-bottom: 12px;
+  margin-bottom: 16px;
 }
 
 .qgv1-qs-brand .name {
@@ -1961,14 +2003,18 @@ html[data-scheme="dark"] .qgv1-cat {
 }
 
 .qgv1-qs-parties {
-  display: flex;
-  gap: 24px;
-  margin-bottom: 16px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  margin: 14px 0 16px;
+  padding: 12px;
+  background: #eef2f5;
+  border: 1px solid var(--q-line);
+  border-radius: 8px;
 }
 
 .qgv1-qs-party {
-  flex: 1;
-  background: var(--q-paper);
+  background: #f3faf8;
   border: 1px solid var(--q-line);
   border-radius: 8px;
   padding: 12px 14px;
@@ -2688,18 +2734,20 @@ html[data-scheme="light"] .qgv1-root select option {
   justify-content: flex-end;
 }
 
-/* Offscreen host so Saved-tab PDF download can capture QuoteSheet. */
+/* Offscreen host so Saved-tab PDF download can capture QuoteSheet.
+   Keep opacity at 1 — html2canvas skips fully transparent trees and produced blank PDFs. */
 .qgv1-pdf-host {
   position: fixed;
   left: -12000px;
   top: 0;
   width: 794px;
   pointer-events: none;
-  opacity: 0;
+  opacity: 1;
   z-index: -1;
+  background: #ffffff;
 }
 
-/* ---------- Other tabs (Saved, Alerts, History, Letterhead) ---------- */
+/* ---------- Other tabs (Saved, Alerts, History, Company Profile) ---------- */
 .qgv1-tab-panel {
   min-width: 0;
   max-width: min(1200px, 100%);

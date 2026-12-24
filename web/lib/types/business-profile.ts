@@ -284,6 +284,19 @@ export type BusinessProfile = {
    * `dark` renders it near-black for readability.
    */
   documentTextTone: "standard" | "dark";
+  /** Quotation / PDF body font family (allowlisted CSS family name). */
+  documentFontFamily: string;
+  /** Quotation sheet base font size in px (10–14). */
+  documentFontSize: number;
+  /** Quotation sheet body font weight (400/500/600/700). */
+  documentFontWeight: number;
+  /** Authorized signature image URL printed on quotations. */
+  authorizedSignatureUrl: string | null;
+  /**
+   * When false, omit GSTIN on quotation live preview and PDF
+   * (letterhead and customer details). Undefined / missing defaults to show.
+   */
+  showGstinOnQuotation: boolean;
   /**
    * Quotation sign-off footer: template and which details of the
    * Prepared by employee (name, mobile, email) are printed.
@@ -399,6 +412,11 @@ export const EMPTY_PROFILE: BusinessProfile = {
   },
   documentAccentColor: "#0f3d3e",
   documentTextTone: "standard",
+  documentFontFamily: "",
+  documentFontSize: 12,
+  documentFontWeight: 400,
+  authorizedSignatureUrl: null,
+  showGstinOnQuotation: true,
   documentFooter: { ...DEFAULT_DOCUMENT_FOOTER },
   themePreset: null,
   themePresets: [],

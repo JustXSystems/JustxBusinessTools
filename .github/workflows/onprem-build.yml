@@ -120,8 +120,12 @@ jobs:
           else
             ver="$(date -u +%Y.%m.%d)-${GITHUB_SHA:0:7}"
           fi
+          # Docker tags cannot contain `/` (branch names like fix/foo). Keep [a-z0-9._-].
+          ref_tag="$(echo "${GITHUB_REF_NAME}" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9._-]+/-/g; s/^-+//; s/-+$//; s/-{2,}/-/g' | cut -c1-100)"
+          [[ -n "$ref_tag" ]] || ref_tag="branch"
           echo "version=$ver" >> "$GITHUB_OUTPUT"
           echo "built_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+          echo "ref_tag=$ref_tag" >> "$GITHUB_OUTPUT"
       - name: Build (and optionally push) API image
         uses: docker/build-push-action@v6
         with:
@@ -134,7 +138,7 @@ jobs:
           push: ${{ github.event_name == 'push' || inputs.push_images == true }}
           tags: |
             ghcr.io/${{ steps.own.outputs.owner }}/justx-onprem-api:latest
-            ghcr.io/${{ steps.own.outputs.owner }}/justx-onprem-api:${{ github.ref_name }}
+            ghcr.io/${{ steps.own.outputs.owner }}/justx-onprem-api:${{ steps.meta.outputs.ref_tag }}
             ghcr.io/${{ steps.own.outputs.owner }}/justx-onprem-api:sha-${{ github.sha }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
@@ -190,7 +194,11 @@ jobs:
           else
             ver="$(date -u +%Y.%m.%d)-${GITHUB_SHA:0:7}"
           fi
+          # Docker tags cannot contain `/` (branch names like fix/foo). Keep [a-z0-9._-].
+          ref_tag="$(echo "${GITHUB_REF_NAME}" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9._-]+/-/g; s/^-+//; s/-+$//; s/-{2,}/-/g' | cut -c1-100)"
+          [[ -n "$ref_tag" ]] || ref_tag="branch"
           echo "version=$ver" >> "$GITHUB_OUTPUT"
+          echo "ref_tag=$ref_tag" >> "$GITHUB_OUTPUT"
       - name: Build (and optionally push) Web image
         if: github.event_name != 'workflow_dispatch' || inputs.product == 'all' || inputs.product == matrix.product
         uses: docker/build-push-action@v6
@@ -204,7 +212,7 @@ jobs:
           push: ${{ github.event_name == 'push' || inputs.push_images == true }}
           tags: |
             ghcr.io/${{ steps.own.outputs.owner }}/justx-onprem-web:${{ matrix.product }}-latest
-            ghcr.io/${{ steps.own.outputs.owner }}/justx-onprem-web:${{ matrix.product }}-${{ github.ref_name }}
+            ghcr.io/${{ steps.own.outputs.owner }}/justx-onprem-web:${{ matrix.product }}-${{ steps.meta.outputs.ref_tag }}
             ghcr.io/${{ steps.own.outputs.owner }}/justx-onprem-web:${{ matrix.product }}-sha-${{ github.sha }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}

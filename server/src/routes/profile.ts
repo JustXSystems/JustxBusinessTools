@@ -38,6 +38,16 @@ import {
 } from "../lib/letterhead-logo.js";
 import { ensureDocumentFooterColumn, normalizeDocumentFooter } from "../lib/document-footer.js";
 import {
+  ensureShowGstinOnQuotationColumn,
+  normalizeShowGstinOnQuotation,
+} from "../lib/show-gstin-on-quotation.js";
+import {
+  ensureDocumentTypographyColumns,
+  normalizeDocumentFontFamily,
+  normalizeDocumentFontSize,
+  normalizeDocumentFontWeight,
+} from "../lib/document-typography.js";
+import {
   ensureThemePresetColumn,
   findPresetTokens,
   normalizeThemePreset,
@@ -118,6 +128,11 @@ type ProfileRow = {
   quote_taxonomy?: unknown;
   document_accent_color?: string | null;
   document_text_tone?: string | null;
+  document_font_family?: string | null;
+  document_font_size?: number | null;
+  document_font_weight?: number | null;
+  authorized_signature_url?: string | null;
+  show_gstin_on_quotation?: number | boolean | string | null;
   document_footer?: unknown;
   theme_preset?: string | null;
   clock_display_visible?: number | boolean | null;
@@ -215,6 +230,11 @@ function toApi(
     quoteTaxonomy: normalizeProfileQuoteTaxonomy(row.quote_taxonomy, row.gstin),
     documentAccentColor: normalizeDocumentAccentColor(row.document_accent_color),
     documentTextTone: normalizeDocumentTextTone(row.document_text_tone),
+    documentFontFamily: normalizeDocumentFontFamily(row.document_font_family),
+    documentFontSize: normalizeDocumentFontSize(row.document_font_size),
+    documentFontWeight: normalizeDocumentFontWeight(row.document_font_weight),
+    authorizedSignatureUrl: withFileAccessToken(row.authorized_signature_url ?? null),
+    showGstinOnQuotation: normalizeShowGstinOnQuotation(row.show_gstin_on_quotation),
     documentFooter: normalizeDocumentFooter(row.document_footer),
     themePreset: normalizeThemePreset(row.theme_preset),
     themePresets: THEME_PRESETS.map((p) => ({
@@ -255,6 +275,8 @@ async function ensureProfileExtras() {
   await ensureDocumentAccentColorColumn();
   await ensureLetterheadLogoColumns();
   await ensureDocumentFooterColumn();
+  await ensureShowGstinOnQuotationColumn();
+  await ensureDocumentTypographyColumns();
   await ensureThemePresetColumn();
   await ensureClockDisplayColumns();
   await ensureFlashDisplayColumns();
@@ -468,9 +490,31 @@ router.put("/", requireWriteAccess, requireBusinessProfileOwner, async (req, res
       : undefined;
   const documentTextTone =
     body.documentTextTone !== undefined ? normalizeDocumentTextTone(body.documentTextTone) : undefined;
+  const documentFontFamily =
+    body.documentFontFamily !== undefined
+      ? normalizeDocumentFontFamily(body.documentFontFamily)
+      : undefined;
+  const documentFontSize =
+    body.documentFontSize !== undefined ? normalizeDocumentFontSize(body.documentFontSize) : undefined;
+  const documentFontWeight =
+    body.documentFontWeight !== undefined
+      ? normalizeDocumentFontWeight(body.documentFontWeight)
+      : undefined;
+  const authorizedSignatureUrl =
+    body.authorizedSignatureUrl !== undefined
+      ? body.authorizedSignatureUrl
+        ? String(body.authorizedSignatureUrl).trim().slice(0, 2000) || null
+        : null
+      : undefined;
   const documentFooter =
     body.documentFooter !== undefined
       ? JSON.stringify(normalizeDocumentFooter(body.documentFooter))
+      : undefined;
+  const showGstinOnQuotation =
+    body.showGstinOnQuotation !== undefined
+      ? normalizeShowGstinOnQuotation(body.showGstinOnQuotation)
+        ? 1
+        : 0
       : undefined;
 
   let themePreset: string | null | undefined;
@@ -550,6 +594,11 @@ router.put("/", requireWriteAccess, requireBusinessProfileOwner, async (req, res
       ${quoteTaxonomy !== undefined ? ", quote_taxonomy = :quoteTaxonomy" : ""}
       ${documentAccentColor !== undefined ? ", document_accent_color = :documentAccentColor" : ""}
       ${documentTextTone !== undefined ? ", document_text_tone = :documentTextTone" : ""}
+      ${documentFontFamily !== undefined ? ", document_font_family = :documentFontFamily" : ""}
+      ${documentFontSize !== undefined ? ", document_font_size = :documentFontSize" : ""}
+      ${documentFontWeight !== undefined ? ", document_font_weight = :documentFontWeight" : ""}
+      ${authorizedSignatureUrl !== undefined ? ", authorized_signature_url = :authorizedSignatureUrl" : ""}
+      ${showGstinOnQuotation !== undefined ? ", show_gstin_on_quotation = :showGstinOnQuotation" : ""}
       ${documentFooter !== undefined ? ", document_footer = :documentFooter" : ""}
       ${themePreset !== undefined ? ", theme_preset = :themePreset" : ""}
       ${
@@ -606,6 +655,11 @@ router.put("/", requireWriteAccess, requireBusinessProfileOwner, async (req, res
       ...(quoteTaxonomy !== undefined ? { quoteTaxonomy } : {}),
       ...(documentAccentColor !== undefined ? { documentAccentColor } : {}),
       ...(documentTextTone !== undefined ? { documentTextTone } : {}),
+      ...(documentFontFamily !== undefined ? { documentFontFamily } : {}),
+      ...(documentFontSize !== undefined ? { documentFontSize } : {}),
+      ...(documentFontWeight !== undefined ? { documentFontWeight } : {}),
+      ...(authorizedSignatureUrl !== undefined ? { authorizedSignatureUrl } : {}),
+      ...(showGstinOnQuotation !== undefined ? { showGstinOnQuotation } : {}),
       ...(documentFooter !== undefined ? { documentFooter } : {}),
       ...(themePreset !== undefined ? { themePreset } : {}),
       ...(clockDisplay !== undefined

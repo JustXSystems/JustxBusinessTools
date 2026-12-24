@@ -56,14 +56,20 @@ import {
   countryHasStates,
   defaultStateForCountry,
   getMissingRequiredFields,
+  hasCommonDiscount,
+  hasEnteredDocumentGst,
   listCountries,
   mergeCustomerSuggestions,
   money,
+  numToWordsIndian,
   statesForCountry,
   quotationPdfToBase64,
   sanitizeNumStr,
   sanitizeSignedNumStr,
+  showDiscountColumnsOf,
   showGstColumnsOf,
+  withDocumentDiscount,
+  withGstOverride,
   suggestCustomersFromQuotations,
   templateItems,
   typeLabel,
@@ -179,6 +185,7 @@ export function QuoteComposer({
 
   const totals = useMemo(() => computeTotals(quote, company), [quote, company]);
   const showGstCols = showGstColumnsOf(quote);
+  const showDiscCols = showDiscountColumnsOf(quote);
   const profileTerms = (quoteSettings.termsByEngagement ?? {}) as ProfileQuoteTerms;
   const quoteCustomDefs = useImsData(() => customFieldsApi.list("quotation").then((r) => r.fields.filter((f) => f.active)), []);
   const partyPriceList = useImsData(
@@ -216,6 +223,7 @@ export function QuoteComposer({
             partyId: s.id || s.partyId,
             name: s.name,
             company: s.company ?? "",
+            code: (s as { code?: string }).code ?? "",
             phone: s.phone ?? "",
             email: s.email ?? "",
             gstin: s.gstin ?? "",
@@ -245,6 +253,9 @@ export function QuoteComposer({
 
   const setField = <K extends keyof ImsQuotation>(key: K, value: ImsQuotation[K]) => {
     onChange({ ...quote, [key]: value });
+  };
+  const onChangeQuoteGst = (gstOverride: ImsQuotation["gstOverride"]) => {
+    onChange(withGstOverride(quote, gstOverride));
   };
 
   const setCustomer = <K extends keyof ImsQuotation["customer"]>(key: K, value: string) => {
@@ -280,6 +291,7 @@ export function QuoteComposer({
   const lines = quote.items as ExtendedLine[];
 
   const updateLine = (idx: number, patch: Partial<ExtendedLine>) => {
+    if (patch.discount !== undefined && hasCommonDiscount(quote)) return;
     const next = lines.map((it, i) => (i === idx ? { ...it, ...patch } : it));
     setField("items", next);
   };
@@ -847,110 +859,149 @@ export function QuoteComposer({
 
           {/* 2. Customer (Shared Party Registry Suggest) */}
           <Card interactive={false}>
-            <div style={{ display: "grid", gap: 12 }}>
-              <b style={{ fontSize: 14 }}>Customer</b>
-              <FormGrid>
-                <Field label="Customer Name *">
-                  {() => (
-                    <CustomerNameSuggest
-                      value={quote.customer.name}
-                      suggestions={customerSuggestions}
-                      open={suggestOpen}
-                      activeIndex={suggestIdx}
-                      onOpenChange={setSuggestOpen}
-                      onActiveIndexChange={setSuggestIdx}
-                      onValueChange={(val) => {
-                        setCustomer("name", val);
-                        setSuggestOpen(true);
-                        setSuggestIdx(0);
-                      }}
-                      onSelect={(s) => {
-                        const c = customerFromSuggestion(s);
-                        onChange({ ...quote, partyId: s.partyId ?? quote.partyId, customer: c });
-                        setSuggestOpen(false);
-                      }}
-                    />
-                  )}
-                </Field>
-                <Field label="Company / Firm">
-                  {({ id }) => <Input id={id} value={quote.customer.company} onChange={(e) => setCustomer("company", e.target.value)} />}
-                </Field>
-                <Field label="Phone *">
-                  {({ id }) => <Input id={id} value={quote.customer.phone} onChange={(e) => setCustomer("phone", e.target.value)} />}
-                </Field>
-                <Field label="Email">
-                  {({ id }) => <Input id={id} type="email" value={quote.customer.email} onChange={(e) => setCustomer("email", e.target.value)} />}
-                </Field>
-                <Field label="GSTIN">
-                  {({ id }) => (
-                    <Input
-                      id={id}
-                      value={quote.customer.gstin}
-                      maxLength={15}
-                      onChange={(e) => setCustomer("gstin", e.target.value.toUpperCase())}
-                    />
-                  )}
-                </Field>
-                <Field label="Country">
-                  {({ id }) => (
-                    <Select
-                      id={id}
-                      value={quote.customer.country || "India"}
-                      onChange={(e) => {
-                        const country = e.target.value;
-                        onChange({
-                          ...quote,
-                          customer: {
-                            ...quote.customer,
-                            country,
-                            state: defaultStateForCountry(country, quote.customer.state),
-                          },
-                        });
-                      }}
-                    >
-                      {listCountries().map((c) => (
-                        <option key={c.code} value={c.name}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </Select>
-                  )}
-                </Field>
-                <Field label="State / Province">
-                  {({ id }) =>
-                    countryHasStates(quote.customer.country) ? (
+            <div className="qgv1-customer-sections">
+              <b style={{ fontSize: 14 }}>Customer details</b>
+              <div className="qgv1-customer-section">
+                <h4>Identity</h4>
+                <FormGrid>
+                  <Field label="Customer Name *">
+                    {() => (
+                      <CustomerNameSuggest
+                        value={quote.customer.name}
+                        suggestions={customerSuggestions}
+                        open={suggestOpen}
+                        activeIndex={suggestIdx}
+                        onOpenChange={setSuggestOpen}
+                        onActiveIndexChange={setSuggestIdx}
+                        onValueChange={(val) => {
+                          setCustomer("name", val);
+                          setSuggestOpen(true);
+                          setSuggestIdx(0);
+                        }}
+                        onSelect={(s) => {
+                          const c = customerFromSuggestion(s);
+                          onChange({ ...quote, partyId: s.partyId ?? quote.partyId, customer: c });
+                          setSuggestOpen(false);
+                        }}
+                      />
+                    )}
+                  </Field>
+                  <Field label="Company / Firm">
+                    {({ id }) => <Input id={id} value={quote.customer.company} onChange={(e) => setCustomer("company", e.target.value)} />}
+                  </Field>
+                  <Field label="Client / party code" hint="Optional · used in quotation number when enabled in settings">
+                    {({ id }) => (
+                      <Input
+                        id={id}
+                        value={quote.customer.code || ""}
+                        maxLength={24}
+                        placeholder="e.g. C001"
+                        onChange={(e) =>
+                          setCustomer(
+                            "code",
+                            e.target.value
+                              .toUpperCase()
+                              .replace(/[^A-Z0-9_-]/gi, "")
+                              .slice(0, 24),
+                          )
+                        }
+                      />
+                    )}
+                  </Field>
+                </FormGrid>
+              </div>
+              <div className="qgv1-customer-section">
+                <h4>Address</h4>
+                <FormGrid>
+                  <Field label="Site / billing address">
+                    {({ id }) => (
+                      <Textarea
+                        id={id}
+                        rows={3}
+                        value={quote.customer.address}
+                        onChange={(e) => setCustomer("address", e.target.value)}
+                      />
+                    )}
+                  </Field>
+                  <Field label="Country">
+                    {({ id }) => (
                       <Select
                         id={id}
-                        value={
-                          statesForCountry(quote.customer.country).includes(quote.customer.state)
-                            ? quote.customer.state
-                            : defaultStateForCountry(quote.customer.country)
-                        }
-                        onChange={(e) => setCustomer("state", e.target.value)}
+                        value={quote.customer.country || "India"}
+                        onChange={(e) => {
+                          const country = e.target.value;
+                          onChange({
+                            ...quote,
+                            customer: {
+                              ...quote.customer,
+                              country,
+                              state: defaultStateForCountry(country, quote.customer.state),
+                            },
+                          });
+                        }}
                       >
-                        {statesForCountry(quote.customer.country).map((st) => (
-                          <option key={st} value={st}>
-                            {st}
+                        {listCountries().map((c) => (
+                          <option key={c.code} value={c.name}>
+                            {c.name}
                           </option>
                         ))}
                       </Select>
-                    ) : (
+                    )}
+                  </Field>
+                  <Field label="State / Province">
+                    {({ id }) =>
+                      countryHasStates(quote.customer.country) ? (
+                        <Select
+                          id={id}
+                          value={
+                            statesForCountry(quote.customer.country).includes(quote.customer.state)
+                              ? quote.customer.state
+                              : defaultStateForCountry(quote.customer.country)
+                          }
+                          onChange={(e) => setCustomer("state", e.target.value)}
+                        >
+                          {statesForCountry(quote.customer.country).map((st) => (
+                            <option key={st} value={st}>
+                              {st}
+                            </option>
+                          ))}
+                        </Select>
+                      ) : (
+                        <Input
+                          id={id}
+                          value={quote.customer.state || ""}
+                          onChange={(e) => setCustomer("state", e.target.value)}
+                          placeholder="State / province / region"
+                        />
+                      )
+                    }
+                  </Field>
+                  <Field label="City">
+                    {({ id }) => <Input id={id} value={quote.customer.city} onChange={(e) => setCustomer("city", e.target.value)} />}
+                  </Field>
+                </FormGrid>
+              </div>
+              <div className="qgv1-customer-section">
+                <h4>Tax &amp; contact</h4>
+                <FormGrid>
+                  <Field label="GSTIN">
+                    {({ id }) => (
                       <Input
                         id={id}
-                        value={quote.customer.state || ""}
-                        onChange={(e) => setCustomer("state", e.target.value)}
-                        placeholder="State / province / region"
+                        value={quote.customer.gstin}
+                        maxLength={15}
+                        onChange={(e) => setCustomer("gstin", e.target.value.toUpperCase())}
                       />
-                    )
-                  }
-                </Field>
-                <Field label="City">
-                  {({ id }) => <Input id={id} value={quote.customer.city} onChange={(e) => setCustomer("city", e.target.value)} />}
-                </Field>
-                <Field label="Address">
-                  {({ id }) => <Input id={id} value={quote.customer.address} onChange={(e) => setCustomer("address", e.target.value)} />}
-                </Field>
-              </FormGrid>
+                    )}
+                  </Field>
+                  <Field label="Phone *">
+                    {({ id }) => <Input id={id} value={quote.customer.phone} onChange={(e) => setCustomer("phone", e.target.value)} />}
+                  </Field>
+                  <Field label="Email">
+                    {({ id }) => <Input id={id} type="email" value={quote.customer.email} onChange={(e) => setCustomer("email", e.target.value)} />}
+                  </Field>
+                </FormGrid>
+              </div>
             </div>
           </Card>
 
@@ -1035,7 +1086,8 @@ export function QuoteComposer({
                           </td>
                           <td>
                             <Input
-                              value={String(it.discount ?? "")}
+                              value={String(hasCommonDiscount(quote) ? 0 : (it.discount ?? ""))}
+                              disabled={hasCommonDiscount(quote)}
                               onChange={(e) => updateLine(idx, { discount: sanitizeNumStr(e.target.value) })}
                             />
                           </td>
@@ -1103,7 +1155,7 @@ export function QuoteComposer({
                       id={id}
                       value={quote.gstOverride?.mode ?? "auto"}
                       onChange={(e) =>
-                        setField("gstOverride", {
+                        onChangeQuoteGst({
                           ...quote.gstOverride,
                           mode: e.target.value === "manual" ? "manual" : "auto",
                         })
@@ -1121,7 +1173,9 @@ export function QuoteComposer({
                         <Input
                           id={id}
                           value={String(quote.gstOverride.igst ?? "")}
-                          onChange={(e) => setField("gstOverride", { ...quote.gstOverride, igst: sanitizeNumStr(e.target.value) })}
+                          onChange={(e) =>
+                            onChangeQuoteGst({ ...quote.gstOverride, igst: sanitizeNumStr(e.target.value) })
+                          }
                         />
                       )}
                     </Field>
@@ -1132,7 +1186,9 @@ export function QuoteComposer({
                           <Input
                             id={id}
                             value={String(quote.gstOverride.cgst ?? "")}
-                            onChange={(e) => setField("gstOverride", { ...quote.gstOverride, cgst: sanitizeNumStr(e.target.value) })}
+                            onChange={(e) =>
+                              onChangeQuoteGst({ ...quote.gstOverride, cgst: sanitizeNumStr(e.target.value) })
+                            }
                           />
                         )}
                       </Field>
@@ -1141,7 +1197,9 @@ export function QuoteComposer({
                           <Input
                             id={id}
                             value={String(quote.gstOverride.sgst ?? "")}
-                            onChange={(e) => setField("gstOverride", { ...quote.gstOverride, sgst: sanitizeNumStr(e.target.value) })}
+                            onChange={(e) =>
+                              onChangeQuoteGst({ ...quote.gstOverride, sgst: sanitizeNumStr(e.target.value) })
+                            }
                           />
                         )}
                       </Field>
@@ -1154,13 +1212,90 @@ export function QuoteComposer({
                 <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 13, cursor: "pointer" }}>
                   <Checkbox
                     checked={showGstCols}
+                    disabled={hasEnteredDocumentGst(quote)}
                     onChange={(checked) => setField("showGstColumns", checked)}
                   />
-                  <span>Show GST% &amp; GST Amount columns on PDF / preview</span>
+                  <span>Show GST on PDF / preview</span>
+                </label>
+                <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 13, cursor: "pointer" }}>
+                  <Checkbox
+                    checked={showDiscCols}
+                    disabled={hasCommonDiscount(quote)}
+                    onChange={(checked) => setField("showDiscountColumns", checked)}
+                  />
+                  <span>Show Discount on PDF / preview</span>
                 </label>
               </div>
 
               <FormGrid>
+                <Field label="Document discount type">
+                  {({ id }) => (
+                    <Select
+                      id={id}
+                      value={quote.documentDiscount?.mode === "fixed" ? "fixed" : "percent"}
+                      onChange={(e) =>
+                        onChange(
+                          withDocumentDiscount(quote, {
+                            mode: e.target.value === "fixed" ? "fixed" : "percent",
+                          }),
+                        )
+                      }
+                    >
+                      <option value="percent">Percent (%)</option>
+                      <option value="fixed">Fixed (₹)</option>
+                    </Select>
+                  )}
+                </Field>
+                <Field label={quote.documentDiscount?.mode === "fixed" ? "Discount ₹" : "Discount %"}>
+                  {({ id }) => (
+                    <Input
+                      id={id}
+                      value={String(quote.documentDiscount?.value ?? 0)}
+                      onChange={(e) =>
+                        onChange(
+                          withDocumentDiscount(quote, {
+                            value: sanitizeNumStr(e.target.value),
+                          }),
+                        )
+                      }
+                    />
+                  )}
+                </Field>
+                <Field label="Round off">
+                  {({ id }) => (
+                    <Select
+                      id={id}
+                      value={
+                        quote.roundOffMode === "off" || quote.roundOffMode === "manual"
+                          ? quote.roundOffMode
+                          : "nearest"
+                      }
+                      onChange={(e) =>
+                        setField(
+                          "roundOffMode",
+                          e.target.value === "off" || e.target.value === "manual"
+                            ? e.target.value
+                            : "nearest",
+                        )
+                      }
+                    >
+                      <option value="nearest">Nearest rupee</option>
+                      <option value="off">Off (paise)</option>
+                      <option value="manual">Manual</option>
+                    </Select>
+                  )}
+                </Field>
+                {quote.roundOffMode === "manual" ? (
+                  <Field label="Manual round off ₹">
+                    {({ id }) => (
+                      <Input
+                        id={id}
+                        value={String(quote.roundOffManual ?? 0)}
+                        onChange={(e) => setField("roundOffManual", sanitizeSignedNumStr(e.target.value))}
+                      />
+                    )}
+                  </Field>
+                ) : null}
                 <Field label="GST Note (printed beside totals)">
                   {({ id }) => (
                     <Input
@@ -1187,6 +1322,12 @@ export function QuoteComposer({
                   <span>Subtotal</span>
                   <span className="ims-mono">₹{money(totals.subtotal)}</span>
                 </div>
+                {totals.discountTotal > 0 ? (
+                  <div className="ims-q-totals-row">
+                    <span>Discount</span>
+                    <span className="ims-mono">−₹{money(totals.discountTotal)}</span>
+                  </div>
+                ) : null}
                 {totals.totalGst > 0 ? (
                   <div className="ims-q-totals-row">
                     <span>Total GST ({totals.interState ? "IGST" : "CGST + SGST"})</span>
@@ -1199,9 +1340,18 @@ export function QuoteComposer({
                     <span className="ims-mono">−₹{money(Math.abs(totals.oldBuybackLess))}</span>
                   </div>
                 ) : null}
+                {Math.abs(totals.roundOff) > 0.0001 ? (
+                  <div className="ims-q-totals-row">
+                    <span>Round off</span>
+                    <span className="ims-mono">₹{money(totals.roundOff)}</span>
+                  </div>
+                ) : null}
                 <div className="ims-q-totals-row ims-q-totals-grand">
                   <span>Grand Total</span>
                   <span className="ims-mono">₹{money(totals.grand)}</span>
+                </div>
+                <div className="ims-muted" style={{ fontSize: 12, fontStyle: "italic", marginTop: 4 }}>
+                  {numToWordsIndian(totals.grand)}
                 </div>
               </div>
             </div>

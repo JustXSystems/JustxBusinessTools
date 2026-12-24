@@ -1376,6 +1376,26 @@ body:has(.mobile-menu) .float-dock {
   opacity: 0.85;
 }
 
+.profile-tools-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin-bottom: 13px;
+}
+
+.profile-tools-head .panel-title {
+  margin: 0;
+}
+
+.profile-tools-onprem-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
 .field {
   display: block;
   margin-bottom: 13px;

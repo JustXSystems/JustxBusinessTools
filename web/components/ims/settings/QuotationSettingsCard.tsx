@@ -20,7 +20,10 @@ export function QuotationSettingsCard({ draft, set, errors, readOnly }: TabProps
     termsByEngagement: { ...(draft.quoteSettings?.termsByEngagement ?? {}) },
   };
   const [activeEng, setActiveEng] = useState<EngagementKey>("epc");
-  const sampleQuoteNo = quoteNoSample(qs.quotePrefix, qs.numberingMode, session.today, draft.businessName);
+  const sampleQuoteNo = quoteNoSample(qs.quotePrefix, qs.numberingMode, session.today, draft.businessName, 1, {
+    includeClient: qs.includeClientInQuoteNo === true,
+    clientSegment: qs.clientQuoteNoSource === "name" ? "ACME" : "C001",
+  });
 
   const patch = (next: Partial<ImsQuoteSettings>) => set("quoteSettings", { ...qs, ...next });
   const setTerm = (eng: EngagementKey, value: string) => {
@@ -33,7 +36,7 @@ export function QuotationSettingsCard({ draft, set, errors, readOnly }: TabProps
   return (
     <SectionCard
       title="Quotations (V1 parity)"
-      desc="Numbering, letterhead extras, and per-engagement terms. Category & For is managed in the card above (and Business Profile → Quotations). Business name, logo, GSTIN, address and accent come from Business Profile."
+      desc="Numbering, company profile extras, fonts, and per-engagement terms. Category & For is managed in the card above (and Business Profile → Quotations). Business name, logo, GSTIN, address and accent come from Business Profile."
     >
       <FormGrid>
         <Field label="Quotation prefix" error={errors.quotePrefix} hint={errors.quotePrefix ? undefined : `Preview: ${sampleQuoteNo}`}>
@@ -60,6 +63,19 @@ export function QuotationSettingsCard({ draft, set, errors, readOnly }: TabProps
             >
               <option value="v1_category">V1 Category / For (PREFIX-SOL/INST-YYYY/MM-0001)</option>
               <option value="ims_fy">IMS Standard (CompanyCode-PREFIX-YYYY/MM-0001)</option>
+            </Select>
+          )}
+        </Field>
+        <Field label="Client segment source" hint="Used when Include client in quotation number is on">
+          {({ id, describedBy }) => (
+            <Select
+              id={id}
+              aria-describedby={describedBy}
+              value={qs.clientQuoteNoSource === "name" ? "name" : "code"}
+              onChange={(e) => patch({ clientQuoteNoSource: e.target.value === "name" ? "name" : "code" })}
+            >
+              <option value="code">Client / party code (fallback name)</option>
+              <option value="name">Client name</option>
             </Select>
           )}
         </Field>
@@ -107,7 +123,7 @@ export function QuotationSettingsCard({ draft, set, errors, readOnly }: TabProps
             </Select>
           )}
         </Field>
-        <Field label="Letterhead tagline">
+        <Field label="Company profile tagline">
           {({ id }) => (
             <Input
               id={id}
@@ -118,7 +134,7 @@ export function QuotationSettingsCard({ draft, set, errors, readOnly }: TabProps
             />
           )}
         </Field>
-        <Field label="Jurisdiction / Place" hint="Printed on letterhead & default terms">
+        <Field label="Jurisdiction / Place" hint="Printed on company profile & default terms">
           {({ id }) => (
             <Input
               id={id}
@@ -174,11 +190,79 @@ export function QuotationSettingsCard({ draft, set, errors, readOnly }: TabProps
       </FormGrid>
 
       <ToggleRow
-        label="Show GST% and GST Amount columns by default"
-        desc="New quotations start with GST columns visible on the live preview and PDF. Can still be toggled per quotation."
+        label="Include client code/name in quotation number"
+        desc="Adds a short client segment into new quotation numbers (see preview above). Existing numbers are unchanged."
+        checked={qs.includeClientInQuoteNo === true}
+        disabled={readOnly}
+        onChange={(v) => patch({ includeClientInQuoteNo: v })}
+      />
+
+      <FormGrid>
+        <Field label="Document font family" hint="Applied to quotation preview & PDF">
+          {({ id, describedBy }) => (
+            <Select
+              id={id}
+              aria-describedby={describedBy}
+              value={qs.documentFontFamily || ""}
+              onChange={(e) => patch({ documentFontFamily: e.target.value })}
+            >
+              <option value="">Default (system)</option>
+              <option value="Segoe UI">Segoe UI</option>
+              <option value="Calibri">Calibri</option>
+              <option value="Georgia">Georgia</option>
+              <option value="Garamond">Garamond</option>
+              <option value="Trebuchet MS">Trebuchet MS</option>
+              <option value="Arial">Arial</option>
+            </Select>
+          )}
+        </Field>
+        <Field label="Font size (px)">
+          {({ id, describedBy }) => (
+            <Select
+              id={id}
+              aria-describedby={describedBy}
+              value={String(qs.documentFontSize || 12)}
+              onChange={(e) => patch({ documentFontSize: Number(e.target.value) || 12 })}
+            >
+              {[10, 11, 12, 13, 14].map((n) => (
+                <option key={n} value={n}>
+                  {n}px
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+        <Field label="Font weight">
+          {({ id, describedBy }) => (
+            <Select
+              id={id}
+              aria-describedby={describedBy}
+              value={String(qs.documentFontWeight || 400)}
+              onChange={(e) => patch({ documentFontWeight: Number(e.target.value) || 400 })}
+            >
+              <option value={400}>Regular (400)</option>
+              <option value={500}>Medium (500)</option>
+              <option value={600}>Semibold (600)</option>
+              <option value={700}>Bold (700)</option>
+            </Select>
+          )}
+        </Field>
+      </FormGrid>
+
+      <ToggleRow
+        label="Show GST on live preview and PDF by default"
+        desc="New quotations start with GST columns, CGST/SGST/IGST, and GST notes visible on the live preview and PDF. Can still be toggled per quotation."
         checked={qs.defaultShowGstColumns}
         disabled={readOnly}
         onChange={(v) => patch({ defaultShowGstColumns: v })}
+      />
+
+      <ToggleRow
+        label="Show Discount on live preview and PDF by default"
+        desc="New quotations start with Disc % and document Discount visible on the live preview and PDF. Can still be toggled per quotation."
+        checked={qs.defaultShowDiscountColumns}
+        disabled={readOnly}
+        onChange={(v) => patch({ defaultShowDiscountColumns: v })}
       />
 
       <div style={{ marginTop: 14, display: "grid", gap: 10 }}>

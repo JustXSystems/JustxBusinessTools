@@ -3,17 +3,22 @@
 import type { CompanyProfileV1, QuotationV1 } from "@/lib/quotation-v1";
 import {
   buybackLabelOf,
-  computeTotals,
   fmtDate,
   gstNoteOf,
+  hasCommonDiscount,
   money,
+  normalizeQuotation,
   numToWordsIndian,
+  printedQuoteTotals,
+  showDiscountColumnsOf,
   showGstColumnsOf,
+  showGstTotalsOf,
   typeLabel,
 } from "@/lib/quotation-v1";
 import { docVisibleCustomFields, type CustomFieldDef } from "@/lib/ims/custom-fields";
 import { documentAccentCssVars } from "@/lib/document-accent";
 import { resolveLetterheadLogo } from "@/lib/letterhead-logo";
+import { normalizeShowGstinOnQuotation } from "@/lib/show-gstin-on-quotation";
 import { publicAssetUrl } from "@/lib/base-path";
 import type { CSSProperties } from "react";
 import { QuoteSheetFooter } from "./QuoteSheetFooter";
@@ -26,20 +31,42 @@ type Props = {
   customFieldDefs?: ReadonlyArray<CustomFieldDef>;
 };
 
-export function QuoteSheet({ quote: q, company: c, showBreakMarkers, customFieldDefs }: Props) {
-  const t = computeTotals(q, c);
+export function QuoteSheet({ quote: raw, company: c, showBreakMarkers, customFieldDefs }: Props) {
+  const q = normalizeQuotation(raw);
+  const t = printedQuoteTotals(q, c);
   const showGstCols = showGstColumnsOf(q);
+  const showGstTotals = showGstTotalsOf(q);
+  const showDiscCols = showDiscountColumnsOf(q);
+  const commonDisc = hasCommonDiscount(q);
+  const foldLineDisc = !showDiscCols && !commonDisc;
+  const printedSubtotal = foldLineDisc ? t.taxable : t.subtotal;
+  const printedDiscount = commonDisc ? t.documentDiscountAmount : t.discountTotal;
+  const showDiscountRow = (showDiscCols || commonDisc) && printedDiscount > 0;
   const letterhead = resolveLetterheadLogo({
     logo: c.logo,
     logoLarge: c.logoLarge,
     letterheadLogoMode: c.letterheadLogoMode,
   });
   const docCustom = docVisibleCustomFields(customFieldDefs ?? [], q.customFields);
-  const gstNoteLines = gstNoteOf(q)
-    .split("\n")
-    .map((l) => l.trim())
-    .filter(Boolean);
-  const accentStyle = documentAccentCssVars(c.documentAccentColor) as CSSProperties;
+  const gstNoteLines = showGstTotals
+    ? gstNoteOf(q)
+        .split("\n")
+        .map((l) => l.trim())
+        .filter(Boolean)
+    : [];
+  const accentStyle = {
+    ...documentAccentCssVars(c.documentAccentColor),
+    ...(c.documentFontFamily ? { ["--q-font-family" as string]: c.documentFontFamily } : null),
+    ...(c.documentFontSize ? { ["--q-font-size" as string]: `${c.documentFontSize}px` } : null),
+    ...(c.documentFontWeight ? { ["--q-font-weight" as string]: String(c.documentFontWeight) } : null),
+  } as CSSProperties;
+  const hasBank =
+    Boolean(c.bankName?.trim()) ||
+    Boolean(c.bankAccount?.trim()) ||
+    Boolean(c.bankIfsc?.trim()) ||
+    Boolean(c.bankUpi?.trim());
+  const showGstin = normalizeShowGstinOnQuotation(c.showGstinOnQuotation);
+  const sellerGstin = String(q.sellerGstin || c.gstin || "").trim();
   return (
     <div
       id="quote-sheet"
@@ -109,14 +136,14 @@ export function QuoteSheet({ quote: q, company: c, showBreakMarkers, customField
                 <br />
               </>
             ) : null}
-            {(q.sellerGstin || c.gstin) ? (
+            {showGstin && sellerGstin ? (
               <>
-                GSTIN: <b>{q.sellerGstin || c.gstin}</b>
+                GSTIN: <b>{sellerGstin}</b>
               </>
             ) : null}
             {q.seriesCode ? (
               <>
-                <br />
+                {c.phone || (showGstin && sellerGstin) ? <br /> : null}
                 Series: <b>{q.seriesCode}</b>
               </>
             ) : null}
@@ -153,13 +180,19 @@ export function QuoteSheet({ quote: q, company: c, showBreakMarkers, customField
                 <br />
               </>
             ) : null}
+            {q.customer.code ? (
+              <>
+                Code: {q.customer.code}
+                <br />
+              </>
+            ) : null}
             {q.customer.address}
             <br />
             {[q.customer.city, q.customer.state, q.customer.country]
               .filter((x) => String(x ?? "").trim())
               .join(", ") ||
               (q.customer.state ? `State: ${q.customer.state}` : null)}
-            {q.customer.gstin ? (
+            {showGstin && q.customer.gstin ? (
               <>
                 <br />
                 GSTIN: {q.customer.gstin}
@@ -173,8 +206,12 @@ export function QuoteSheet({ quote: q, company: c, showBreakMarkers, customField
             Phone: {q.customer.phone || "—"}
             <br />
             Email: {q.customer.email || "—"}
-            <br />
-            Tax treatment: {t.interState ? "Inter-state (IGST)" : "Intra-state (CGST+SGST)"}
+            {showGstTotals ? (
+              <>
+                <br />
+                Tax treatment: {t.interState ? "Inter-state (IGST)" : "Intra-state (CGST+SGST)"}
+              </>
+            ) : null}
           </div>
         </div>
       </div>
@@ -186,6 +223,7 @@ export function QuoteSheet({ quote: q, company: c, showBreakMarkers, customField
             <th>Description</th>
             <th>Qty</th>
             <th>Unit Price</th>
+            {showDiscCols ? <th>Disc %</th> : null}
             {showGstCols ? <th>GST%</th> : null}
             <th>Base Total</th>
             {showGstCols ? <th>GST Amount</th> : null}
@@ -194,18 +232,28 @@ export function QuoteSheet({ quote: q, company: c, showBreakMarkers, customField
         </thead>
         <tbody>
           {q.items.map((it, i) => {
-            const base = (Number(it.qty) || 0) * (Number(it.rate) || 0);
-            const gstAmt = (base * (Number(it.gst) || 0)) / 100;
+            const rate = Number(it.rate) || 0;
+            const discPct = hasCommonDiscount(q)
+              ? 0
+              : Math.min(100, Math.max(0, Number(it.discount) || 0));
+            const gross = (Number(it.qty) || 0) * rate;
+            const buyback = gross < 0;
+            const lineDisc = buyback ? 0 : gross * (discPct / 100);
+            const afterLine = gross - lineDisc;
+            const base = afterLine;
+            const gstAmt = buyback ? 0 : (base * (Number(it.gst) || 0)) / 100;
+            const printedRate = foldLineDisc && !buyback ? rate * (1 - discPct / 100) : rate;
             return (
               <tr key={it.id}>
                 <td>{i + 1}</td>
                 <td>{it.desc}</td>
                 <td>{it.qty}</td>
-                <td>₹{money(Number(it.rate) || 0)}</td>
+                <td>₹{money(printedRate)}</td>
+                {showDiscCols ? <td>{discPct}%</td> : null}
                 {showGstCols ? <td>{it.gst}%</td> : null}
                 <td>₹{money(base)}</td>
                 {showGstCols ? <td>₹{money(gstAmt)}</td> : null}
-                <td>₹{money(base + gstAmt)}</td>
+                <td>₹{money(showGstCols ? base + gstAmt : base)}</td>
               </tr>
             );
           })}
@@ -215,10 +263,11 @@ export function QuoteSheet({ quote: q, company: c, showBreakMarkers, customField
               <td>{q.extraCharge.label}</td>
               <td>1</td>
               <td>₹{money(t.exBase)}</td>
+              {showDiscCols ? <td>0%</td> : null}
               {showGstCols ? <td>{q.extraCharge.gst}%</td> : null}
               <td>₹{money(t.exBase)}</td>
               {showGstCols ? <td>₹{money(t.exGstAmt)}</td> : null}
-              <td>₹{money(t.exTotal)}</td>
+              <td>₹{money(showGstCols ? t.exTotal : t.exBase)}</td>
             </tr>
           ) : null}
         </tbody>
@@ -240,37 +289,54 @@ export function QuoteSheet({ quote: q, company: c, showBreakMarkers, customField
           <tbody>
             <tr>
               <td>Subtotal</td>
-              <td className="amt">₹{money(t.subtotal)}</td>
+              <td className="amt">₹{money(printedSubtotal)}</td>
             </tr>
+            {showDiscountRow ? (
+              <tr>
+                <td>
+                  Discount
+                  {q.documentDiscount?.mode === "percent" && t.documentDiscountAmount > 0
+                    ? ` (${Number(q.documentDiscount.value) || 0}%)`
+                    : ""}
+                </td>
+                <td className="amt">−₹{money(printedDiscount)}</td>
+              </tr>
+            ) : null}
             <tr>
-              <td>Taxable Value</td>
+              <td>{showGstTotals ? "Taxable Value" : "Total"}</td>
               <td className="amt">₹{money(t.taxable)}</td>
             </tr>
-            <tr>
-              <td>Subtotal GST</td>
-              <td className="amt">₹{money(t.subtotalGst)}</td>
-            </tr>
-            {t.interState ? (
-              <tr>
-                <td>IGST ({t.igstRate.toFixed(2)}%)</td>
-                <td className="amt">₹{money(t.igst)}</td>
-              </tr>
-            ) : (
+            {showGstTotals ? (
               <>
+                {showGstCols ? (
+                  <tr>
+                    <td>Subtotal GST</td>
+                    <td className="amt">₹{money(t.subtotalGst)}</td>
+                  </tr>
+                ) : null}
+                {t.interState ? (
+                  <tr>
+                    <td>IGST ({t.igstRate.toFixed(2)}%)</td>
+                    <td className="amt">₹{money(t.igst)}</td>
+                  </tr>
+                ) : (
+                  <>
+                    <tr>
+                      <td>CGST ({t.cgstRate.toFixed(2)}%)</td>
+                      <td className="amt">₹{money(t.cgst)}</td>
+                    </tr>
+                    <tr>
+                      <td>SGST ({t.sgstRate.toFixed(2)}%)</td>
+                      <td className="amt">₹{money(t.sgst)}</td>
+                    </tr>
+                  </>
+                )}
                 <tr>
-                  <td>CGST ({t.cgstRate.toFixed(2)}%)</td>
-                  <td className="amt">₹{money(t.cgst)}</td>
-                </tr>
-                <tr>
-                  <td>SGST ({t.sgstRate.toFixed(2)}%)</td>
-                  <td className="amt">₹{money(t.sgst)}</td>
+                  <td>Total GST</td>
+                  <td className="amt">₹{money(t.totalGst)}</td>
                 </tr>
               </>
-            )}
-            <tr>
-              <td>Total GST</td>
-              <td className="amt">₹{money(t.totalGst)}</td>
-            </tr>
+            ) : null}
             {t.oldBuybackLess ? (
               <tr>
                 <td>{buybackLabelOf(q)}</td>
@@ -301,6 +367,39 @@ export function QuoteSheet({ quote: q, company: c, showBreakMarkers, customField
           </span>
         ))}
       </div>
+      {hasBank ? (
+        <div className="qgv1-qs-bank-details">
+          <b>Bank details</b>
+          <div className="ln">
+            {c.bankName ? (
+              <>
+                Bank: {c.bankName}
+                {c.bankBranch ? ` (${c.bankBranch})` : ""}
+                <br />
+              </>
+            ) : null}
+            {c.bankAccount ? (
+              <>
+                A/C: {c.bankAccount}
+                <br />
+              </>
+            ) : null}
+            {c.bankIfsc ? (
+              <>
+                IFSC: {c.bankIfsc}
+                <br />
+              </>
+            ) : null}
+            {c.bankUpi ? <>UPI: {c.bankUpi}</> : null}
+          </div>
+        </div>
+      ) : null}
+      {c.authorizedSignatureUrl ? (
+        <div className="qgv1-qs-signature">
+          <img src={publicAssetUrl(c.authorizedSignatureUrl)} alt="Authorized signature" />
+          <div className="ln">Authorized signatory</div>
+        </div>
+      ) : null}
       <QuoteSheetFooter
         company={c}
         date={q.date}

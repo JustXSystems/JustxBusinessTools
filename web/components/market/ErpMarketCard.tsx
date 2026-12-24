@@ -1,15 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PlaneOwnershipIndicator } from "@/components/common/PlaneOwnershipIndicator";
 import { ToolIconMark } from "@/components/common/ToolIconMark";
 import { OpenToolButton } from "@/components/market/OpenToolButton";
 import { getToolDefinition } from "@/config/tools.config";
 import {
   erpBuyChoiceFromMode,
-  erpDeploymentCopy,
-  erpEditionLabel,
   erpHybridAddSaasCopy,
   erpModeForOption,
   erpOptions,
@@ -19,6 +17,7 @@ import {
   type ErpDeploymentMode,
   type ErpOptionId,
 } from "@/lib/erp-deployment";
+import { marketCardBlurb } from "@/lib/market-helpers";
 import { formatInr, resolveClientSkuPrice } from "@/lib/subscription-store-helpers";
 import type { BillingCycle, OnPremPricing, ToolCatalogSku } from "@/lib/types/subscription";
 
@@ -41,6 +40,11 @@ type Props = {
   /** When false, Hybrid is not offered. Default true with progressive disclosure. */
   hybridEnabled?: boolean;
 };
+
+function editionHoldLabel(hold: { held: boolean; until: string | null }): string {
+  if (!hold.held) return "Not added";
+  return hold.until ? hold.until.slice(0, 10) : "Active";
+}
 
 function EditionRow({ title, held, label }: { title: string; held: boolean; label: string }) {
   return (
@@ -87,6 +91,7 @@ export function ErpMarketCard({
   const saasHeld = Boolean(sku.erp?.saas.held);
   const onpremHeld = Boolean(sku.erp?.onprem.held);
   const hybridCopy = erpHybridAddSaasCopy();
+  const blurb = marketCardBlurb(sku);
 
   const buyOptions = options.filter((o) => erpModeForOption(o.id) !== null);
   const hybridOption = buyOptions.find((o) => o.id === "buy_both");
@@ -100,10 +105,16 @@ export function ErpMarketCard({
         : primaryBuyOptions
       : primaryBuyOptions;
   const [choice, setChoice] = useState<ErpOptionId>(erpBuyChoiceFromMode(erpMode));
+  const lastErpMode = useRef(erpMode);
   useEffect(() => {
-    const next = erpBuyChoiceFromMode(erpMode);
-    if (visibleBuyOptions.some((o) => o.id === next)) setChoice(next);
-    else if (visibleBuyOptions[0]) setChoice(visibleBuyOptions[0].id);
+    const modeChanged = lastErpMode.current !== erpMode;
+    lastErpMode.current = erpMode;
+    setChoice((current) => {
+      if (!modeChanged && visibleBuyOptions.some((o) => o.id === current)) return current;
+      const next = erpBuyChoiceFromMode(erpMode);
+      if (visibleBuyOptions.some((o) => o.id === next)) return next;
+      return visibleBuyOptions[0]?.id ?? current;
+    });
   }, [erpMode, scenario, showHybrid, hybridEnabled]); // eslint-disable-line react-hooks/exhaustive-deps -- options derived from scenario
   const chosen = visibleBuyOptions.find((o) => o.id === choice) ?? visibleBuyOptions[0];
   const chosenMode = chosen ? erpModeForOption(chosen.id) : null;
@@ -183,27 +194,29 @@ export function ErpMarketCard({
         </span>
         <div className="tm-card-title">
           <strong>{sku.name}</strong>
-          <span>{sku.category || "General"} · pick Cloud or On-Premise (hybrid optional)</span>
+          <span>{sku.category || "General"}</span>
         </div>
         {businessLocked ? (
           <span className="tm-badge is-muted">Business</span>
         ) : badge ? (
           <span className={`tm-badge is-${badge.tone}`}>{badge.text}</span>
         ) : null}
-        {!businessLocked && (saasHeld || onpremHeld) ? (
+      </header>
+      {!businessLocked && (saasHeld || onpremHeld) ? (
+        <div className="tm-card-planes">
           <PlaneOwnershipIndicator
             ownership={{ saas: sku.erp?.saas ?? { held: false, until: null }, onprem: sku.erp?.onprem ?? { held: false, until: null } }}
             variant="chips"
             hideWhenEmpty
           />
-        ) : null}
-      </header>
+        </div>
+      ) : null}
 
-      {sku.tagline ? <p className="tm-card-tagline">{sku.tagline}</p> : null}
+      {blurb ? <p className="tm-card-tagline">{blurb}</p> : null}
 
-      <ul className="tm-editions" aria-label="Editions">
-        <EditionRow title="Cloud SaaS" held={saasHeld} label={erpEditionLabel(sku.erp?.saas ?? { held: false, until: null })} />
-        <EditionRow title="On-Premise" held={onpremHeld} label={erpEditionLabel(sku.erp?.onprem ?? { held: false, until: null })} />
+      <ul className="tm-editions is-compact" aria-label="Editions">
+        <EditionRow title="SaaS" held={saasHeld} label={editionHoldLabel(sku.erp?.saas ?? { held: false, until: null })} />
+        <EditionRow title="On-Prem" held={onpremHeld} label={editionHoldLabel(sku.erp?.onprem ?? { held: false, until: null })} />
       </ul>
 
       {businessLocked ? (
@@ -215,7 +228,7 @@ export function ErpMarketCard({
       ) : (
         <>
           {scenario === "none" && visibleBuyOptions.length > 0 ? (
-            <>
+            <div className="tm-card-modebar">
               <div className="tm-modes" role="radiogroup" aria-label="Choose how to run it">
                 {visibleBuyOptions.map((o) => (
                   <button
@@ -244,7 +257,7 @@ export function ErpMarketCard({
                   Need both?
                 </button>
               ) : null}
-            </>
+            </div>
           ) : null}
 
           {scenario === "onprem_only" ? (
@@ -279,7 +292,7 @@ export function ErpMarketCard({
                       : chosenMode === "both"
                         ? "First-time hybrid: Cloud seat + On-Premise list"
                         : chosenMode
-                          ? erpDeploymentCopy(chosenMode).blurb
+                          ? "Cloud workspace, no server to install"
                           : null}
                 </span>
                 {chosenMode === "both" && onpremUnit != null && !priceIsQuote ? (

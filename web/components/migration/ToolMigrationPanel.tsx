@@ -165,12 +165,12 @@ export function ToolMigrationPanel({ surface, initialToolId }: Props) {
       </header>
 
       {error ? (
-        <Alert tone="danger" title="Migration error">
+        <Alert tone="coral" title="Migration error">
           {error}
         </Alert>
       ) : null}
       {requestMsg ? (
-        <Alert tone="info" title="Request accepted">
+        <Alert tone="blue" title="Request accepted">
           {requestMsg}
           {surface === "onprem" ? (
             <>
@@ -183,27 +183,33 @@ export function ToolMigrationPanel({ surface, initialToolId }: Props) {
 
       <div className="toolmig-grid">
         <Field label="Tool">
-          <select
-            className="toolmig-select"
-            value={toolId}
-            onChange={(e) => setToolId(e.target.value)}
-            disabled={Boolean(busy)}
-          >
-            {tools.map((t) => (
-              <option key={t.toolId} value={t.toolId}>
-                {t.name} ({t.toolId})
-              </option>
-            ))}
-          </select>
+          {({ id }) => (
+            <select
+              id={id}
+              className="toolmig-select"
+              value={toolId}
+              onChange={(e) => setToolId(e.target.value)}
+              disabled={Boolean(busy)}
+            >
+              {tools.map((t) => (
+                <option key={t.toolId} value={t.toolId}>
+                  {t.name} ({t.toolId})
+                </option>
+              ))}
+            </select>
+          )}
         </Field>
         <Field label={`Passphrase (min ${TOOL_MIGRATION_MIN_PASSPHRASE})`}>
-          <Input
-            type="password"
-            autoComplete="new-password"
-            value={passphrase}
-            onChange={(e) => setPassphrase(e.target.value)}
-            disabled={Boolean(busy)}
-          />
+          {({ id }) => (
+            <Input
+              id={id}
+              type="password"
+              autoComplete="new-password"
+              value={passphrase}
+              onChange={(e) => setPassphrase(e.target.value)}
+              disabled={Boolean(busy)}
+            />
+          )}
         </Field>
       </div>
 

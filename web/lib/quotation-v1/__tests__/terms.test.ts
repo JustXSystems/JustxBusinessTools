@@ -10,8 +10,12 @@ import {
   newQuotationDraft,
   normalizeQuotation,
   quoteTermsForOptions,
+  showDiscountColumnsOf,
   showGstColumnsOf,
+  showGstTotalsOf,
   typeLabel,
+  withDocumentDiscount,
+  withGstOverride,
 } from "@/lib/quotation-v1";
 
 describe("buildTerms with Business Profile terms per For", () => {
@@ -48,6 +52,24 @@ describe("gstNote", () => {
     expect(normalizeQuotation(q).gstNote).toBe(DEFAULT_GST_NOTE);
   });
 
+  it("fills missing items, extraCharge, notes and customer on legacy saved quotes", () => {
+    const q = newQuotationDraft();
+    const legacy = {
+      ...q,
+      items: undefined,
+      extraCharge: undefined,
+      notes: undefined,
+      customer: undefined,
+      gstOverride: undefined,
+    } as unknown as typeof q;
+    const full = normalizeQuotation(legacy);
+    expect(full.items).toEqual([]);
+    expect(full.extraCharge.amount).toBe(0);
+    expect(full.notes).toBe("");
+    expect(full.customer.name).toBe("");
+    expect(full.gstOverride.mode).toBe("auto");
+  });
+
   it("allows clearing the note so the sheet can hide it", () => {
     expect(gstNoteOf({ gstNote: "" })).toBe("");
   });
@@ -68,6 +90,58 @@ describe("showGstColumns", () => {
 
   it("honours an explicit hide", () => {
     expect(showGstColumnsOf({ showGstColumns: false })).toBe(false);
+  });
+
+  it("hides line GST columns and keeps totals when CGST or SGST is entered", () => {
+    const q = newQuotationDraft();
+    const entered = withGstOverride(q, { mode: "manual", cgst: 9, sgst: 0, igst: null });
+    expect(entered.showGstColumns).toBe(false);
+    expect(showGstColumnsOf(entered)).toBe(false);
+    expect(showGstTotalsOf(entered)).toBe(true);
+    const cleared = withGstOverride(entered, { mode: "manual", cgst: 0, sgst: 0, igst: null });
+    expect(cleared.showGstColumns).toBe(true);
+    expect(showGstColumnsOf(cleared)).toBe(true);
+  });
+});
+
+describe("showDiscountColumns", () => {
+  it("seeds drafts with Discount visible", () => {
+    expect(newQuotationDraft().showDiscountColumns).toBe(true);
+    expect(showDiscountColumnsOf(newQuotationDraft())).toBe(true);
+  });
+
+  it("keeps Discount visible for legacy quotes without the field", () => {
+    const q = newQuotationDraft();
+    delete q.showDiscountColumns;
+    expect(showDiscountColumnsOf(q)).toBe(true);
+    expect(normalizeQuotation(q).showDiscountColumns).toBe(true);
+  });
+
+  it("honours an explicit hide", () => {
+    expect(showDiscountColumnsOf({ showDiscountColumns: false })).toBe(false);
+  });
+
+  it("locks Discount off and zeros line discounts while common discount is positive", () => {
+    const q = newQuotationDraft();
+    q.items = [{ id: "1", desc: "A", qty: 1, rate: 1000, gst: 18, discount: 10 }];
+    const entered = withDocumentDiscount(q, { value: 10 });
+    expect(entered.showDiscountColumns).toBe(false);
+    expect(showDiscountColumnsOf(entered)).toBe(false);
+    expect(entered.items[0]?.discount).toBe(0);
+    const cleared = withDocumentDiscount(entered, { value: 0 });
+    expect(cleared.showDiscountColumns).toBe(true);
+    expect(showDiscountColumnsOf(cleared)).toBe(true);
+    expect(cleared.documentDiscount?.value).toBe(0);
+  });
+
+  it("normalizes saved mixed discounts by dropping line discounts when common discount is on", () => {
+    const q = newQuotationDraft();
+    q.items = [{ id: "1", desc: "A", qty: 1, rate: 1000, gst: 18, discount: 15 }];
+    q.documentDiscount = { mode: "percent", value: 5 };
+    q.showDiscountColumns = true;
+    const n = normalizeQuotation(q);
+    expect(n.showDiscountColumns).toBe(false);
+    expect(n.items[0]?.discount).toBe(0);
   });
 });
 

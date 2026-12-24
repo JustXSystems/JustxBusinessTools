@@ -6,8 +6,8 @@ import { useSearchParams } from "next/navigation";
 import { HomeToolPicker } from "@/components/profile/HomeToolPicker";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { usePlatformConfig } from "@/components/config/ConfigProvider";
-import { ErpEditionsPanel } from "@/components/profile/ErpEditionsPanel";
-import { canEditBusinessProfile, canManageBilling, canManageBusinessTeam } from "@/lib/auth-access";
+import { MyToolsOnPremActions } from "@/components/profile/MyToolsOnPremActions";
+import { canEditBusinessProfile, canManageBusinessTeam } from "@/lib/auth-access";
 import { parseProfileTab, type ProfileTabId } from "@/lib/profile-tabs";
 import {
   EMPTY_PROFILE,
@@ -17,6 +17,7 @@ import {
   type BusinessProfileSendSettings,
 } from "@/lib/types/business-profile";
 import { normalizeDocumentAccentColor, normalizeDocumentTextTone } from "@/lib/document-accent";
+import { normalizeShowGstinOnQuotation } from "@/lib/show-gstin-on-quotation";
 import {
   normalizeLetterheadLogoMode,
   type LetterheadLogoMode,
@@ -74,14 +75,13 @@ import { hasValidGstin } from "@/lib/personal-account";
 type ProfileTab = ProfileTabId;
 
 const BUSINESS_PROFILE_TABS: Array<{ id: ProfileTab; label: string; hint: string }> = [
-  { id: "company", label: "Company", hint: "Identity, address, quote footer" },
+  { id: "company", label: "Company", hint: "Identity, address, bank & document terms" },
   { id: "brand", label: "Brand & UI", hint: "Theme, clock, alerts" },
   { id: "send", label: "Send Via", hint: "WhatsApp, email & follow-ups" },
   { id: "delivery", label: "Delivery", hint: "Downloads & file webhooks" },
   { id: "tools", label: "My Tools", hint: "Licensed tools on Home" },
   { id: "team", label: "Team", hint: "Roles & profile access" },
-  { id: "quotations", label: "Quotations", hint: "Category, For & terms" },
-  { id: "legal", label: "Bank & terms", hint: "Banking & T&C" },
+  { id: "quotations", label: "Quotations", hint: "Fonts, GSTIN, footer, category, For & terms" },
 ];
 
 /** Individual / no-GSTIN accounts: personal details + home tools only. */
@@ -99,14 +99,13 @@ const TEAM_TAB: { id: ProfileTab; label: string; hint: string } = {
 /** Tabs with more than one section render them collapsed by default. */
 const TAB_SECTIONS: Record<ProfileTab, string[]> = {
   personal: ["personal"],
-  company: ["identity", "address", "footer"],
+  company: ["identity", "address", "bank", "terms"],
   brand: ["theme", "clock", "flash", "pageWidth", "navLauncher", "homeHeroCard"],
   send: ["sendDefaults", "followUp"],
   delivery: ["delivery"],
   tools: ["homeTools"],
   team: ["team"],
-  quotations: ["quoteTaxonomy", "quoteTerms"],
-  legal: ["bank", "terms"],
+  quotations: ["previewPdf", "fonts", "footer", "signature", "quoteTaxonomy", "quoteTerms"],
 };
 
 function syncProfileTabInUrl(next: ProfileTab, hasBusinessGstin: boolean) {
@@ -140,7 +139,10 @@ function ProfilePageInner() {
   const [error, setError] = useState("");
   const [webhookSecretDraft, setWebhookSecretDraft] = useState("");
   const [activeTab, setActiveTab] = useState<ProfileTab>(() => parseProfileTab(searchParams.get("tab")) ?? "company");
-  const [openSections, setOpenSections] = useState<Record<string, boolean>>({});
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>({
+    fonts: true,
+    previewPdf: true,
+  });
 
   const branchGstin = user?.branches?.find((b) => b.id === user.businessProfileId)?.gstin;
   const hasBusinessGstin = hasValidGstin(profile.gstin) || hasValidGstin(branchGstin);
@@ -226,6 +228,7 @@ function ProfilePageInner() {
           quoteTaxonomy: ensureGstinQuoteTaxonomy(p.gstin, p.quoteTaxonomy),
           documentAccentColor: normalizeDocumentAccentColor(p.documentAccentColor),
           documentTextTone: normalizeDocumentTextTone(p.documentTextTone),
+          showGstinOnQuotation: normalizeShowGstinOnQuotation(p.showGstinOnQuotation),
           documentFooter: normalizeDocumentFooter(p.documentFooter),
           themePreset: normalizeThemePreset(p.themePreset),
           themePresets: p.themePresets ?? [],
@@ -298,6 +301,7 @@ function ProfilePageInner() {
         quoteTaxonomy: ensureGstinQuoteTaxonomy(profile.gstin, profile.quoteTaxonomy),
         documentAccentColor: normalizeDocumentAccentColor(profile.documentAccentColor),
         documentTextTone: normalizeDocumentTextTone(profile.documentTextTone),
+        showGstinOnQuotation: normalizeShowGstinOnQuotation(profile.showGstinOnQuotation),
         documentFooter: normalizeDocumentFooter(profile.documentFooter),
         themePreset: normalizeThemePreset(profile.themePreset),
         clockDisplay: normalizeClockDisplaySettings(profile.clockDisplay),
@@ -327,6 +331,7 @@ function ProfilePageInner() {
         quoteTaxonomy: ensureGstinQuoteTaxonomy(saved.gstin, saved.quoteTaxonomy),
         documentAccentColor: normalizeDocumentAccentColor(saved.documentAccentColor),
         documentTextTone: normalizeDocumentTextTone(saved.documentTextTone),
+        showGstinOnQuotation: normalizeShowGstinOnQuotation(saved.showGstinOnQuotation),
         documentFooter: normalizeDocumentFooter(saved.documentFooter),
         themePreset: normalizeThemePreset(saved.themePreset),
         themePresets: saved.themePresets ?? [],
@@ -706,31 +711,6 @@ function ProfilePageInner() {
                 email. Owner and Admin can change this.
               </p>
             </div>
-            <div className="profile-accent-field" style={{ marginTop: 16 }}>
-              <label className="label" htmlFor="documentTextTone">
-                Document text tone
-              </label>
-              <select
-                id="documentTextTone"
-                value={normalizeDocumentTextTone(profile.documentTextTone)}
-                disabled={!canEdit}
-                onChange={(e) =>
-                  setProfile({
-                    ...profile,
-                    documentTextTone: normalizeDocumentTextTone(e.target.value),
-                  })
-                }
-                style={{ maxWidth: 260 }}
-              >
-                <option value="standard">Standard (soft gray)</option>
-                <option value="dark">Dark (high contrast black)</option>
-              </select>
-              <p className="section-note">
-                Choose Dark if gray details (address, customer contact, notes, terms) are hard to
-                read on the quotation preview. Applies to the preview and the PDF downloaded from
-                it.
-              </p>
-            </div>
           </div>
         </div>
       </CollapsibleSection>
@@ -836,38 +816,74 @@ function ProfilePageInner() {
       </CollapsibleSection>
 
       <CollapsibleSection
-        {...sectionProps("footer")}
-        title="Quotation footer & sender contact"
-        hint="Sign-off layout and the Prepared by employee's name, mobile & email"
-        badge={
-          DOCUMENT_FOOTER_TEMPLATE_OPTIONS.find(
-            (o) => o.id === normalizeDocumentFooter(profile.documentFooter).template,
-          )?.label
-        }
-        badgeTone={
-          normalizeDocumentFooter(profile.documentFooter).template === "classic" ? "default" : "accent"
-        }
+        {...sectionProps("bank")}
+        title="Bank details"
+        hint="Bank, branch, account, IFSC and UPI printed on quotations and invoices"
       >
-        <DocumentFooterPanel
-          value={profile.documentFooter}
-          disabled={!canEdit}
-          onChange={(documentFooter) => {
-            if (!canEdit) return;
-            setProfile((p) => ({ ...p, documentFooter }));
-          }}
-          company={{
-            name: profile.businessName,
-            phone: profile.phone ?? "",
-            email: profile.email ?? "",
-            accentColor: normalizeDocumentAccentColor(profile.documentAccentColor),
-            textTone: normalizeDocumentTextTone(profile.documentTextTone),
-          }}
-          sender={{
-            name: (user?.name ?? "").trim(),
-            phone: (user?.phone ?? "").trim(),
-            email: (user?.email ?? "").trim(),
-          }}
-        />
+        <div className="field-row2">
+          <label className="field">
+            <span className="label">Bank name</span>
+            <input
+              value={profile.bankName ?? ""}
+              disabled={!canEdit}
+              onChange={(e) => setProfile({ ...profile, bankName: e.target.value })}
+            />
+          </label>
+          <label className="field">
+            <span className="label">Branch</span>
+            <input
+              value={profile.bankBranch ?? ""}
+              disabled={!canEdit}
+              onChange={(e) => setProfile({ ...profile, bankBranch: e.target.value })}
+            />
+          </label>
+        </div>
+        <div className="field-row2">
+          <label className="field">
+            <span className="label">Account number</span>
+            <input
+              value={profile.bankAccount ?? ""}
+              disabled={!canEdit}
+              onChange={(e) => setProfile({ ...profile, bankAccount: e.target.value })}
+            />
+          </label>
+          <label className="field">
+            <span className="label">IFSC</span>
+            <input
+              value={profile.bankIfsc ?? ""}
+              disabled={!canEdit}
+              onChange={(e) => setProfile({ ...profile, bankIfsc: e.target.value })}
+            />
+          </label>
+        </div>
+        <label className="field">
+          <span className="label">UPI ID</span>
+          <input
+            value={profile.bankUpi ?? ""}
+            disabled={!canEdit}
+            onChange={(e) => setProfile({ ...profile, bankUpi: e.target.value })}
+          />
+        </label>
+      </CollapsibleSection>
+
+      <CollapsibleSection
+        {...sectionProps("terms")}
+        title="Default document terms"
+        hint="Used on invoices, orders and other non-quotation documents"
+      >
+        <label className="field">
+          <span className="label">Terms (shown on documents)</span>
+          <textarea
+            rows={5}
+            value={profile.terms ?? ""}
+            disabled={!canEdit}
+            onChange={(e) => setProfile({ ...profile, terms: e.target.value })}
+          />
+        </label>
+        <p className="section-note">
+          Quotation terms stay on the Quotations tab, per For (Installation, AMC, Sales…). Existing
+          saved terms are kept as-is.
+        </p>
       </CollapsibleSection>
             </>
           ) : null}
@@ -1053,12 +1069,15 @@ function ProfilePageInner() {
 
           {activeTab === "tools" ? (
       <div className="panel">
-        <h3 className="panel-title">My Tools on Home</h3>
+        <div className="profile-tools-head">
+          <h3 className="panel-title">My Tools on Home</h3>
+          {hasBusinessGstin ? <MyToolsOnPremActions /> : null}
+        </div>
         <p className="section-note">
           Every tool this organization is licensed for is listed here — including ERP suites and modules.
           Only your selections appear on Home / Launchpad after login (free tools too: add them in the Tool
-          Market; no payment needed). Click a tool to select it; double-click to open it. The Tool Market
-          always shows the full catalog
+          Market; no payment needed). Click a tool to select it; double-click to open it. SaaS and On-Premise
+          chips on each tool show which licences you hold. The Tool Market always shows the full catalog
           {hasBusinessGstin
             ? ". Justxsystems admins assign commercial licenses in Admin → Access Fabric."
             : "."}
@@ -1075,7 +1094,6 @@ function ProfilePageInner() {
           }}
           disabled={!canEdit}
         />
-        {hasBusinessGstin ? <ErpEditionsPanel canManage={canManageBilling(user)} /> : null}
       </div>
           ) : null}
 
@@ -1138,6 +1156,170 @@ function ProfilePageInner() {
           {activeTab === "quotations" && hasBusinessGstin ? (
             <>
               <CollapsibleSection
+                {...sectionProps("previewPdf")}
+                title="Preview & PDF"
+                hint="Choose which identity details print on quotation preview and PDF"
+                badge={
+                  normalizeShowGstinOnQuotation(profile.showGstinOnQuotation) ? "GSTIN shown" : "GSTIN hidden"
+                }
+                badgeTone={
+                  normalizeShowGstinOnQuotation(profile.showGstinOnQuotation) ? "default" : "accent"
+                }
+              >
+                <label className="field toggle-row toggle-inline" htmlFor="showGstinOnQuotation">
+                  <input
+                    id="showGstinOnQuotation"
+                    type="checkbox"
+                    checked={normalizeShowGstinOnQuotation(profile.showGstinOnQuotation)}
+                    disabled={!canEdit}
+                    onChange={(e) =>
+                      setProfile({ ...profile, showGstinOnQuotation: e.target.checked })
+                    }
+                  />
+                  <span className="toggle-hint">Show GSTIN on quotation preview and PDF</span>
+                </label>
+                <p className="section-note">
+                  Turn this off to omit GSTIN from the letterhead and customer details on the quotation
+                  preview and exported PDF. The GSTIN stored on this Business Profile stays the same.
+                </p>
+              </CollapsibleSection>
+
+              <CollapsibleSection
+                {...sectionProps("fonts")}
+                title="Font settings"
+                hint="Family, size, weight & text tone for quotation preview and PDF"
+              >
+                <div className="field-row2">
+                  <label className="field" htmlFor="documentFontFamily">
+                    <span className="label">Document font family</span>
+                    <select
+                      id="documentFontFamily"
+                      value={profile.documentFontFamily || ""}
+                      disabled={!canEdit}
+                      onChange={(e) => setProfile({ ...profile, documentFontFamily: e.target.value })}
+                    >
+                      <option value="">Default (system)</option>
+                      <option value="Segoe UI">Segoe UI</option>
+                      <option value="Calibri">Calibri</option>
+                      <option value="Georgia">Georgia</option>
+                      <option value="Garamond">Garamond</option>
+                      <option value="Trebuchet MS">Trebuchet MS</option>
+                      <option value="Arial">Arial</option>
+                    </select>
+                  </label>
+                  <label className="field" htmlFor="documentFontSize">
+                    <span className="label">Font size (px)</span>
+                    <select
+                      id="documentFontSize"
+                      value={String(profile.documentFontSize || 12)}
+                      disabled={!canEdit}
+                      onChange={(e) =>
+                        setProfile({ ...profile, documentFontSize: Number(e.target.value) || 12 })
+                      }
+                    >
+                      {[10, 11, 12, 13, 14].map((n) => (
+                        <option key={n} value={n}>
+                          {n}px
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="field" htmlFor="documentFontWeight">
+                    <span className="label">Font weight</span>
+                    <select
+                      id="documentFontWeight"
+                      value={String(profile.documentFontWeight || 400)}
+                      disabled={!canEdit}
+                      onChange={(e) =>
+                        setProfile({ ...profile, documentFontWeight: Number(e.target.value) || 400 })
+                      }
+                    >
+                      <option value={400}>Regular (400)</option>
+                      <option value={500}>Medium (500)</option>
+                      <option value={600}>Semibold (600)</option>
+                      <option value={700}>Bold (700)</option>
+                    </select>
+                  </label>
+                </div>
+                <label className="field" htmlFor="documentTextTone" style={{ marginTop: 12, maxWidth: 260 }}>
+                  <span className="label">Document text tone</span>
+                  <select
+                    id="documentTextTone"
+                    value={normalizeDocumentTextTone(profile.documentTextTone)}
+                    disabled={!canEdit}
+                    onChange={(e) =>
+                      setProfile({
+                        ...profile,
+                        documentTextTone: normalizeDocumentTextTone(e.target.value),
+                      })
+                    }
+                  >
+                    <option value="standard">Standard (soft gray)</option>
+                    <option value="dark">Dark (high contrast black)</option>
+                  </select>
+                </label>
+                <p className="section-note">
+                  Font choices and text tone apply to Quotation live preview and exported PDFs. Choose
+                  Dark if gray details are hard to read.
+                </p>
+              </CollapsibleSection>
+
+              <CollapsibleSection
+                {...sectionProps("footer")}
+                title="Quotation footer & sender contact"
+                hint="Sign-off layout and the Prepared by employee's name, mobile & email"
+                badge={
+                  DOCUMENT_FOOTER_TEMPLATE_OPTIONS.find(
+                    (o) => o.id === normalizeDocumentFooter(profile.documentFooter).template,
+                  )?.label
+                }
+                badgeTone={
+                  normalizeDocumentFooter(profile.documentFooter).template === "classic"
+                    ? "default"
+                    : "accent"
+                }
+              >
+                <DocumentFooterPanel
+                  value={profile.documentFooter}
+                  disabled={!canEdit}
+                  onChange={(documentFooter) => {
+                    if (!canEdit) return;
+                    setProfile((p) => ({ ...p, documentFooter }));
+                  }}
+                  company={{
+                    name: profile.businessName,
+                    phone: profile.phone ?? "",
+                    email: profile.email ?? "",
+                    accentColor: normalizeDocumentAccentColor(profile.documentAccentColor),
+                    textTone: normalizeDocumentTextTone(profile.documentTextTone),
+                  }}
+                  sender={{
+                    name: (user?.name ?? "").trim(),
+                    phone: (user?.phone ?? "").trim(),
+                    email: (user?.email ?? "").trim(),
+                  }}
+                />
+              </CollapsibleSection>
+
+              <CollapsibleSection
+                {...sectionProps("signature")}
+                title="Authorized signature"
+                hint="Signature image printed on quotation PDFs above the sign-off block"
+              >
+                <label className="field">
+                  <span className="label">Authorized signature image URL</span>
+                  <input
+                    value={profile.authorizedSignatureUrl ?? ""}
+                    disabled={!canEdit}
+                    placeholder="https://… or /uploads/…"
+                    onChange={(e) =>
+                      setProfile({ ...profile, authorizedSignatureUrl: e.target.value.trim() || null })
+                    }
+                  />
+                </label>
+              </CollapsibleSection>
+
+              <CollapsibleSection
                 title="Categories & For types"
                 hint="Add / update / hide / remove · same catalog as IMS Settings → Sales & Billing"
                 badge={quoteTaxonomyCustom ? "customised" : undefined}
@@ -1171,76 +1353,6 @@ function ProfilePageInner() {
             </>
           ) : null}
 
-          {activeTab === "legal" && hasBusinessGstin ? (
-            <>
-      <CollapsibleSection
-        {...sectionProps("bank")}
-        title="Bank details"
-        hint="Bank, branch, account, IFSC & UPI shown on documents"
-      >
-        <div className="field-row2">
-          <label className="field">
-            <span className="label">Bank name</span>
-            <input
-              value={profile.bankName ?? ""}
-              disabled={!canEdit}
-              onChange={(e) => setProfile({ ...profile, bankName: e.target.value })}
-            />
-          </label>
-          <label className="field">
-            <span className="label">Branch</span>
-            <input
-              value={profile.bankBranch ?? ""}
-              disabled={!canEdit}
-              onChange={(e) => setProfile({ ...profile, bankBranch: e.target.value })}
-            />
-          </label>
-        </div>
-        <div className="field-row2">
-          <label className="field">
-            <span className="label">Account number</span>
-            <input
-              value={profile.bankAccount ?? ""}
-              disabled={!canEdit}
-              onChange={(e) => setProfile({ ...profile, bankAccount: e.target.value })}
-            />
-          </label>
-          <label className="field">
-            <span className="label">IFSC</span>
-            <input
-              value={profile.bankIfsc ?? ""}
-              disabled={!canEdit}
-              onChange={(e) => setProfile({ ...profile, bankIfsc: e.target.value })}
-            />
-          </label>
-        </div>
-        <label className="field">
-          <span className="label">UPI ID</span>
-          <input
-            value={profile.bankUpi ?? ""}
-            disabled={!canEdit}
-            onChange={(e) => setProfile({ ...profile, bankUpi: e.target.value })}
-          />
-        </label>
-      </CollapsibleSection>
-
-      <CollapsibleSection
-        {...sectionProps("terms")}
-        title="Default terms & conditions"
-        hint="Terms printed on documents"
-      >
-        <label className="field">
-          <span className="label">Terms (shown on documents)</span>
-          <textarea
-            rows={5}
-            value={profile.terms ?? ""}
-            disabled={!canEdit}
-            onChange={(e) => setProfile({ ...profile, terms: e.target.value })}
-          />
-        </label>
-      </CollapsibleSection>
-            </>
-          ) : null}
         </div>
 
         {canEdit ? (

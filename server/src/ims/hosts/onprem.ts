@@ -23,6 +23,10 @@ import type {
   ImsHostUser,
   ImsQuotationHostProfile,
 } from "../host.js";
+import {
+  ensureOnPremShowGstinOnQuotationColumn,
+  normalizeShowGstinOnQuotation,
+} from "../../lib/show-gstin-on-quotation.js";
 
 function parseJsonSafe<T>(v: unknown): T | null {
   if (!v) return null;
@@ -213,9 +217,10 @@ export function createOnPremImsHost(opts: {
     },
 
     async quotationProfile(tenantId: number): Promise<ImsQuotationHostProfile | null> {
+      await ensureOnPremShowGstinOnQuotationColumn(db).catch(() => undefined);
       const [rows] = await db.query<RowDataPacket[]>(
         `SELECT business_name, logo_url, address_line1, address_line2, state, state_code, gstin, phone, email,
-                accent, quote_terms_json, document_footer_json, send_settings_json
+                accent, quote_terms_json, document_footer_json, send_settings_json, show_gstin_on_quotation
          FROM onprem_tenants WHERE id = :id LIMIT 1`,
         { id: tenantId },
       );
@@ -238,6 +243,7 @@ export function createOnPremImsHost(opts: {
         email: r.email ? String(r.email) : null,
         documentAccentColor: r.accent ? String(r.accent) : undefined,
         documentFooter: parseJsonSafe(r.document_footer_json) ?? undefined,
+        showGstinOnQuotation: normalizeShowGstinOnQuotation(r.show_gstin_on_quotation),
         quoteTerms: parseJsonSafe<Record<string, string>>(r.quote_terms_json) ?? undefined,
         sendSettings: parseJsonSafe(r.send_settings_json) ?? undefined,
       };

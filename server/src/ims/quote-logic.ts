@@ -472,12 +472,21 @@ export type QuoteGstOverride = {
   igst: number | string | null;
 };
 
+export type QuoteDocumentDiscount = {
+  mode: "percent" | "fixed";
+  value: number | string;
+};
+
+export type QuoteRoundOffMode = "off" | "nearest" | "manual";
+
 export type QuoteComputedTotals = {
   subtotal: number;
   subtotalGst: number;
   totalGst: number;
   oldBuybackLess: number;
   discountTotal: number;
+  lineDiscountTotal: number;
+  documentDiscountAmount: number;
   taxable: number;
   cgst: number;
   sgst: number;
@@ -496,6 +505,19 @@ export type QuoteComputedTotals = {
   exTotal: number;
 };
 
+function resolveDocumentDiscountAmount(
+  discount: QuoteDocumentDiscount | null | undefined,
+  baseAfterLineDiscounts: number,
+): number {
+  if (!discount) return 0;
+  const base = Math.max(0, Number.isFinite(baseAfterLineDiscounts) ? baseAfterLineDiscounts : 0);
+  const raw = Number(discount.value);
+  if (!Number.isFinite(raw) || raw <= 0 || base <= 0) return 0;
+  if (discount.mode === "fixed") return Math.min(base, raw);
+  const pct = Math.min(100, Math.max(0, raw));
+  return (base * pct) / 100;
+}
+
 /**
  * Exact 1:1 parity with `web/lib/quotation-v1/compute.ts`.
  * Negative line amounts are treated as old-buyback / trade-in deductions (excluded from GST).
@@ -504,6 +526,9 @@ export function computeQuoteTotals(input: {
   items: ReadonlyArray<QuoteLineInput>;
   extraCharge?: QuoteExtraCharge | null;
   gstOverride?: QuoteGstOverride | null;
+  documentDiscount?: QuoteDocumentDiscount | null;
+  roundOffMode?: QuoteRoundOffMode | null;
+  roundOffManual?: number | string | null;
   customerState?: string | null;
   companyState?: string | null;
 }): QuoteComputedTotals {
@@ -514,7 +539,7 @@ export function computeQuoteTotals(input: {
   let subtotal = 0;
   let oldBuybackLess = 0;
   let subtotalGst = 0;
-  let discountTotal = 0;
+  let lineDiscountTotal = 0;
   let itemsTaxable = 0;
   const gstBuckets: Record<number, number> = {};
 
@@ -524,14 +549,20 @@ export function computeQuoteTotals(input: {
       oldBuybackLess += gross;
       continue;
     }
-    const disc = gross * ((Number(it.discount) || 0) / 100);
+    const commonRaw = input.documentDiscount?.value;
+    const commonDisc = commonRaw == null || commonRaw === "" ? 0 : Number(commonRaw);
+    const lineDiscPct =
+      Number.isFinite(commonDisc) && commonDisc > 0
+        ? 0
+        : Math.min(100, Math.max(0, Number(it.discount) || 0));
+    const disc = gross * (lineDiscPct / 100);
     const net = gross - disc;
     subtotal += gross;
-    discountTotal += disc;
+    lineDiscountTotal += disc;
     itemsTaxable += net;
     const rate = Number(it.gst) || 0;
     gstBuckets[rate] = (gstBuckets[rate] || 0) + net;
-    const lineGst = (gross * rate) / 100;
+    const lineGst = (net * rate) / 100;
     if (lineGst > 0) subtotalGst += lineGst;
   }
 
@@ -541,23 +572,34 @@ export function computeQuoteTotals(input: {
   const exTotal = exBase + exGstAmt;
   if (exBase > 0) subtotal += exBase;
   if (exGstAmt > 0) subtotalGst += exGstAmt;
-  const taxable = subtotal;
+
+  const preDocBase = itemsTaxable + (exBase > 0 ? exBase : 0);
+  const documentDiscountAmount = resolveDocumentDiscountAmount(input.documentDiscount, preDocBase);
+  const discountTotal = lineDiscountTotal + documentDiscountAmount;
+  const scale =
+    preDocBase > 0 && documentDiscountAmount > 0
+      ? Math.max(0, (preDocBase - documentDiscountAmount) / preDocBase)
+      : 1;
+  if (scale < 1) subtotalGst *= scale;
+  const taxable = Math.max(0, preDocBase - documentDiscountAmount);
 
   let autoCgst = 0;
   let autoSgst = 0;
   let autoIgst = 0;
   for (const [rate, amt] of Object.entries(gstBuckets)) {
+    const scaled = amt * scale;
     const r = Number(rate) / 100;
-    if (interState) autoIgst += amt * r;
+    if (interState) autoIgst += scaled * r;
     else {
-      autoCgst += (amt * r) / 2;
-      autoSgst += (amt * r) / 2;
+      autoCgst += (scaled * r) / 2;
+      autoSgst += (scaled * r) / 2;
     }
   }
 
-  const autoCgstRate = itemsTaxable > 0 ? (autoCgst / itemsTaxable) * 100 : 0;
-  const autoSgstRate = itemsTaxable > 0 ? (autoSgst / itemsTaxable) * 100 : 0;
-  const autoIgstRate = itemsTaxable > 0 ? (autoIgst / itemsTaxable) * 100 : 0;
+  const autoDenom = itemsTaxable > 0 ? itemsTaxable * (scale < 1 ? scale : 1) : 0;
+  const autoCgstRate = autoDenom > 0 ? (autoCgst / autoDenom) * 100 : 0;
+  const autoSgstRate = autoDenom > 0 ? (autoSgst / autoDenom) * 100 : 0;
+  const autoIgstRate = autoDenom > 0 ? (autoIgst / autoDenom) * 100 : 0;
 
   const manual = input.gstOverride?.mode === "manual";
   let cgstRate: number;
@@ -590,10 +632,29 @@ export function computeQuoteTotals(input: {
   }
 
   const totalTax = cgst + sgst + igst;
-  const totalGst = subtotalGst + totalTax;
-  const grandRaw = subtotal + totalGst - Math.abs(oldBuybackLess);
-  const grand = Math.round(grandRaw);
-  const roundOff = grand - grandRaw;
+  const documentGstEntered =
+    Boolean(manual && input.gstOverride) &&
+    [input.gstOverride?.cgst, input.gstOverride?.sgst, input.gstOverride?.igst].some((v) => {
+      if (v == null || v === "") return false;
+      const n = Number(v);
+      return Number.isFinite(n) && n > 0;
+    });
+  const totalGst = documentGstEntered ? totalTax : subtotalGst + totalTax;
+  const grandRaw = taxable + totalGst - Math.abs(oldBuybackLess);
+  const roundMode: QuoteRoundOffMode =
+    input.roundOffMode === "off" || input.roundOffMode === "manual" ? input.roundOffMode : "nearest";
+  let grand: number;
+  let roundOff: number;
+  if (roundMode === "off") {
+    grand = Math.round(grandRaw * 100) / 100;
+    roundOff = grand - grandRaw;
+  } else if (roundMode === "manual") {
+    roundOff = Number(input.roundOffManual) || 0;
+    grand = Math.round((grandRaw + roundOff) * 100) / 100;
+  } else {
+    grand = Math.round(grandRaw);
+    roundOff = grand - grandRaw;
+  }
 
   return {
     subtotal,
@@ -601,6 +662,8 @@ export function computeQuoteTotals(input: {
     totalGst,
     oldBuybackLess,
     discountTotal,
+    lineDiscountTotal,
+    documentDiscountAmount,
     taxable,
     cgst,
     sgst,
@@ -621,12 +684,22 @@ export function computeQuoteTotals(input: {
 }
 
 /** Format V1-style quote number: `${PREFIX}-${CATCODE}/${ENGCODE}-${YYYY}/${MM}-${0001}` */
+export function clientQuoteNoSegment(raw: string | null | undefined): string {
+  const cleaned = String(raw ?? "")
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, "")
+    .slice(0, 8);
+  return cleaned || "CLIENT";
+}
+
 export function formatV1QuoteNo(input: {
   prefix: string;
   category: QuoteCategory;
   engagement: QuoteEngagement;
   dateIso: string;
   seq: number;
+  /** Optional client code/name segment inserted after prefix. */
+  clientSegment?: string | null;
 }): string {
   const p =
     (input.prefix || "QT")
@@ -635,6 +708,7 @@ export function formatV1QuoteNo(input: {
       .replace(/-{2,}/g, "-")
       .replace(/^-+|-+$/g, "")
       .slice(0, 12) || "QT";
+  const client = input.clientSegment ? clientQuoteNoSegment(input.clientSegment) : "";
   const catCode = (
     isBuiltinQuoteCategory(input.category)
       ? QUOTE_CATEGORY_META[input.category].code
@@ -645,7 +719,8 @@ export function formatV1QuoteNo(input: {
   const yyyy = d.slice(0, 4);
   const mm = d.slice(5, 7);
   const seqStr = String(Math.max(1, Math.trunc(input.seq))).padStart(4, "0");
-  return `${p}-${catCode}/${engCode}-${yyyy}/${mm}-${seqStr}`;
+  const mid = client ? `${client}-${catCode}/${engCode}` : `${catCode}/${engCode}`;
+  return `${p}-${mid}-${yyyy}/${mm}-${seqStr}`;
 }
 
 /** Parse trailing numeric sequence from a V1 quote number (e.g. `...-0042` -> 42). */
@@ -661,6 +736,14 @@ export type ImsQuoteSettings = {
   quotePrefix: string;
   /** `v1_category` = PREFIX-CAT/ENG-YYYY/MM-0001 (V1 parity); `ims_fy` = PREFIX/26-27/0001. */
   numberingMode: QuoteNumberingMode;
+  /** Insert client code/name into V1-format quotation numbers. */
+  includeClientInQuoteNo: boolean;
+  /** Prefer party/client code or sanitized customer name for the client segment. */
+  clientQuoteNoSource: "code" | "name";
+  /** Quotation paper typography (On-Prem tool settings / SaaS quote settings). */
+  documentFontFamily: string;
+  documentFontSize: number;
+  documentFontWeight: number;
   /** Default validity window in days from quotation date. */
   defaultValidityDays: number;
   /** Letterhead extras (V1 Company Profile parity). */
@@ -672,6 +755,7 @@ export type ImsQuoteSettings = {
   managerEmail: string;
   /** Default sheet display options. */
   defaultShowGstColumns: boolean;
+  defaultShowDiscountColumns: boolean;
   defaultGstNote: string;
   defaultBuybackLabel: string;
   /** Custom Terms & Notes per engagement ("For"). Blank/missing falls back to V1 BASE_TERMS. */
@@ -687,6 +771,11 @@ export type ImsQuoteSettings = {
 export const DEFAULT_IMS_QUOTE_SETTINGS: ImsQuoteSettings = {
   quotePrefix: "",
   numberingMode: "v1_category",
+  includeClientInQuoteNo: false,
+  clientQuoteNoSource: "code",
+  documentFontFamily: "",
+  documentFontSize: 12,
+  documentFontWeight: 400,
   defaultValidityDays: 15,
   tagline: "Quotations · Service · Sales",
   landline: "",
@@ -695,6 +784,7 @@ export const DEFAULT_IMS_QUOTE_SETTINGS: ImsQuoteSettings = {
   salesEmail: "",
   managerEmail: "",
   defaultShowGstColumns: true,
+  defaultShowDiscountColumns: true,
   defaultGstNote: "",
   defaultBuybackLabel: "",
   termsByEngagement: {},
@@ -742,6 +832,17 @@ export function normalizeImsQuoteSettings(raw: unknown): ImsQuoteSettings {
   return {
     quotePrefix: clip(obj.quotePrefix, 8).toUpperCase().replace(/[^A-Z0-9]/g, ""),
     numberingMode,
+    includeClientInQuoteNo: obj.includeClientInQuoteNo === true,
+    clientQuoteNoSource: obj.clientQuoteNoSource === "name" ? "name" : "code",
+    documentFontFamily: clip(obj.documentFontFamily, 120),
+    documentFontSize: (() => {
+      const n = Number(obj.documentFontSize);
+      return Number.isFinite(n) ? Math.max(10, Math.min(14, Math.round(n))) : DEFAULT_IMS_QUOTE_SETTINGS.documentFontSize;
+    })(),
+    documentFontWeight: (() => {
+      const n = Number(obj.documentFontWeight);
+      return [400, 500, 600, 700].includes(n) ? n : DEFAULT_IMS_QUOTE_SETTINGS.documentFontWeight;
+    })(),
     defaultValidityDays,
     tagline: clip(obj.tagline, 160) || DEFAULT_IMS_QUOTE_SETTINGS.tagline,
     landline: clip(obj.landline, 40),
@@ -753,6 +854,10 @@ export function normalizeImsQuoteSettings(raw: unknown): ImsQuoteSettings {
       typeof obj.defaultShowGstColumns === "boolean"
         ? obj.defaultShowGstColumns
         : DEFAULT_IMS_QUOTE_SETTINGS.defaultShowGstColumns,
+    defaultShowDiscountColumns:
+      typeof obj.defaultShowDiscountColumns === "boolean"
+        ? obj.defaultShowDiscountColumns
+        : DEFAULT_IMS_QUOTE_SETTINGS.defaultShowDiscountColumns,
     defaultGstNote: clip(obj.defaultGstNote, 300),
     defaultBuybackLabel: clip(obj.defaultBuybackLabel, 120),
     termsByEngagement,
