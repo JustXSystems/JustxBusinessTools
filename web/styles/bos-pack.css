@@ -27,6 +27,7 @@ html[data-pack="bos"] body {
   --bos-shadow-md: 0 3px 10px rgba(16, 24, 40, 0.11), 0 1px 3px rgba(16, 24, 40, 0.06);
   --bos-shadow-lg: 0 14px 32px rgba(16, 24, 40, 0.13), 0 3px 8px rgba(16, 24, 40, 0.07);
   --bos-shadow-focus-blue: 0 0 0 3.5px rgba(91, 141, 239, 0.22);
+  --bos-bg: #F5F6F8;
   --bos-surface: #FFFFFF;
   --bos-surface-2: #FAFBFC;
   --bos-border: #E5E8EC;
@@ -66,6 +67,7 @@ html[data-pack="bos"][data-scheme="dark"] body {
   --bos-shadow-md: 0 4px 14px rgba(0, 0, 0, 0.4);
   --bos-shadow-lg: 0 16px 32px rgba(0, 0, 0, 0.5);
   --bos-shadow-focus-blue: 0 0 0 3.5px rgba(110, 155, 255, 0.3);
+  --bos-bg: #1C1C1E;
   --bos-surface: #2C2C2E;
   --bos-surface-2: #262628;
   --bos-border: #3A3A3D;
@@ -859,4 +861,51 @@ html[data-pack="bos"] .ds-user-avatar,
 html[data-pack="bos"] .hhc-avatar {
   background: linear-gradient(160deg, var(--bos-blue), color-mix(in srgb, var(--bos-blue) 78%, black 22%)) !important;
   box-shadow: var(--bos-shadow-xs) !important;
+}
+
+/* Public Light/Dark switch — BOS pill, available on every screen */
+html[data-pack="bos"] .jbt-scheme-switch {
+  position: fixed;
+  right: max(12px, env(safe-area-inset-right, 0px));
+  bottom: max(12px, env(safe-area-inset-bottom, 0px));
+  z-index: 70;
+}
+html[data-pack="bos"] .jbt-scheme-toggle {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--bos-surface-2);
+  border: 1px solid var(--bos-border-soft);
+  box-shadow: var(--bos-shadow-sm);
+}
+html[data-pack="bos"] .jbt-scheme-toggle button {
+  font-family: var(--font-plex-mono, "IBM Plex Mono", ui-monospace, monospace);
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-weight: 600;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: var(--bos-text-muted);
+  cursor: pointer;
+  transition: all 180ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+html[data-pack="bos"] .jbt-scheme-toggle button.is-active {
+  background: var(--bos-surface);
+  color: var(--bos-text);
+  box-shadow: var(--bos-shadow-sm);
+}
+html[data-pack="bos"] .profile-appearance-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+@media (max-width: 1100px) {
+  html[data-pack="bos"] body:has(.bottom-nav) .jbt-scheme-switch {
+    bottom: calc(var(--chrome-bottom, 72px) + 10px);
+  }
 }

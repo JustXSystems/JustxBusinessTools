@@ -31,6 +31,7 @@ Design** (`/tools/bosdesign`).
 2. Presets are only **Business Operating System (Light)** and **(Dark)**; legacy Electric/IMS names alias to these.
 3. Kit tools always resolve to the soft BOS skin (`resolveBosSkin` → `"bos"`).
 4. Primary actions are solid `--bos-blue-btn`; destructive is coral outline (not filled red).
+5. Light/Dark is a **public** host switch on every screen. Resolution: stored user choice → Business Profile **Brand & UI** (`/profile?tab=brand`) / organization default → light.
 
 ## Kit isolation
 
@@ -73,7 +74,7 @@ Rules:
 
 - Import only from `@/components/bos` (the public surface), never from `styles/` directly.
 - Wrap the whole surface once in `BosRoot`. Use `canvas` for full pages; omit it when embedding inside an existing JBT layout.
-- Theme: uncontrolled by default (persisted, seeded from the host `data-scheme`). Pass `theme` + `onThemeChange` to control it.
+- Theme: uncontrolled by default (persisted, seeded from the host `data-scheme`). Kit toggles write the same host scheme so JBT chrome and tools stay in sync. Pass `theme` + `onThemeChange` to control it.
 - Overlays (`Dialog`, `CommandPalette`, toasts) portal into the BOS root so they keep the tokens. Use `contained` to keep a demo inside its frame.
 - Keep business math in `web/lib/...` as pure functions with tests (see `web/lib/bos/invoice.ts`).
 - Wrap new kit classes in `.bos …` and add tokens to both `tokens.ts` and `bos.tokens.css`; the sync test enforces this.

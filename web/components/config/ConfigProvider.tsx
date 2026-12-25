@@ -16,7 +16,8 @@ import {
   DEFAULT_POWERED_BY,
   type PlatformBranding,
 } from "@/components/branding/BrandingProvider";
-import { applyThemeTokens, type ThemeTokens } from "@/lib/theme";
+import { JUSTX_BOS_DARK, type ThemeTokens } from "@/lib/theme";
+import { setHostDefaultTokens } from "@/lib/host-color-scheme";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import {
   liveFirstFetch,
@@ -281,11 +282,11 @@ export function ConfigProvider({
 
   useEffect(() => {
     if (!applyOperatorTheme) {
-      // Admin uses BosRoot theme; clear any leftover operator BP tokens from a prior shell.
-      applyThemeTokens(null);
+      // Admin ignores the operator Business Profile theme; Light/Dark still follows the public switch.
+      setHostDefaultTokens(JUSTX_BOS_DARK);
       return;
     }
-    applyThemeTokens(config?.theme as ThemeTokens | null | undefined);
+    setHostDefaultTokens((config?.theme as ThemeTokens | null | undefined) ?? null);
   }, [applyOperatorTheme, config?.theme]);
 
   useEffect(() => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { BosRoot, CommandPalette, useCommandHotkey, type BosCommand } from "@/components/bos";
 import { useAuth } from "@/components/auth/AuthProvider";
@@ -8,6 +8,11 @@ import { usePlatformConfig, type PlatformCatalogTool } from "@/components/config
 import { buildHostCommands, toolIdFromHref } from "@/lib/host-command-palette";
 import { withBasePath } from "@/lib/base-path";
 import { openStandaloneAppWindow, resolveToolLaunch, supportsStandaloneApp } from "@/lib/tool-launch";
+import {
+  readActiveHostColorScheme,
+  setHostColorScheme,
+  subscribeHostColorScheme,
+} from "@/lib/host-color-scheme";
 
 /** Paths that already ship a richer in-app ⌘K palette. */
 const OWN_PALETTE_PREFIXES = ["/ims", "/bos", "/admin"] as const;
@@ -28,6 +33,11 @@ export function HostCommandPalette() {
   const { user, logout, isAdmin } = useAuth();
   const { config } = usePlatformConfig();
   const [open, setOpen] = useState(false);
+  const colorScheme = useSyncExternalStore(
+    subscribeHostColorScheme,
+    readActiveHostColorScheme,
+    () => "light" as const,
+  );
 
   const navigate = useCallback(
     (href: string) => {
@@ -59,8 +69,10 @@ export function HostCommandPalette() {
         isAdmin,
         onNavigate: navigate,
         onSignOut: () => void logout(),
+        colorScheme,
+        onToggleColorScheme: () => setHostColorScheme(colorScheme === "dark" ? "light" : "dark"),
       }),
-    [user, pathname, config?.licensedToolIds, config?.toolNames, config?.catalog, isAdmin, navigate, logout],
+    [user, pathname, config?.licensedToolIds, config?.toolNames, config?.catalog, isAdmin, navigate, logout, colorScheme],
   );
 
   useCommandHotkey(() => {

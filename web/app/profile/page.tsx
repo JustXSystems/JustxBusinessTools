@@ -33,7 +33,9 @@ import {
   savedThemePresetKey,
   THEME_PRESETS,
 } from "@/lib/theme-presets";
-import { applyThemeTokens, type ThemeTokens } from "@/lib/theme";
+import { type ThemeTokens } from "@/lib/theme";
+import { setHostDefaultTokens } from "@/lib/host-color-scheme";
+import { AppearanceSettingsPanel } from "@/components/profile/AppearanceSettingsPanel";
 import { invalidateLiveData } from "@/hooks/useLiveRefresh";
 import { fetchProfile, saveProfile } from "@/lib/api";
 import { flashAppError, flashAppOk } from "@/lib/app-flash";
@@ -76,7 +78,7 @@ type ProfileTab = ProfileTabId;
 
 const BUSINESS_PROFILE_TABS: Array<{ id: ProfileTab; label: string; hint: string }> = [
   { id: "company", label: "Company", hint: "Identity, address, bank & document terms" },
-  { id: "brand", label: "Brand & UI", hint: "Theme, clock, alerts" },
+  { id: "brand", label: "Brand & UI", hint: "Theme, appearance, clock, alerts" },
   { id: "send", label: "Send Via", hint: "WhatsApp, email & follow-ups" },
   { id: "delivery", label: "Delivery", hint: "Downloads & file webhooks" },
   { id: "tools", label: "My Tools", hint: "Licensed tools on Home" },
@@ -87,6 +89,7 @@ const BUSINESS_PROFILE_TABS: Array<{ id: ProfileTab; label: string; hint: string
 /** Individual / no-GSTIN accounts: personal details + home tools only. */
 const PERSONAL_PROFILE_TABS: Array<{ id: ProfileTab; label: string; hint: string }> = [
   { id: "personal", label: "Personal", hint: "Name, phone & email" },
+  { id: "brand", label: "Brand & UI", hint: "Light / Dark appearance" },
   { id: "tools", label: "My Tools", hint: "Licensed tools on Home" },
 ];
 
@@ -100,7 +103,7 @@ const TEAM_TAB: { id: ProfileTab; label: string; hint: string } = {
 const TAB_SECTIONS: Record<ProfileTab, string[]> = {
   personal: ["personal"],
   company: ["identity", "address", "bank", "terms"],
-  brand: ["theme", "clock", "flash", "pageWidth", "navLauncher", "homeHeroCard"],
+  brand: ["appearance", "theme", "clock", "flash", "pageWidth", "navLauncher", "homeHeroCard"],
   send: ["sendDefaults", "followUp"],
   delivery: ["delivery"],
   tools: ["homeTools"],
@@ -142,6 +145,7 @@ function ProfilePageInner() {
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({
     fonts: true,
     previewPdf: true,
+    appearance: true,
   });
 
   const branchGstin = user?.branches?.find((b) => b.id === user.businessProfileId)?.gstin;
@@ -155,7 +159,8 @@ function ProfilePageInner() {
     if (canManageTeam) tabs.push(TEAM_TAB);
     return tabs;
   }, [hasBusinessGstin, canManageTeam]);
-  const activeSections = TAB_SECTIONS[activeTab];
+  const activeSections =
+    activeTab === "brand" && !hasBusinessGstin ? ["appearance"] : TAB_SECTIONS[activeTab];
   const quoteTermsCustomCount = countCustomQuoteTerms(profile.quoteTerms);
   const quoteTaxonomyCustom = countCustomQuoteTaxonomy(profile.quoteTaxonomy);
   const allActiveOpen = activeSections.every((id) => openSections[id]);
@@ -261,16 +266,16 @@ function ProfilePageInner() {
     const key = normalizeThemePreset(presetKey);
     if (!key) {
       const orgTokens = profile.organizationTheme || config?.theme;
-      if (orgTokens) applyThemeTokens(orgTokens as ThemeTokens);
+      if (orgTokens) setHostDefaultTokens(orgTokens as ThemeTokens);
       return;
     }
     const fromPreset = findThemePresetTokens(key);
     if (fromPreset) {
-      applyThemeTokens(fromPreset);
+      setHostDefaultTokens(fromPreset);
       return;
     }
     const org = orgThemes.find((t) => t.key === key || savedThemePresetKey(t.id) === key);
-    if (org?.tokens) applyThemeTokens(org.tokens as ThemeTokens);
+    if (org?.tokens) setHostDefaultTokens(org.tokens as ThemeTokens);
   }
 
   function setThemePreset(next: string | null) {
@@ -888,18 +893,28 @@ function ProfilePageInner() {
             </>
           ) : null}
 
-          {activeTab === "brand" && hasBusinessGstin ? (
+          {activeTab === "brand" ? (
             <>
+      <CollapsibleSection
+        {...sectionProps("appearance")}
+        title="Appearance"
+        hint="Light or Dark on this device — available on every screen"
+      >
+        <AppearanceSettingsPanel />
+      </CollapsibleSection>
+      {hasBusinessGstin ? (
+      <>
       <CollapsibleSection
         {...sectionProps("theme")}
         title="Theme preset"
-        hint="UI colors for everyone on this Business Profile"
+        hint="Default Light / Dark for everyone on this Business Profile"
         badge={selectedThemeKey ? "Override" : "Org default"}
         badgeTone={selectedThemeKey ? "accent" : "default"}
       >
         <p className="section-note">
           Default follows the organization theme set in Admin. A selection here overrides that theme
-          for this Business Profile only (takes precedence for every user on this branch).
+          for this Business Profile only (takes precedence for every user on this branch). Staff can
+          still switch Light or Dark for themselves from any screen.
         </p>
         <label className="field">
           <span className="label">Active theme for this profile</span>
@@ -1064,6 +1079,8 @@ function ProfilePageInner() {
           }}
         />
       </CollapsibleSection>
+      </>
+      ) : null}
             </>
           ) : null}
 

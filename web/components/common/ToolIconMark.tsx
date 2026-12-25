@@ -15,10 +15,11 @@ import {
 function readColorMode(): "light" | "dark" {
   if (typeof document === "undefined") return "light";
   const root = document.documentElement;
+  const hostScheme = root.getAttribute("data-scheme");
   const bosTheme = root.getAttribute("data-bos-theme") || document.querySelector(".bos[data-bos-theme]")?.getAttribute("data-bos-theme");
   const appTheme = root.getAttribute("data-theme");
-  if (bosTheme === "dark" || appTheme === "dark" || root.classList.contains("dark")) return "dark";
-  if (bosTheme === "light" || appTheme === "light") return "light";
+  if (hostScheme === "dark" || bosTheme === "dark" || appTheme === "dark" || root.classList.contains("dark")) return "dark";
+  if (hostScheme === "light" || bosTheme === "light" || appTheme === "light") return "light";
   if (typeof window !== "undefined" && window.matchMedia?.("(prefers-color-scheme: dark)").matches) {
     return "dark";
   }
@@ -36,7 +37,7 @@ export function useActiveColorMode(): "light" | "dark" {
     const observer = new MutationObserver(sync);
     observer.observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ["data-theme", "data-bos-theme", "class"],
+      attributeFilter: ["data-scheme", "data-theme", "data-bos-theme", "class"],
     });
     const mq = window.matchMedia?.("(prefers-color-scheme: dark)");
     mq?.addEventListener?.("change", sync);

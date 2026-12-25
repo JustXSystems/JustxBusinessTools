@@ -10,15 +10,18 @@ export function isBosTheme(value: unknown): value is BosTheme {
  * Initial BOS theme, in priority order:
  * 1. explicit user choice persisted for BOS surfaces,
  * 2. the host app scheme (soft BOS is always the pack),
- * 3. light — the design system's default.
+ * 3. caller fallback (e.g. Admin default),
+ * 4. light — the design system's default.
  */
 export function resolveInitialBosTheme(input: {
   stored?: string | null;
   hostScheme?: string | null;
   hostPack?: string | null;
+  fallback?: string | null;
 }): BosTheme {
   if (isBosTheme(input.stored)) return input.stored;
   if (isBosTheme(input.hostScheme)) return input.hostScheme;
+  if (isBosTheme(input.fallback)) return input.fallback;
   return "light";
 }
 

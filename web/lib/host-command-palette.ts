@@ -75,6 +75,8 @@ type BuildOpts = {
   isAdmin?: boolean;
   onNavigate: (href: string) => void;
   onSignOut?: () => void;
+  colorScheme?: "light" | "dark";
+  onToggleColorScheme?: () => void;
 };
 
 function isPlacementHidden(
@@ -176,6 +178,18 @@ export function buildHostCommands(opts: BuildOpts): BosCommand[] {
     keywords: "dashboard start",
     onSelect: () => onNavigate("/"),
   });
+
+  if (opts.onToggleColorScheme) {
+    const next = opts.colorScheme === "dark" ? "light" : "dark";
+    commands.push({
+      id: "theme",
+      section: "Preferences",
+      label: `Switch to ${next} mode`,
+      icon: "◐",
+      keywords: "theme appearance light dark color scheme",
+      onSelect: opts.onToggleColorScheme,
+    });
+  }
 
   if (onSignOut) {
     commands.push({

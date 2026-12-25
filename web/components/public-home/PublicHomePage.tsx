@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
+import { useActiveColorMode } from "@/components/common/ToolIconMark";
 import { themeCssVars } from "@/lib/public-home/style";
 import type { PublicHomeConfig, PublicHomeSection, PublicHomeTheme } from "@/lib/public-home/types";
 import {
@@ -17,8 +18,8 @@ import {
   PhToolsShowcaseSection,
 } from "./sections";
 
-/** Soft BOS is the sole shipping skin — public home always paints with these tokens. */
-const BOS_PUBLIC_HOME_THEME: PublicHomeTheme = {
+/** Soft BOS is the sole shipping skin — public home follows the active Light/Dark scheme. */
+const BOS_PUBLIC_HOME_LIGHT: PublicHomeTheme = {
   colorScheme: "light",
   bg0: "#F5F6F8",
   bg1: "#FAFBFC",
@@ -26,6 +27,19 @@ const BOS_PUBLIC_HOME_THEME: PublicHomeTheme = {
   accentStrong: "#4271D6",
   textHi: "#1B1F27",
   textMid: "#667085",
+  fontSans: "var(--font-plex-sans), 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif",
+  fontDisplay: "var(--font-plex-sans), 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif",
+  radius: "16px",
+};
+
+const BOS_PUBLIC_HOME_DARK: PublicHomeTheme = {
+  colorScheme: "dark",
+  bg0: "#1C1C1E",
+  bg1: "#262628",
+  accent: "#6E9BFF",
+  accentStrong: "#618DED",
+  textHi: "#F2F2F7",
+  textMid: "#98989D",
   fontSans: "var(--font-plex-sans), 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif",
   fontDisplay: "var(--font-plex-sans), 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif",
   radius: "16px",
@@ -59,6 +73,8 @@ function SectionView({ section }: { section: PublicHomeSection }) {
 
 export function PublicHomePage() {
   const router = useRouter();
+  const colorMode = useActiveColorMode();
+  const homeTheme = colorMode === "dark" ? BOS_PUBLIC_HOME_DARK : BOS_PUBLIC_HOME_LIGHT;
   const [config, setConfig] = useState<PublicHomeConfig | null>(null);
 
   useEffect(() => {
@@ -100,11 +116,13 @@ export function PublicHomePage() {
     return (
       <div
         className="ph-root"
+        data-scheme={colorMode}
         style={{
+          ...themeCssVars(homeTheme),
           minHeight: "100vh",
           display: "grid",
           placeItems: "center",
-          color: "var(--bos-text-muted, #667085)",
+          color: "var(--ph-muted, var(--bos-text-muted, #667085))",
         }}
         aria-busy="true"
       >
@@ -114,7 +132,7 @@ export function PublicHomePage() {
   }
 
   return (
-    <div className="ph-root" style={themeCssVars(BOS_PUBLIC_HOME_THEME)} data-scheme="light">
+    <div className="ph-root" style={themeCssVars(homeTheme)} data-scheme={colorMode}>
       {config.sections.map((section) => (
         <SectionView key={section.id} section={section} />
       ))}

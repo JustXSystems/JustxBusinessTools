@@ -1,9 +1,12 @@
 import type { Metadata, Viewport } from "next";
+import { cookies } from "next/headers";
 import { Suspense } from "react";
 import { IBM_Plex_Sans, IBM_Plex_Mono, Inter, Outfit, Space_Grotesk } from "next/font/google";
 import { buildForcePhoneInlineScript } from "@jbt/shared";
 import "./globals.css";
 import { ClientInit } from "@/components/ClientInit";
+import { HostColorSchemeProvider } from "@/components/theme/HostColorSchemeProvider";
+import { buildHostColorSchemeInlineScript, HOST_COLOR_SCHEME_COOKIE } from "@/lib/host-color-scheme";
 import { AuthProvider } from "@/components/auth/AuthProvider";
 import { BrandingProvider } from "@/components/branding/BrandingProvider";
 import { DocumentIconSync } from "@/components/branding/DocumentIconSync";
@@ -72,28 +75,37 @@ export const viewport: Viewport = {
 
 /** Before paint: lock phone layout to real CSS width (fixes Android ~980px shrink). */
 const FORCE_PHONE_SCRIPT = buildForcePhoneInlineScript();
+/** Before paint: restore a public Light/Dark choice so every screen starts on the right scheme. */
+const HOST_SCHEME_SCRIPT = buildHostColorSchemeInlineScript();
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  const storedScheme = (await cookies()).get(HOST_COLOR_SCHEME_COOKIE)?.value;
+  const scheme = storedScheme === "dark" ? "dark" : "light";
   return (
     <html
       lang="en"
       data-pack="bos"
-      data-scheme="light"
-      data-theme="light"
+      data-scheme={scheme}
+      data-theme={scheme}
+      suppressHydrationWarning
+      style={{ colorScheme: scheme }}
       className={`h-full ${plexSans.variable} ${plexMono.variable} ${inter.variable} ${phSans.variable} ${phDisplay.variable}`}
     >
       <body className="min-h-full">
         <script dangerouslySetInnerHTML={{ __html: FORCE_PHONE_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: HOST_SCHEME_SCRIPT }} />
         <ClientInit />
-        <BrandingProvider>
-          <DocumentIconSync />
-          <InstallPrompt />
-          <Suspense fallback={null}>
-            <AuthProvider>
-              <ShellRouter>{children}</ShellRouter>
-            </AuthProvider>
-          </Suspense>
-        </BrandingProvider>
+        <HostColorSchemeProvider>
+          <BrandingProvider>
+            <DocumentIconSync />
+            <InstallPrompt />
+            <Suspense fallback={null}>
+              <AuthProvider>
+                <ShellRouter>{children}</ShellRouter>
+              </AuthProvider>
+            </Suspense>
+          </BrandingProvider>
+        </HostColorSchemeProvider>
       </body>
     </html>
   );

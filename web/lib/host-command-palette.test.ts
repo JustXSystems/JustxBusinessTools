@@ -35,7 +35,7 @@ describe("parseToolTab", () => {
 
 describe("toolHref / toolIdFromHref", () => {
   it("builds embedded tab hrefs", () => {
-    expect(toolHref("quotationv1", "list")).toBe("/tools/quotationv1?tab=list");
+    expect(toolHref("quotationv1", "list")).toBe("/quotation?tab=list");
   });
 
   it("resolves tool ids from paths", () => {
@@ -66,9 +66,10 @@ describe("buildHostCommands", () => {
     expect(ids).toContain("home");
     expect(ids).toContain("signout");
     expect(ids).toContain("nav-admin");
+    expect(ids).not.toContain("theme");
 
     cmds.find((c) => c.id === "tab-quotationv1-list")?.onSelect();
-    expect(onNavigate).toHaveBeenCalledWith("/tools/quotationv1?tab=list");
+    expect(onNavigate).toHaveBeenCalledWith("/quotation?tab=list");
   });
 
   it("omits this-tool tabs off a tool page", () => {
@@ -79,5 +80,20 @@ describe("buildHostCommands", () => {
       onNavigate: () => undefined,
     });
     expect(cmds.some((c) => c.id.startsWith("tab-"))).toBe(false);
+  });
+
+  it("offers a Light/Dark switch in Preferences", () => {
+    const onToggleColorScheme = vi.fn();
+    const cmds = buildHostCommands({
+      user: owner,
+      pathname: "/",
+      onNavigate: () => undefined,
+      colorScheme: "light",
+      onToggleColorScheme,
+    });
+    const theme = cmds.find((c) => c.id === "theme");
+    expect(theme?.label).toBe("Switch to dark mode");
+    theme?.onSelect();
+    expect(onToggleColorScheme).toHaveBeenCalled();
   });
 });

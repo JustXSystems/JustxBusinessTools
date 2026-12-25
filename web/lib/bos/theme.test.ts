@@ -17,6 +17,11 @@ describe("resolveInitialBosTheme", () => {
     expect(resolveInitialBosTheme({})).toBe("light");
   });
 
+  it("uses the caller fallback only when nothing else is set", () => {
+    expect(resolveInitialBosTheme({ fallback: "dark" })).toBe("dark");
+    expect(resolveInitialBosTheme({ hostScheme: "light", fallback: "dark" })).toBe("light");
+  });
+
   it("guards theme values", () => {
     expect(isBosTheme("light")).toBe(true);
     expect(isBosTheme("Dark")).toBe(false);

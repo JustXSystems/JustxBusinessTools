@@ -5,20 +5,21 @@ import "./styles/bos.components.css";
 import "./styles/bos.patterns.css";
 import "./styles/bos.skin-ims.css";
 
-import { useCallback, useMemo, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useMemo, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import type { BosSkin, BosTheme } from "./tokens";
 import { BosThemeContext, type BosThemeContextValue } from "./theme-context";
 import { ToastProvider } from "./overlays/Toast";
 import { cx } from "./cx";
-import { readStoredBosTheme, resolveBosSkin, resolveInitialBosTheme, writeStoredBosTheme } from "@/lib/bos/theme";
+import { readStoredBosTheme, resolveBosSkin, resolveInitialBosTheme } from "@/lib/bos/theme";
+import { readActiveHostColorScheme, setHostColorScheme, subscribeHostColorScheme } from "@/lib/host-color-scheme";
 
-function initialTheme(fallback?: BosTheme): BosTheme {
-  if (typeof document === "undefined") return fallback ?? "light";
+function clientTheme(fallback?: BosTheme): BosTheme {
   const root = document.documentElement;
   return resolveInitialBosTheme({
-    stored: readStoredBosTheme() ?? fallback ?? null,
-    hostScheme: root.dataset.scheme ?? null,
+    stored: readStoredBosTheme(),
+    hostScheme: root.dataset.scheme ?? readActiveHostColorScheme(),
     hostPack: root.dataset.pack ?? null,
+    fallback: fallback ?? null,
   });
 }
 
@@ -69,16 +70,19 @@ export function BosRoot({
   className,
   style,
 }: BosRootProps) {
-  const [owned, setOwned] = useState<BosTheme>(() => initialTheme(defaultTheme));
-  const theme = controlled ?? owned;
+  const synced = useSyncExternalStore(
+    subscribeHostColorScheme,
+    () => clientTheme(defaultTheme),
+    () => defaultTheme ?? "light",
+  );
+  const theme = controlled ?? synced;
   const hostPack = useHostPack();
   const skin = resolveBosSkin({ explicit: explicitSkin, hostPack });
 
   const setTheme = useCallback(
     (next: BosTheme) => {
       if (controlled === undefined) {
-        setOwned(next);
-        writeStoredBosTheme(next);
+        setHostColorScheme(next);
       }
       onThemeChange?.(next);
     },
