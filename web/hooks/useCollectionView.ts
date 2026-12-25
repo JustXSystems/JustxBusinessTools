@@ -6,6 +6,7 @@ import {
   defaultCollectionViewState,
   parseCollectionViewState,
   writeCollectionViewState,
+  toggleCollectionSort,
   type CollectionCustomPrefs,
   type CollectionViewId,
   type CollectionViewState,
@@ -69,9 +70,16 @@ export function useCollectionView(screen: string, fallback: CollectionViewId = "
 
   const setCustom = useCallback(
     (custom: CollectionCustomPrefs) => {
-      setState({ view: "custom", custom });
+      setState({ ...state, view: "custom", custom });
     },
-    [setState],
+    [setState, state],
+  );
+
+  const toggleSort = useCallback(
+    (key: string) => {
+      setState({ ...state, sort: toggleCollectionSort(state.sort, key) });
+    },
+    [setState, state],
   );
 
   return {
@@ -79,6 +87,7 @@ export function useCollectionView(screen: string, fallback: CollectionViewId = "
     setView,
     setCustom,
     setState,
+    toggleSort,
     fallbackState: defaultCollectionViewState(fallback),
   };
 }

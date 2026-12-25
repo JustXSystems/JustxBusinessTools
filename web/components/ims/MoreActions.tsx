@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { Button, Card, EmptyState, Switch } from "@/components/bos";
+import { CollectionViewSurface, HOME_VIEW_FIELDS } from "@/components/common/CollectionViewSurface";
 import type { ImsModuleKey } from "@/lib/ims/api";
 import { FAV_KEY, RECENT_KEY, useStoredList } from "@/lib/ims/recent";
 import { PageHeader, Stack, useIms } from "./core";
@@ -93,6 +94,7 @@ export function MoreActionsModule() {
 
       {editing ? <p className="ims-faint">Tap a tile to add it to, or remove it from, your favourites.</p> : null}
 
+      <CollectionViewSurface screen="ims-more" defaultView="medium" fields={HOME_VIEW_FIELDS}>
       {favDefs.length ? (
         <section>
           <div className="ims-group-title">★ Favourites</div>
@@ -125,6 +127,7 @@ export function MoreActionsModule() {
             );
           })
         : null}
+      </CollectionViewSurface>
     </Stack>
   );
 }

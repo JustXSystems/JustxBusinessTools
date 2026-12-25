@@ -30,7 +30,9 @@ import { isOnPremDeployment } from "@/lib/deployment-mode";
 import { openStandaloneAppWindow, resolveToolLaunch } from "@/lib/tool-launch";
 import { withBasePath } from "@/lib/base-path";
 import { isImageIcon } from "@/lib/tool-icons";
-import { CollectionViewSurface, HOME_VIEW_FIELDS } from "@/components/common/CollectionViewSurface";
+import { CollectionBody } from "@/components/common/CollectionDetailsTable";
+import { useIsDetailsView } from "@/components/common/CollectionViewContext";
+import { CollectionViewSurface, HOME_VIEW_FIELDS, LAUNCHPAD_DETAILS_COLUMNS } from "@/components/common/CollectionViewSurface";
 
 const FAMILY_LABEL: Record<ErpProductDef["family"], string> = {
   suite: "Suite",
@@ -49,6 +51,117 @@ function ProductIcon({ product }: { product: ErpProductDef }) {
     );
   }
   return <span aria-hidden>{product.icon}</span>;
+}
+
+function LaunchpadProductTile({
+  product,
+  pinned,
+  ownership,
+  onOpen,
+  onTogglePin,
+}: {
+  product: ErpProductDef;
+  pinned: boolean;
+  ownership: ReturnType<typeof resolvePlaneOwnership>;
+  onOpen: () => void;
+  onTogglePin: () => void;
+}) {
+  const details = useIsDetailsView();
+  const pin = (
+    <button
+      type="button"
+      className="erp-lp-pin"
+      aria-pressed={pinned}
+      aria-label={pinned ? `Unpin ${product.name}` : `Pin ${product.name}`}
+      title={pinned ? "Unpin" : "Pin to top"}
+      onClick={onTogglePin}
+    >
+      {pinned ? "★" : "☆"}
+    </button>
+  );
+  if (details) {
+    return (
+      <tr>
+        <td>
+          <button type="button" className="cv-namecell" onClick={onOpen} title={product.desc}>
+            <span className="erp-lp-ic">
+              <ProductIcon product={product} />
+            </span>
+            <strong>{product.name}</strong>
+          </button>
+        </td>
+        <td className="cv-cell-muted">{FAMILY_LABEL[product.family]}</td>
+        <td className="cv-cell-muted">{product.desc}</td>
+        <td>{pin}</td>
+      </tr>
+    );
+  }
+  return (
+    <article className="erp-lp-tile" data-tone={product.tone}>
+      <button type="button" className="erp-lp-open" onClick={onOpen} title={product.desc}>
+        <span className="erp-lp-ic">
+          <ProductIcon product={product} />
+        </span>
+        <h3 className="erp-lp-name">{product.name}</h3>
+        <p className="erp-lp-desc">{product.desc}</p>
+      </button>
+      <div className="erp-lp-meta">
+        <span className="erp-lp-family">{FAMILY_LABEL[product.family]}</span>
+        {pin}
+        <div className="erp-lp-planes">
+          <PlaneOwnershipIndicator ownership={ownership} variant="chips" hideWhenEmpty />
+        </div>
+      </div>
+    </article>
+  );
+}
+
+function LaunchpadJbtTile({
+  tool,
+  ownership,
+  onOpen,
+}: {
+  tool: { id: string; name: string; desc: string; icon: string; category: string; route: string };
+  ownership: ReturnType<typeof resolvePlaneOwnership>;
+  onOpen: () => void;
+}) {
+  const details = useIsDetailsView();
+  const icon = tool.icon.startsWith("/") ? (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={withBasePath(tool.icon)} alt="" />
+  ) : (
+    <span aria-hidden>{tool.icon}</span>
+  );
+  if (details) {
+    return (
+      <tr>
+        <td>
+          <button type="button" className="cv-namecell" onClick={onOpen} title={tool.desc}>
+            <span className="erp-lp-ic">{icon}</span>
+            <strong>{tool.name}</strong>
+          </button>
+        </td>
+        <td className="cv-cell-muted">{tool.category}</td>
+        <td className="cv-cell-muted">{tool.desc}</td>
+        <td />
+      </tr>
+    );
+  }
+  return (
+    <article className="erp-lp-tile" data-tone="slate">
+      <button type="button" className="erp-lp-open" onClick={onOpen} title={tool.desc}>
+        <span className="erp-lp-ic">{icon}</span>
+        <h3 className="erp-lp-name">{tool.name}</h3>
+        <p className="erp-lp-desc">{tool.desc}</p>
+      </button>
+      <div className="erp-lp-meta">
+        <span className="erp-lp-family">{tool.category}</span>
+        <div className="erp-lp-planes">
+          <PlaneOwnershipIndicator ownership={ownership} variant="chips" hideWhenEmpty />
+        </div>
+      </div>
+    </article>
+  );
 }
 
 /**
@@ -225,44 +338,26 @@ export function ErpLaunchpad({
       ) : (
         <CollectionViewSurface screen="home-launchpad" defaultView="medium" fields={HOME_VIEW_FIELDS}>
           {products.length > 0 ? (
-            <div className="erp-lp-grid">
-              {products.map((product) => {
-                const pinned = prefs.pinnedIds.includes(product.id);
-                const ownership = ownershipFor(product.id);
-                return (
-                  <article key={product.id} className="erp-lp-tile" data-tone={product.tone}>
-                    <button
-                      type="button"
-                      className="erp-lp-open"
-                      onClick={() => openById(product.id, product.href)}
-                      title={product.desc}
-                    >
-                      <span className="erp-lp-ic">
-                        <ProductIcon product={product} />
-                      </span>
-                      <h3 className="erp-lp-name">{product.name}</h3>
-                      <p className="erp-lp-desc">{product.desc}</p>
-                    </button>
-                    <div className="erp-lp-meta">
-                      <span className="erp-lp-family">{FAMILY_LABEL[product.family]}</span>
-                      <button
-                        type="button"
-                        className="erp-lp-pin"
-                        aria-pressed={pinned}
-                        aria-label={pinned ? `Unpin ${product.name}` : `Pin ${product.name}`}
-                        title={pinned ? "Unpin" : "Pin to top"}
-                        onClick={() => togglePin(product.id)}
-                      >
-                        {pinned ? "★" : "☆"}
-                      </button>
-                      <div className="erp-lp-planes">
-                        <PlaneOwnershipIndicator ownership={ownership} variant="chips" hideWhenEmpty />
-                      </div>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
+            <CollectionBody
+              className="erp-lp-grid"
+              columns={LAUNCHPAD_DETAILS_COLUMNS}
+              items={products}
+              itemKey={(product) => product.id}
+              sortValue={(product, key) =>
+                key === "family" ? FAMILY_LABEL[product.family] : key === "blurb" ? product.desc : product.name
+              }
+              caption="Launchpad products"
+              renderItem={(product) => (
+                <LaunchpadProductTile
+                  key={product.id}
+                  product={product}
+                  pinned={prefs.pinnedIds.includes(product.id)}
+                  ownership={ownershipFor(product.id)}
+                  onOpen={() => openById(product.id, product.href)}
+                  onTogglePin={() => togglePin(product.id)}
+                />
+              )}
+            />
           ) : null}
 
           {jbtTools.length > 0 ? (
@@ -270,38 +365,22 @@ export function ErpLaunchpad({
               <h3 className="erp-lp-kicker" style={{ marginBottom: 10 }}>
                 Licensed JBT tools
               </h3>
-              <div className="erp-lp-grid">
-                {jbtTools.map((tool) => {
-                  const ownership = ownershipFor(tool.id);
-                  return (
-                  <article key={tool.id} className="erp-lp-tile" data-tone="slate">
-                    <button
-                      type="button"
-                      className="erp-lp-open"
-                      onClick={() => openById(tool.id, tool.route)}
-                      title={tool.desc}
-                    >
-                      <span className="erp-lp-ic">
-                        {tool.icon.startsWith("/") ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img src={withBasePath(tool.icon)} alt="" />
-                        ) : (
-                          <span aria-hidden>{tool.icon}</span>
-                        )}
-                      </span>
-                      <h3 className="erp-lp-name">{tool.name}</h3>
-                      <p className="erp-lp-desc">{tool.desc}</p>
-                    </button>
-                    <div className="erp-lp-meta">
-                      <span className="erp-lp-family">{tool.category}</span>
-                      <div className="erp-lp-planes">
-                        <PlaneOwnershipIndicator ownership={ownership} variant="chips" hideWhenEmpty />
-                      </div>
-                    </div>
-                  </article>
-                  );
-                })}
-              </div>
+              <CollectionBody
+                className="erp-lp-grid"
+                columns={LAUNCHPAD_DETAILS_COLUMNS}
+                items={jbtTools}
+                itemKey={(tool) => tool.id}
+                sortValue={(tool, key) => (key === "family" ? tool.category : key === "blurb" ? tool.desc : tool.name)}
+                caption="Licensed JBT tools"
+                renderItem={(tool) => (
+                  <LaunchpadJbtTile
+                    key={tool.id}
+                    tool={tool}
+                    ownership={ownershipFor(tool.id)}
+                    onOpen={() => openById(tool.id, tool.route)}
+                  />
+                )}
+              />
             </div>
           ) : null}
         </CollectionViewSurface>

@@ -28,6 +28,7 @@ import {
   useAdminConfirm,
 } from "@/components/admin/ui";
 import { SelectField, TextField } from "@/components/admin/ui/AdminFields";
+import { CollectionViewSurface, HOME_VIEW_FIELDS } from "@/components/common/CollectionViewSurface";
 import { api } from "@/lib/api";
 import { adminDeepLink } from "@/lib/admin-deep-links";
 import { withBasePath } from "@/lib/base-path";
@@ -465,6 +466,7 @@ function AdminTeamInner() {
             />
             <AdminTabs aria-label="People filter" options={FILTER_OPTIONS} value={filter} onChange={setFilter} />
           </div>
+          <CollectionViewSurface screen="admin-team" defaultView="details" fields={HOME_VIEW_FIELDS}>
           <div className="admin-cc-dir-list">
             {visible.map((m) => {
               const active = selectedId === m.id;
@@ -512,6 +514,7 @@ function AdminTeamInner() {
               </AdminEmpty>
             ) : null}
           </div>
+          </CollectionViewSurface>
         </AdminSection>
 
         <div className="admin-cc-split-stack">

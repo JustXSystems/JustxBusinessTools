@@ -11,7 +11,10 @@ vi.mock("@/components/market/OpenToolButton", () => ({
   OpenToolButton: ({ toolId }: { toolId: string }) => <button type="button">Open {toolId}</button>,
 }));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  window.localStorage.clear();
+});
 
 const sku = (toolId: string, over: Partial<ToolCatalogSku> = {}): ToolCatalogSku => ({
   toolId,
@@ -91,6 +94,17 @@ describe("DiscoverTab", () => {
     const props = renderDiscover();
     fireEvent.click(screen.getByRole("button", { name: /Inventory/ }));
     expect(props.onCategory).toHaveBeenCalledWith("Inventory");
+  });
+
+  it("renders Details as a sortable table with column headings", () => {
+    renderDiscover();
+    fireEvent.click(screen.getByRole("button", { name: /View/ }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Details" }));
+    expect(screen.getAllByRole("columnheader", { name: /Name/ }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("columnheader", { name: /Price/ }).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getAllByRole("button", { name: /Name/ })[0]);
+    const names = screen.getAllByRole("row").slice(1).map((row) => row.querySelector("strong")?.textContent);
+    expect(names.filter(Boolean).length).toBeGreaterThan(1);
   });
 
   it("offers a reset when nothing matches", () => {

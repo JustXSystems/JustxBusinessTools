@@ -31,6 +31,7 @@ import {
   useAdminConfirm,
 } from "@/components/admin/ui";
 import { AdminBusinessProfileSelect } from "@/components/admin/AdminBusinessProfileSelect";
+import { CollectionViewSurface, HOME_VIEW_FIELDS } from "@/components/common/CollectionViewSurface";
 import { AdminOrgSelect } from "@/components/admin/AdminOrgSelect";
 import { SelectField, TextareaField, TextField } from "@/components/admin/ui/AdminFields";
 import { AccessFabricPane } from "@/components/admin/AccessFabricPane";
@@ -652,6 +653,7 @@ function AdminProfilesInner() {
               onChange={setFilter}
             />
           </div>
+          <CollectionViewSurface screen="admin-profiles" defaultView="details" fields={HOME_VIEW_FIELDS}>
           <div className="admin-cc-dir-list">
             {visible.map((p) => {
               const active = selectedId === p.id && !creating;
@@ -703,6 +705,7 @@ function AdminProfilesInner() {
               </AdminEmpty>
             ) : null}
           </div>
+          </CollectionViewSurface>
         </AdminSection>
 
         <section ref={detailRef} className="bos-widget admin-cc-section" style={{ minWidth: 0 }}>

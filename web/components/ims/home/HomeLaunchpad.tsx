@@ -2,6 +2,9 @@
 
 import { useMemo, useState } from "react";
 import { FilterChip } from "@/components/bos";
+import { CollectionBody } from "@/components/common/CollectionDetailsTable";
+import { useIsDetailsView } from "@/components/common/CollectionViewContext";
+import { CollectionViewSurface, HOME_VIEW_FIELDS, LAUNCHPAD_DETAILS_COLUMNS } from "@/components/common/CollectionViewSurface";
 import type { ImsModuleKey } from "@/lib/ims/api";
 import { FAV_KEY, RECENT_KEY, useStoredList } from "@/lib/ims/recent";
 import type { ImsModuleDef, ImsSection } from "../modules";
@@ -44,6 +47,34 @@ function LaunchTile({
   onOpen: () => void;
   onTogglePin: () => void;
 }) {
+  const details = useIsDetailsView();
+  if (details) {
+    return (
+      <tr>
+        <td>
+          <button type="button" className="cv-namecell" onClick={onOpen} title={def.desc}>
+            <span className="ims-lp-ic" aria-hidden="true">
+              {def.icon}
+            </span>
+            <strong>{def.label}</strong>
+          </button>
+        </td>
+        <td className="cv-cell-muted">{def.section}</td>
+        <td className="cv-cell-muted">{def.desc}</td>
+        <td>
+          <button
+            type="button"
+            className="ims-lp-pin"
+            onClick={onTogglePin}
+            aria-pressed={pinned}
+            aria-label={pinned ? `Unpin ${def.label}` : `Pin ${def.label}`}
+          >
+            {pinned ? "★" : "☆"}
+          </button>
+        </td>
+      </tr>
+    );
+  }
   return (
     <div className={`ims-lp-tile${pinned ? " is-pinned" : ""}`} data-tone={SECTION_TONE[def.section]}>
       <button type="button" className="ims-lp-open" onClick={onOpen} title={def.desc}>
@@ -148,9 +179,18 @@ export function HomeLaunchpad({
         ))}
       </div>
 
+      <CollectionViewSurface screen="ims-launchpad" defaultView="medium" fields={HOME_VIEW_FIELDS}>
       {searching ? (
         results.length ? (
-          <div className="ims-lp-grid">{results.map(tile)}</div>
+          <CollectionBody
+            className="ims-lp-grid"
+            columns={LAUNCHPAD_DETAILS_COLUMNS}
+            items={results}
+            itemKey={(m) => m.key}
+            sortValue={(m, key) => (key === "family" ? m.section : key === "blurb" ? m.desc : m.label)}
+            renderItem={tile}
+            caption="Workspace search"
+          />
         ) : (
           <p className="ims-faint">No workspace matches “{query.trim()}”.</p>
         )
@@ -159,13 +199,29 @@ export function HomeLaunchpad({
           {pinned.length ? (
             <div className="ims-lp-group">
               <div className="ims-lp-group-title">★ Pinned</div>
-              <div className="ims-lp-grid">{pinned.map(tile)}</div>
+              <CollectionBody
+                className="ims-lp-grid"
+                columns={LAUNCHPAD_DETAILS_COLUMNS}
+                items={pinned}
+                itemKey={(m) => m.key}
+                sortValue={(m, key) => (key === "family" ? m.section : key === "blurb" ? m.desc : m.label)}
+                renderItem={tile}
+                caption="Pinned workspaces"
+              />
             </div>
           ) : null}
           {recentDefs.length ? (
             <div className="ims-lp-group">
               <div className="ims-lp-group-title">Recently used</div>
-              <div className="ims-lp-grid">{recentDefs.map(tile)}</div>
+              <CollectionBody
+                className="ims-lp-grid"
+                columns={LAUNCHPAD_DETAILS_COLUMNS}
+                items={recentDefs}
+                itemKey={(m) => m.key}
+                sortValue={(m, key) => (key === "family" ? m.section : key === "blurb" ? m.desc : m.label)}
+                renderItem={tile}
+                caption="Recent workspaces"
+              />
             </div>
           ) : null}
           <div className="ims-lp-sections">
@@ -210,6 +266,7 @@ export function HomeLaunchpad({
           </div>
         </>
       )}
+      </CollectionViewSurface>
     </section>
   );
 }

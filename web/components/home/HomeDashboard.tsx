@@ -5,7 +5,8 @@ import Link from "next/link";
 import { fetchProfile, greeting } from "@/lib/api";
 import { SubscriptionStatusStrip } from "@/components/home/SubscriptionStatusStrip";
 import { HomeHeroUserCard } from "@/components/home/HomeHeroUserCard";
-import { CollectionViewSurface, HOME_VIEW_FIELDS } from "@/components/common/CollectionViewSurface";
+import { CollectionBody } from "@/components/common/CollectionDetailsTable";
+import { CollectionViewSurface, HOME_DETAILS_COLUMNS, HOME_VIEW_FIELDS } from "@/components/common/CollectionViewSurface";
 import { ToolCard } from "@/components/home/ToolCard";
 import { ErpLaunchpad } from "@/components/erp/ErpLaunchpad";
 import { isErpLaunchpadToolId } from "@/lib/erp-deployment";
@@ -200,9 +201,15 @@ export function HomeDashboard() {
             <span className="category-count">{filtered.length} tools</span>
           </div>
           {filtered.length ? (
-            <div className="tool-grid">
-              {filtered.map((tool) => <ToolCard key={tool.id} tool={tool} />)}
-            </div>
+            <CollectionBody
+              className="tool-grid"
+              columns={HOME_DETAILS_COLUMNS}
+              items={filtered}
+              itemKey={(tool) => tool.id}
+              sortValue={(tool, key) => (key === "category" ? tool.category : tool.name)}
+              renderItem={(tool) => <ToolCard key={tool.id} tool={tool} />}
+              caption="Search results"
+            />
           ) : (
             <div className="empty-state">
               <div className="es-icon">🔍</div>
@@ -227,17 +234,27 @@ export function HomeDashboard() {
               <span className="category-title">{group.category}</span>
               <span className="category-count">{group.tools.length}</span>
             </div>
-            <div className="tool-grid">
-              {group.tools.map((tool) => <ToolCard key={tool.id} tool={tool} />)}
-            </div>
+            <CollectionBody
+              className="tool-grid"
+              columns={HOME_DETAILS_COLUMNS}
+              items={group.tools}
+              itemKey={(tool) => tool.id}
+              sortValue={(tool, key) => (key === "category" ? tool.category : tool.name)}
+              renderItem={(tool) => <ToolCard key={tool.id} tool={tool} />}
+              caption={group.category}
+            />
           </section>
         ))
       ) : (
-        <div className="tool-grid">
-          {categorized.flatMap((g) => g.tools).map((tool) => (
-            <ToolCard key={tool.id} tool={tool} />
-          ))}
-        </div>
+        <CollectionBody
+          className="tool-grid"
+          columns={HOME_DETAILS_COLUMNS}
+          items={categorized.flatMap((g) => g.tools)}
+          itemKey={(tool) => tool.id}
+          sortValue={(tool, key) => (key === "category" ? tool.category : tool.name)}
+          renderItem={(tool) => <ToolCard key={tool.id} tool={tool} />}
+          caption="Home tools"
+        />
       )}
       </CollectionViewSurface>
     </div>

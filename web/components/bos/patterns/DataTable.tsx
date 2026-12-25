@@ -1,9 +1,15 @@
 "use client";
 
-import type { KeyboardEvent, ReactNode } from "react";
+import { useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
 import { CollectionViewMenu } from "@/components/common/CollectionViewMenu";
 import { useCollectionView } from "@/hooks/useCollectionView";
-import { fieldVisible, type CollectionViewId } from "@/lib/collection-view";
+import {
+  fieldVisible,
+  sortCollectionItems,
+  toggleCollectionSort,
+  type CollectionSort,
+  type CollectionViewId,
+} from "@/lib/collection-view";
 import { Checkbox } from "../primitives/Form";
 import { cx } from "../cx";
 
@@ -16,6 +22,9 @@ export type BosColumn<T> = {
   /** Mono, muted cell (dates, IDs). */
   mono?: boolean;
   width?: number | string;
+  /** Value used when the person sorts this column. Defaults to `row[key]`. */
+  sortValue?: (row: T) => unknown;
+  sortable?: boolean;
 };
 
 export type BosDataTableProps<T> = {
@@ -46,6 +55,14 @@ function readCell<T>(row: T, key: string): ReactNode {
   return v === null || v === undefined ? "" : (v as ReactNode);
 }
 
+function defaultSortValue<T>(row: T, col: BosColumn<T>): unknown {
+  if (col.sortValue) return col.sortValue(row);
+  const v = (row as Record<string, unknown>)[col.key];
+  if (v === null || v === undefined) return "";
+  if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") return v;
+  return String(v);
+}
+
 /**
  * Zebra table with mono blue headers, tabular numerals, optional selection and
  * a bulk-action bar. Wrap long tables horizontally on small screens.
@@ -64,17 +81,27 @@ export function DataTable<T>({
   className,
   collectionView,
 }: BosDataTableProps<T>) {
-  const keys = rows.map(rowKey);
-  const selectedCount = selection ? keys.filter((k) => selection.selected.has(k)).length : 0;
-  const allSelected = selectedCount > 0 && selectedCount === keys.length;
   const viewEnabled = collectionView === true || typeof collectionView === "string" || (collectionView !== false && !compact);
   const screenKey =
     typeof collectionView === "string"
       ? collectionView
       : `table:${caption ?? columns.map((c) => c.key).join(".")}`;
-  const { view, custom } = useCollectionView(screenKey, "details");
+  const { view, custom, sort, toggleSort } = useCollectionView(screenKey, "details");
+  const [localSort, setLocalSort] = useState<CollectionSort | null>(null);
+  const activeSort = viewEnabled ? sort : localSort;
   const visibleColumns = columns.filter((c) => fieldVisible(custom, c.key, viewEnabled ? view : "details"));
   const layout: CollectionViewId = viewEnabled ? view : "details";
+  const sortedRows = useMemo(
+    () =>
+      sortCollectionItems(rows, activeSort, (row, key) => {
+        const col = columns.find((c) => c.key === key);
+        return col ? defaultSortValue(row, col) : "";
+      }),
+    [rows, activeSort, columns],
+  );
+  const keys = sortedRows.map(rowKey);
+  const selectedCount = selection ? keys.filter((k) => selection.selected.has(k)).length : 0;
+  const allSelected = selectedCount > 0 && selectedCount === keys.length;
 
   const toggleAll = () => {
     if (!selection) return;
@@ -142,11 +169,34 @@ export function DataTable<T>({
                     />
                   </th>
                 ) : null}
-                {visibleColumns.map((c) => (
-                  <th key={c.key} className={cx(c.align === "right" && "is-num")} style={c.width ? { width: c.width } : undefined} scope="col">
-                    {c.header}
-                  </th>
-                ))}
+                {visibleColumns.map((c) => {
+                  const sortable = c.sortable !== false;
+                  const active = activeSort?.key === c.key;
+                  return (
+                    <th
+                      key={c.key}
+                      className={cx(c.align === "right" && "is-num")}
+                      style={c.width ? { width: c.width } : undefined}
+                      scope="col"
+                      aria-sort={sortable ? (active ? (activeSort?.dir === "desc" ? "descending" : "ascending") : "none") : undefined}
+                    >
+                      {sortable ? (
+                        <button
+                          type="button"
+                          className={`cv-sort${active ? " is-active" : ""}`}
+                          onClick={() => (viewEnabled ? toggleSort(c.key) : setLocalSort((cur) => toggleCollectionSort(cur, c.key)))}
+                        >
+                          <span>{c.header}</span>
+                          <span className="cv-sort-mark" aria-hidden>
+                            {active ? (activeSort?.dir === "desc" ? "▼" : "▲") : "↕"}
+                          </span>
+                        </button>
+                      ) : (
+                        c.header
+                      )}
+                    </th>
+                  );
+                })}
                 {chevron ? <th aria-hidden="true" /> : null}
               </tr>
             </thead>
@@ -158,7 +208,7 @@ export function DataTable<T>({
                   </td>
                 </tr>
               ) : (
-                rows.map((row, i) => {
+                sortedRows.map((row, i) => {
                   const key = keys[i];
                   const selected = selection?.selected.has(key) ?? false;
                   return (
@@ -196,10 +246,11 @@ export function DataTable<T>({
         <div className="bos-table-empty">{empty}</div>
       ) : (
         <div className={`bos-cv-grid is-${layout}`}>
-          {rows.map((row, i) => {
+          {sortedRows.map((row, i) => {
             const key = keys[i];
             const selected = selection?.selected.has(key) ?? false;
             const [primary, ...rest] = visibleColumns;
+            const tileMeta = rest.slice(0, 2);
             return (
               <article
                 key={key}
@@ -224,18 +275,20 @@ export function DataTable<T>({
                 ) : null}
                 <div className="bos-cv-body">
                   {primary ? <div className="bos-cv-title">{renderCell(row, primary)}</div> : null}
-                  {layout !== "small" && layout !== "list"
-                    ? rest.map((c) => (
-                        <div key={c.key} className="bos-cv-field">
-                          <span>{c.header}</span>
-                          <div>{renderCell(row, c)}</div>
-                        </div>
-                      ))
-                    : rest.slice(0, layout === "list" ? 2 : 1).map((c) => (
-                        <div key={c.key} className="bos-cv-field is-inline">
-                          {renderCell(row, c)}
-                        </div>
-                      ))}
+                  {layout === "list" || layout === "small"
+                    ? null
+                    : layout === "tiles"
+                      ? tileMeta.map((c) => (
+                          <div key={c.key} className="bos-cv-field is-inline">
+                            {renderCell(row, c)}
+                          </div>
+                        ))
+                      : rest.map((c) => (
+                          <div key={c.key} className="bos-cv-field">
+                            <span>{c.header}</span>
+                            <div>{renderCell(row, c)}</div>
+                          </div>
+                        ))}
                 </div>
               </article>
             );

@@ -9,6 +9,9 @@ import {
   resolvePlaneOwnership,
 } from "@/components/common/PlaneOwnershipIndicator";
 import { useOptionalSubscriptionContext } from "@/components/subscription/SubscriptionProvider";
+import { CollectionBody } from "@/components/common/CollectionDetailsTable";
+import { useIsDetailsView } from "@/components/common/CollectionViewContext";
+import { CollectionViewSurface, HOME_DETAILS_COLUMNS, HOME_VIEW_FIELDS } from "@/components/common/CollectionViewSurface";
 import type { ToolDefinition } from "@/config/tools.config";
 import { isOnPremDeployment } from "@/lib/deployment-mode";
 import {
@@ -102,8 +105,13 @@ export function HomeToolPicker({
   }
 
   const chips = (tools: typeof allTools) => (
-    <div className="home-tool-picker-grid">
-      {tools.map((tool) => {
+    <CollectionBody
+      className="home-tool-picker-grid"
+      columns={HOME_DETAILS_COLUMNS}
+      items={tools}
+      itemKey={(tool) => tool.id}
+      sortValue={(tool, key) => (key === "category" ? tool.category : tool.name)}
+      renderItem={(tool) => {
         const pinned = pinnedIds.has(tool.id);
         const on = selected.has(tool.id) || pinned;
         const ownership = resolvePlaneOwnership(tool.id, {
@@ -112,42 +120,23 @@ export function HomeToolPicker({
           licensedHere: isLicensed ? isLicensed(tool.id) : true,
         });
         return (
-          <button
+          <HomeToolChip
             key={tool.id}
-            type="button"
-            className={`home-tool-chip ${on ? "is-selected" : ""}`}
-            // Read-only viewers can still double-click to open, so keep the chip enabled and just ignore toggles.
-            disabled={disabled && !onOpenTool}
-            aria-disabled={disabled ? true : undefined}
-            aria-pressed={on}
-            title={
-              pinned
-                ? "Always on Home while licensed" + (onOpenTool ? " · double-click to open" : "")
-                : onOpenTool
-                  ? "Click to select · double-click to open"
-                  : undefined
-            }
-            onClick={() => toggle(tool.id)}
-            // The two clicks of a double-click toggle the tool on and straight back off, so the selection is
-            // unchanged by the time this fires.
-            onDoubleClick={onOpenTool ? () => onOpenTool(tool) : undefined}
-          >
-            <span className="home-tool-chip-icon" aria-hidden>
-              <ToolIconMark toolId={tool.id} fallback={tool.icon} size={22} sizeHint="sm" className="home-tool-chip-icon-img" />
-            </span>
-            <span className="home-tool-chip-name">{tool.name}</span>
-            {pinned ? <span className="home-tool-chip-note">Always on Home</span> : null}
-            {on ? <span className="home-tool-chip-check">✓</span> : null}
-            <span className="home-tool-chip-planes">
-              <PlaneOwnershipIndicator ownership={ownership} variant="chips" hideWhenEmpty />
-            </span>
-          </button>
+            tool={tool}
+            pinned={pinned}
+            on={on}
+            disabled={disabled}
+            ownership={ownership}
+            onOpenTool={onOpenTool}
+            onToggle={() => toggle(tool.id)}
+          />
         );
-      })}
-    </div>
+      }}
+    />
   );
 
   return (
+    <CollectionViewSurface screen="profile-home-tools" defaultView="medium" fields={HOME_VIEW_FIELDS}>
     <div className="home-tool-picker">
       <div className="home-tool-picker-toolbar">
         <span className="home-tool-picker-meta">
@@ -197,5 +186,74 @@ export function HomeToolPicker({
           ))
         : chips(groups.flatMap((g) => g.tools))}
     </div>
+    </CollectionViewSurface>
   );
+}
+
+function HomeToolChip({
+  tool,
+  pinned,
+  on,
+  disabled,
+  ownership,
+  onOpenTool,
+  onToggle,
+}: {
+  tool: ToolDefinition;
+  pinned: boolean;
+  on: boolean;
+  disabled?: boolean;
+  ownership: ReturnType<typeof resolvePlaneOwnership>;
+  onOpenTool?: (tool: ToolDefinition) => void;
+  onToggle: () => void;
+}) {
+  const details = useIsDetailsView();
+  const chip = (
+    <button
+      type="button"
+      className={`home-tool-chip ${on ? "is-selected" : ""}`}
+      disabled={disabled && !onOpenTool}
+      aria-disabled={disabled ? true : undefined}
+      aria-pressed={on}
+      title={
+        pinned
+          ? "Always on Home while licensed" + (onOpenTool ? " · double-click to open" : "")
+          : onOpenTool
+            ? "Click to select · double-click to open"
+            : undefined
+      }
+      onClick={onToggle}
+      onDoubleClick={onOpenTool ? () => onOpenTool(tool) : undefined}
+    >
+      <span className="home-tool-chip-icon" aria-hidden>
+        <ToolIconMark toolId={tool.id} fallback={tool.icon} size={22} sizeHint="sm" className="home-tool-chip-icon-img" />
+      </span>
+      <span className="home-tool-chip-name">{tool.name}</span>
+      {pinned ? <span className="home-tool-chip-note">Always on Home</span> : null}
+      {on ? <span className="home-tool-chip-check">✓</span> : null}
+      <span className="home-tool-chip-planes">
+        <PlaneOwnershipIndicator ownership={ownership} variant="chips" hideWhenEmpty />
+      </span>
+    </button>
+  );
+  if (details) {
+    return (
+      <tr>
+        <td>
+          <span className="cv-namecell">
+            <ToolIconMark toolId={tool.id} fallback={tool.icon} size={22} sizeHint="sm" />
+            <strong>{tool.name}</strong>
+          </span>
+        </td>
+        <td className="cv-cell-muted">{tool.category}</td>
+        <td>{on ? "On Home" : "Hidden"}</td>
+        <td>
+          <button type="button" className="btn btn-secondary btn-sm" disabled={disabled || pinned} onClick={onToggle}>
+            {pinned ? "Always on" : on ? "Remove" : "Add"}
+          </button>
+        </td>
+      </tr>
+    );
+  }
+  return chip;
 }

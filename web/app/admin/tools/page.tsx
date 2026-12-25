@@ -22,6 +22,7 @@ import {
 import { AdminBusinessProfileSelect } from "@/components/admin/AdminBusinessProfileSelect";
 import { SelectField, TextField } from "@/components/admin/ui/AdminFields";
 import { FeatureSwitchesPanel } from "@/components/admin/FeatureSwitchesPanel";
+import { CollectionViewSurface, HOME_VIEW_FIELDS } from "@/components/common/CollectionViewSurface";
 import { ToolPlacementPane } from "@/components/admin/ToolPlacementPane";
 import {
   ToolPricingPane,
@@ -656,6 +657,7 @@ export default function AdminToolsPage() {
             <AdminTabs aria-label="Directory filter" options={dirOptions} value={dirFilter} onChange={setDirFilter} />
           </div>
 
+          <CollectionViewSurface screen="admin-tools" defaultView="details" fields={HOME_VIEW_FIELDS}>
           <div className="admin-cc-dir-list">
             {profileRequiredForFilter ? (
               <AdminEmpty
@@ -740,6 +742,7 @@ export default function AdminToolsPage() {
               ))
             )}
           </div>
+          </CollectionViewSurface>
 
           {creating ? (
             <form

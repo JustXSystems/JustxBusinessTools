@@ -3,6 +3,9 @@
 import Link from "next/link";
 import { useCallback, useMemo, useState } from "react";
 import { useAuth } from "@/components/auth/AuthProvider";
+import { CollectionViewSurface } from "@/components/common/CollectionViewSurface";
+import { useCollectionView } from "@/hooks/useCollectionView";
+import { sortCollectionItems } from "@/lib/collection-view";
 import { useLocale } from "@/components/i18n/LocaleProvider";
 import { canViewNotifications } from "@/lib/auth-access";
 import {
@@ -48,6 +51,7 @@ export default function NotificationsPage() {
   const [filter, setFilter] = useState<FilterKey>("all");
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
+  const { sort, toggleSort } = useCollectionView("notifications", "details");
 
   const load = useCallback(async () => {
     if (!allowed) {
@@ -107,6 +111,18 @@ export default function NotificationsPage() {
       return hay.includes(q);
     });
   }, [items, filter, query, matchesFilter]);
+  const ordered = useMemo(
+    () =>
+      sortCollectionItems(filtered, sort, (item, key) => {
+        if (key === "when") return item.createdAt || item.date || "";
+        if (key === "category") return item.category;
+        if (key === "severity") return item.severity;
+        if (key === "status") return item.read ? "read" : "unread";
+        if (key === "detail") return item.text;
+        return item.title;
+      }),
+    [filtered, sort],
+  );
 
   const filterChipCounts = useMemo(() => {
     return {
@@ -276,6 +292,7 @@ export default function NotificationsPage() {
         </div>
       ) : null}
 
+      <CollectionViewSurface screen="notifications" defaultView="details">
       {loading ? (
         <div className="empty-state">
           <div className="es-icon">⏳</div>
@@ -291,7 +308,7 @@ export default function NotificationsPage() {
       ) : (
         <>
           <div className="notif-cards" aria-label="Alerts">
-            {filtered.map((item) => {
+            {ordered.map((item) => {
               const tone = SEVERITY_TONE[item.severity] ?? "info";
               return (
                 <article
@@ -365,17 +382,30 @@ export default function NotificationsPage() {
             <table className="notif-table">
               <thead>
                 <tr>
-                  <th>{t("notifications.colWhen")}</th>
-                  <th>{t("notifications.colCategory")}</th>
-                  <th>{t("notifications.colSeverity")}</th>
-                  <th>{t("notifications.colStatus")}</th>
-                  <th>{t("notifications.colTitle")}</th>
-                  <th>{t("notifications.colDetail")}</th>
+                  {(
+                    [
+                      ["when", t("notifications.colWhen")],
+                      ["category", t("notifications.colCategory")],
+                      ["severity", t("notifications.colSeverity")],
+                      ["status", t("notifications.colStatus")],
+                      ["title", t("notifications.colTitle")],
+                      ["detail", t("notifications.colDetail")],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <th key={key} aria-sort={sort?.key === key ? (sort.dir === "desc" ? "descending" : "ascending") : "none"}>
+                      <button type="button" className={`cv-sort${sort?.key === key ? " is-active" : ""}`} onClick={() => toggleSort(key)}>
+                        <span>{label}</span>
+                        <span className="cv-sort-mark" aria-hidden>
+                          {sort?.key === key ? (sort.dir === "desc" ? "▼" : "▲") : "↕"}
+                        </span>
+                      </button>
+                    </th>
+                  ))}
                   <th className="actions">{t("notifications.colActions")}</th>
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((item) => {
+                {ordered.map((item) => {
                   const tone = SEVERITY_TONE[item.severity] ?? "info";
                   return (
                     <tr
@@ -446,6 +476,7 @@ export default function NotificationsPage() {
           </div>
         </>
       )}
+      </CollectionViewSurface>
     </div>
   );
 }

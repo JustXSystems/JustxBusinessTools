@@ -9,6 +9,7 @@ import { resolveLetterheadLogo } from "@/lib/letterhead-logo";
 import { buildMailtoHref } from "@/lib/mailto";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { SendToBos } from "@/components/bos-app/SendToBos";
+import { CollectionViewSurface, TRACKER_VIEW_FIELDS } from "@/components/common/CollectionViewSurface";
 import { useLiveRefresh, invalidateAdminData } from "@/hooks/useLiveRefresh";
 import { useToolTabSync } from "@/hooks/useToolTabSync";
 import {
@@ -1780,6 +1781,7 @@ export function SiteSurveyV1() {
                   </button>
                 </div>
               ) : (
+                <CollectionViewSurface screen="survey-saved" defaultView="details" fields={TRACKER_VIEW_FIELDS}>
                 <div className="ssv1-saved-wrap">
                   <table className="ssv1-saved-table">
                     <thead>
@@ -1863,6 +1865,7 @@ export function SiteSurveyV1() {
                     </tbody>
                   </table>
                 </div>
+                </CollectionViewSurface>
               )}
             </>
           )}

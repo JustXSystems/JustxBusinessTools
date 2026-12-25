@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { CollectionViewSurface, MARKET_VIEW_FIELDS } from "@/components/common/CollectionViewSurface";
+import { CollectionBody } from "@/components/common/CollectionDetailsTable";
+import { CollectionViewSurface, MARKET_DETAILS_COLUMNS, MARKET_VIEW_FIELDS } from "@/components/common/CollectionViewSurface";
 import { ErpMarketCard } from "@/components/market/ErpMarketCard";
 import { ToolMarketCard } from "@/components/market/ToolMarketCard";
 import { isErpSaasToolId, type ErpDeploymentMode } from "@/lib/erp-deployment";
@@ -13,7 +14,7 @@ import {
   type DiscoverFilter,
 } from "@/lib/market-helpers";
 import type { CatalogScope } from "@/lib/subscription-store-helpers";
-import { formatInr } from "@/lib/subscription-store-helpers";
+import { formatInr, resolveClientSkuPrice } from "@/lib/subscription-store-helpers";
 import type {
   BillingCycle,
   OnPremPricing,
@@ -274,13 +275,20 @@ export function DiscoverTab(p: Props) {
                   {g.category} <em>{g.skus.length}</em>
                 </h3>
               ) : null}
-              <div className="tm-details-head" aria-hidden>
-                <span>Name</span>
-                <span>Price</span>
-                <span>Cart</span>
-              </div>
-              <div className="tm-grid">
-                {g.skus.map((sku) =>
+              <CollectionBody
+                className="tm-grid"
+                columns={MARKET_DETAILS_COLUMNS}
+                items={g.skus}
+                itemKey={(sku) => sku.toolId}
+                caption={g.category ? `${g.category} tools` : "Tools"}
+                sortValue={(sku, key) => {
+                  if (key === "name") return sku.name;
+                  if (key === "category") return sku.category || "General";
+                  if (key === "status") return sku.licensed || sku.licenseHeld ? "licensed" : sku.includedFree ? "free" : "available";
+                  if (key === "price") return sku.includedFree ? 0 : resolveClientSkuPrice(sku, p.cycle).priceInr;
+                  return sku.name;
+                }}
+                renderItem={(sku) =>
                   isErpSaasToolId(sku.toolId) ? (
                     <ErpMarketCard
                       key={sku.toolId}
@@ -299,26 +307,26 @@ export function DiscoverTab(p: Props) {
                       hybridEnabled={p.hybridEnabled !== false}
                     />
                   ) : (
-                  <ToolMarketCard
-                    key={sku.toolId}
-                    sku={sku}
-                    state={marketCardState(sku, { businessLocked: businessLocked(sku) })}
-                    cycle={p.cycle}
-                    inCart={p.cart.includes(sku.toolId)}
-                    billingAllowed={p.billingAllowed}
-                    erpMode={p.erpMode}
-                    trialBusy={p.trialBusy === sku.toolId}
-                    freeBusy={p.freeBusy === sku.toolId}
-                    onAddFree={() => p.onAddFree([sku.toolId])}
-                    onRemoveFree={() => p.onRemoveFree(sku)}
-                    onTrial={() => p.onTrial(sku)}
-                    onToggleCart={(mode) =>
-                      mode ? p.onToggleErpCart(sku, mode) : p.onToggleCart(sku)
-                    }
-                  />
-                  ),
-                )}
-              </div>
+                    <ToolMarketCard
+                      key={sku.toolId}
+                      sku={sku}
+                      state={marketCardState(sku, { businessLocked: businessLocked(sku) })}
+                      cycle={p.cycle}
+                      inCart={p.cart.includes(sku.toolId)}
+                      billingAllowed={p.billingAllowed}
+                      erpMode={p.erpMode}
+                      trialBusy={p.trialBusy === sku.toolId}
+                      freeBusy={p.freeBusy === sku.toolId}
+                      onAddFree={() => p.onAddFree([sku.toolId])}
+                      onRemoveFree={() => p.onRemoveFree(sku)}
+                      onTrial={() => p.onTrial(sku)}
+                      onToggleCart={(mode) =>
+                        mode ? p.onToggleErpCart(sku, mode) : p.onToggleCart(sku)
+                      }
+                    />
+                  )
+                }
+              />
             </section>
           ))
         )}

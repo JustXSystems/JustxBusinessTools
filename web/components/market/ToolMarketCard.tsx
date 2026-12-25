@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { useIsDetailsView } from "@/components/common/CollectionViewContext";
 import { PlaneOwnershipIndicator } from "@/components/common/PlaneOwnershipIndicator";
 import { ToolIconMark } from "@/components/common/ToolIconMark";
 import { MarketCartButton } from "@/components/market/MarketCartButton";
@@ -116,119 +117,50 @@ export function ToolMarketCard({
     else onToggleCart();
   }
 
-  return (
-    <article className={`tm-card is-${state}${inCart ? " is-cart" : ""}${sku.featured ? " is-featured" : ""}`}>
-      <header className="tm-card-head">
-        <span className="tm-card-icon" aria-hidden>
-          <ToolIconMark toolId={sku.toolId} fallback={icon} size={34} />
-        </span>
-        <div className="tm-card-title">
-          <strong>{sku.name}</strong>
-          <span>{sku.category || "General"}</span>
-        </div>
-        {badge ? <span className={`tm-badge is-${badge.tone}`}>{badge.text}</span> : null}
-      </header>
-      {owned ? (
-        <div className="tm-card-planes">
-          <PlaneOwnershipIndicator ownership={holds} variant="chips" hideWhenEmpty />
-        </div>
-      ) : null}
+  const details = useIsDetailsView();
+  const priceLabel = sku.includedFree
+    ? "Free"
+    : owned && !missingPlane
+      ? sku.usage?.isTrial
+        ? "₹0 during trial"
+        : `${formatInr(price.priceInr)}${price.periodSuffix}`
+      : `${formatInr(price.priceInr)}${price.periodSuffix}`;
 
-      {blurb ? <p className="tm-card-tagline">{blurb}</p> : null}
-      {!sku.includedFree &&
-      !owned &&
-      sku.accessPolicy !== "hard_lock" &&
-      sku.unlicensedRecordLimit != null &&
-      sku.unlicensedRecordLimit > 0 ? (
-        <p className="tm-card-note">
-          Freemium: up to {sku.unlicensedRecordLimit} records before a paid licence
-        </p>
-      ) : null}
-
-      {showPlanePicker && visibleBuy.length > 0 ? (
-        <div className="tm-card-modebar">
-          <div className="tm-modes" role="radiogroup" aria-label="Choose how to run it">
-            {visibleBuy.map((o) => (
-              <button
-                key={o.id}
-                type="button"
-                role="radio"
-                aria-checked={choice === o.id}
-                className={`${choice === o.id ? "is-active" : ""}${o.advanced ? " is-advanced" : ""}`}
-                title={o.hint}
-                onClick={() => setChoice(o.id)}
-              >
-                {o.label}
-                {o.advanced ? <em> advanced</em> : null}
-              </button>
-            ))}
-          </div>
-          {hybridOpt && !showHybrid && scenario === "none" ? (
+  const planeBar =
+    showPlanePicker && visibleBuy.length > 0 ? (
+      <div className="tm-card-modebar">
+        <div className="tm-modes" role="radiogroup" aria-label="Choose how to run it">
+          {visibleBuy.map((o) => (
             <button
+              key={o.id}
               type="button"
-              className="btn btn-ghost btn-sm tm-hybrid-disclose"
-              onClick={() => {
-                setHybridOpen(true);
-                setChoice("buy_both");
-              }}
+              role="radio"
+              aria-checked={choice === o.id}
+              className={`${choice === o.id ? "is-active" : ""}${o.advanced ? " is-advanced" : ""}`}
+              title={o.hint}
+              onClick={() => setChoice(o.id)}
             >
-              Need both?
+              {o.label}
+              {o.advanced ? <em> advanced</em> : null}
             </button>
-          ) : null}
+          ))}
         </div>
-      ) : null}
-
-      <div className="tm-card-price">
-        {sku.includedFree ? (
-          <>
-            <strong>Free</strong>
-            <span>No payment needed</span>
-          </>
-        ) : owned && !missingPlane ? (
-          <>
-            <strong>
-              {sku.usage?.isTrial
-                ? "₹0 during trial"
-                : `${formatInr(price.priceInr)}${price.periodSuffix}`}
-            </strong>
-            {sku.usage?.periodEnd ? <span>until {sku.usage.periodEnd.slice(0, 10)}</span> : null}
-          </>
-        ) : (
-          <>
-            <strong>
-              {formatInr(price.priceInr)}
-              <small>{price.periodSuffix}</small>
-            </strong>
-            {chosenMode ? (
-              <span>
-                {chosenMode === "onprem"
-                  ? "Self-hosted with the Installation Kit"
-                  : chosenMode === "both"
-                    ? "Cloud workspace plus On-Premise kit"
-                    : "Cloud workspace, no server to install"}
-              </span>
-            ) : cycle === "month" && price.annualSavingsPct > 0 ? (
-              <span>
-                or {formatInr(price.annualPriceInr)}/yr · save {price.annualSavingsPct}%
-              </span>
-            ) : cycle === "year" && price.annualSavingsPct > 0 ? (
-              <span className="tm-save">Saves {price.annualSavingsPct}% vs monthly</span>
-            ) : null}
-          </>
-        )}
+        {hybridOpt && !showHybrid && scenario === "none" ? (
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm tm-hybrid-disclose"
+            onClick={() => {
+              setHybridOpen(true);
+              setChoice("buy_both");
+            }}
+          >
+            Need both?
+          </button>
+        ) : null}
       </div>
+    ) : null;
 
-      {showUsage ? (
-        <div className={`tm-usage is-${usage.tone}`}>
-          <span>{usage.label}</span>
-          {usage.pct != null && sku.usage?.limit ? (
-            <i aria-hidden>
-              <b style={{ width: `${Math.min(100, usage.pct)}%` }} />
-            </i>
-          ) : null}
-        </div>
-      ) : null}
-
+  const actions = (
       <footer className="tm-card-actions">
         {state === "locked" ? (
           <Link href="/profile" className="btn btn-secondary btn-sm">
@@ -311,6 +243,113 @@ export function ToolMarketCard({
           </>
         ) : null}
       </footer>
+  );
+
+  if (details) {
+    return (
+      <tr className={`is-${state}${inCart ? " is-cart" : ""}`}>
+        <td>
+          <span className="cv-namecell">
+            <span className="tm-card-icon" aria-hidden>
+              <ToolIconMark toolId={sku.toolId} fallback={icon} size={22} />
+            </span>
+            <strong>{sku.name}</strong>
+          </span>
+        </td>
+        <td className="cv-cell-muted">{sku.category || "General"}</td>
+        <td>{badge ? <span className={`tm-badge is-${badge.tone}`}>{badge.text}</span> : "—"}</td>
+        <td className="is-num">{priceLabel}</td>
+        <td>
+          {planeBar}
+          {actions}
+        </td>
+      </tr>
+    );
+  }
+
+  return (
+    <article className={`tm-card is-${state}${inCart ? " is-cart" : ""}${sku.featured ? " is-featured" : ""}`}>
+      <header className="tm-card-head">
+        <span className="tm-card-icon" aria-hidden>
+          <ToolIconMark toolId={sku.toolId} fallback={icon} size={34} />
+        </span>
+        <div className="tm-card-title">
+          <strong>{sku.name}</strong>
+          <span>{sku.category || "General"}</span>
+        </div>
+        {badge ? <span className={`tm-badge is-${badge.tone}`}>{badge.text}</span> : null}
+      </header>
+      {owned ? (
+        <div className="tm-card-planes">
+          <PlaneOwnershipIndicator ownership={holds} variant="chips" hideWhenEmpty />
+        </div>
+      ) : null}
+
+      {blurb ? <p className="tm-card-tagline">{blurb}</p> : null}
+      {!sku.includedFree &&
+      !owned &&
+      sku.accessPolicy !== "hard_lock" &&
+      sku.unlicensedRecordLimit != null &&
+      sku.unlicensedRecordLimit > 0 ? (
+        <p className="tm-card-note">
+          Freemium: up to {sku.unlicensedRecordLimit} records before a paid licence
+        </p>
+      ) : null}
+
+      {planeBar}
+
+      <div className="tm-card-price">
+        {sku.includedFree ? (
+          <>
+            <strong>Free</strong>
+            <span>No payment needed</span>
+          </>
+        ) : owned && !missingPlane ? (
+          <>
+            <strong>
+              {sku.usage?.isTrial
+                ? "₹0 during trial"
+                : `${formatInr(price.priceInr)}${price.periodSuffix}`}
+            </strong>
+            {sku.usage?.periodEnd ? <span>until {sku.usage.periodEnd.slice(0, 10)}</span> : null}
+          </>
+        ) : (
+          <>
+            <strong>
+              {formatInr(price.priceInr)}
+              <small>{price.periodSuffix}</small>
+            </strong>
+            {chosenMode ? (
+              <span>
+                {chosenMode === "onprem"
+                  ? "Self-hosted with the Installation Kit"
+                  : chosenMode === "both"
+                    ? "Cloud workspace plus On-Premise kit"
+                    : "Cloud workspace, no server to install"}
+              </span>
+            ) : cycle === "month" && price.annualSavingsPct > 0 ? (
+              <span>
+                or {formatInr(price.annualPriceInr)}/yr · save {price.annualSavingsPct}%
+              </span>
+            ) : cycle === "year" && price.annualSavingsPct > 0 ? (
+              <span className="tm-save">Saves {price.annualSavingsPct}% vs monthly</span>
+            ) : null}
+          </>
+        )}
+      </div>
+
+      {showUsage ? (
+        <div className={`tm-usage is-${usage.tone}`}>
+          <span>{usage.label}</span>
+          {usage.pct != null && sku.usage?.limit ? (
+            <i aria-hidden>
+              <b style={{ width: `${Math.min(100, usage.pct)}%` }} />
+            </i>
+          ) : null}
+        </div>
+      ) : null}
+
+      {actions}
     </article>
   );
 }

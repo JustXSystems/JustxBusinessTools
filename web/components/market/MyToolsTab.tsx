@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { CollectionViewSurface, MARKET_VIEW_FIELDS } from "@/components/common/CollectionViewSurface";
+import { CollectionBody } from "@/components/common/CollectionDetailsTable";
+import { useIsDetailsView } from "@/components/common/CollectionViewContext";
+import { CollectionViewSurface, MARKET_VIEW_FIELDS, MYTOOLS_DETAILS_COLUMNS } from "@/components/common/CollectionViewSurface";
 import { PlaneOwnershipIndicator } from "@/components/common/PlaneOwnershipIndicator";
 import { ToolIconMark } from "@/components/common/ToolIconMark";
 import { OpenToolButton } from "@/components/market/OpenToolButton";
@@ -78,48 +80,10 @@ function Row({
         : isTrial
           ? `No charge during trial${end ? ` · ends ${end}` : ""}`
           : `${formatInr(unit)}${periodSuffix}${seats > 1 ? ` × ${seats} seats` : ""}${end ? ` · paid until ${end}` : ""}`;
+  const details = useIsDetailsView();
+  const statusText = scenario === "onprem_only" ? "On-Premise" : scenario === "both" ? "Hybrid" : status.text;
 
-  return (
-    <li className="tm-row">
-      <span className="tm-card-icon" aria-hidden>
-        <ToolIconMark toolId={sku.toolId} fallback={icon} size={34} />
-      </span>
-      <div className="tm-row-main">
-        <div className="tm-row-title">
-          <strong>{sku.name}</strong>
-          <span className={`tm-badge is-${scenario === "onprem_only" ? "ok" : status.tone}`}>
-            {scenario === "onprem_only" ? "On-Premise" : scenario === "both" ? "Hybrid" : status.text}
-          </span>
-          {!showPlanes ? (
-            <PlaneOwnershipIndicator ownership={holds} variant="chips" hideWhenEmpty />
-          ) : null}
-        </div>
-        {showPlanes ? (
-          <ul className="tm-editions is-inline" aria-label="Editions">
-            <li className={`tm-edition${holds.saas.held ? " is-held" : ""}`}>
-              <span className="tm-edition-dot" aria-hidden />
-              <strong>Cloud SaaS</strong>
-              <span>{erpEditionLabel(holds.saas)}</span>
-            </li>
-            <li className={`tm-edition${holds.onprem.held ? " is-held" : ""}`}>
-              <span className="tm-edition-dot" aria-hidden />
-              <strong>On-Premise</strong>
-              <span>{erpEditionLabel(holds.onprem)}</span>
-            </li>
-          </ul>
-        ) : null}
-        <span className="tm-row-meta">
-          {meta}
-          {usage && (usage.urgent || sku.usage?.recordCount) ? ` · ${usage.label}` : ""}
-        </span>
-        {usage?.pct != null && sku.usage?.limit ? (
-          <div className={`tm-usage is-${usage.tone}`}>
-            <i aria-hidden>
-              <b style={{ width: `${Math.min(100, usage.pct)}%` }} />
-            </i>
-          </div>
-        ) : null}
-      </div>
+  const actions = (
       <div className="tm-row-actions">
         {!isErp || saasHeld ? <OpenToolButton toolId={sku.toolId} /> : null}
         {isErp && scenario === "saas_only" && props.billingAllowed && !isTrial ? (
@@ -175,6 +139,70 @@ function Row({
           </button>
         ) : null}
       </div>
+  );
+
+  if (details) {
+    return (
+      <tr>
+        <td>
+          <span className="cv-namecell">
+            <span className="tm-card-icon" aria-hidden>
+              <ToolIconMark toolId={sku.toolId} fallback={icon} size={22} />
+            </span>
+            <strong>{sku.name}</strong>
+          </span>
+        </td>
+        <td>
+          <span className={`tm-badge is-${scenario === "onprem_only" ? "ok" : status.tone}`}>{statusText}</span>
+        </td>
+        <td className="cv-cell-muted">{meta}</td>
+        <td>{actions}</td>
+      </tr>
+    );
+  }
+
+  return (
+    <li className="tm-row">
+      <span className="tm-card-icon" aria-hidden>
+        <ToolIconMark toolId={sku.toolId} fallback={icon} size={34} />
+      </span>
+      <div className="tm-row-main">
+        <div className="tm-row-title">
+          <strong>{sku.name}</strong>
+          <span className={`tm-badge is-${scenario === "onprem_only" ? "ok" : status.tone}`}>
+            {scenario === "onprem_only" ? "On-Premise" : scenario === "both" ? "Hybrid" : status.text}
+          </span>
+          {!showPlanes ? (
+            <PlaneOwnershipIndicator ownership={holds} variant="chips" hideWhenEmpty />
+          ) : null}
+        </div>
+        {showPlanes ? (
+          <ul className="tm-editions is-inline" aria-label="Editions">
+            <li className={`tm-edition${holds.saas.held ? " is-held" : ""}`}>
+              <span className="tm-edition-dot" aria-hidden />
+              <strong>Cloud SaaS</strong>
+              <span>{erpEditionLabel(holds.saas)}</span>
+            </li>
+            <li className={`tm-edition${holds.onprem.held ? " is-held" : ""}`}>
+              <span className="tm-edition-dot" aria-hidden />
+              <strong>On-Premise</strong>
+              <span>{erpEditionLabel(holds.onprem)}</span>
+            </li>
+          </ul>
+        ) : null}
+        <span className="tm-row-meta">
+          {meta}
+          {usage && (usage.urgent || sku.usage?.recordCount) ? ` · ${usage.label}` : ""}
+        </span>
+        {usage?.pct != null && sku.usage?.limit ? (
+          <div className={`tm-usage is-${usage.tone}`}>
+            <i aria-hidden>
+              <b style={{ width: `${Math.min(100, usage.pct)}%` }} />
+            </i>
+          </div>
+        ) : null}
+      </div>
+      {actions}
     </li>
   );
 }
@@ -201,11 +229,22 @@ function Section({
         </h3>
         <p>{hint}</p>
       </div>
-      <ul className="tm-rows">
-        {skus.map((sku) => (
+      <CollectionBody
+        className="tm-rows"
+        as="ul"
+        columns={MYTOOLS_DETAILS_COLUMNS}
+        items={skus}
+        itemKey={(sku) => sku.toolId}
+        caption={`${title} list`}
+        sortValue={(sku, key) => {
+          if (key === "status") return statusOf(sku).text;
+          if (key === "meta") return sku.usage?.periodEnd ?? sku.name;
+          return sku.name;
+        }}
+        renderItem={(sku) => (
           <Row key={sku.toolId} sku={sku} item={props.billingItems.find((i) => i.toolId === sku.toolId)} props={props} />
-        ))}
-      </ul>
+        )}
+      />
     </section>
   );
 }

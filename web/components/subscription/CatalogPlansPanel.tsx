@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { CollectionViewSurface, HOME_VIEW_FIELDS } from "@/components/common/CollectionViewSurface";
 import { formatInr } from "@/lib/subscription-store-helpers";
 import type { AccessMode, BillingCycle, SubscriptionPlan } from "@/lib/types/subscription";
 
@@ -36,6 +37,7 @@ export function CatalogPlansPanel({
           for this workspace.
         </p>
       </div>
+      <CollectionViewSurface screen="catalog-plans" defaultView="medium" fields={HOME_VIEW_FIELDS}>
       <div className="tm-catalog-plans-grid">
         {visible.map((plan) => {
           const unlimited = plan.accessMode === "unlimited" || plan.id === "pro";
@@ -95,6 +97,7 @@ export function CatalogPlansPanel({
           );
         })}
       </div>
+      </CollectionViewSurface>
     </section>
   );
 }

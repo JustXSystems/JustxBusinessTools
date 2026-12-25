@@ -109,6 +109,7 @@ import { buildMailtoHref } from "@/lib/mailto";
 import { SendViaEmailComposeModal } from "@/components/send-via/SendViaEmailComposeModal";
 import { ToolPageHero } from "@/components/shell/ToolPageHero";
 import { PaperFit } from "@/components/common/PaperFit";
+import { CollectionViewSurface, TRACKER_VIEW_FIELDS } from "@/components/common/CollectionViewSurface";
 import { CustomerNameSuggest } from "./CustomerNameSuggest";
 import { LineAmountReverseModal } from "./LineAmountReverseModal";
 import { QuoteSheet } from "./QuoteSheet";
@@ -2381,6 +2382,7 @@ export function QuotationGeneratorV1() {
                   </div>
                 ) : (
                   <>
+                  <CollectionViewSurface screen="quotation-saved" defaultView="details" fields={TRACKER_VIEW_FIELDS}>
                   <div className="qgv1-saved-cards" aria-label="Saved quotations">
                     {filteredList.map((q) => {
                       const row = buildSavedQuoteListRow(q, company);
@@ -2526,6 +2528,7 @@ export function QuotationGeneratorV1() {
                       </tbody>
                     </table>
                   </div>
+                  </CollectionViewSurface>
                   </>
                 )}
               </>

@@ -14,6 +14,7 @@ import { isErpSaasToolId } from "@/lib/erp-deployment";
 import { describeToolUsage, formatInr, resolveClientSkuPrice } from "@/lib/subscription-store-helpers";
 import { DEFAULT_COMMERCE_POLICY } from "@/lib/types/subscription";
 import { openStandaloneAppWindow, resolveToolLaunch } from "@/lib/tool-launch";
+import { useIsDetailsView } from "@/components/common/CollectionViewContext";
 import { ToolIconMark } from "@/components/common/ToolIconMark";
 
 export function ToolCard({ tool }: { tool: ToolDefinition }) {
@@ -83,6 +84,69 @@ export function ToolCard({ tool }: { tool: ToolDefinition }) {
     if (!opened) {
       window.location.assign(href);
     }
+  }
+
+  const details = useIsDetailsView();
+  const statusLabel = paidOffer
+    ? licensed
+      ? sku?.usage?.isTrial
+        ? `Trial · ${sku.usage.daysLeft ?? 0}d left`
+        : sku?.usage?.status === "expiring_soon"
+          ? `Renew in ${sku.usage.daysLeft ?? 0}d`
+          : "Licensed"
+      : trialEligible
+        ? `${sku!.trialDays}-day trial`
+        : "Subscribe"
+    : "Free";
+
+  if (details) {
+    return (
+      <tr>
+        <td>
+          {launch.openInNewWindow ? (
+            <a href={withBasePath(launch.href)} className="cv-namecell" onClick={openIndependentApp}>
+              <span className="tool-icon" aria-hidden>
+                <ToolIconMark toolId={tool.id} fallback={tool.icon} size={22} className="tool-icon-img" />
+              </span>
+              <strong>{displayName}</strong>
+            </a>
+          ) : (
+            <Link href={launch.href} className="cv-namecell">
+              <span className="tool-icon" aria-hidden>
+                <ToolIconMark toolId={tool.id} fallback={tool.icon} size={22} className="tool-icon-img" />
+              </span>
+              <strong>{displayName}</strong>
+            </Link>
+          )}
+        </td>
+        <td className="cv-cell-muted">{tool.category}</td>
+        <td>{statusLabel}</td>
+        <td>
+          <div className="tool-card-cta-stack" style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, justifyContent: "flex-end" }}>
+            {paidOffer && licensed ? (
+              <>
+                <Link href="/subscription" className="tool-card-subscribe-secondary">
+                  Manage
+                </Link>
+                {canRenew ? (
+                  <button type="button" className="tool-card-subscribe" onClick={() => openUpgrade(tool.id)}>
+                    {sku?.usage?.isTrial ? "Convert" : "Renew"}
+                  </button>
+                ) : null}
+              </>
+            ) : paidOffer && !licensed ? (
+              <button type="button" className="tool-card-subscribe" disabled={!billingAllowed} onClick={() => openUpgrade(tool.id)}>
+                {subscribeLabel ?? "Subscribe"}
+              </button>
+            ) : (
+              <Link href={launch.href} className="tool-card-subscribe-secondary">
+                Open
+              </Link>
+            )}
+          </div>
+        </td>
+      </tr>
+    );
   }
 
   const mainClass = "tool-card-main";

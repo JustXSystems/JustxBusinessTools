@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/components/auth/AuthProvider";
+import { CollectionViewSurface, TRACKER_VIEW_FIELDS } from "@/components/common/CollectionViewSurface";
 import { canUseEmailOutbox } from "@/lib/auth-access";
 import { probeLocalAgent } from "@/lib/artifact-delivery";
 import {
@@ -192,6 +193,7 @@ export default function EmailOutboxPage() {
         ) : items.length === 0 ? (
           <p className="section-note">Nothing here — send a quotation via Email to create entries.</p>
         ) : (
+          <CollectionViewSurface screen="email-outbox" defaultView="details" fields={TRACKER_VIEW_FIELDS}>
           <ul className="sync-file-ul">
             {items.map((item) => (
               <li key={item.id} className="sync-file-row" style={{ alignItems: "flex-start" }}>
@@ -333,6 +335,7 @@ export default function EmailOutboxPage() {
               </li>
             ))}
           </ul>
+          </CollectionViewSurface>
         )}
       </div>
 

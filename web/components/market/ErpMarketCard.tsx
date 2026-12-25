@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { useIsDetailsView } from "@/components/common/CollectionViewContext";
 import { PlaneOwnershipIndicator } from "@/components/common/PlaneOwnershipIndicator";
 import { ToolIconMark } from "@/components/common/ToolIconMark";
 import { MarketCartButton } from "@/components/market/MarketCartButton";
@@ -186,6 +187,169 @@ export function ErpMarketCard({
           : sku.trialEligible
             ? { text: `${sku.trialDays ?? 14}-day trial`, tone: "trial" }
             : null;
+
+  const details = useIsDetailsView();
+  const priceLabel = businessLocked
+    ? "—"
+    : purchasable
+      ? priceIsQuote
+        ? "Custom quote"
+        : `${formatInr(displayPriceInr)}${periodSuffix}`
+      : saasHeld && sku.usage?.isTrial
+        ? "₹0 during trial"
+        : `${formatInr(cloudPrice.priceInr)}${cloudPrice.periodSuffix}`;
+  const statusLabel = businessLocked
+    ? "Business"
+    : scenario === "both"
+      ? "Hybrid active"
+      : scenario === "saas_only"
+        ? "Cloud SaaS"
+        : scenario === "onprem_only"
+          ? "On-Premise"
+          : sku.trialEligible
+            ? `${sku.trialDays ?? 14}-day trial`
+            : "—";
+
+  if (details) {
+    return (
+      <tr className={`tm-erp is-${scenario}${inCart ? " is-cart" : ""}`}>
+        <td>
+          <span className="cv-namecell">
+            <span className="tm-card-icon" aria-hidden>
+              <ToolIconMark toolId={sku.toolId} fallback={icon} size={22} />
+            </span>
+            <strong>{sku.name}</strong>
+          </span>
+        </td>
+        <td className="cv-cell-muted">{sku.category || "General"}</td>
+        <td>{statusLabel !== "—" ? <span className={`tm-badge is-${businessLocked ? "muted" : badge?.tone ?? "ok"}`}>{statusLabel}</span> : "—"}</td>
+        <td className="is-num">{priceLabel}</td>
+        <td>
+          {businessLocked ? (
+            <Link href="/profile" className="btn btn-secondary btn-sm">
+              Add GSTIN to unlock
+            </Link>
+          ) : (
+            <>
+              {scenario === "none" && visibleBuyOptions.length > 0 ? (
+                <div className="tm-card-modebar">
+                  <div className="tm-modes" role="radiogroup" aria-label="Choose how to run it">
+                    {visibleBuyOptions.map((o) => (
+                      <button
+                        key={o.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={choice === o.id}
+                        className={`${choice === o.id ? "is-active" : ""}${o.advanced ? " is-advanced" : ""}`}
+                        title={o.hint}
+                        onClick={() => setChoice(o.id)}
+                      >
+                        {o.label}
+                        {o.advanced ? <em> advanced</em> : null}
+                      </button>
+                    ))}
+                  </div>
+                  {hybridEnabled && hybridOption && !showHybrid ? (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm tm-hybrid-disclose"
+                      onClick={() => {
+                        setHybridOpen(true);
+                        setChoice("buy_both");
+                      }}
+                    >
+                      Need both?
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+              <footer className="tm-card-actions">
+                {scenario === "onprem_only" ? (
+                  <>
+                    <Link href="/install-kit" className="btn btn-primary btn-sm">
+                      Install kit
+                    </Link>
+                    <Link href="/subscription?tab=billing" className="btn btn-secondary btn-sm">
+                      Manage On-Premise
+                    </Link>
+                    {ownerOnly && !inCart ? (
+                      <span className="muted">Owner/Admin only</span>
+                    ) : (
+                      <MarketCartButton
+                        inCart={inCart}
+                        tone="secondary"
+                        label={inCart ? "Remove from cart" : hybridCopy.cta}
+                        onClick={addToCart}
+                      />
+                    )}
+                  </>
+                ) : null}
+                {scenario === "none" && purchasable ? (
+                  <>
+                    {canTrial ? (
+                      <button type="button" className="btn btn-primary btn-sm" disabled={trialBusy || ownerOnly} onClick={onTrial}>
+                        {ownerOnly ? "Owner/Admin only" : trialBusy ? "Starting…" : `Try free for ${sku.trialDays} days`}
+                      </button>
+                    ) : null}
+                    {ownerOnly && !inCart ? (
+                      <span className="muted">Owner/Admin only</span>
+                    ) : (
+                      <MarketCartButton
+                        inCart={inCart}
+                        tone={canTrial ? "secondary" : "primary"}
+                        label={
+                          inCart
+                            ? "Remove from cart"
+                            : chosen?.label
+                              ? `Add ${chosen.label} to cart`
+                              : "Add to cart"
+                        }
+                        onClick={addToCart}
+                      />
+                    )}
+                  </>
+                ) : null}
+                {scenario === "saas_only" ? (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    disabled={unlockBusy || ownerOnly || Boolean(sku.usage?.isTrial)}
+                    onClick={onUnlockOnPrem}
+                  >
+                    {ownerOnly
+                      ? "Owner/Admin only"
+                      : unlockBusy
+                        ? "Unlocking…"
+                        : sku.usage?.isTrial
+                          ? "Unlock On-Premise after converting trial"
+                          : "Unlock On-Premise (included)"}
+                  </button>
+                ) : null}
+                {saasHeld ? <OpenToolButton toolId={sku.toolId} className="btn btn-secondary btn-sm" /> : null}
+                {onpremHeld && scenario !== "onprem_only" ? (
+                  <Link href="/install-kit" className="btn btn-secondary btn-sm">
+                    Install kit
+                  </Link>
+                ) : null}
+                {sku.canConvertOrRenew && saasHeld ? (
+                  ownerOnly && !inCart ? (
+                    <span className="muted">Owner/Admin only</span>
+                  ) : (
+                    <MarketCartButton
+                      inCart={inCart}
+                      tone="secondary"
+                      label={inCart ? "Remove from cart" : sku.usage?.isTrial ? "Convert to paid" : "Renew"}
+                      onClick={() => onToggleCart(erpSafeCloudCartMode(sku.erp))}
+                    />
+                  )
+                ) : null}
+              </footer>
+            </>
+          )}
+        </td>
+      </tr>
+    );
+  }
 
   return (
     <article className={`tm-card tm-erp is-${scenario}${inCart ? " is-cart" : ""}${businessLocked ? " is-locked" : ""}`}>
