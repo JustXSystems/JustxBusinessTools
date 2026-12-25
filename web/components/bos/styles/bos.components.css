@@ -39,6 +39,29 @@
 .bos .bos-btn-secondary:hover:not(:disabled) { border-color: var(--bos-text-faint); box-shadow: var(--bos-shadow-sm); }
 .bos .bos-btn-ghost { background: transparent; color: var(--bos-text-muted); border-radius: var(--bos-r-full); border-color: var(--bos-border); }
 .bos .bos-btn-ghost:hover:not(:disabled) { background: var(--bos-surface-2); color: var(--bos-text); }
+/* Beat host pack `html[data-pack="bos"] .btn-secondary` (0,2,1), which otherwise
+   paints labels with `<html>` `--text-hi` and hides them on a light BosRoot. */
+.bos .btn.btn-secondary,
+.bos .bos-btn.btn-secondary {
+  background: var(--bos-surface);
+  color: var(--bos-text);
+  border-color: var(--bos-border);
+}
+.bos .btn.btn-secondary:hover:not(:disabled),
+.bos .bos-btn.btn-secondary:hover:not(:disabled) {
+  color: var(--bos-text);
+  border-color: var(--bos-text-faint);
+  background: var(--bos-surface);
+}
+.bos .btn.btn-ghost,
+.bos .bos-btn.btn-ghost {
+  color: var(--bos-text-muted);
+}
+.bos .btn.btn-ghost:hover:not(:disabled),
+.bos .bos-btn.btn-ghost:hover:not(:disabled) {
+  color: var(--bos-text);
+  background: var(--bos-surface-2);
+}
 .bos .bos-btn-destructive { background: var(--bos-surface); color: var(--bos-coral-600); border-color: var(--bos-coral); box-shadow: var(--bos-shadow-xs); }
 .bos .bos-btn-destructive:hover:not(:disabled) { background: var(--bos-coral-100); box-shadow: var(--bos-shadow-sm); }
 .bos .bos-btn-success { background: var(--bos-surface); color: var(--bos-emerald-600); border-color: var(--bos-emerald); box-shadow: var(--bos-shadow-xs); }

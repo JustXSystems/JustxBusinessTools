@@ -31,7 +31,7 @@ const THEME_VARIANT: Record<BosButtonVariant, string> = {
  *
  * Always emits both `.btn` (theme) and `.bos-btn` (pack skin). Outside a `.bos`
  * root, theme classes are what make Migration / Admin / login buttons readable.
- * Inside `.bos`, pack selectors (`.bos .bos-btn-*`) stay more specific and win.
+ * Inside `.bos`, `.bos .btn.btn-*` stays more specific than host pack `.btn-*`.
  */
 export const Button = forwardRef<HTMLButtonElement, BosButtonProps>(function Button(
   { variant = "secondary", size = "md", icon, iconOnly, block, className, children, type = "button", ...rest },

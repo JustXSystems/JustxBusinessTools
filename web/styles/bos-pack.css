@@ -121,26 +121,27 @@ html[data-pack="bos"] .btn-primary:hover:not(:disabled) {
 }
 html[data-pack="bos"] .btn-secondary {
   background: var(--bos-surface);
-  color: var(--text-hi);
+  /* Follow BOS ink, not host --text-hi. BosRoot can be light while <html> is dark. */
+  color: var(--bos-text, var(--text-hi));
   border: 1px solid var(--bos-border);
   box-shadow: var(--bos-shadow-xs);
 }
 html[data-pack="bos"] .btn-secondary:hover:not(:disabled) {
-  border-color: var(--text-low);
+  border-color: var(--bos-text-faint, var(--text-low));
   box-shadow: var(--bos-shadow-sm);
   background: var(--bos-surface);
-  color: var(--text-hi);
+  color: var(--bos-text, var(--text-hi));
 }
 html[data-pack="bos"] .btn-ghost {
   background: transparent;
-  color: var(--text-mid);
+  color: var(--bos-text-muted, var(--text-mid));
   border-radius: 999px;
   border: 1px solid var(--bos-border);
   box-shadow: none;
 }
 html[data-pack="bos"] .btn-ghost:hover:not(:disabled) {
   background: var(--bos-surface-2);
-  color: var(--text-hi);
+  color: var(--bos-text, var(--text-hi));
   border-color: var(--bos-border);
 }
 html[data-pack="bos"] .btn-danger,
