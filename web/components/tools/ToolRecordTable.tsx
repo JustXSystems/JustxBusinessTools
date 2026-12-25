@@ -2,6 +2,7 @@
 
 import { CollectionBody } from "@/components/common/CollectionDetailsTable";
 import { useIsDetailsView } from "@/components/common/CollectionViewContext";
+import { FitButton } from "@/components/common/FitButton";
 import type { TrackerConfig } from "@/config/tools.config";
 import type { TrackerRow } from "@/lib/types/tool-record";
 import { displayMetaValue } from "@/lib/format";
@@ -40,12 +41,8 @@ function TrackerItem({
       : "neutral";
   const actions = !readOnly ? (
     <div className="tracker-actions">
-      <button type="button" className="btn btn-secondary btn-sm" onClick={() => onEdit(row.id)}>
-        Edit
-      </button>
-      <button type="button" className="btn btn-destructive btn-sm" onClick={() => onDelete(row.id)}>
-        Delete
-      </button>
+      <FitButton label="Edit" className="btn btn-secondary btn-sm" onClick={() => onEdit(row.id)} />
+      <FitButton label="Delete" className="btn btn-destructive btn-sm" onClick={() => onDelete(row.id)} />
     </div>
   ) : null;
 

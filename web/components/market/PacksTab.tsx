@@ -1,9 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { CollectionBody } from "@/components/common/CollectionDetailsTable";
 import { useIsDetailsView } from "@/components/common/CollectionViewContext";
 import { CollectionViewSurface, MARKET_VIEW_FIELDS, PACK_DETAILS_COLUMNS } from "@/components/common/CollectionViewSurface";
+import { FitButton, FitLink } from "@/components/common/FitButton";
 import { MarketCartButton } from "@/components/market/MarketCartButton";
 import { formatInr, resolveClientPackPrice } from "@/lib/subscription-store-helpers";
 import type { BillingCycle, ProductPack, ToolCatalogSku } from "@/lib/types/subscription";
@@ -120,23 +120,19 @@ function PackCard({
         {pack.discountPct > 0 ? ` · ${pack.discountPct}% pack discount` : ""}
       </span>
       {blocked ? (
-        <Link href="/profile" className="btn btn-secondary btn-sm">
-          Requires Business GSTIN
-        </Link>
+        <FitLink href="/profile" label="Requires Business GSTIN" className="btn btn-secondary btn-sm" />
       ) : selected && remaining.length > 0 && billingAllowed ? (
         onCheckout ? (
-          <button type="button" className="btn btn-primary btn-sm" onClick={onCheckout}>
-            Checkout pack
-          </button>
+          <FitButton label="Checkout pack" className="btn btn-primary btn-sm" onClick={onCheckout} />
         ) : (
-          <Link href="/subscription/checkout" className="btn btn-primary btn-sm">
-            Checkout pack
-          </Link>
+          <FitLink href="/subscription/checkout" label="Checkout pack" className="btn btn-primary btn-sm" />
         )
       ) : remaining.length === 0 || !billingAllowed ? (
-        <button type="button" className="btn btn-primary btn-sm" disabled>
-          {remaining.length === 0 ? "You own all of these" : "Owner/Admin only"}
-        </button>
+        <FitButton
+          label={remaining.length === 0 ? "You own all of these" : "Owner/Admin only"}
+          className="btn btn-primary btn-sm"
+          disabled
+        />
       ) : (
         <MarketCartButton inCart={false} label="Add pack to cart" onClick={() => onAddPack(pack)} />
       )}

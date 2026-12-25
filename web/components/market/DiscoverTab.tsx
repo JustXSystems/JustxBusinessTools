@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { CollectionBody } from "@/components/common/CollectionDetailsTable";
 import { CollectionViewSurface, MARKET_DETAILS_COLUMNS, MARKET_VIEW_FIELDS } from "@/components/common/CollectionViewSurface";
+import { FitButton } from "@/components/common/FitButton";
 import { ErpMarketCard } from "@/components/market/ErpMarketCard";
 import { ToolMarketCard } from "@/components/market/ToolMarketCard";
 import { isErpSaasToolId, type ErpDeploymentMode } from "@/lib/erp-deployment";
@@ -196,12 +197,12 @@ export function DiscoverTab(p: Props) {
               </span>
             </div>
             <div className="tm-save-banner-actions">
-              <button type="button" className="btn btn-primary btn-sm" onClick={() => p.onApplyRecommendation(rec.packId)}>
-                Switch to {rec.packName}
-              </button>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={dismissAutosave}>
-                Dismiss
-              </button>
+              <FitButton
+                label={`Switch to ${rec.packName}`}
+                className="btn btn-primary btn-sm"
+                onClick={() => p.onApplyRecommendation(rec.packId)}
+              />
+              <FitButton label="Dismiss" className="btn btn-ghost btn-sm" onClick={dismissAutosave} />
             </div>
           </div>
         ) : null}
@@ -214,18 +215,24 @@ export function DiscoverTab(p: Props) {
           </span>
           <div>
             {addableFree.length >= 2 ? (
-              <button
-                type="button"
+              <FitButton
+                label={p.freeBusy === "__all__" ? "Adding…" : `Add all ${addableFree.length} free tools`}
                 className="btn btn-secondary btn-sm"
                 disabled={p.freeBusy === "__all__" || !p.billingAllowed}
                 onClick={() => p.onAddFree(addableFree.map((s) => s.toolId))}
-              >
-                {p.freeBusy === "__all__" ? "Adding…" : `Add all ${addableFree.length} free tools`}
-              </button>
+              />
             ) : null}
             {p.allowBatchTrials && trialableAll.length >= 2 ? (
-              <button
-                type="button"
+              <FitButton
+                label={
+                  p.trialBusy === "__all__"
+                    ? "Starting…"
+                    : trialable.length === 0
+                      ? "Trial limit reached"
+                      : trialsCapped
+                        ? `Start ${trialable.length} of ${trialableAll.length} free trials`
+                        : `Start ${trialable.length} free trials`
+                }
                 className="btn btn-secondary btn-sm"
                 disabled={
                   p.trialBusy === "__all__" || !p.billingAllowed || trialable.length === 0
@@ -238,15 +245,7 @@ export function DiscoverTab(p: Props) {
                       : undefined
                 }
                 onClick={() => p.onStartAllTrials(trialable)}
-              >
-                {p.trialBusy === "__all__"
-                  ? "Starting…"
-                  : trialable.length === 0
-                    ? "Trial limit reached"
-                    : trialsCapped
-                      ? `Start ${trialable.length} of ${trialableAll.length} free trials`
-                      : `Start ${trialable.length} free trials`}
-              </button>
+              />
             ) : null}
           </div>
         </div>
@@ -255,17 +254,15 @@ export function DiscoverTab(p: Props) {
           <div className="tm-empty is-compact">
             <h3>No tools match</h3>
             <p>Try a different search, or clear the filters.</p>
-            <button
-              type="button"
+            <FitButton
+              label="Clear filters"
               className="btn btn-secondary btn-sm"
               onClick={() => {
                 p.onQuery("");
                 p.onFilter("all");
                 p.onCategory(null);
               }}
-            >
-              Clear filters
-            </button>
+            />
           </div>
         ) : (
           groups.map((g) => (

@@ -10,6 +10,7 @@ import { buildMailtoHref } from "@/lib/mailto";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { SendToBos } from "@/components/bos-app/SendToBos";
 import { CollectionViewSurface, TRACKER_VIEW_FIELDS } from "@/components/common/CollectionViewSurface";
+import { FitButton } from "@/components/common/FitButton";
 import { useLiveRefresh, invalidateAdminData } from "@/hooks/useLiveRefresh";
 import { useToolTabSync } from "@/hooks/useToolTabSync";
 import {
@@ -1213,20 +1214,20 @@ export function SiteSurveyV1() {
     }
     return (
       <div className={`ssv1-saved-actions ${layout === "mobile" ? "ssv1-activity-mobile-actions" : ""}`}>
-        <button type="button" className="btn btn-secondary btn-sm" onClick={() => void openSavedSurveyById(h.surveyId)}>
-          Open
-        </button>
-        <button
-          type="button"
+        <FitButton
+          label="Open"
+          className="btn btn-secondary btn-sm"
+          onClick={() => void openSavedSurveyById(h.surveyId)}
+        />
+        <FitButton
+          label="PDF"
           className="btn btn-ghost btn-sm"
           disabled={busy}
           onClick={() => {
             const s = list.find((x) => x.id === h.surveyId);
             if (s) void downloadSurveyPdf(s);
           }}
-        >
-          PDF
-        </button>
+        />
         {h.isLatestForSurvey ? <span className="ssv1-activity-latest-tag">Latest</span> : null}
       </div>
     );
@@ -1828,24 +1829,20 @@ export function SiteSurveyV1() {
                             <td className="nowrap">{row.preparedBy}</td>
                             <td className="actions">
                               <div className="ssv1-saved-actions">
-                                <button
-                                  type="button"
+                                <FitButton
+                                  label="Open"
                                   className="btn btn-secondary btn-sm"
                                   onClick={() => void openSavedSurveyById(s.id)}
-                                >
-                                  Open
-                                </button>
-                                <button
-                                  type="button"
+                                />
+                                <FitButton
+                                  label="PDF"
                                   className="btn btn-ghost btn-sm"
                                   disabled={busy}
                                   title="Download PDF"
                                   onClick={() => void downloadSurveyPdf(s)}
-                                >
-                                  PDF
-                                </button>
-                                <button
-                                  type="button"
+                                />
+                                <FitButton
+                                  label="Delete"
                                   className="btn btn-destructive btn-sm"
                                   onClick={async () => {
                                     if (!confirm(`Delete ${s.reportNo || "this draft"}?`)) return;
@@ -1854,9 +1851,7 @@ export function SiteSurveyV1() {
                                     invalidateAdminData("site-survey-v1");
                                     await reloadMeta();
                                   }}
-                                >
-                                  Delete
-                                </button>
+                                />
                               </div>
                             </td>
                           </tr>

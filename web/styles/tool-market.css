@@ -1579,6 +1579,7 @@
   cursor: pointer;
   white-space: nowrap;
   min-width: 0;
+  overflow: hidden;
 }
 .tm-modes button:hover:not(.is-active) {
   color: var(--text-hi);

@@ -3,6 +3,7 @@
 import { CollectionBody } from "@/components/common/CollectionDetailsTable";
 import { CollectionViewSurface, DOC_DETAILS_COLUMNS, TRACKER_VIEW_FIELDS } from "@/components/common/CollectionViewSurface";
 import { useIsDetailsView } from "@/components/common/CollectionViewContext";
+import { FitButton } from "@/components/common/FitButton";
 import type { DocumentConfig } from "@/config/tools.config";
 import type { DocumentListItem } from "@/lib/types/document";
 import { fmtDate, fmtINR } from "@/lib/format";
@@ -31,13 +32,9 @@ function DocItem({
   const details = useIsDetailsView();
   const actions = (
     <div className="tracker-actions">
-      <button type="button" className="btn btn-secondary btn-sm" onClick={() => onOpen(item.id)}>
-        Open
-      </button>
+      <FitButton label="Open" className="btn btn-secondary btn-sm" onClick={() => onOpen(item.id)} />
       {!readOnly ? (
-        <button type="button" className="btn btn-destructive btn-sm" onClick={() => onDelete(item.id)}>
-          Delete
-        </button>
+        <FitButton label="Delete" className="btn btn-destructive btn-sm" onClick={() => onDelete(item.id)} />
       ) : null}
     </div>
   );
@@ -110,9 +107,7 @@ export function DocumentSavedList({
             Create your first {config.docLabel.toLowerCase()} to see it here.
           </div>
           {!readOnly ? (
-            <button type="button" className="btn btn-primary btn-sm mt-16" onClick={onNew}>
-              + New
-            </button>
+            <FitButton label="+ New" className="btn btn-primary btn-sm mt-16" onClick={onNew} />
           ) : null}
         </div>
       </CollectionViewSurface>

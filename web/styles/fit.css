@@ -1,0 +1,397 @@
+/* Space-aware controls: full labels when the container has room, icon buttons when it does not. */
+
+.bos-shell-main,
+.cv-surface,
+.tm-page,
+.tm-header,
+.tm-results-bar,
+.cv-toolbar,
+.tm-card,
+.tm-row,
+.tm-pack,
+.tool-card,
+.erp-lp-tile,
+.tracker-row,
+.home-tool-chip,
+.ims-lp-tile,
+.admin-cc-row,
+.notif-mcard,
+.qgv1-saved-card,
+.bos-cv-item,
+.cv-table-wrap,
+.cv-table-scroll,
+.notif-table-wrap,
+.qgv1-saved-wrap,
+.bos-table-wrap,
+.bos-table-scroll {
+  container-type: inline-size;
+  container-name: fit-item;
+}
+
+.fit-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  min-width: 0;
+}
+
+.fit-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+.fit-btn .fit-ico,
+.tm-modes .fit-ico {
+  display: none;
+  width: 16px;
+  height: 16px;
+  max-width: 16px;
+  max-height: 16px;
+  flex: none;
+}
+.fit-btn .fit-txt {
+  min-width: 0;
+}
+.fit-note {
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-mid, var(--bos-text-muted, #64748b));
+}
+
+.tm-modes button.fit-seg {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+.tm-modes .fit-ico {
+  display: none;
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+.cv-menu-btn .fit-txt {
+  display: inline;
+}
+
+/* Full labels stay visible while the container can hold them. */
+@container fit-item (max-width: 419px) {
+  .tm-card-modebar {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    gap: 6px;
+  }
+  .tm-modes {
+    flex: 0 1 auto;
+    flex-wrap: nowrap;
+    width: auto;
+    max-width: 100%;
+    padding: 3px;
+    gap: 2px;
+  }
+  .tm-modes button.fit-seg {
+    flex: none;
+    width: 34px;
+    height: 34px;
+    min-width: 34px;
+    padding: 0;
+    border-radius: 999px;
+  }
+  .tm-modes button.fit-seg .fit-ico {
+    display: block;
+  }
+  .tm-modes button.fit-seg .fit-txt,
+  .tm-hybrid-disclose .fit-txt {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+  .tm-hybrid-disclose.fit-btn {
+    width: 34px;
+    height: 34px;
+    min-width: 34px;
+    padding: 0;
+    border-radius: 999px;
+  }
+  .tm-hybrid-disclose.fit-btn .fit-ico {
+    display: block;
+  }
+}
+
+@container fit-item (max-width: 359px) {
+  .fit-btn:not(.fit-note) {
+    width: 34px;
+    height: 34px;
+    min-width: 34px;
+    min-height: 34px;
+    padding: 0;
+    border-radius: 999px;
+    gap: 0;
+  }
+  .fit-btn .fit-ico {
+    display: block;
+  }
+  .fit-btn .fit-txt {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+  .fit-note {
+    width: auto;
+    height: auto;
+    min-width: 0;
+    padding: 0;
+  }
+  .fit-note .fit-ico {
+    display: block;
+    width: 16px;
+    height: 16px;
+  }
+  .tm-card-actions,
+  .tm-row-actions,
+  .tm-pack-foot,
+  .tracker-actions,
+  .tool-card-cta-stack,
+  .notif-mcard-actions,
+  .notif-row-actions,
+  .qgv1-saved-card-actions,
+  .qgv1-saved-actions,
+  .ssv1-saved-actions {
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+  .tool-card-subscribe.fit-btn,
+  .tool-card-subscribe-secondary.fit-btn {
+    width: 34px;
+    height: 34px;
+    min-width: 34px;
+    padding: 0;
+    border-radius: 999px;
+  }
+  .tm-pack-foot > span {
+    display: none;
+  }
+}
+
+@container fit-item (max-width: 519px) {
+  .cv-toolbar {
+    justify-content: space-between;
+  }
+  .cv-menu-btn .fit-txt,
+  .cv-menu-btn em {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+  }
+  .cv-menu-btn {
+    width: 34px;
+    height: 34px;
+    min-width: 34px;
+    padding: 0;
+    justify-content: center;
+  }
+  .tm-results-bar .fit-btn .fit-txt {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+  }
+  .tm-results-bar .fit-btn {
+    width: 34px;
+    height: 34px;
+    min-width: 34px;
+    padding: 0;
+    border-radius: 999px;
+  }
+  .tm-results-bar .fit-btn .fit-ico {
+    display: block;
+  }
+}
+
+/* Viewport fallback when a page has not yet become a named container. */
+@media (max-width: 420px) {
+  .tm-modes button.fit-seg {
+    flex: none;
+    width: 34px;
+    height: 34px;
+    min-width: 34px;
+    padding: 0;
+  }
+  .tm-modes button.fit-seg .fit-ico {
+    display: block;
+  }
+  .tm-modes button.fit-seg .fit-txt {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+  }
+}
+
+/* Compact collection views: keep buying options reachable as icons. */
+.cv-surface[data-collection-view="list"] .tm-card-modebar,
+.cv-surface[data-collection-view="small"] .tm-card-modebar,
+.cv-surface[data-collection-view="tiles"] .tm-card-modebar {
+  display: flex !important;
+  margin: 0;
+  flex: none;
+}
+.cv-surface[data-collection-view="list"] .tracker-actions {
+  display: flex !important;
+  margin: 0;
+  flex: none;
+}
+.cv-surface[data-collection-view="list"] .tm-card .tm-modes button.fit-seg,
+.cv-surface[data-collection-view="small"] .tm-card .tm-modes button.fit-seg,
+.cv-surface[data-collection-view="tiles"] .tm-card .tm-modes button.fit-seg,
+.cv-surface[data-collection-view="list"] .tm-card .fit-btn:not(.fit-note),
+.cv-surface[data-collection-view="small"] .tm-card .fit-btn:not(.fit-note),
+.cv-surface[data-collection-view="list"] .tm-row .fit-btn:not(.fit-note),
+.cv-surface[data-collection-view="small"] .tm-row .fit-btn:not(.fit-note),
+.cv-surface[data-collection-view="list"] .tracker-row .fit-btn:not(.fit-note),
+.cv-surface[data-collection-view="small"] .tracker-row .fit-btn:not(.fit-note),
+.cv-surface[data-collection-view="list"] .tool-card .fit-btn:not(.fit-note),
+.cv-surface[data-collection-view="small"] .tool-card .fit-btn:not(.fit-note) {
+  width: 30px;
+  height: 30px;
+  min-width: 30px;
+  min-height: 30px;
+  padding: 0;
+  border-radius: 999px;
+}
+.cv-surface[data-collection-view="list"] .tm-card .tm-modes .fit-ico,
+.cv-surface[data-collection-view="small"] .tm-card .tm-modes .fit-ico,
+.cv-surface[data-collection-view="tiles"] .tm-card .tm-modes .fit-ico,
+.cv-surface[data-collection-view="list"] .tm-card .fit-btn .fit-ico,
+.cv-surface[data-collection-view="small"] .tm-card .fit-btn .fit-ico,
+.cv-surface[data-collection-view="list"] .tracker-row .fit-btn .fit-ico,
+.cv-surface[data-collection-view="small"] .tracker-row .fit-btn .fit-ico,
+.cv-surface[data-collection-view="list"] .tool-card .fit-btn .fit-ico,
+.cv-surface[data-collection-view="small"] .tool-card .fit-btn .fit-ico {
+  display: block;
+}
+.cv-surface[data-collection-view="list"] .tm-card .tm-modes .fit-txt,
+.cv-surface[data-collection-view="small"] .tm-card .tm-modes .fit-txt,
+.cv-surface[data-collection-view="tiles"] .tm-card .tm-modes .fit-txt,
+.cv-surface[data-collection-view="list"] .tm-card .fit-btn .fit-txt,
+.cv-surface[data-collection-view="small"] .tm-card .fit-btn .fit-txt,
+.cv-surface[data-collection-view="list"] .tm-card .tm-hybrid-disclose .fit-txt,
+.cv-surface[data-collection-view="small"] .tm-card .tm-hybrid-disclose .fit-txt,
+.cv-surface[data-collection-view="tiles"] .tm-card .tm-hybrid-disclose .fit-txt,
+.cv-surface[data-collection-view="list"] .tracker-row .fit-btn .fit-txt,
+.cv-surface[data-collection-view="small"] .tracker-row .fit-btn .fit-txt,
+.cv-surface[data-collection-view="list"] .tool-card .fit-btn .fit-txt,
+.cv-surface[data-collection-view="small"] .tool-card .fit-btn .fit-txt {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+}
+.cv-surface[data-collection-view="tiles"] .tm-card-modebar {
+  grid-column: 2;
+  grid-row: 2;
+}
+.cv-surface[data-collection-view="tiles"] .tm-card-price {
+  grid-column: 2;
+  grid-row: 3;
+}
+.cv-surface[data-collection-view="tiles"] .tm-card-actions {
+  grid-column: 3;
+  grid-row: 2 / 4;
+  align-self: center;
+}
+.cv-surface[data-collection-view="tiles"] .tm-hybrid-disclose.fit-btn {
+  width: 30px;
+  height: 30px;
+  min-width: 30px;
+  padding: 0;
+}
+.cv-surface[data-collection-view="tiles"] .tm-hybrid-disclose .fit-ico {
+  display: block;
+}
+
+.cv-table tbody td:last-child {
+  width: 1%;
+  white-space: nowrap;
+  min-width: 11rem;
+}
+@container fit-item (min-width: 720px) {
+  .cv-table th:last-child,
+  .cv-table td:last-child {
+    min-width: 26.5rem;
+    width: 26.5rem;
+  }
+}
+.cv-surface[data-collection-view="details"] .cv-table td:last-child .fit-stack {
+  white-space: nowrap;
+  align-items: flex-end;
+}
+.cv-surface[data-collection-view="list"] .tm-card,
+.cv-surface[data-collection-view="list"] .tm-row {
+  min-width: 0;
+}
+.cv-surface[data-collection-view="list"] .tm-card-head,
+.cv-surface[data-collection-view="list"] .tm-card-title {
+  flex: 1 1 7.5rem !important;
+  min-width: 7.5rem;
+}
+.cv-surface[data-collection-view="small"] .tm-card-title strong,
+.cv-surface[data-collection-view="small"] .tm-card-title {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: unset;
+}
+.cv-surface[data-collection-view="small"] .tm-badge {
+  display: none;
+}
+.cv-table .fit-stack .tm-card-actions,
+.cv-table .fit-stack .tm-card-modebar {
+  justify-content: flex-end;
+}
+
+html[data-pack="bos"] .fit-btn.btn-primary .fit-ico,
+html[data-pack="bos"] .tm-modes button.fit-seg.is-active .fit-ico {
+  color: inherit;
+}
+html[data-pack="bos"] .fit-btn.btn-sm {
+  min-height: 32px;
+}
+@container fit-item (max-width: 359px) {
+  html[data-pack="bos"] .fit-btn.btn,
+  html[data-pack="bos"] .fit-btn.btn-sm {
+    padding: 0;
+    width: 34px;
+    height: 34px;
+    min-width: 34px;
+    min-height: 34px;
+  }
+  .fit-btn svg.fit-ico,
+  .tm-modes svg.fit-ico {
+    width: 16px !important;
+    height: 16px !important;
+  }
+}

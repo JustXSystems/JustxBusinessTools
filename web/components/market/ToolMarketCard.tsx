@@ -1,12 +1,13 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useIsDetailsView } from "@/components/common/CollectionViewContext";
+import { FitButton, FitLink, FitNote } from "@/components/common/FitButton";
 import { PlaneOwnershipIndicator } from "@/components/common/PlaneOwnershipIndicator";
 import { ToolIconMark } from "@/components/common/ToolIconMark";
 import { MarketCartButton } from "@/components/market/MarketCartButton";
 import { OpenToolButton } from "@/components/market/OpenToolButton";
+import { PlanePicker } from "@/components/market/PlanePicker";
 import { getToolDefinition } from "@/config/tools.config";
 import { type ErpDeploymentMode } from "@/lib/erp-deployment";
 import { marketCardBlurb, type MarketCardState } from "@/lib/market-helpers";
@@ -128,59 +129,43 @@ export function ToolMarketCard({
 
   const planeBar =
     showPlanePicker && visibleBuy.length > 0 ? (
-      <div className="tm-card-modebar">
-        <div className="tm-modes" role="radiogroup" aria-label="Choose how to run it">
-          {visibleBuy.map((o) => (
-            <button
-              key={o.id}
-              type="button"
-              role="radio"
-              aria-checked={choice === o.id}
-              className={`${choice === o.id ? "is-active" : ""}${o.advanced ? " is-advanced" : ""}`}
-              title={o.hint}
-              onClick={() => setChoice(o.id)}
-            >
-              {o.label}
-              {o.advanced ? <em> advanced</em> : null}
-            </button>
-          ))}
-        </div>
-        {hybridOpt && !showHybrid && scenario === "none" ? (
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm tm-hybrid-disclose"
-            onClick={() => {
-              setHybridOpen(true);
-              setChoice("buy_both");
-            }}
-          >
-            Need both?
-          </button>
-        ) : null}
-      </div>
+      <PlanePicker
+        options={visibleBuy}
+        value={choice}
+        onChange={(id) => setChoice(id as PlaneOptionId)}
+        showHybridAsk={Boolean(hybridOpt && !showHybrid && scenario === "none")}
+        onAskHybrid={() => {
+          setHybridOpen(true);
+          setChoice("buy_both");
+        }}
+      />
     ) : null;
 
   const actions = (
       <footer className="tm-card-actions">
         {state === "locked" ? (
-          <Link href="/profile" className="btn btn-secondary btn-sm">
-            Add GSTIN to unlock
-          </Link>
+          <FitLink href="/profile" label="Add GSTIN to unlock" className="btn btn-secondary btn-sm" />
         ) : null}
 
         {state === "free_available" ? (
-          <button type="button" className="btn btn-primary btn-sm" disabled={freeBusy || ownerOnly} onClick={onAddFree}>
-            {ownerOnly ? "Owner/Admin only" : freeBusy ? "Adding…" : "Add free"}
-          </button>
+          <FitButton
+            label={ownerOnly ? "Owner/Admin only" : freeBusy ? "Adding…" : "Add free"}
+            className="btn btn-primary btn-sm"
+            disabled={freeBusy || ownerOnly}
+            onClick={onAddFree}
+          />
         ) : null}
 
         {state === "free_added" ? (
           <>
             <OpenToolButton toolId={sku.toolId} className="btn btn-primary btn-sm" />
             {billingAllowed ? (
-              <button type="button" className="btn btn-ghost btn-sm" disabled={freeBusy} onClick={onRemoveFree}>
-                {freeBusy ? "Removing…" : "Remove"}
-              </button>
+              <FitButton
+                label={freeBusy ? "Removing…" : "Remove"}
+                className="btn btn-ghost btn-sm"
+                disabled={freeBusy}
+                onClick={onRemoveFree}
+              />
             ) : null}
           </>
         ) : null}
@@ -188,12 +173,15 @@ export function ToolMarketCard({
         {(state === "paid_available" || (missingPlane && owned)) && !sku.includedFree ? (
           <>
             {canTrial ? (
-              <button type="button" className="btn btn-primary btn-sm" disabled={trialBusy || ownerOnly} onClick={onTrial}>
-                {ownerOnly ? "Owner/Admin only" : trialBusy ? "Starting…" : `Try free for ${sku.trialDays} days`}
-              </button>
+              <FitButton
+                label={ownerOnly ? "Owner/Admin only" : trialBusy ? "Starting…" : `Try free for ${sku.trialDays} days`}
+                className="btn btn-primary btn-sm"
+                disabled={trialBusy || ownerOnly}
+                onClick={onTrial}
+              />
             ) : null}
             {ownerOnly && !inCart ? (
-              <span className="muted">Owner/Admin only</span>
+              <FitNote label="Owner/Admin only" className="muted" />
             ) : (
               <MarketCartButton
                 inCart={inCart}
@@ -215,9 +203,7 @@ export function ToolMarketCard({
           <>
             <OpenToolButton toolId={sku.toolId} className="btn btn-primary btn-sm" />
             {holds.onprem.held ? (
-              <Link href="/install-kit" className="btn btn-secondary btn-sm">
-                Self-host kit
-              </Link>
+              <FitLink href="/install-kit" label="Self-host kit" className="btn btn-secondary btn-sm" />
             ) : null}
           </>
         ) : null}
@@ -225,7 +211,7 @@ export function ToolMarketCard({
         {state === "paid_renewable" ? (
           <>
             {ownerOnly && !inCart ? (
-              <span className="muted">Owner/Admin only</span>
+              <FitNote label="Owner/Admin only" className="muted" />
             ) : (
               <MarketCartButton
                 inCart={inCart}
@@ -260,8 +246,10 @@ export function ToolMarketCard({
         <td>{badge ? <span className={`tm-badge is-${badge.tone}`}>{badge.text}</span> : "—"}</td>
         <td className="is-num">{priceLabel}</td>
         <td>
-          {planeBar}
-          {actions}
+          <div className="fit-stack">
+            {planeBar}
+            {actions}
+          </div>
         </td>
       </tr>
     );

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { CollectionBody } from "@/components/common/CollectionDetailsTable";
 import { useIsDetailsView } from "@/components/common/CollectionViewContext";
 import { CollectionViewSurface, MARKET_VIEW_FIELDS, MYTOOLS_DETAILS_COLUMNS } from "@/components/common/CollectionViewSurface";
+import { FitButton, FitNote } from "@/components/common/FitButton";
 import { PlaneOwnershipIndicator } from "@/components/common/PlaneOwnershipIndicator";
 import { ToolIconMark } from "@/components/common/ToolIconMark";
 import { OpenToolButton } from "@/components/market/OpenToolButton";
@@ -87,56 +88,49 @@ function Row({
       <div className="tm-row-actions">
         {!isErp || saasHeld ? <OpenToolButton toolId={sku.toolId} /> : null}
         {isErp && scenario === "saas_only" && props.billingAllowed && !isTrial ? (
-          <button
-            type="button"
+          <FitButton
+            label={props.unlockBusyId === sku.toolId ? "Unlocking…" : "Unlock On-Premise"}
             className="btn btn-secondary btn-sm"
             disabled={props.unlockBusyId === sku.toolId}
             title="Included with your Cloud SaaS licence — no extra payment"
             onClick={() => props.onUnlockOnPrem(sku)}
-          >
-            {props.unlockBusyId === sku.toolId ? "Unlocking…" : "Unlock On-Premise"}
-          </button>
+          />
         ) : null}
         {isErp && scenario === "saas_only" && props.billingAllowed && isTrial ? (
-          <span className="tm-muted" title="Convert the trial to a paid Cloud SaaS licence first">
-            Unlock On-Premise after converting trial
-          </span>
+          <FitNote
+            label="Unlock On-Premise after converting trial"
+            className="tm-muted"
+          />
         ) : null}
         {isErp && scenario === "onprem_only" ? (
-          <button type="button" className="btn btn-primary btn-sm" onClick={props.onManageOnPrem}>
-            Install kit &amp; licences
-          </button>
+          <FitButton label="Install kit & licences" className="btn btn-primary btn-sm" onClick={props.onManageOnPrem} />
         ) : null}
         {isErp && scenario === "onprem_only" && props.billingAllowed ? (
-          <button
-            type="button"
+          <FitButton
+            label={erpHybridAddSaasCopy().cta}
             className="btn btn-ghost btn-sm"
             title={erpHybridAddSaasCopy().blurb}
             onClick={() => props.onAddCloud(sku)}
-          >
-            {erpHybridAddSaasCopy().cta}
-          </button>
+          />
         ) : null}
         {isErp && sku.erp?.onprem.held && scenario !== "onprem_only" ? (
-          <button type="button" className="btn btn-ghost btn-sm" onClick={props.onManageOnPrem}>
-            Install kit &amp; licences
-          </button>
+          <FitButton label="Install kit & licences" className="btn btn-ghost btn-sm" onClick={props.onManageOnPrem} />
         ) : null}
         {!sku.includedFree && (!isErp || saasHeld) && (isTrial || sku.canConvertOrRenew) ? (
-          <button type="button" className="btn btn-primary btn-sm" onClick={() => props.onRenew(sku)}>
-            {isTrial ? "Convert to paid" : "Renew now"}
-          </button>
+          <FitButton
+            label={isTrial ? "Convert to paid" : "Renew now"}
+            className="btn btn-primary btn-sm"
+            onClick={() => props.onRenew(sku)}
+          />
         ) : null}
         {props.billingAllowed && (!isErp || saasHeld) ? (
-          <button
-            type="button"
+          <FitButton
+            label={busy ? "Working…" : sku.includedFree ? "Remove" : isTrial ? "End trial" : "Cancel"}
             className="btn btn-ghost btn-sm"
             disabled={busy}
             title="Affects this Business Profile only"
             onClick={() => (sku.includedFree ? props.onRemoveFree(sku) : props.onCancel(sku))}
-          >
-            {busy ? "Working…" : sku.includedFree ? "Remove" : isTrial ? "End trial" : "Cancel"}
-          </button>
+          />
         ) : null}
       </div>
   );
@@ -262,9 +256,7 @@ export function MyToolsTab(props: Props) {
         </div>
         <h3>Your organization doesn’t own any tools yet</h3>
         <p>Add a free tool or start a free trial — it takes one click, and it will show up here.</p>
-        <button type="button" className="btn btn-primary" onClick={props.onBrowse}>
-          Browse the Tool Market
-        </button>
+        <FitButton label="Browse the Tool Market" className="btn btn-primary" onClick={props.onBrowse} />
       </div>
     );
   }
@@ -288,9 +280,12 @@ export function MyToolsTab(props: Props) {
           <Link href="/profile">Business Profile → My Tools</Link>.
         </p>
         {props.canCancelAll && props.billingAllowed ? (
-          <button type="button" className="btn btn-ghost btn-sm" disabled={props.cancellingAll} onClick={props.onCancelAll}>
-            Cancel all paid licenses on this profile
-          </button>
+          <FitButton
+            label="Cancel all paid licenses on this profile"
+            className="btn btn-ghost btn-sm"
+            disabled={props.cancellingAll}
+            onClick={props.onCancelAll}
+          />
         ) : null}
       </div>
     </div>

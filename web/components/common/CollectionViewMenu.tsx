@@ -127,11 +127,13 @@ export function CollectionViewMenu({ screen, defaultView = "medium", fields }: P
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={menuId}
+        aria-label={`View: ${COLLECTION_VIEW_LABELS[view]}`}
+        title={`View: ${COLLECTION_VIEW_LABELS[view]}`}
         onClick={() => setOpen((v) => !v)}
       >
         <ViewGlyph view={view} />
-        <span>View</span>
-        <em>{COLLECTION_VIEW_LABELS[view]}</em>
+        <span className="fit-txt">View</span>
+        <em className="fit-txt">{COLLECTION_VIEW_LABELS[view]}</em>
       </button>
       {open ? (
         <div className="cv-menu-panel" role="menu" id={menuId} aria-label="Layout and view">

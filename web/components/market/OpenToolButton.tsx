@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { BosIcon } from "@/components/bos/icons";
 import { usePlatformConfig } from "@/components/config/ConfigProvider";
 import { getToolDefinition } from "@/config/tools.config";
 import { withBasePath } from "@/lib/base-path";
@@ -19,26 +20,35 @@ export function OpenToolButton({
   const { config } = usePlatformConfig();
   const catalogRow = config?.catalog?.find((c) => c.id === toolId);
   const launch = resolveToolLaunch(toolId, catalogRow, getToolDefinition(toolId)?.route ?? `/tools/${toolId}`);
+  const label = typeof children === "string" ? children : "Open";
+  const mark = (
+    <>
+      <BosIcon name="login" className="fit-ico" width={16} height={16} />
+      <span className="fit-txt">{children}</span>
+    </>
+  );
+  const fitClass = `${className} fit-btn`;
 
   if (launch.openInNewWindow) {
     const href = withBasePath(launch.href);
     return (
       <a
         href={href}
-        className={className}
+        className={fitClass}
+        aria-label={label}
         title="Opens as an independent app window"
         onClick={(e) => {
           e.preventDefault();
           if (!openStandaloneAppWindow(launch.href, toolId, href)) window.location.assign(href);
         }}
       >
-        {children}
+        {mark}
       </a>
     );
   }
   return (
-    <Link href={launch.href} className={className}>
-      {children}
+    <Link href={launch.href} className={fitClass} aria-label={label} title={label}>
+      {mark}
     </Link>
   );
 }

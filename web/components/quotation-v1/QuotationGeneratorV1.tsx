@@ -7,6 +7,7 @@ import { api, fetchProfile } from "@/lib/api";
 import { flashAppError, flashAppOk } from "@/lib/app-flash";
 import { publicAssetUrl, withBasePath, absolutePublicAssetUrl } from "@/lib/base-path";
 import { useAuth } from "@/components/auth/AuthProvider";
+import { FitButton } from "@/components/common/FitButton";
 import { SendToBos } from "@/components/bos-app/SendToBos";
 import { useLiveRefresh, invalidateAdminData, invalidateLiveData } from "@/hooks/useLiveRefresh";
 import { useToolTabSync } from "@/hooks/useToolTabSync";
@@ -2404,8 +2405,8 @@ export function QuotationGeneratorV1() {
                             <span className="muted">{row.preparedBy}</span>
                           </div>
                           <div className="qgv1-saved-card-actions">
-                            <button
-                              type="button"
+                            <FitButton
+                              label="Open"
                               className="btn btn-primary btn-sm"
                               onClick={() => {
                                 const full = normalizeQuotation(q);
@@ -2413,19 +2414,15 @@ export function QuotationGeneratorV1() {
                                 setLastSaved(snapshotOf(full));
                                 setRoute("new");
                               }}
-                            >
-                              Open
-                            </button>
-                            <button
-                              type="button"
+                            />
+                            <FitButton
+                              label="PDF"
                               className="btn btn-secondary btn-sm"
                               disabled={busy}
                               onClick={() => void downloadPdf(q)}
-                            >
-                              PDF
-                            </button>
-                            <button
-                              type="button"
+                            />
+                            <FitButton
+                              label="Delete"
                               className="btn btn-destructive btn-sm"
                               onClick={async () => {
                                 if (!confirm(`Delete ${q.quoteNo}?`)) return;
@@ -2433,9 +2430,7 @@ export function QuotationGeneratorV1() {
                                 flash("Deleted.");
                                 await reloadMeta();
                               }}
-                            >
-                              Delete
-                            </button>
+                            />
                           </div>
                         </article>
                       );
@@ -2487,8 +2482,8 @@ export function QuotationGeneratorV1() {
                               <td className="nowrap">{row.preparedBy}</td>
                               <td className="actions">
                                 <div className="qgv1-saved-actions">
-                                  <button
-                                    type="button"
+                                  <FitButton
+                                    label="Open"
                                     className="btn btn-secondary btn-sm"
                                     onClick={() => {
                                       const full = normalizeQuotation(q);
@@ -2496,20 +2491,16 @@ export function QuotationGeneratorV1() {
                                       setLastSaved(snapshotOf(full));
                                       setRoute("new");
                                     }}
-                                  >
-                                    Open
-                                  </button>
-                                  <button
-                                    type="button"
+                                  />
+                                  <FitButton
+                                    label="PDF"
                                     className="btn btn-ghost btn-sm"
                                     disabled={busy}
                                     title="Download PDF"
                                     onClick={() => void downloadPdf(q)}
-                                  >
-                                    PDF
-                                  </button>
-                                  <button
-                                    type="button"
+                                  />
+                                  <FitButton
+                                    label="Delete"
                                     className="btn btn-destructive btn-sm"
                                     onClick={async () => {
                                       if (!confirm(`Delete ${q.quoteNo}?`)) return;
@@ -2517,9 +2508,7 @@ export function QuotationGeneratorV1() {
                                       flash("Deleted.");
                                       await reloadMeta();
                                     }}
-                                  >
-                                    Delete
-                                  </button>
+                                  />
                                 </div>
                               </td>
                             </tr>

@@ -182,6 +182,14 @@ const PATHS = {
       <path d="M3 4h2l2.4 11.2a1.5 1.5 0 001.5 1.2h8.6a1.5 1.5 0 001.5-1.2L21 8H7" />
     </>
   ),
+  cloud: <path d="M7.5 18h9.2a3.8 3.8 0 00.4-7.6 5.6 5.6 0 00-10.8-1.4A3.4 3.4 0 007.5 18z" />,
+  server: (
+    <>
+      <rect x="3.5" y="3.5" width="17" height="7" rx="1.6" />
+      <rect x="3.5" y="13.5" width="17" height="7" rx="1.6" />
+      <path d="M7 7h.01M7 17h.01" />
+    </>
+  ),
 } as const;
 
 export type BosIconName = keyof typeof PATHS;

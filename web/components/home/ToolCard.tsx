@@ -15,6 +15,7 @@ import { describeToolUsage, formatInr, resolveClientSkuPrice } from "@/lib/subsc
 import { DEFAULT_COMMERCE_POLICY } from "@/lib/types/subscription";
 import { openStandaloneAppWindow, resolveToolLaunch } from "@/lib/tool-launch";
 import { useIsDetailsView } from "@/components/common/CollectionViewContext";
+import { FitButton, FitLink } from "@/components/common/FitButton";
 import { ToolIconMark } from "@/components/common/ToolIconMark";
 
 export function ToolCard({ tool }: { tool: ToolDefinition }) {
@@ -125,23 +126,24 @@ export function ToolCard({ tool }: { tool: ToolDefinition }) {
           <div className="tool-card-cta-stack" style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, justifyContent: "flex-end" }}>
             {paidOffer && licensed ? (
               <>
-                <Link href="/subscription" className="tool-card-subscribe-secondary">
-                  Manage
-                </Link>
+                <FitLink href="/subscription" label="Manage" className="tool-card-subscribe-secondary" />
                 {canRenew ? (
-                  <button type="button" className="tool-card-subscribe" onClick={() => openUpgrade(tool.id)}>
-                    {sku?.usage?.isTrial ? "Convert" : "Renew"}
-                  </button>
+                  <FitButton
+                    label={sku?.usage?.isTrial ? "Convert" : "Renew"}
+                    className="tool-card-subscribe"
+                    onClick={() => openUpgrade(tool.id)}
+                  />
                 ) : null}
               </>
             ) : paidOffer && !licensed ? (
-              <button type="button" className="tool-card-subscribe" disabled={!billingAllowed} onClick={() => openUpgrade(tool.id)}>
-                {subscribeLabel ?? "Subscribe"}
-              </button>
+              <FitButton
+                label={subscribeLabel ?? "Subscribe"}
+                className="tool-card-subscribe"
+                disabled={!billingAllowed}
+                onClick={() => openUpgrade(tool.id)}
+              />
             ) : (
-              <Link href={launch.href} className="tool-card-subscribe-secondary">
-                Open
-              </Link>
+              <FitLink href={launch.href} label="Open" className="tool-card-subscribe-secondary" />
             )}
           </div>
         </td>
@@ -203,65 +205,53 @@ export function ToolCard({ tool }: { tool: ToolDefinition }) {
                   : "Licensed"}
             </div>
             <div className="tool-card-cta-stack" style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-              <Link href="/subscription" className="tool-card-subscribe-secondary">
-                Manage
-              </Link>
+              <FitLink href="/subscription" label="Manage" className="tool-card-subscribe-secondary" />
               {canRenew ? (
-                <button
-                  type="button"
+                <FitButton
+                  label={sku?.usage?.isTrial ? "Convert" : "Renew"}
                   className="tool-card-subscribe"
                   onClick={() => openUpgrade(tool.id)}
-                >
-                  {sku?.usage?.isTrial ? "Convert" : "Renew"}
-                </button>
+                />
               ) : null}
               {isErpSaasToolId(tool.id) ? (
-                <Link href="/install-kit" className="tool-card-subscribe-secondary">
-                  On-Prem Kit
-                </Link>
+                <FitLink href="/install-kit" label="On-Prem Kit" className="tool-card-subscribe-secondary" />
               ) : null}
               {billingAllowed ? (
-                <button
-                  type="button"
+                <FitButton
+                  label="Cancel"
                   className="tool-card-subscribe-secondary"
                   disabled={busy}
                   onClick={() => void onCancel()}
-                >
-                  Cancel
-                </button>
+                />
               ) : null}
             </div>
           </div>
         ) : trialEligible ? (
           <div className="tool-card-cta-stack">
-            <button
-              type="button"
+            <FitButton
+              label={`Start ${sku!.trialDays}-day trial`}
               className="tool-card-subscribe"
               disabled={busy || !billingAllowed}
               onClick={() => void onTrial()}
-            >
-              Start {sku!.trialDays}-day trial
-            </button>
-            <button
-              type="button"
+            />
+            <FitButton
+              label={subscribeLabel ?? `Subscribe · ${formatInr(sku!.priceInr)}/mo`}
               className="tool-card-subscribe-secondary"
               disabled={!billingAllowed}
               onClick={() => openUpgrade(tool.id)}
-            >
-              {subscribeLabel ?? `Subscribe · ${formatInr(sku!.priceInr)}/mo`}
-            </button>
+            />
           </div>
         ) : (
-          <button
-            type="button"
+          <FitButton
+            label={
+              billingAllowed
+                ? (subscribeLabel ?? `Subscribe · ${formatInr(sku!.priceInr)}/mo`)
+                : "Owner/Admin to subscribe"
+            }
             className="tool-card-subscribe"
             disabled={!billingAllowed}
             onClick={() => openUpgrade(tool.id)}
-          >
-            {billingAllowed
-              ? (subscribeLabel ?? `Subscribe · ${formatInr(sku!.priceInr)}/mo`)
-              : "Owner/Admin to subscribe"}
-          </button>
+          />
         )
       ) : null}
     </article>

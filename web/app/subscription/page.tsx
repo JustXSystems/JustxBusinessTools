@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/components/auth/AuthProvider";
+import { FitLink } from "@/components/common/FitButton";
 import { useToast } from "@/components/common/ToastProvider";
 import { usePlatformConfig } from "@/components/config/ConfigProvider";
 import { BillingStepper } from "@/components/subscription/BillingStepper";
@@ -992,9 +993,7 @@ export default function SubscriptionPage() {
                   activate automatically after verification.
                 </span>
               </div>
-              <Link href="/subscription/checkout" className="btn btn-primary btn-sm">
-                View checkout
-              </Link>
+              <FitLink href="/subscription/checkout" label="View checkout" className="btn btn-primary btn-sm" />
             </div>
           ) : null}
 

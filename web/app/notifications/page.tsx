@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useMemo, useState } from "react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { CollectionViewSurface } from "@/components/common/CollectionViewSurface";
+import { FitButton, FitLink } from "@/components/common/FitButton";
 import { useCollectionView } from "@/hooks/useCollectionView";
 import { sortCollectionItems } from "@/lib/collection-view";
 import { useLocale } from "@/components/i18n/LocaleProvider";
@@ -354,23 +355,20 @@ export default function NotificationsPage() {
                   </dl>
                   <div className="notif-mcard-actions">
                     {item.href ? (
-                      <Link
+                      <FitLink
                         href={item.href}
+                        label={t("notifications.open")}
                         className="btn btn-primary btn-sm"
                         onClick={() => void onMarkRead(item)}
-                      >
-                        {t("notifications.open")}
-                      </Link>
+                      />
                     ) : null}
                     {!item.read && item.source === "event" ? (
-                      <button
-                        type="button"
+                      <FitButton
+                        label={t("notifications.markRead")}
                         className="btn btn-secondary btn-sm"
                         disabled={busy}
                         onClick={() => void onMarkRead(item)}
-                      >
-                        {t("notifications.markRead")}
-                      </button>
+                      />
                     ) : null}
                   </div>
                 </article>
@@ -448,23 +446,20 @@ export default function NotificationsPage() {
                       <td className="actions">
                         <div className="notif-row-actions">
                           {item.href ? (
-                            <Link
+                            <FitLink
                               href={item.href}
+                              label={t("notifications.open")}
                               className="btn btn-primary btn-sm"
                               onClick={() => void onMarkRead(item)}
-                            >
-                              {t("notifications.open")}
-                            </Link>
+                            />
                           ) : null}
                           {!item.read && item.source === "event" ? (
-                            <button
-                              type="button"
+                            <FitButton
+                              label={t("notifications.markRead")}
                               className="btn btn-secondary btn-sm"
                               disabled={busy}
                               onClick={() => void onMarkRead(item)}
-                            >
-                              {t("notifications.markRead")}
-                            </button>
+                            />
                           ) : null}
                         </div>
                       </td>
