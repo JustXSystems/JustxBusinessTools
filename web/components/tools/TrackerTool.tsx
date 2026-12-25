@@ -10,6 +10,7 @@ import { useToast } from "@/components/common/ToastProvider";
 import { ToolLayout } from "@/components/tools/ToolLayout";
 import { ToolRecordForm } from "@/components/tools/ToolRecordForm";
 import { ToolRecordTable } from "@/components/tools/ToolRecordTable";
+import { CollectionViewSurface, TRACKER_VIEW_FIELDS } from "@/components/common/CollectionViewSurface";
 import { useToolRecords } from "@/hooks/useToolRecords";
 import { useUsageLimit } from "@/hooks/useUsageLimit";
 import { useCanWrite } from "@/hooks/useCanWrite";
@@ -126,20 +127,24 @@ export function TrackerTool({ tool }: Props) {
           <div className="es-icon">⏳</div>
           <div className="es-title">Loading…</div>
         </div>
-      ) : rows.length === 0 ? (
-        <div className="empty-state">
-          <div className="es-icon">{config.icon}</div>
-          <div className="es-title">Nothing here yet</div>
-          <div className="es-sub">Click &quot;{config.addLabel}&quot; to add your first entry.</div>
-        </div>
       ) : (
-        <ToolRecordTable
-          config={config}
-          rows={rows}
-          onEdit={openEdit}
-          onDelete={(id) => setDeleteId(id)}
-          readOnly={!canWrite}
-        />
+        <CollectionViewSurface screen={`tracker:${tool.id}`} defaultView="details" fields={TRACKER_VIEW_FIELDS}>
+          {rows.length === 0 ? (
+            <div className="empty-state">
+              <div className="es-icon">{config.icon}</div>
+              <div className="es-title">Nothing here yet</div>
+              <div className="es-sub">Click &quot;{config.addLabel}&quot; to add your first entry.</div>
+            </div>
+          ) : (
+            <ToolRecordTable
+              config={config}
+              rows={rows}
+              onEdit={openEdit}
+              onDelete={(id) => setDeleteId(id)}
+              readOnly={!canWrite}
+            />
+          )}
+        </CollectionViewSurface>
       )}
 
       <Modal

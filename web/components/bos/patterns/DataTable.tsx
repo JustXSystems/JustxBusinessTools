@@ -1,6 +1,9 @@
 "use client";
 
 import type { KeyboardEvent, ReactNode } from "react";
+import { CollectionViewMenu } from "@/components/common/CollectionViewMenu";
+import { useCollectionView } from "@/hooks/useCollectionView";
+import { fieldVisible, type CollectionViewId } from "@/lib/collection-view";
 import { Checkbox } from "../primitives/Form";
 import { cx } from "../cx";
 
@@ -31,6 +34,11 @@ export type BosDataTableProps<T> = {
   chevron?: boolean;
   caption?: string;
   className?: string;
+  /**
+   * Windows-style layout switcher. Defaults on for list tables and off for compact form tables.
+   * Pass a string to persist the choice under that screen key.
+   */
+  collectionView?: boolean | string;
 };
 
 function readCell<T>(row: T, key: string): ReactNode {
@@ -54,11 +62,19 @@ export function DataTable<T>({
   chevron,
   caption,
   className,
+  collectionView,
 }: BosDataTableProps<T>) {
   const keys = rows.map(rowKey);
   const selectedCount = selection ? keys.filter((k) => selection.selected.has(k)).length : 0;
   const allSelected = selectedCount > 0 && selectedCount === keys.length;
-  const colCount = columns.length + (selection ? 1 : 0) + (chevron ? 1 : 0);
+  const viewEnabled = collectionView === true || typeof collectionView === "string" || (collectionView !== false && !compact);
+  const screenKey =
+    typeof collectionView === "string"
+      ? collectionView
+      : `table:${caption ?? columns.map((c) => c.key).join(".")}`;
+  const { view, custom } = useCollectionView(screenKey, "details");
+  const visibleColumns = columns.filter((c) => fieldVisible(custom, c.key, viewEnabled ? view : "details"));
+  const layout: CollectionViewId = viewEnabled ? view : "details";
 
   const toggleAll = () => {
     if (!selection) return;
@@ -84,8 +100,23 @@ export function DataTable<T>({
     }
   };
 
+  const renderCell = (row: T, c: (typeof columns)[number]) => (c.cell ? c.cell(row) : readCell(row, c.key));
+
   return (
-    <div className={className}>
+    <div
+      className={cx(className, viewEnabled && "cv-surface")}
+      data-collection-view={viewEnabled ? layout : undefined}
+      data-cv-density={viewEnabled ? custom.density : undefined}
+    >
+      {viewEnabled ? (
+        <div className="cv-toolbar">
+          <CollectionViewMenu
+            screen={screenKey}
+            defaultView="details"
+            fields={columns.map((c) => ({ id: c.key, label: typeof c.header === "string" ? c.header : c.key }))}
+          />
+        </div>
+      ) : null}
       {selection && bulkActions && selectedCount > 0 ? (
         <div className="bos-bulk-bar" role="region" aria-label="Bulk actions">
           <span>{selectedCount} selected</span>
@@ -94,6 +125,7 @@ export function DataTable<T>({
           </div>
         </div>
       ) : null}
+      {layout === "details" ? (
       <div className="bos-table-wrap">
         <div className="bos-table-scroll">
           <table className={cx("bos-table", compact && "bos-table-compact")}>
@@ -110,7 +142,7 @@ export function DataTable<T>({
                     />
                   </th>
                 ) : null}
-                {columns.map((c) => (
+                {visibleColumns.map((c) => (
                   <th key={c.key} className={cx(c.align === "right" && "is-num")} style={c.width ? { width: c.width } : undefined} scope="col">
                     {c.header}
                   </th>
@@ -121,7 +153,7 @@ export function DataTable<T>({
             <tbody>
               {rows.length === 0 ? (
                 <tr>
-                  <td colSpan={colCount} className="bos-table-empty">
+                  <td colSpan={visibleColumns.length + (selection ? 1 : 0) + (chevron ? 1 : 0)} className="bos-table-empty">
                     {empty}
                   </td>
                 </tr>
@@ -142,9 +174,9 @@ export function DataTable<T>({
                           <Checkbox checked={selected} onChange={() => toggleOne(key)} aria-label="Select row" />
                         </td>
                       ) : null}
-                      {columns.map((c) => (
+                      {visibleColumns.map((c) => (
                         <td key={c.key} className={cx(c.align === "right" && "is-num", c.mono && "bos-cell-mono")}>
-                          {c.cell ? c.cell(row) : readCell(row, c.key)}
+                          {renderCell(row, c)}
                         </td>
                       ))}
                       {chevron ? (
@@ -160,6 +192,56 @@ export function DataTable<T>({
           </table>
         </div>
       </div>
+      ) : rows.length === 0 ? (
+        <div className="bos-table-empty">{empty}</div>
+      ) : (
+        <div className={`bos-cv-grid is-${layout}`}>
+          {rows.map((row, i) => {
+            const key = keys[i];
+            const selected = selection?.selected.has(key) ?? false;
+            const [primary, ...rest] = visibleColumns;
+            return (
+              <article
+                key={key}
+                className={cx("bos-cv-item", onRowClick && "is-clickable", selected && "is-selected")}
+                onClick={onRowClick ? () => onRowClick(row) : undefined}
+                onKeyDown={
+                  onRowClick
+                    ? (e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          onRowClick(row);
+                        }
+                      }
+                    : undefined
+                }
+                tabIndex={onRowClick ? 0 : undefined}
+              >
+                {selection ? (
+                  <span className="bos-cv-check" onClick={(e) => e.stopPropagation()}>
+                    <Checkbox checked={selected} onChange={() => toggleOne(key)} aria-label="Select row" />
+                  </span>
+                ) : null}
+                <div className="bos-cv-body">
+                  {primary ? <div className="bos-cv-title">{renderCell(row, primary)}</div> : null}
+                  {layout !== "small" && layout !== "list"
+                    ? rest.map((c) => (
+                        <div key={c.key} className="bos-cv-field">
+                          <span>{c.header}</span>
+                          <div>{renderCell(row, c)}</div>
+                        </div>
+                      ))
+                    : rest.slice(0, layout === "list" ? 2 : 1).map((c) => (
+                        <div key={c.key} className="bos-cv-field is-inline">
+                          {renderCell(row, c)}
+                        </div>
+                      ))}
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

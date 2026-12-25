@@ -687,16 +687,56 @@
   display: flex;
   gap: 6px;
   flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
   padding-top: 2px;
 }
 .tm-card-actions .btn {
-  flex: 1 1 7.25rem;
+  flex: 0 1 auto;
   justify-content: center;
   min-width: 0;
-  min-height: 34px;
-  padding: 7px 10px;
+  min-height: 32px;
+  padding: 6px 10px;
   font-size: 12px;
   white-space: nowrap;
+}
+
+/* BOS icon cart control — 34px round primary, never a full-width bar. */
+.tm-cart-btn {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: var(--bos-blue-btn, #4271d6);
+  color: #fff;
+  box-shadow: var(--bos-shadow-sm, 0 1px 2px rgba(16, 24, 40, 0.08));
+  cursor: pointer;
+}
+.tm-cart-btn svg {
+  width: 16px;
+  height: 16px;
+}
+.tm-cart-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--bos-blue-btn, #4271d6) 88%, black 12%);
+}
+.tm-cart-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.tm-cart-btn.is-secondary {
+  background: var(--glass-1, #fff);
+  color: var(--text-hi, #0f172a);
+  border-color: var(--border-hair, rgba(148, 163, 184, 0.35));
+}
+.tm-cart-btn.is-in-cart {
+  background: var(--glass-1, #fff);
+  color: var(--bos-coral-600, #c2410c);
+  border-color: var(--bos-coral, #fb7185);
 }
 
 @media (max-width: 420px) {
@@ -713,6 +753,10 @@
   .tm-card-actions .btn {
     font-size: 11.5px;
     padding: 7px 8px;
+  }
+  .tm-cart-btn {
+    width: 36px;
+    height: 36px;
   }
 }
 

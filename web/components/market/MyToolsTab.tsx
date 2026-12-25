@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { CollectionViewSurface, MARKET_VIEW_FIELDS } from "@/components/common/CollectionViewSurface";
 import { PlaneOwnershipIndicator } from "@/components/common/PlaneOwnershipIndicator";
 import { ToolIconMark } from "@/components/common/ToolIconMark";
 import { OpenToolButton } from "@/components/market/OpenToolButton";
@@ -230,6 +231,7 @@ export function MyToolsTab(props: Props) {
   }
 
   return (
+    <CollectionViewSurface screen="market-mytools" defaultView="details" fields={MARKET_VIEW_FIELDS}>
     <div className="tm-mytools">
       <Section
         title="Needs attention"
@@ -253,5 +255,6 @@ export function MyToolsTab(props: Props) {
         ) : null}
       </div>
     </div>
+    </CollectionViewSurface>
   );
 }

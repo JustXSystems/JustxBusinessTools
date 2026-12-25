@@ -30,6 +30,7 @@ import { isOnPremDeployment } from "@/lib/deployment-mode";
 import { openStandaloneAppWindow, resolveToolLaunch } from "@/lib/tool-launch";
 import { withBasePath } from "@/lib/base-path";
 import { isImageIcon } from "@/lib/tool-icons";
+import { CollectionViewSurface, HOME_VIEW_FIELDS } from "@/components/common/CollectionViewSurface";
 
 const FAMILY_LABEL: Record<ErpProductDef["family"], string> = {
   suite: "Suite",
@@ -222,7 +223,7 @@ export function ErpLaunchpad({
           )}
         </div>
       ) : (
-        <>
+        <CollectionViewSurface screen="home-launchpad" defaultView="medium" fields={HOME_VIEW_FIELDS}>
           {products.length > 0 ? (
             <div className="erp-lp-grid">
               {products.map((product) => {
@@ -303,7 +304,7 @@ export function ErpLaunchpad({
               </div>
             </div>
           ) : null}
-        </>
+        </CollectionViewSurface>
       )}
     </section>
   );

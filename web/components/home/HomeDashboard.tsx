@@ -5,6 +5,7 @@ import Link from "next/link";
 import { fetchProfile, greeting } from "@/lib/api";
 import { SubscriptionStatusStrip } from "@/components/home/SubscriptionStatusStrip";
 import { HomeHeroUserCard } from "@/components/home/HomeHeroUserCard";
+import { CollectionViewSurface, HOME_VIEW_FIELDS } from "@/components/common/CollectionViewSurface";
 import { ToolCard } from "@/components/home/ToolCard";
 import { ErpLaunchpad } from "@/components/erp/ErpLaunchpad";
 import { isErpLaunchpadToolId } from "@/lib/erp-deployment";
@@ -191,6 +192,7 @@ export function HomeDashboard() {
 
       {!isSearching ? <ErpLaunchpad homeToolIds={homeToolIds} /> : null}
 
+      <CollectionViewSurface screen="home-tools" defaultView="medium" fields={HOME_VIEW_FIELDS}>
       {isSearching ? (
         <>
           <div className="category-head">
@@ -237,6 +239,7 @@ export function HomeDashboard() {
           ))}
         </div>
       )}
+      </CollectionViewSurface>
     </div>
   );
 }

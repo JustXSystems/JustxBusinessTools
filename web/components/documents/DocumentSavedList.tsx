@@ -3,6 +3,7 @@
 import type { DocumentConfig } from "@/config/tools.config";
 import type { DocumentListItem } from "@/lib/types/document";
 import { fmtDate, fmtINR } from "@/lib/format";
+import { CollectionViewSurface, TRACKER_VIEW_FIELDS } from "@/components/common/CollectionViewSurface";
 
 type Props = {
   config: DocumentConfig;
@@ -50,6 +51,7 @@ export function DocumentSavedList({
   }
 
   return (
+    <CollectionViewSurface screen={`docs:${config.docLabel}`} defaultView="details" fields={TRACKER_VIEW_FIELDS}>
     <div className="tracker-list">
       {items.map((d) => (
         <div key={d.id} className="tracker-row">
@@ -82,5 +84,6 @@ export function DocumentSavedList({
         </div>
       ))}
     </div>
+    </CollectionViewSurface>
   );
 }

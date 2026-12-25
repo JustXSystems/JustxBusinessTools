@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { CollectionViewSurface, MARKET_VIEW_FIELDS } from "@/components/common/CollectionViewSurface";
+import { MarketCartButton } from "@/components/market/MarketCartButton";
 import { formatInr, resolveClientPackPrice } from "@/lib/subscription-store-helpers";
 import type { BillingCycle, ProductPack, ToolCatalogSku } from "@/lib/types/subscription";
 
@@ -52,6 +54,7 @@ export function PacksTab({
   }
 
   return (
+    <CollectionViewSurface screen="market-packs" defaultView="medium" fields={MARKET_VIEW_FIELDS}>
     <div className="tm-packs">
       {packs.map((pack) => {
         const remaining = packRemainingToolIds(pack, catalog);
@@ -109,24 +112,18 @@ export function PacksTab({
                     Checkout pack
                   </Link>
                 )
-              ) : (
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  disabled={remaining.length === 0 || !billingAllowed}
-                  onClick={() => onAddPack(pack)}
-                >
-                  {remaining.length === 0
-                    ? "You own all of these"
-                    : !billingAllowed
-                      ? "Owner/Admin only"
-                      : "Add pack to cart"}
+              ) : remaining.length === 0 || !billingAllowed ? (
+                <button type="button" className="btn btn-primary btn-sm" disabled>
+                  {remaining.length === 0 ? "You own all of these" : "Owner/Admin only"}
                 </button>
+              ) : (
+                <MarketCartButton inCart={false} label="Add pack to cart" onClick={() => onAddPack(pack)} />
               )}
             </footer>
           </article>
         );
       })}
     </div>
+    </CollectionViewSurface>
   );
 }

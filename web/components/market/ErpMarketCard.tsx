@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { PlaneOwnershipIndicator } from "@/components/common/PlaneOwnershipIndicator";
 import { ToolIconMark } from "@/components/common/ToolIconMark";
+import { MarketCartButton } from "@/components/market/MarketCartButton";
 import { OpenToolButton } from "@/components/market/OpenToolButton";
 import { getToolDefinition } from "@/config/tools.config";
 import {
@@ -347,19 +348,16 @@ export function ErpMarketCard({
                 <Link href="/subscription?tab=billing" className="btn btn-secondary btn-sm">
                   Manage On-Premise
                 </Link>
-                <button
-                  type="button"
-                  className={inCart ? "btn btn-destructive btn-sm" : "btn btn-ghost btn-sm"}
-                  disabled={ownerOnly && !inCart}
-                  title={hybridCopy.blurb}
-                  onClick={addToCart}
-                >
-                  {ownerOnly && !inCart
-                    ? "Owner/Admin only"
-                    : inCart
-                      ? "Remove from cart"
-                      : hybridCopy.cta}
-                </button>
+                {ownerOnly && !inCart ? (
+                  <span className="muted">Owner/Admin only</span>
+                ) : (
+                  <MarketCartButton
+                    inCart={inCart}
+                    tone="secondary"
+                    label={inCart ? "Remove from cart" : hybridCopy.cta}
+                    onClick={addToCart}
+                  />
+                )}
               </>
             ) : null}
 
@@ -370,20 +368,22 @@ export function ErpMarketCard({
                     {ownerOnly ? "Owner/Admin only" : trialBusy ? "Starting…" : `Try free for ${sku.trialDays} days`}
                   </button>
                 ) : null}
-                <button
-                  type="button"
-                  className={inCart ? "btn btn-destructive btn-sm" : canTrial ? "btn btn-secondary btn-sm" : "btn btn-primary btn-sm"}
-                  disabled={ownerOnly && !inCart}
-                  onClick={addToCart}
-                >
-                  {ownerOnly && !inCart
-                    ? "Owner/Admin only"
-                    : inCart
-                      ? "Remove from cart"
-                      : chosen?.label
-                        ? `Add ${chosen.label} to cart`
-                        : "Add to cart"}
-                </button>
+                {ownerOnly && !inCart ? (
+                  <span className="muted">Owner/Admin only</span>
+                ) : (
+                  <MarketCartButton
+                    inCart={inCart}
+                    tone={canTrial ? "secondary" : "primary"}
+                    label={
+                      inCart
+                        ? "Remove from cart"
+                        : chosen?.label
+                          ? `Add ${chosen.label} to cart`
+                          : "Add to cart"
+                    }
+                    onClick={addToCart}
+                  />
+                )}
               </>
             ) : null}
 
@@ -413,14 +413,16 @@ export function ErpMarketCard({
             ) : null}
 
             {sku.canConvertOrRenew && saasHeld ? (
-              <button
-                type="button"
-                className={inCart ? "btn btn-destructive btn-sm" : "btn btn-ghost btn-sm"}
-                disabled={ownerOnly && !inCart}
-                onClick={() => onToggleCart(erpSafeCloudCartMode(sku.erp))}
-              >
-                {inCart ? "Remove from cart" : sku.usage?.isTrial ? "Convert to paid" : "Renew"}
-              </button>
+              ownerOnly && !inCart ? (
+                <span className="muted">Owner/Admin only</span>
+              ) : (
+                <MarketCartButton
+                  inCart={inCart}
+                  tone="secondary"
+                  label={inCart ? "Remove from cart" : sku.usage?.isTrial ? "Convert to paid" : "Renew"}
+                  onClick={() => onToggleCart(erpSafeCloudCartMode(sku.erp))}
+                />
+              )
             ) : null}
           </footer>
         </>

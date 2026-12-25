@@ -175,6 +175,13 @@ const PATHS = {
       <path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z" />
     </>
   ),
+  cart: (
+    <>
+      <circle cx="9" cy="20" r="1.25" />
+      <circle cx="18" cy="20" r="1.25" />
+      <path d="M3 4h2l2.4 11.2a1.5 1.5 0 001.5 1.2h8.6a1.5 1.5 0 001.5-1.2L21 8H7" />
+    </>
+  ),
 } as const;
 
 export type BosIconName = keyof typeof PATHS;

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { CollectionViewSurface, MARKET_VIEW_FIELDS } from "@/components/common/CollectionViewSurface";
 import { ErpMarketCard } from "@/components/market/ErpMarketCard";
 import { ToolMarketCard } from "@/components/market/ToolMarketCard";
 import { isErpSaasToolId, type ErpDeploymentMode } from "@/lib/erp-deployment";
@@ -204,6 +205,7 @@ export function DiscoverTab(p: Props) {
           </div>
         ) : null}
 
+        <CollectionViewSurface screen="market-discover" defaultView="medium" fields={MARKET_VIEW_FIELDS}>
         <div className="tm-results-bar">
           <span>
             {results.length} tool{results.length === 1 ? "" : "s"}
@@ -272,6 +274,11 @@ export function DiscoverTab(p: Props) {
                   {g.category} <em>{g.skus.length}</em>
                 </h3>
               ) : null}
+              <div className="tm-details-head" aria-hidden>
+                <span>Name</span>
+                <span>Price</span>
+                <span>Cart</span>
+              </div>
               <div className="tm-grid">
                 {g.skus.map((sku) =>
                   isErpSaasToolId(sku.toolId) ? (
@@ -315,6 +322,7 @@ export function DiscoverTab(p: Props) {
             </section>
           ))
         )}
+        </CollectionViewSurface>
       </div>
     </div>
   );

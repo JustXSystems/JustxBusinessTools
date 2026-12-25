@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { PlaneOwnershipIndicator } from "@/components/common/PlaneOwnershipIndicator";
 import { ToolIconMark } from "@/components/common/ToolIconMark";
+import { MarketCartButton } from "@/components/market/MarketCartButton";
 import { OpenToolButton } from "@/components/market/OpenToolButton";
 import { getToolDefinition } from "@/config/tools.config";
 import { type ErpDeploymentMode } from "@/lib/erp-deployment";
@@ -259,22 +260,22 @@ export function ToolMarketCard({
                 {ownerOnly ? "Owner/Admin only" : trialBusy ? "Starting…" : `Try free for ${sku.trialDays} days`}
               </button>
             ) : null}
-            <button
-              type="button"
-              className={
-                inCart ? "btn btn-destructive btn-sm" : canTrial ? "btn btn-secondary btn-sm" : "btn btn-primary btn-sm"
-              }
-              disabled={ownerOnly && !inCart}
-              onClick={addToCart}
-            >
-              {ownerOnly && !inCart
-                ? "Owner/Admin only"
-                : inCart
-                  ? "Remove from cart"
-                  : planeUi && chosen
-                    ? planeCartButtonLabel(chosen)
-                    : "Add to cart"}
-            </button>
+            {ownerOnly && !inCart ? (
+              <span className="muted">Owner/Admin only</span>
+            ) : (
+              <MarketCartButton
+                inCart={inCart}
+                tone={canTrial ? "secondary" : "primary"}
+                label={
+                  inCart
+                    ? "Remove from cart"
+                    : planeUi && chosen
+                      ? planeCartButtonLabel(chosen)
+                      : "Add to cart"
+                }
+                onClick={addToCart}
+              />
+            )}
           </>
         ) : null}
 
@@ -291,20 +292,21 @@ export function ToolMarketCard({
 
         {state === "paid_renewable" ? (
           <>
-            <button
-              type="button"
-              className={inCart ? "btn btn-destructive btn-sm" : "btn btn-primary btn-sm"}
-              disabled={ownerOnly && !inCart}
-              onClick={() => onToggleCart(holds.onprem.held ? "saas" : undefined)}
-            >
-              {ownerOnly && !inCart
-                ? "Owner/Admin only"
-                : inCart
-                  ? "Remove from cart"
-                  : sku.usage?.isTrial
-                    ? `Convert · ${formatInr(price.priceInr)}${price.periodSuffix}`
-                    : `Renew · ${formatInr(price.priceInr)}${price.periodSuffix}`}
-            </button>
+            {ownerOnly && !inCart ? (
+              <span className="muted">Owner/Admin only</span>
+            ) : (
+              <MarketCartButton
+                inCart={inCart}
+                label={
+                  inCart
+                    ? "Remove from cart"
+                    : sku.usage?.isTrial
+                      ? `Convert · ${formatInr(price.priceInr)}${price.periodSuffix}`
+                      : `Renew · ${formatInr(price.priceInr)}${price.periodSuffix}`
+                }
+                onClick={() => onToggleCart(holds.onprem.held ? "saas" : undefined)}
+              />
+            )}
             <OpenToolButton toolId={sku.toolId} />
           </>
         ) : null}
