@@ -18,7 +18,11 @@ vi.mock("next/link", () => ({
   ),
 }));
 vi.mock("@/components/auth/AuthProvider", () => ({ useAuth: () => ({ user: { id: 1 } }) }));
-vi.mock("@/components/branding/BrandingProvider", () => ({ usePlatformBranding: () => ({ branding: null }) }));
+vi.mock("@/components/branding/BrandingProvider", () => ({
+  usePlatformBranding: () => ({ branding: null }),
+  DEFAULT_BRANDING: { logoUrl: "/icons/justx-logo.png", appName: "Justxsystems" },
+  DEFAULT_POWERED_BY: { text: "Powered by Justxsystems", locked: true },
+}));
 vi.mock("@/components/common/ToastProvider", () => ({ useToast: () => ({ showToast }) }));
 vi.mock("@/lib/auth-access", () => ({ canManageBilling: () => canManage }));
 vi.mock("@/lib/api", () => ({ api: (...a: unknown[]) => apiMock(...a) }));

@@ -1,33 +1,22 @@
-/* On-Premise pricing — corporate / futuristic surfaces (theme-token only). */
+/* On-Premise pricing — BOS surfaces, badges, and cards. */
 
 .opp-shell {
-  --opp-line: color-mix(in srgb, var(--accent, #5b8def) 28%, var(--border-hair, rgba(255, 255, 255, 0.12)));
+  --opp-line: var(--bos-border-soft, #edeff2);
   display: grid;
   gap: 14px;
+  color: var(--bos-text, #1b1f27);
+  font-family: var(--bos-font-body, "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif);
 }
 
 .opp-hero {
   position: relative;
   overflow: hidden;
-  border: 1px solid var(--opp-line);
-  border-radius: 18px;
+  border: 1px solid var(--bos-border-soft, #edeff2);
+  border-radius: 16px;
   padding: 18px 20px;
-  color: var(--text-hi);
-  background: var(--bg-1, var(--glass-1, var(--bos-surface, #fff)));
+  color: var(--bos-text, #1b1f27);
+  background: var(--bos-surface, #fff);
   box-shadow: var(--bos-shadow-md, 0 3px 10px rgba(16, 24, 40, 0.11));
-}
-
-.opp-hero::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background:
-    linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
-  background-size: 22px 22px;
-  mask-image: linear-gradient(180deg, #000 0%, transparent 88%);
-  pointer-events: none;
-  opacity: 0.55;
 }
 
 .opp-hero-inner {
@@ -43,10 +32,10 @@
 .opp-kicker {
   margin: 0 0 4px;
   font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.12em;
+  font-weight: 650;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
-  color: color-mix(in srgb, var(--accent, #5b8def) 85%, var(--text-mid, #9aa7b8));
+  color: var(--bos-blue-600, #4271d6);
 }
 
 .opp-hero h2,
@@ -54,7 +43,8 @@
   margin: 0;
   font-size: clamp(1.15rem, 2.2vw, 1.45rem);
   letter-spacing: -0.02em;
-  color: var(--text-hi, #f3f6fa);
+  font-weight: 650;
+  color: var(--bos-text, #1b1f27);
 }
 
 .opp-hero p,
@@ -63,7 +53,7 @@
   max-width: 56ch;
   font-size: 13px;
   line-height: 1.5;
-  color: var(--text-mid, #9aa7b8);
+  color: var(--bos-text-muted, #667085);
 }
 
 .opp-kpi-row {
@@ -76,25 +66,23 @@
   min-width: 88px;
   padding: 8px 12px;
   border-radius: 12px;
-  border: 1px solid color-mix(in srgb, var(--accent, #5b8def) 22%, transparent);
-  background: var(--bg-1, var(--glass-1, var(--bos-surface, #fff)));
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
+  border: 1px solid var(--bos-border-soft, #edeff2);
+  background: var(--bos-surface-2, #fafbfc);
 }
 
 .opp-kpi strong {
   display: block;
   font-size: 15px;
   font-variant-numeric: tabular-nums;
-  color: var(--text-hi, #f3f6fa);
+  color: var(--bos-text, #1b1f27);
 }
 
 .opp-kpi span {
   font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
+  font-weight: 650;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--text-low, #7a8796);
+  color: var(--bos-text-faint, #98a2b3);
 }
 
 .opp-grid {
@@ -114,24 +102,18 @@
   gap: 10px;
   padding: 16px 16px 14px;
   border-radius: 16px;
-  border: 1px solid var(--opp-line);
-  background:
-    linear-gradient(160deg, color-mix(in srgb, var(--accent, #5b8def) 10%, transparent) 0%, transparent 42%),
-    color-mix(in srgb, var(--glass-1, rgba(255, 255, 255, 0.04)) 92%, transparent);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.18);
-  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+  border: 1px solid var(--bos-border-soft, #edeff2);
+  background: var(--bos-surface, #fff);
+  box-shadow: var(--bos-shadow-sm, 0 1px 3px rgba(16, 24, 40, 0.08));
 }
 
 .opp-card:hover {
-  transform: translateY(-2px);
-  border-color: color-mix(in srgb, var(--accent, #5b8def) 55%, transparent);
-  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.22), 0 0 0 1px color-mix(in srgb, var(--accent, #5b8def) 18%, transparent);
+  border-color: var(--bos-border, #e5e8ec);
+  box-shadow: var(--bos-shadow-md, 0 3px 10px rgba(16, 24, 40, 0.11));
 }
 
 .opp-card.is-suite {
-  background:
-    linear-gradient(145deg, color-mix(in srgb, var(--accent, #5b8def) 16%, transparent) 0%, transparent 50%),
-    color-mix(in srgb, var(--glass-1, rgba(255, 255, 255, 0.04)) 92%, transparent);
+  background: var(--bos-surface, #fff);
 }
 
 .opp-card-top {
@@ -144,54 +126,53 @@
 .opp-card-mark {
   width: 36px;
   height: 36px;
-  border-radius: 11px;
+  border-radius: 10px;
   display: grid;
   place-items: center;
   font-size: 11px;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: 0.04em;
   color: #fff;
-  background: var(--bos-blue-btn, var(--accent, #4271D6));
-  box-shadow: none;
+  background: var(--bos-blue-btn, #4271d6);
 }
 
 .opp-card h3 {
   margin: 0;
   font-size: 14.5px;
   letter-spacing: -0.01em;
-  color: var(--text-hi, #f3f6fa);
+  color: var(--bos-text, #1b1f27);
 }
 
 .opp-card-blurb {
   margin: 3px 0 0;
   font-size: 12px;
   line-height: 1.4;
-  color: var(--text-low, #7a8796);
+  color: var(--bos-text-muted, #667085);
 }
 
 .opp-pill {
   flex: none;
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  padding: 3px 8px;
+  font-family: var(--bos-font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  padding: 4px 10px;
   border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--accent, #5b8def) 40%, transparent);
-  background: color-mix(in srgb, var(--accent, #5b8def) 14%, transparent);
-  color: color-mix(in srgb, var(--accent, #5b8def) 90%, #fff);
+  border: 1px solid color-mix(in srgb, var(--bos-blue, #5b8def) 30%, transparent);
+  background: var(--bos-blue-100, #eaf0fe);
+  color: var(--bos-blue-600, #4271d6);
 }
 
 .opp-pill.is-save {
-  border-color: color-mix(in srgb, var(--success, #3ecf8e) 45%, transparent);
-  background: color-mix(in srgb, var(--success, #3ecf8e) 14%, transparent);
-  color: var(--success, #3ecf8e);
+  border-color: color-mix(in srgb, var(--bos-emerald, #34b27b) 30%, transparent);
+  background: var(--bos-emerald-100, #e6f7ef);
+  color: var(--bos-emerald-600, #268f62);
 }
 
 .opp-pill.is-quote {
-  border-color: color-mix(in srgb, var(--warning, #e6b35a) 45%, transparent);
-  background: color-mix(in srgb, var(--warning, #e6b35a) 14%, transparent);
-  color: var(--warning, #e6b35a);
+  border-color: color-mix(in srgb, var(--bos-amber, #e5a155) 30%, transparent);
+  background: var(--bos-amber-100, #fdf1e3);
+  color: var(--bos-amber-600, #b97a34);
 }
 
 .opp-price {
@@ -205,20 +186,20 @@
   font-size: 22px;
   letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
-  color: var(--text-hi, #f3f6fa);
+  color: var(--bos-text, #1b1f27);
 }
 
 .opp-price strong small {
   font-size: 12px;
   font-weight: 600;
   margin-left: 2px;
-  color: var(--text-mid, #9aa7b8);
+  color: var(--bos-text-muted, #667085);
 }
 
 .opp-price em {
   font-style: normal;
   font-size: 12.5px;
-  color: var(--text-mid, #9aa7b8);
+  color: var(--bos-text-muted, #667085);
 }
 
 .opp-meta {
@@ -232,9 +213,9 @@
   font-weight: 600;
   padding: 4px 8px;
   border-radius: 999px;
-  border: 1px solid var(--border-hair, rgba(255, 255, 255, 0.1));
-  background: var(--glass-2, rgba(255, 255, 255, 0.04));
-  color: var(--text-mid, #9aa7b8);
+  border: 1px solid var(--bos-border, #e5e8ec);
+  background: var(--bos-surface-2, #fafbfc);
+  color: var(--bos-text-muted, #667085);
 }
 
 .opp-extras {
@@ -242,21 +223,21 @@
   gap: 10px;
   padding: 14px 16px;
   border-radius: 14px;
-  border: 1px dashed color-mix(in srgb, var(--accent, #5b8def) 28%, transparent);
-  background: color-mix(in srgb, var(--glass-2, rgba(255, 255, 255, 0.04)) 80%, transparent);
+  border: 1px solid var(--bos-border-soft, #edeff2);
+  background: var(--bos-surface-2, #fafbfc);
   font-size: 13px;
-  color: var(--text-mid, #9aa7b8);
+  color: var(--bos-text-muted, #667085);
 }
 
 .opp-extras strong {
-  color: var(--text-hi, #f3f6fa);
+  color: var(--bos-text, #1b1f27);
 }
 
 .opp-notes {
   margin: 0;
   font-size: 12px;
   line-height: 1.45;
-  color: var(--text-low, #7a8796);
+  color: var(--bos-text-faint, #98a2b3);
 }
 
 /* Admin editor */
@@ -270,10 +251,9 @@
   gap: 12px;
   padding: 16px;
   border-radius: 16px;
-  border: 1px solid var(--opp-line);
-  background:
-    linear-gradient(160deg, color-mix(in srgb, var(--accent, #5b8def) 8%, transparent), transparent 40%),
-    var(--glass-1, rgba(255, 255, 255, 0.03));
+  border: 1px solid var(--bos-border-soft, #edeff2);
+  background: var(--bos-surface, #fff);
+  box-shadow: var(--bos-shadow-xs, 0 1px 2px rgba(16, 24, 40, 0.05));
 }
 
 .opp-admin-sku-head {
@@ -286,21 +266,21 @@
 .opp-admin-sku-head h3 {
   margin: 0;
   font-size: 15px;
-  color: var(--text-hi, #f3f6fa);
+  color: var(--bos-text, #1b1f27);
 }
 
 .opp-admin-preview {
   margin: 0;
   padding: 10px 12px;
   border-radius: 12px;
-  background: var(--glass-2, rgba(255, 255, 255, 0.04));
-  border: 1px solid var(--border-hair, rgba(255, 255, 255, 0.08));
+  background: var(--bos-surface-2, #fafbfc);
+  border: 1px solid var(--bos-border-soft, #edeff2);
   font-size: 12.5px;
-  color: var(--text-mid, #9aa7b8);
+  color: var(--bos-text-muted, #667085);
 }
 
 .opp-admin-preview strong {
-  color: var(--text-hi, #f3f6fa);
+  color: var(--bos-text, #1b1f27);
   font-variant-numeric: tabular-nums;
 }
 
@@ -316,10 +296,10 @@
   align-items: center;
   gap: 6px;
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 650;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--warning, #e6b35a);
+  color: var(--bos-amber-600, #b97a34);
 }
 
 .opp-dirty::before {
@@ -328,33 +308,30 @@
   height: 7px;
   border-radius: 50%;
   background: currentColor;
-  box-shadow: none;
 }
 
 .opp-quick {
   appearance: none;
-  border: 1px solid var(--border-hair, rgba(255, 255, 255, 0.12));
-  background: var(--glass-2, rgba(255, 255, 255, 0.04));
-  color: var(--text-mid, #9aa7b8);
+  border: 1px solid var(--bos-border, #e5e8ec);
+  background: var(--bos-surface, #fff);
+  color: var(--bos-text-muted, #667085);
   font: inherit;
-  font-size: 11.5px;
-  font-weight: 700;
+  font-size: 12px;
+  font-weight: 600;
   padding: 5px 10px;
   border-radius: 999px;
   cursor: pointer;
 }
 
 .opp-quick:hover {
-  color: var(--text-hi, #f3f6fa);
-  border-color: color-mix(in srgb, var(--accent, #5b8def) 45%, transparent);
+  color: var(--bos-blue-600, #4271d6);
+  border-color: var(--bos-blue, #5b8def);
+  background: var(--bos-blue-100, #eaf0fe);
 }
 
-/* ERP market card polish */
 .tm-erp .tm-card-price.is-quote strong {
-  background: linear-gradient(90deg, var(--warning, #e6b35a), color-mix(in srgb, var(--accent, #5b8def) 70%, #fff));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  background: none;
+  color: var(--bos-amber-600, #b97a34);
 }
 
 .tm-erp .tm-price-break {
@@ -365,13 +342,13 @@
 }
 
 .tm-erp .tm-price-break span {
-  font-size: 10.5px;
-  font-weight: 700;
-  padding: 3px 7px;
+  font-size: 11px;
+  font-weight: 650;
+  padding: 3px 8px;
   border-radius: 999px;
-  border: 1px solid var(--border-hair);
-  background: var(--glass-2);
-  color: var(--text-low);
+  border: 1px solid var(--bos-border, #e5e8ec);
+  background: var(--bos-surface-2, #fafbfc);
+  color: var(--bos-text-muted, #667085);
 }
 
 .tm-erp .tm-suite-deal {
@@ -379,7 +356,7 @@
   font-size: 11px;
   font-weight: 600;
   line-height: 1.35;
-  color: var(--text-low);
+  color: var(--bos-text-muted, #667085);
 }
 
 .tm-erp .tm-modes {
@@ -387,9 +364,7 @@
 }
 
 .tm-erp.is-none {
-  background:
-    linear-gradient(165deg, color-mix(in srgb, var(--accent) 7%, transparent) 0%, transparent 38%),
-    var(--tm-card);
+  background: var(--bos-surface, #fff);
 }
 
 .store-cart-quote-note,
@@ -397,9 +372,9 @@
   margin: 0;
   padding: 12px 14px;
   border-radius: 12px;
-  border: 1px solid color-mix(in srgb, var(--warning, #e6b35a) 40%, transparent);
-  background: color-mix(in srgb, var(--warning, #e6b35a) 10%, transparent);
-  color: var(--text-mid, #9aa7b8);
+  border: 1px solid color-mix(in srgb, var(--bos-amber, #e5a155) 35%, transparent);
+  background: var(--bos-amber-100, #fdf1e3);
+  color: var(--bos-amber-600, #b97a34);
   font-size: 13px;
   line-height: 1.45;
 }
@@ -412,7 +387,7 @@
 .opp-quote-gate h2 {
   margin: 0;
   font-size: 1.25rem;
-  color: var(--text-hi, #f3f6fa);
+  color: var(--bos-text, #1b1f27);
 }
 
 .opp-quote-gate-actions {

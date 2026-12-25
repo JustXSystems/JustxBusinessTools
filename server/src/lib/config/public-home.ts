@@ -379,16 +379,16 @@ export const DEFAULT_PUBLIC_HOME: PublicHomeConfig = {
       "Quotations, invoices, inventory, field ops, and calculators — one modern platform for Indian dealers, distributors, and growing teams.",
   },
   theme: {
-    colorScheme: "dark",
-    bg0: "#0A1628",
-    bg1: "#0F1F3D",
-    accent: "#00D4FF",
-    accentStrong: "#FF6B1A",
-    textHi: "rgba(255,255,255,0.96)",
-    textMid: "#B7C2D6",
-    fontSans: "var(--font-ph-sans), system-ui, sans-serif",
-    fontDisplay: "var(--font-ph-display), system-ui, sans-serif",
-    radius: "14px",
+    colorScheme: "light",
+    bg0: "#F5F6F8",
+    bg1: "#FAFBFC",
+    accent: "#5B8DEF",
+    accentStrong: "#4271D6",
+    textHi: "#1B1F27",
+    textMid: "#667085",
+    fontSans: "var(--font-plex-sans), 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif",
+    fontDisplay: "var(--font-plex-sans), 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif",
+    radius: "16px",
   },
   sections: [
     {
@@ -411,7 +411,7 @@ export const DEFAULT_PUBLIC_HOME: PublicHomeConfig = {
       ],
       style: style({
         backgroundType: "color",
-        backgroundValue: "rgba(10,22,40,0.92)",
+        backgroundValue: "rgba(245,246,248,0.92)",
         textAlign: "left",
         paddingY: "0.85rem",
         paddingX: "1.5rem",
@@ -489,10 +489,9 @@ export const DEFAULT_PUBLIC_HOME: PublicHomeConfig = {
       chips: ["GST-ready", "Multi-branch", "Admin themes", "Subscription catalog"],
       autoplaySec: 7,
       style: style({
-        backgroundType: "gradient",
-        backgroundValue:
-          "radial-gradient(ellipse 70% 55% at 75% 15%, rgba(0,212,255,0.16), transparent 55%), radial-gradient(ellipse 45% 40% at 8% 85%, rgba(255,107,26,0.12), transparent 50%), linear-gradient(180deg, #0A1628 0%, #0F1F3D 100%)",
-        backgroundOverlay: "rgba(10,22,40,0.35)",
+        backgroundType: "color",
+        backgroundValue: "#F5F6F8",
+        backgroundOverlay: "",
         textAlign: "left",
         paddingY: "0",
         paddingX: "1.5rem",
@@ -512,7 +511,7 @@ export const DEFAULT_PUBLIC_HOME: PublicHomeConfig = {
       ],
       style: style({
         backgroundType: "color",
-        backgroundValue: "#0F1F3D",
+        backgroundValue: "#F5F6F8",
         textAlign: "center",
         paddingY: "2.2rem",
         paddingX: "1.5rem",
@@ -578,10 +577,10 @@ export const DEFAULT_PUBLIC_HOME: PublicHomeConfig = {
       ],
       style: style({
         backgroundType: "color",
-        backgroundValue: "#F4F6F9",
-        textColor: "#1E2530",
-        mutedColor: "#5B6472",
-        accentColor: "#FF6B1A",
+        backgroundValue: "#F5F6F8",
+        textColor: "#1B1F27",
+        mutedColor: "#667085",
+        accentColor: "#4271D6",
         textAlign: "center",
         paddingY: "5.5rem",
         paddingX: "1.5rem",
@@ -615,7 +614,7 @@ export const DEFAULT_PUBLIC_HOME: PublicHomeConfig = {
       direction: "left",
       style: style({
         backgroundType: "color",
-        backgroundValue: "#0A1628",
+        backgroundValue: "#F5F6F8",
         textAlign: "center",
         paddingY: "1.75rem",
         paddingX: "0",
@@ -695,7 +694,7 @@ export const DEFAULT_PUBLIC_HOME: PublicHomeConfig = {
       ],
       style: style({
         backgroundType: "color",
-        backgroundValue: "#0A1628",
+        backgroundValue: "#F5F6F8",
         textAlign: "left",
         paddingY: "5rem",
         paddingX: "1.5rem",
@@ -762,10 +761,10 @@ export const DEFAULT_PUBLIC_HOME: PublicHomeConfig = {
       ],
       style: style({
         backgroundType: "color",
-        backgroundValue: "#F0F8FC",
-        textColor: "#1E2530",
-        mutedColor: "#5B6472",
-        accentColor: "#FF6B1A",
+        backgroundValue: "#F5F6F8",
+        textColor: "#1B1F27",
+        mutedColor: "#667085",
+        accentColor: "#4271D6",
         textAlign: "center",
         paddingY: "5rem",
         paddingX: "1.5rem",
@@ -783,8 +782,8 @@ export const DEFAULT_PUBLIC_HOME: PublicHomeConfig = {
         cta({ id: "cta-login", label: "Sign in", href: "/login", variant: "secondary" }),
       ],
       style: style({
-        backgroundType: "gradient",
-        backgroundValue: "linear-gradient(120deg, #0A1628 0%, #122647 55%, #0F1F3D 100%)",
+        backgroundType: "color",
+        backgroundValue: "#FFFFFF",
         textAlign: "center",
         paddingY: "5rem",
         paddingX: "1.5rem",
@@ -822,7 +821,7 @@ export const DEFAULT_PUBLIC_HOME: PublicHomeConfig = {
       socialLinks: [],
       style: style({
         backgroundType: "color",
-        backgroundValue: "#0D1421",
+        backgroundValue: "#FFFFFF",
         textAlign: "left",
         paddingY: "3.5rem",
         paddingX: "1.5rem",
@@ -1146,7 +1145,12 @@ export function parsePublicHome(raw: unknown): PublicHomeConfig {
         DEFAULT_PUBLIC_HOME.seo.description,
     },
     theme: {
-      colorScheme: themeObj.colorScheme === "light" ? "light" : "dark",
+      colorScheme:
+        themeObj.colorScheme === "dark"
+          ? "dark"
+          : themeObj.colorScheme === "light"
+            ? "light"
+            : DEFAULT_PUBLIC_HOME.theme.colorScheme,
       bg0: String(themeObj.bg0 ?? DEFAULT_PUBLIC_HOME.theme.bg0).trim() || DEFAULT_PUBLIC_HOME.theme.bg0,
       bg1: String(themeObj.bg1 ?? DEFAULT_PUBLIC_HOME.theme.bg1).trim() || DEFAULT_PUBLIC_HOME.theme.bg1,
       accent:

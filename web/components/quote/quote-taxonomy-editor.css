@@ -3,18 +3,18 @@
  * IMS / .bos kit      → --bos-blue skin tokens override below
  */
 .qte {
-  --qte-accent: var(--accent, #00dfff);
-  --qte-accent-strong: var(--accent-strong, var(--qte-accent));
-  --qte-accent-rgb: var(--accent-rgb, 0, 223, 255);
+  --qte-accent: var(--accent, var(--bos-blue, #5b8def));
+  --qte-accent-strong: var(--accent-strong, var(--bos-blue-btn, #4271d6));
+  --qte-accent-rgb: var(--accent-rgb, 91, 141, 239);
   --qte-accent-100: rgba(var(--qte-accent-rgb), 0.14);
-  --qte-ink: var(--text-hi, #e8eef8);
-  --qte-muted: var(--text-mid, rgba(235, 238, 250, 0.62));
-  --qte-faint: var(--text-low, rgba(235, 238, 250, 0.38));
-  --qte-line: var(--border-hair-strong, var(--border-hair, rgba(255, 255, 255, 0.14)));
-  --qte-hair: var(--border-hair, rgba(255, 255, 255, 0.09));
-  --qte-surface: var(--panel-elevated, var(--bg-2, #122440));
-  --qte-surface-2: var(--panel, var(--bg-1, #0c1829));
-  --qte-well: var(--glass-2, rgba(255, 255, 255, 0.055));
+  --qte-ink: var(--text-hi, var(--bos-text, #1b1f27));
+  --qte-muted: var(--text-mid, var(--bos-text-muted, #667085));
+  --qte-faint: var(--text-low, var(--bos-text-faint, #98a2b3));
+  --qte-line: var(--border-hair-strong, var(--border-hair, var(--bos-border, #e5e8ec)));
+  --qte-hair: var(--border-hair, var(--bos-hairline, #eceef1));
+  --qte-surface: var(--panel-elevated, var(--bg-2, var(--bos-surface, #fff)));
+  --qte-surface-2: var(--panel, var(--bg-1, var(--bos-surface-2, #fafbfc)));
+  --qte-well: var(--glass-2, var(--bos-surface-2, #fafbfc));
   --qte-ok: var(--success, #3dcb8f);
   --qte-ok-soft: color-mix(in srgb, var(--qte-ok) 18%, var(--qte-surface));
   --qte-warn: var(--warning, #f0b36b);

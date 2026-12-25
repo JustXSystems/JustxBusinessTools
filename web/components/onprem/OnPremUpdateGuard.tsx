@@ -4,6 +4,7 @@ import "./onprem-updates.css";
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { BosRoot } from "@/components/bos";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { api } from "@/lib/api";
 import { apiUrl } from "@/lib/api-base";
@@ -23,9 +24,9 @@ const DISMISS_KEY = "jbt.onprem.update_dismissed_ver";
  * Renders nothing in JBT SaaS mode or for unauthenticated visitors.
  *
  * Lifecycle:
- *  - `available`: Futuristic top HUD bar announcing the new release + "Update & Restart" for admins
- *  - `countdown`: Mandatory Save-Your-Work modal with glowing radial timer (can minimize while saving; auto-reopens at <=20s)
- *  - `updating` / reconnecting: Full-screen mission-control progress overlay that automatically reloads once the new build is healthy
+ *  - `available`: BOS notice bar announcing the new release + "Update & Restart" for admins
+ *  - `countdown`: Mandatory Save-Your-Work modal with a BOS countdown ring (can minimize while saving; auto-reopens at <=20s)
+ *  - `updating` / reconnecting: Full-screen BOS progress overlay that automatically reloads once the new build is healthy
  */
 export function OnPremUpdateGuard() {
   const { user } = useAuth();
@@ -194,6 +195,7 @@ export function OnPremUpdateGuard() {
     const pull = job?.pullProgress;
 
     return (
+      <BosRoot skin="bos">
       <div className="jbt-upd-backdrop" role="dialog" aria-modal="true" aria-labelledby="jbt-upd-live-title">
         <div className="jbt-upd-card">
           <div className="jbt-upd-orb-head">
@@ -225,7 +227,7 @@ export function OnPremUpdateGuard() {
           </div>
 
           {pull && pull.layersTotal > 0 && !reconnecting && !reloading ? (
-            <div style={{ fontSize: 12, color: "#7eefff", marginBottom: 12, fontFamily: "monospace" }}>
+            <div className="jbt-upd-pull">
               Docker pull: {pull.layersDone}/{pull.layersTotal} layers · {formatBytesCompact(pull.bytes)}
             </div>
           ) : null}
@@ -268,6 +270,7 @@ export function OnPremUpdateGuard() {
           ) : null}
         </div>
       </div>
+      </BosRoot>
     );
   }
 
@@ -280,7 +283,7 @@ export function OnPremUpdateGuard() {
     const dashOffset = circ * (1 - ratio);
 
     return (
-      <>
+      <BosRoot skin="bos">
         <div className={`jbt-upd-bar is-countdown${urgent ? " is-urgent" : ""}`} role="alert">
           <div className="jbt-upd-bar-left">
             <span className="jbt-upd-beacon" aria-hidden="true" />
@@ -357,7 +360,7 @@ export function OnPremUpdateGuard() {
               </div>
 
               {actionError ? (
-                <div style={{ color: "#fca5a5", fontSize: 12.5, marginTop: 8 }}>{actionError}</div>
+                <div className="jbt-upd-inline-error">{actionError}</div>
               ) : null}
 
               <div className="jbt-upd-modal-actions">
@@ -396,7 +399,7 @@ export function OnPremUpdateGuard() {
             </div>
           </div>
         ) : null}
-      </>
+      </BosRoot>
     );
   }
 
@@ -408,7 +411,7 @@ export function OnPremUpdateGuard() {
   const latSha = shortSha(status.latest.buildSha);
 
   return (
-    <>
+    <BosRoot skin="bos">
       <div className="jbt-upd-bar" role="status" aria-label="On-premise update available">
         <div className="jbt-upd-bar-left">
           <span className="jbt-upd-beacon" aria-hidden="true" />
@@ -477,33 +480,13 @@ export function OnPremUpdateGuard() {
             </p>
 
             {status.latest.releaseNotes ? (
-              <div
-                style={{
-                  marginTop: 14,
-                  padding: "10px 14px",
-                  borderRadius: 12,
-                  background: "rgba(255,255,255,0.06)",
-                  border: "1px solid rgba(255,255,255,0.1)",
-                  fontSize: 12.5,
-                  color: "#dbeafe",
-                }}
-              >
+              <div className="jbt-upd-inline-note">
                 <strong>What&apos;s new:</strong> {status.latest.releaseNotes}
               </div>
             ) : null}
 
             {!status.updater.reachable ? (
-              <div
-                style={{
-                  marginTop: 14,
-                  padding: "12px 14px",
-                  borderRadius: 12,
-                  background: "rgba(245, 158, 11, 0.16)",
-                  border: "1px solid rgba(251, 191, 36, 0.4)",
-                  fontSize: 12.5,
-                  color: "#fef3c7",
-                }}
-              >
+              <div className="jbt-upd-inline-warn">
                 <strong>Docker updater sidecar not detected.</strong> Enable the <code>updater</code> service in{" "}
                 <code>deploy/onprem/docker-compose.yml</code> (<code>docker compose up -d updater</code>) for 1-click
                 automated updates, or run <code>./upgrade.sh</code> on your server.
@@ -536,7 +519,7 @@ export function OnPremUpdateGuard() {
             )}
 
             {actionError ? (
-              <div style={{ color: "#fca5a5", fontSize: 12.5, marginTop: 12 }}>{actionError}</div>
+              <div className="jbt-upd-inline-error">{actionError}</div>
             ) : null}
 
             <div className="jbt-upd-modal-actions">
@@ -554,6 +537,6 @@ export function OnPremUpdateGuard() {
           </div>
         </div>
       ) : null}
-    </>
+    </BosRoot>
   );
 }

@@ -22,12 +22,12 @@ export function OnPremLicenseBanner() {
   if (!inGrace && !expiringSoon && !user.isOnPremAdmin) return null;
 
   const toneBg = inGrace
-    ? "#fef3c7"
+    ? "var(--bos-amber-100, #fdf1e3)"
     : expiringSoon
-      ? "#fff7ed"
-      : "var(--bos-surface-2, #f8fafc)";
-  const toneBorder = inGrace ? "#f59e0b" : expiringSoon ? "#fb923c" : "var(--bos-border, #e2e8f0)";
-  const toneText = inGrace || expiringSoon ? "#92400e" : "var(--bos-text-muted, #475569)";
+      ? "var(--bos-amber-100, #fdf1e3)"
+      : "var(--bos-surface-2, #fafbfc)";
+  const toneBorder = inGrace || expiringSoon ? "var(--bos-amber, #e5a155)" : "var(--bos-border, #e5e8ec)";
+  const toneText = inGrace || expiringSoon ? "var(--bos-amber-600, #b97a34)" : "var(--bos-text-muted, #667085)";
 
   return (
     <div

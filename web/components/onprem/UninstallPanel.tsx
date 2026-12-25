@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Alert, Button, Card, Field, Input } from "@/components/bos";
+import { Alert, Button, Card, Checkbox, Field, Input } from "@/components/bos";
 import { apiUrl } from "@/lib/api-base";
 
 type Props = {
@@ -87,8 +87,12 @@ export function UninstallPanel({ endpoint, allowKeepData = false }: Props) {
           ) : null}
           {allowKeepData ? (
             <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13 }}>
-              <input type="checkbox" checked={keepData} onChange={(e) => setKeepData(e.target.checked)} />
-              Keep my data (database &amp; files) - only remove the app
+              <Checkbox
+                checked={keepData}
+                onChange={setKeepData}
+                aria-label="Keep my data (database and files) — only remove the app"
+              />
+              Keep my data (database &amp; files) — only remove the app
             </label>
           ) : null}
           <Field label='Type "UNINSTALL" to confirm'>

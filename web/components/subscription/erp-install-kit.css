@@ -1,25 +1,18 @@
-/* On-Premise Installation Kit — theme-token corporate console (light + dark). */
+/* On-Premise Installation Kit — BOS tokens (light + dark via BosRoot). */
 
 .ik-shell {
-  position: relative;
-  overflow: hidden;
   display: flex;
   flex-direction: column;
-  gap: 22px;
-  padding: 20px 22px;
-  border-radius: calc(var(--radius) + 6px);
-  border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--border-hair));
-  color: var(--text-hi);
-  background:
-    radial-gradient(120% 90% at 0% 0%, rgba(var(--accent-rgb), 0.16), transparent 55%),
-    radial-gradient(80% 70% at 100% 0%, rgba(var(--accent-rgb), 0.08), transparent 50%),
-    linear-gradient(160deg, var(--glass-2), transparent 72%),
-    var(--glass-1);
-  box-shadow: var(--shadow-soft);
+  gap: 20px;
+  padding: 4px 0 0;
+  color: var(--bos-text);
+  background: transparent;
+  border: 0;
+  box-shadow: none;
 }
 
 .ik-shell.is-portal {
-  padding: 24px;
+  padding: 0;
 }
 
 .ik-head {
@@ -43,9 +36,8 @@
   place-items: center;
   padding: 6px;
   border-radius: 10px;
-  border: 1px solid rgba(var(--accent-rgb), 0.32);
-  background: rgba(var(--accent-rgb), 0.1);
-  box-shadow: var(--shadow-soft);
+  border: 1px solid var(--bos-border-soft);
+  background: var(--bos-surface-2);
 }
 
 .ik-head-copy {
@@ -56,10 +48,9 @@
 
 .ik-head-copy h2 {
   margin: 0;
-  font-size: 1.15rem;
-  font-weight: 750;
-  letter-spacing: -0.02em;
-  color: var(--text-hi);
+  font-size: 16px;
+  font-weight: 650;
+  color: var(--bos-text);
 }
 
 .ik-head-copy p,
@@ -68,13 +59,13 @@
   max-width: 62ch;
   font-size: 13px;
   line-height: 1.5;
-  color: var(--text-mid);
+  color: var(--bos-text-muted);
 }
 
 .ik-body {
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: 20px;
 }
 
 .ik-step-head {
@@ -92,8 +83,8 @@
   align-items: center;
   gap: 10px;
   font-size: 13.5px;
-  font-weight: 750;
-  color: var(--text-hi);
+  font-weight: 650;
+  color: var(--bos-text);
 }
 
 .ik-step-num {
@@ -103,15 +94,15 @@
   height: 24px;
   border-radius: 999px;
   font-size: 11px;
-  font-weight: 800;
-  color: var(--accent);
-  background: rgba(var(--accent-rgb), 0.14);
-  border: 1px solid rgba(var(--accent-rgb), 0.35);
+  font-weight: 650;
+  color: var(--bos-blue-600);
+  background: var(--bos-blue-100);
+  border: 1px solid color-mix(in srgb, var(--bos-blue) 28%, transparent);
 }
 
 .ik-step-hint {
-  font-size: 11px;
-  color: var(--text-mid);
+  font-size: 12px;
+  color: var(--bos-text-muted);
 }
 
 .ik-grid-3 {
@@ -137,31 +128,28 @@
   padding: 16px;
   text-align: left;
   cursor: pointer;
-  color: var(--text-hi);
-  background: var(--glass-2);
-  border: 1px solid var(--border-hair);
-  border-radius: var(--radius);
-  box-shadow: none;
-  transition: background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, transform 0.12s ease;
+  color: var(--bos-text);
+  background: var(--bos-surface);
+  border: 1px solid var(--bos-border);
+  border-radius: 16px;
+  box-shadow: var(--bos-shadow-xs);
+  font: inherit;
 }
 
 .ik-choice:hover {
-  background: var(--glass-3);
-  border-color: var(--border-hair-strong);
-  box-shadow: var(--shadow-soft);
-  transform: translateY(-1px);
+  border-color: var(--bos-blue);
+  box-shadow: var(--bos-shadow-sm);
 }
 
 .ik-choice:focus-visible {
-  outline: 2px solid rgba(var(--accent-rgb), 0.85);
+  outline: 2px solid var(--bos-blue);
   outline-offset: 2px;
 }
 
 .ik-choice.is-selected {
-  background: rgba(var(--accent-rgb), 0.12);
-  border-color: rgba(var(--accent-rgb), 0.55);
-  box-shadow: 0 0 0 4px rgba(var(--accent-rgb), 0.14);
-  transform: none;
+  background: var(--bos-blue-100);
+  border-color: var(--bos-blue);
+  box-shadow: var(--bos-shadow-focus-blue);
 }
 
 .ik-choice-mark {
@@ -172,18 +160,18 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--border-hair-strong);
+  border-radius: 999px;
+  border: 1px solid var(--bos-border);
   background: transparent;
   color: transparent;
   font-size: 11px;
-  font-weight: 800;
+  font-weight: 700;
 }
 
 .ik-choice-mark.is-on {
   border-color: transparent;
-  background: var(--grad);
-  color: var(--on-accent, var(--bg-0));
+  background: var(--bos-blue-btn);
+  color: #fff;
 }
 
 .ik-choice-body {
@@ -199,46 +187,37 @@
   align-items: center;
   gap: 8px;
   font-size: 14px;
-  font-weight: 700;
-  color: var(--text-hi);
+  font-weight: 650;
+  color: var(--bos-text);
 }
 
 .ik-choice-desc {
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.45;
-  color: var(--text-mid);
+  color: var(--bos-text-muted);
 }
 
 .ik-choice-badge,
-.ik-choice-tag,
-.ik-install-chip,
-.ik-os-mark {
-  border-radius: var(--radius-pill);
+.ik-install-chip {
+  border-radius: 999px;
 }
 
 .ik-choice-badge {
   width: fit-content;
   padding: 2px 8px;
   font-size: 10px;
-  font-weight: 700;
+  font-weight: 650;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--accent);
-  background: var(--grad-soft, rgba(var(--accent-rgb), 0.12));
-  border: 1px solid rgba(var(--accent-rgb), 0.28);
+  color: var(--bos-blue-600);
+  background: var(--bos-surface);
+  border: 1px solid color-mix(in srgb, var(--bos-blue) 30%, transparent);
 }
 
 .ik-choice-tag {
   position: absolute;
   top: 12px;
   right: 12px;
-  padding: 2px 8px;
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--on-accent, var(--bg-0));
-  background: var(--grad);
 }
 
 .ik-os-mark {
@@ -249,26 +228,27 @@
   align-items: center;
   justify-content: center;
   font-size: 16px;
-  color: var(--text-hi);
-  background: rgba(var(--accent-rgb), 0.12);
-  border: 1px solid rgba(var(--accent-rgb), 0.28);
+  color: var(--bos-text);
+  background: var(--bos-blue-100);
+  border: 1px solid var(--bos-border-soft);
+  border-radius: 8px;
 }
 
 .ik-included {
   margin-top: 12px;
   padding: 12px 14px;
   border-radius: 14px;
-  border: 1px solid var(--border-hair, rgba(148, 163, 184, 0.28));
-  background: var(--glass-2, rgba(148, 163, 184, 0.08));
+  border: 1px solid var(--bos-border-soft);
+  background: var(--bos-surface-2);
 }
 
 .ik-included-label {
   display: block;
   font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
+  font-weight: 650;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--text-low, #64748b);
+  color: var(--bos-text-muted);
   margin-bottom: 8px;
 }
 
@@ -286,9 +266,9 @@
   border-radius: 999px;
   font-size: 12px;
   font-weight: 600;
-  color: var(--text-hi, #0f172a);
-  background: var(--bg-2, #fff);
-  border: 1px solid var(--border-hair, rgba(148, 163, 184, 0.28));
+  color: var(--bos-text);
+  background: var(--bos-surface);
+  border: 1px solid var(--bos-border);
 }
 
 .ik-included-chip img {
@@ -306,20 +286,20 @@
   margin-bottom: 12px;
   padding: 10px 12px;
   border-radius: 12px;
-  border: 1px solid rgba(var(--accent-rgb), 0.28);
-  background: rgba(var(--accent-rgb), 0.08);
-  font-size: 12px;
-  color: var(--text-mid);
+  border: 1px solid color-mix(in srgb, var(--bos-blue) 28%, transparent);
+  background: var(--bos-blue-100);
+  font-size: 12.5px;
+  color: var(--bos-text-muted);
 }
 
 .ik-summary strong {
-  color: var(--text-hi);
+  color: var(--bos-text);
 }
 
 .ik-summary-ready {
   margin-left: auto;
-  font-size: 11px;
-  color: var(--accent);
+  font-size: 12px;
+  color: var(--bos-blue-600);
   font-weight: 650;
 }
 
@@ -328,35 +308,10 @@
   align-items: center;
   gap: 6px;
   padding: 4px 10px;
-  font-weight: 700;
-  color: var(--text-hi);
-  background: var(--glass-3);
-  border: 1px solid var(--border-hair);
-}
-
-.ik-callout {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 10px;
-  padding: 12px 14px;
-  border-radius: 12px;
-  font-size: 12.5px;
-  line-height: 1.45;
-}
-
-.ik-callout.is-warn {
-  border: 1px solid color-mix(in srgb, var(--warning, #f59e0b) 40%, transparent);
-  background: color-mix(in srgb, var(--warning, #f59e0b) 12%, transparent);
-  color: var(--text-hi);
-}
-
-.ik-callout.is-danger {
-  border: 1px solid color-mix(in srgb, var(--danger, #ef4444) 40%, transparent);
-  background: color-mix(in srgb, var(--danger, #ef4444) 12%, transparent);
-  color: var(--text-hi);
+  font-weight: 650;
+  color: var(--bos-text);
+  background: var(--bos-surface);
+  border: 1px solid var(--bos-border);
 }
 
 .ik-panel {
@@ -364,31 +319,32 @@
   flex-direction: column;
   gap: 12px;
   padding: 14px;
-  border-radius: 14px;
-  border: 1px solid var(--border-hair);
-  background: var(--glass-2);
+  border-radius: 16px;
+  border: 1px solid var(--bos-border-soft);
+  background: var(--bos-surface);
+  box-shadow: var(--bos-shadow-xs);
 }
 
 .ik-panel-kicker {
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.12em;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--accent);
+  color: var(--bos-blue-600);
 }
 
 .ik-panel-title {
   font-size: 13.5px;
-  font-weight: 750;
-  color: var(--text-hi);
+  font-weight: 650;
+  color: var(--bos-text);
 }
 
 .ik-panel p,
 .ik-panel ol {
   margin: 0;
-  font-size: 12px;
+  font-size: 12.5px;
   line-height: 1.5;
-  color: var(--text-mid);
+  color: var(--bos-text-muted);
 }
 
 .ik-panel ol {
@@ -412,19 +368,19 @@
   word-break: break-all;
   padding: 10px 12px;
   border-radius: 10px;
-  border: 1px solid var(--border-hair);
-  background: color-mix(in srgb, var(--bg-0) 55%, var(--glass-3));
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  border: 1px solid var(--bos-border);
+  background: var(--bos-surface-2);
+  font-family: var(--bos-font-mono);
   font-size: 11.5px;
-  color: var(--success, #10b981);
+  color: var(--bos-text);
 }
 
 .ik-code-empty {
   padding: 12px;
   border-radius: 10px;
-  border: 1px dashed var(--border-hair-strong, var(--border-hair));
-  font-size: 11.5px;
-  color: var(--text-mid);
+  border: 1px dashed var(--bos-border);
+  font-size: 12px;
+  color: var(--bos-text-muted);
 }
 
 .ik-foot {
@@ -434,15 +390,15 @@
   justify-content: space-between;
   gap: 8px;
   margin-top: 12px;
-  font-size: 11px;
-  color: var(--text-mid);
+  font-size: 12px;
+  color: var(--bos-text-muted);
 }
 
 .ik-telemetry {
   padding: 14px;
-  border-radius: 14px;
-  border: 1px solid var(--border-hair);
-  background: var(--glass-2);
+  border-radius: 16px;
+  border: 1px solid var(--bos-border-soft);
+  background: var(--bos-surface);
 }
 
 .ik-telemetry-top {
@@ -455,86 +411,31 @@
 
 .ik-telemetry-label {
   font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text-mid);
-}
-
-.ik-telemetry-status {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 10px;
-  font-weight: 800;
+  font-weight: 650;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  border: 1px solid transparent;
-}
-
-.ik-telemetry-status.is-ok {
-  color: var(--success, #0f7a4c);
-  background: color-mix(in srgb, var(--success, #10b981) 16%, transparent);
-  border-color: color-mix(in srgb, var(--success, #10b981) 35%, transparent);
-}
-
-.ik-telemetry-status.is-bad {
-  color: var(--danger);
-  background: color-mix(in srgb, var(--danger) 14%, transparent);
-  border-color: color-mix(in srgb, var(--danger) 35%, transparent);
-}
-
-.ik-telemetry-status.is-run {
-  color: var(--accent);
-  background: rgba(var(--accent-rgb), 0.14);
-  border-color: rgba(var(--accent-rgb), 0.35);
+  color: var(--bos-text-muted);
 }
 
 .ik-telemetry-title {
   margin: 4px 0 0;
   font-size: 13.5px;
   font-weight: 650;
-  color: var(--text-hi);
+  color: var(--bos-text);
 }
 
 .ik-telemetry-error {
   margin: 4px 0 0;
   font-size: 12px;
-  color: var(--danger);
-}
-
-.ik-progress {
-  margin-top: 12px;
-  height: 8px;
-  width: 100%;
-  overflow: hidden;
-  border-radius: 999px;
-  background: var(--glass-3);
-}
-
-.ik-progress > span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--grad, var(--accent));
-  transition: width 0.45s ease;
-}
-
-.ik-progress.is-ok > span {
-  background: color-mix(in srgb, var(--success, #10b981) 85%, var(--accent));
-}
-
-.ik-progress.is-bad > span {
-  background: var(--danger);
+  color: var(--bos-coral-600);
 }
 
 .ik-loading {
   padding: 20px;
-  border-radius: 14px;
-  border: 1px solid var(--border-hair);
-  background: var(--glass-2);
-  color: var(--text-mid);
+  border-radius: 16px;
+  border: 1px solid var(--bos-border-soft);
+  background: var(--bos-surface);
+  color: var(--bos-text-muted);
   font-size: 13px;
 }
 

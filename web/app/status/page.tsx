@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Badge, BosRoot, Card, Footnote, StatusLight } from "@/components/bos";
 import { apiUrl, withBasePath } from "@/lib/api-base";
 import { PlatformBrandMark } from "@/components/branding/PlatformBrandMark";
 import { useBrandCopy } from "@/lib/use-brand-copy";
@@ -39,35 +40,42 @@ export default function StatusPage() {
   const ok = status?.ok === true && status.db === "ok";
 
   return (
-    <main className="login-page" style={{ padding: "2rem 1rem" }}>
-      <div className="panel login-panel" style={{ maxWidth: 480 }}>
-        <div className="login-brand">
-          <PlatformBrandMark size="md" showText={false} />
-          <div>
-            <h1>System status</h1>
-            <p className="muted">{productName}</p>
+    <BosRoot canvas skin="bos">
+      <main style={{ minHeight: "100vh", display: "grid", placeItems: "center", padding: "32px 20px" }}>
+        <Card style={{ width: "min(480px, 100%)", display: "grid", gap: 14 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <PlatformBrandMark size="md" showText={false} />
+            <div>
+              <h1 style={{ margin: 0, fontSize: 20, fontWeight: 650 }}>System status</h1>
+              <p className="bos-text-muted" style={{ margin: "2px 0 0", fontSize: 13 }}>
+                {productName}
+              </p>
+            </div>
           </div>
-        </div>
-        {error ? <p className="field-error">{error}</p> : null}
-        {!status && !error ? <p className="muted">Checking…</p> : null}
-        {status ? (
-          <>
-            <p style={{ fontSize: "1.25rem", fontWeight: 600, color: ok ? "#0a7a3e" : "#b42318" }}>
-              {ok ? "All systems operational" : "Degraded or unavailable"}
-            </p>
-            <ul className="muted" style={{ listStyle: "none", padding: 0, lineHeight: 1.8 }}>
-              <li>API: {status.components?.api ?? (status.ok ? "ok" : "error")}</li>
-              <li>Database: {status.db ?? "unknown"}</li>
-              {status.checkedAt ? <li>Checked: {new Date(status.checkedAt).toLocaleString()}</li> : null}
-            </ul>
-          </>
-        ) : null}
-        <p className="muted" style={{ marginTop: "1.5rem" }}>
-          <a href={withBasePath("/")}>Back to app</a>
-          {" · "}
-          <a href={withBasePath("/login")}>Sign in</a>
-        </p>
-      </div>
-    </main>
+          {error ? (
+            <Badge tone="coral" auto>
+              {error}
+            </Badge>
+          ) : null}
+          {!status && !error ? <p className="bos-text-muted">Checking…</p> : null}
+          {status ? (
+            <>
+              <StatusLight state={ok ? "on" : "off"}>{ok ? "All systems operational" : "Degraded or unavailable"}</StatusLight>
+              <ul className="bos-text-muted" style={{ listStyle: "none", padding: 0, lineHeight: 1.8, margin: 0, fontSize: 13 }}>
+                <li>API: {status.components?.api ?? (status.ok ? "ok" : "error")}</li>
+                <li>Database: {status.db ?? "unknown"}</li>
+                {status.checkedAt ? <li>Checked: {new Date(status.checkedAt).toLocaleString()}</li> : null}
+              </ul>
+            </>
+          ) : null}
+          <p className="bos-text-muted" style={{ margin: 0, fontSize: 13 }}>
+            <a href={withBasePath("/")}>Back to app</a>
+            {" · "}
+            <a href={withBasePath("/login")}>Sign in</a>
+          </p>
+          <Footnote>Justxsystems · Soft BOS</Footnote>
+        </Card>
+      </main>
+    </BosRoot>
   );
 }

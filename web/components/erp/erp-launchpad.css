@@ -83,28 +83,26 @@
   min-height: 148px;
   padding: 16px;
   border-radius: 16px;
-  background:
-    linear-gradient(145deg, color-mix(in srgb, var(--erp-tone, #2563eb) 8%, transparent), transparent 55%),
-    var(--bos-surface, #fff);
-  border: 1px solid var(--bos-border-soft, rgba(148, 163, 184, 0.28));
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.6) inset, 0 8px 24px rgba(15, 23, 42, 0.04);
+  background: var(--bos-surface, #fff);
+  border: 1px solid var(--bos-border-soft, #edeff2);
+  box-shadow: var(--bos-shadow-sm, 0 1px 3px rgba(16, 24, 40, 0.08));
   transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
 }
 
 .erp-lp-tile:hover {
   transform: translateY(-2px);
-  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.08);
-  border-color: color-mix(in srgb, var(--erp-tone, #2563eb) 40%, transparent);
+  box-shadow: var(--bos-shadow-md, 0 3px 10px rgba(16, 24, 40, 0.11));
+  border-color: color-mix(in srgb, var(--erp-tone, var(--bos-blue, #5b8def)) 40%, transparent);
 }
 
-.erp-lp-tile[data-tone="emerald"] { --erp-tone: #059669; }
-.erp-lp-tile[data-tone="blue"] { --erp-tone: #2563eb; }
-.erp-lp-tile[data-tone="cyan"] { --erp-tone: #0891b2; }
-.erp-lp-tile[data-tone="amber"] { --erp-tone: #d97706; }
-.erp-lp-tile[data-tone="lavender"] { --erp-tone: #7c3aed; }
-.erp-lp-tile[data-tone="rose"] { --erp-tone: #e11d48; }
-.erp-lp-tile[data-tone="slate"] { --erp-tone: #475569; }
-.erp-lp-tile[data-tone="indigo"] { --erp-tone: #4f46e5; }
+.erp-lp-tile[data-tone="emerald"] { --erp-tone: var(--bos-emerald, #34b27b); }
+.erp-lp-tile[data-tone="blue"] { --erp-tone: var(--bos-blue, #5b8def); }
+.erp-lp-tile[data-tone="cyan"] { --erp-tone: var(--bos-pastel-blue-ink, #4c5d6b); }
+.erp-lp-tile[data-tone="amber"] { --erp-tone: var(--bos-amber, #e5a155); }
+.erp-lp-tile[data-tone="lavender"] { --erp-tone: var(--bos-pastel-lavender-ink, #5a5079); }
+.erp-lp-tile[data-tone="rose"] { --erp-tone: var(--bos-pastel-rose-ink, #7a5148); }
+.erp-lp-tile[data-tone="slate"] { --erp-tone: var(--bos-text-muted, #667085); }
+.erp-lp-tile[data-tone="indigo"] { --erp-tone: var(--bos-blue-600, #4271d6); }
 
 .erp-lp-open {
   flex: 1;
@@ -203,8 +201,8 @@
 }
 .plane-own-dot.is-on,
 .plane-own-chip.is-on .plane-own-dot {
-  background: #16a34a;
-  border-color: #16a34a;
+  background: var(--bos-emerald, #34b27b);
+  border-color: var(--bos-emerald, #34b27b);
 }
 .plane-own-chips {
   gap: 4px;
@@ -224,9 +222,9 @@
   line-height: 1.3;
 }
 .plane-own-chip.is-on {
-  color: #15803d;
-  border-color: color-mix(in srgb, #16a34a 45%, transparent);
-  background: color-mix(in srgb, #16a34a 12%, transparent);
+  color: var(--bos-emerald-600, #268f62);
+  border-color: color-mix(in srgb, var(--bos-emerald, #34b27b) 45%, transparent);
+  background: var(--bos-emerald-100, #e6f7ef);
 }
 .erp-lp-family {
   font-size: 10px;
@@ -247,7 +245,7 @@
 }
 
 .erp-lp-pin[aria-pressed="true"] {
-  color: #ca8a04;
+  color: var(--bos-amber-600, #b97a34);
 }
 
 .erp-lp-empty {

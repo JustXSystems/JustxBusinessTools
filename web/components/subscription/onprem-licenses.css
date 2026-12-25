@@ -1,15 +1,15 @@
-/* On-Premise server licenses — theme-token corporate list. */
+/* On-Premise server licenses — BOS cards, pills, and forms. */
 
 .opl-panel {
   display: grid;
   gap: 16px;
   margin-top: 8px;
   padding: 18px 20px;
-  border-radius: calc(var(--radius) + 4px);
-  border: 1px solid var(--border-hair);
-  background: var(--glass-1);
-  color: var(--text-hi);
-  box-shadow: var(--shadow-soft);
+  border-radius: 16px;
+  border: 1px solid var(--bos-border-soft, #edeff2);
+  background: var(--bos-surface, #fff);
+  color: var(--bos-text, #1b1f27);
+  box-shadow: var(--bos-shadow-md, 0 3px 10px rgba(16, 24, 40, 0.11));
 }
 
 .opl-head {
@@ -23,9 +23,9 @@
 .opl-head h2 {
   margin: 0;
   font-size: 1.1rem;
-  font-weight: 750;
+  font-weight: 650;
   letter-spacing: -0.01em;
-  color: var(--text-hi);
+  color: var(--bos-text, #1b1f27);
 }
 
 .opl-head p {
@@ -33,7 +33,7 @@
   max-width: 62ch;
   font-size: 13px;
   line-height: 1.45;
-  color: var(--text-mid);
+  color: var(--bos-text-muted, #667085);
 }
 
 .opl-alert {
@@ -53,9 +53,9 @@
   display: grid;
   gap: 10px;
   padding: 14px;
-  border-radius: 12px;
-  border: 1px solid var(--border-hair);
-  background: var(--glass-2);
+  border-radius: 16px;
+  border: 1px solid var(--bos-border-soft, #edeff2);
+  background: var(--bos-surface-2, #fafbfc);
 }
 
 .opl-card-top {
@@ -78,46 +78,47 @@
   flex-wrap: wrap;
   gap: 14px 16px;
   font-size: 13px;
-  color: var(--text-mid);
+  color: var(--bos-text-muted, #667085);
 }
 
 .opl-meta strong {
-  color: var(--text-hi);
+  color: var(--bos-text, #1b1f27);
 }
 
 .opl-status {
   display: inline-flex;
   align-items: center;
-  padding: 2px 8px;
+  padding: 4px 10px;
   border-radius: 999px;
+  font-family: var(--bos-font-mono, ui-monospace, monospace);
   font-size: 11px;
-  font-weight: 750;
+  font-weight: 650;
   letter-spacing: 0.02em;
   border: 1px solid transparent;
 }
 
 .opl-status.is-ok {
-  color: var(--success, #0f7a4c);
-  background: color-mix(in srgb, var(--success, #10b981) 14%, transparent);
-  border-color: color-mix(in srgb, var(--success, #10b981) 35%, transparent);
+  color: var(--bos-emerald-600, #268f62);
+  background: var(--bos-emerald-100, #e6f7ef);
+  border-color: color-mix(in srgb, var(--bos-emerald, #34b27b) 30%, transparent);
 }
 
 .opl-status.is-warn {
-  color: #92400e;
-  background: color-mix(in srgb, var(--warning, #f59e0b) 16%, transparent);
-  border-color: color-mix(in srgb, var(--warning, #f59e0b) 38%, transparent);
+  color: var(--bos-amber-600, #b97a34);
+  background: var(--bos-amber-100, #fdf1e3);
+  border-color: color-mix(in srgb, var(--bos-amber, #e5a155) 30%, transparent);
 }
 
 .opl-status.is-bad {
-  color: var(--danger);
-  background: color-mix(in srgb, var(--danger) 14%, transparent);
-  border-color: color-mix(in srgb, var(--danger) 35%, transparent);
+  color: var(--bos-coral-600, #d4664f);
+  background: var(--bos-coral-100, #fcebe7);
+  border-color: color-mix(in srgb, var(--bos-coral, #ee8b76) 30%, transparent);
 }
 
 .opl-status.is-off {
-  color: var(--text-mid);
-  background: var(--glass-3);
-  border-color: var(--border-hair);
+  color: var(--bos-text-muted, #667085);
+  background: var(--bos-surface, #fff);
+  border-color: var(--bos-border, #e5e8ec);
 }
 
 .opl-hybrid {
@@ -128,9 +129,9 @@
   font-size: 13px;
   padding: 8px 10px;
   border-radius: 10px;
-  background: var(--glass-3);
-  border: 1px solid var(--border-hair);
-  color: var(--text-hi);
+  background: var(--bos-surface, #fff);
+  border: 1px solid var(--bos-border-soft, #edeff2);
+  color: var(--bos-text, #1b1f27);
 }
 
 .opl-detail {
@@ -139,9 +140,9 @@
   font-size: 13px;
   padding: 10px 12px;
   border-radius: 10px;
-  background: var(--glass-3);
-  border: 1px solid var(--border-hair);
-  color: var(--text-hi);
+  background: var(--bos-surface, #fff);
+  border: 1px solid var(--bos-border-soft, #edeff2);
+  color: var(--bos-text, #1b1f27);
 }
 
 .opl-badges {
@@ -151,7 +152,7 @@
 }
 
 .opl-form {
-  border-top: 1px solid var(--border-hair);
+  border-top: 1px solid var(--bos-hairline, #eceef1);
   padding-top: 12px;
   display: grid;
   gap: 10px;
@@ -168,7 +169,7 @@
   display: grid;
   gap: 4px;
   font-size: 12px;
-  color: var(--text-mid);
+  color: var(--bos-text-muted, #667085);
 }
 
 .opl-field.is-grow {

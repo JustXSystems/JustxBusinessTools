@@ -31,9 +31,9 @@ export function MapPreview({ lat, lng, zoom = 16 }: Props) {
       }).addTo(map);
       const marker = L.circleMarker([lat, lng], {
         radius: 10,
-        color: "#00dfff",
+        color: "#4271D6",
         weight: 3,
-        fillColor: "#1a6fd4",
+        fillColor: "#5B8DEF",
         fillOpacity: 0.85,
       }).addTo(map);
       kit.current = { map, marker };

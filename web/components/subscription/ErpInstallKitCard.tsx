@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { Alert, Badge, BosRoot, Button, ProgressBar } from "@/components/bos";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { usePlatformBranding } from "@/components/branding/BrandingProvider";
 import { useToast } from "@/components/common/ToastProvider";
@@ -34,12 +35,6 @@ const BOS_PRODUCT_ICON = publicAssetUrl("/icons/BOS/png/app-light/bos-app-light-
 
 /** Standard desktop icon size (32 px). Inline style so no page CSS can resize it. */
 const ICON_32 = { width: 32, height: 32, maxWidth: 32, maxHeight: 32, flex: "none" } as const;
-
-/** Theme buttons (pill, accent) — same classes as the rest of JBT. */
-const BTN_PRIMARY = "btn btn-primary";
-const BTN_PRIMARY_SM = "btn btn-primary btn-sm";
-const BTN_SECONDARY_SM = "btn btn-secondary btn-sm";
-const BTN_GHOST_SM = "btn btn-ghost btn-sm";
 
 function ProductLogos({ product, hostOnly }: { product: OnPremProduct; hostOnly?: boolean }) {
   if (hostOnly && product === "ims") {
@@ -167,7 +162,13 @@ function ChoiceCard({
         <span className="ik-choice-desc">{description}</span>
         {badge ? <span className="ik-choice-badge">{badge}</span> : null}
       </span>
-      {selected ? <span className="ik-choice-tag">Selected</span> : null}
+      {selected ? (
+        <span className="ik-choice-tag">
+          <Badge tone="blue" auto>
+            Selected
+          </Badge>
+        </span>
+      ) : null}
     </button>
   );
 }
@@ -350,16 +351,21 @@ export function ErpInstallKitCard({
   const profileLabel = (prod: OnPremProduct) => formatHostProfileLabel(prod, { hostOnly });
 
   if (loading) {
-    return fullPage ? <div className="ik-loading">Loading your installation kit status…</div> : null;
+    return fullPage ? (
+      <BosRoot skin="bos">
+        <div className="ik-loading">Loading your installation kit status…</div>
+      </BosRoot>
+    ) : null;
   }
   if (!eligibility?.eligible && !fullPage && !loadError) return null;
 
   const latestSession = sessions[0] ?? null;
   const canGenerate = canManageBilling(user);
   const telemetryTone =
-    latestSession?.status === "completed" ? "is-ok" : latestSession?.status === "failed" ? "is-bad" : "is-run";
+    latestSession?.status === "completed" ? "emerald" : latestSession?.status === "failed" ? "coral" : "blue";
 
   return (
+    <BosRoot skin="bos">
     <section className={`ik-shell${fullPage ? " is-portal" : ""}`} aria-label="Justxsystems On-Premise Host Installation Kit">
       <div className="ik-body">
         {!fullPage ? (
@@ -376,7 +382,7 @@ export function ErpInstallKitCard({
                 </p>
               </div>
             </div>
-            <Link href="/install-kit" className={BTN_SECONDARY_SM}>
+            <Link href="/install-kit" className="bos-btn bos-btn-secondary bos-btn-sm">
               Open installer portal →
             </Link>
           </header>
@@ -389,23 +395,31 @@ export function ErpInstallKitCard({
         )}
 
         {loadError ? (
-          <div className="ik-callout is-danger">
-            <span>{loadError}</span>
-            <button type="button" className={BTN_SECONDARY_SM} onClick={() => void loadStatus(false)}>
-              Retry →
-            </button>
-          </div>
+          <Alert
+            tone="coral"
+            title="Could not load installation kit"
+            actions={
+              <Button size="sm" onClick={() => void loadStatus(false)}>
+                Retry →
+              </Button>
+            }
+          >
+            {loadError}
+          </Alert>
         ) : !eligibility?.eligible ? (
           <div className="ik-grid-2">
-            <div className="ik-callout is-warn">
-              <span>
-                Unlock the Justx Host Installation Kit with any <strong>On-Premise</strong> licence — IMS, BOS, Suite, or
-                individual On-Prem tools from Tool Market. Prices are set by your Justxsystems administrator.
-              </span>
-              <Link href="/subscription" className={BTN_PRIMARY_SM}>
-                Open Tool Market →
-              </Link>
-            </div>
+            <Alert
+              tone="amber"
+              title="On-Premise licence required"
+              actions={
+                <Link href="/subscription" className="bos-btn bos-btn-primary bos-btn-sm">
+                  Open Tool Market →
+                </Link>
+              }
+            >
+              Unlock the Justx Host Installation Kit with any <strong>On-Premise</strong> licence — IMS, BOS, Suite, or
+              individual On-Prem tools from Tool Market. Prices are set by your Justxsystems administrator.
+            </Alert>
             <OnPremPricingCards compact />
           </div>
         ) : (
@@ -501,22 +515,22 @@ export function ErpInstallKitCard({
               </div>
 
               {!canGenerate ? (
-                <div className="ik-callout is-warn">
+                <Alert tone="amber" title="Owner or Admin required">
                   Only an organization Owner or Admin can generate an installation kit. Ask one of them to open this page.
-                </div>
+                </Alert>
               ) : null}
               {actionError ? (
-                <div role="alert" className="ik-callout is-danger">
+                <Alert tone="coral" title="Kit generation failed">
                   {actionError}
-                </div>
+                </Alert>
               ) : null}
               {staleKit ? (
-                <div className="ik-callout is-warn">
+                <Alert tone="amber" title={kitExpired ? "Previous kit expired" : "Kit is for a different Host profile"}>
                   {kitExpired
                     ? "Your previous kit has expired (24-hour limit)."
                     : `Your previous kit was for ${formatHostProfileLabel(staleKit.product, { hostOnly })}.`}{" "}
                   Use one of the buttons below to create one for {profileLabel(selectedProduct)}.
-                </div>
+                </Alert>
               ) : null}
 
               <div className="ik-grid-2">
@@ -531,11 +545,10 @@ export function ErpInstallKitCard({
                     ))}
                   </ol>
                   <div className="ik-panel-actions">
-                    <button
-                      type="button"
+                    <Button
+                      variant="primary"
                       disabled={Boolean(generating) || !canGenerate}
                       onClick={() => void generateKit("zip")}
-                      className={BTN_PRIMARY}
                       aria-label={
                         generating === "zip"
                           ? "Preparing kit…"
@@ -558,7 +571,7 @@ export function ErpInstallKitCard({
                           </span>
                         </>
                       )}
-                    </button>
+                    </Button>
                   </div>
                 </div>
 
@@ -577,10 +590,9 @@ export function ErpInstallKitCard({
                   )}
                   <div className="ik-panel-actions">
                     {activeKit ? (
-                      <button
-                        type="button"
+                      <Button
+                        variant="primary"
                         onClick={() => void copyCommand()}
-                        className={BTN_PRIMARY}
                         aria-label={copied ? "Copied ✓" : `Copy ${platformLabel} command →`}
                       >
                         {copied ? (
@@ -595,13 +607,12 @@ export function ErpInstallKitCard({
                             </span>
                           </>
                         )}
-                      </button>
+                      </Button>
                     ) : (
-                      <button
-                        type="button"
+                      <Button
+                        variant="primary"
                         disabled={Boolean(generating) || !canGenerate}
                         onClick={() => void generateKit("cmd")}
-                        className={BTN_PRIMARY}
                         aria-label={
                           generating === "cmd" ? "Generating…" : `Generate ${platformLabel} command →`
                         }
@@ -618,7 +629,7 @@ export function ErpInstallKitCard({
                             </span>
                           </>
                         )}
-                      </button>
+                      </Button>
                     )}
                   </div>
                 </div>
@@ -627,14 +638,14 @@ export function ErpInstallKitCard({
               {activeKit && canGenerate ? (
                 <div className="ik-foot">
                   <span>The same kit works for every OS above for 24 hours.</span>
-                  <button
-                    type="button"
+                  <Button
+                    variant="ghost"
+                    size="sm"
                     disabled={Boolean(generating)}
                     onClick={() => void generateKit("cmd", true)}
-                    className={BTN_GHOST_SM}
                   >
                     Generate a fresh kit →
-                  </button>
+                  </Button>
                 </div>
               ) : null}
             </div>
@@ -645,9 +656,9 @@ export function ErpInstallKitCard({
                   <div>
                     <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                       <span className="ik-telemetry-label">Latest install</span>
-                      <span className={`ik-telemetry-status ${telemetryTone}`}>
+                      <Badge tone={telemetryTone} auto>
                         {latestSession.status} · {latestSession.progressPct}%
-                      </span>
+                      </Badge>
                     </div>
                     <p className="ik-telemetry-title">
                       {profileLabel(latestSession.product)} · {formatStageLabel(latestSession.currentStage)}
@@ -662,21 +673,20 @@ export function ErpInstallKitCard({
                       href={latestSession.installedUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className={BTN_PRIMARY_SM}
+                      className="bos-btn bos-btn-primary bos-btn-sm"
                     >
                       Open installed Host →
                     </a>
                   ) : null}
                 </div>
 
-                <div className={`ik-progress ${telemetryTone}`}>
-                  <span style={{ width: `${Math.max(4, latestSession.progressPct)}%` }} />
-                </div>
+                <ProgressBar value={Math.max(4, latestSession.progressPct)} tone={telemetryTone} />
               </div>
             ) : null}
           </>
         )}
       </div>
     </section>
+    </BosRoot>
   );
 }

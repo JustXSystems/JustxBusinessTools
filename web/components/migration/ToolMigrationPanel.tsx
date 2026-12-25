@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Alert, Button, Field, Input } from "@/components/bos";
+import { Alert, Button, Field, Input, Select } from "@/components/bos";
 import { useToast } from "@/components/common/ToastProvider";
 import {
   TOOL_MIGRATION_MIN_PASSPHRASE,
@@ -184,7 +184,7 @@ export function ToolMigrationPanel({ surface, initialToolId }: Props) {
       <div className="toolmig-grid">
         <Field label="Tool">
           {({ id }) => (
-            <select
+            <Select
               id={id}
               className="toolmig-select"
               value={toolId}
@@ -196,7 +196,7 @@ export function ToolMigrationPanel({ surface, initialToolId }: Props) {
                   {t.name} ({t.toolId})
                 </option>
               ))}
-            </select>
+            </Select>
           )}
         </Field>
         <Field label={`Passphrase (min ${TOOL_MIGRATION_MIN_PASSPHRASE})`}>

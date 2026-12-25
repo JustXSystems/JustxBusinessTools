@@ -308,94 +308,78 @@ export function OnPremUpdatesAdminTab({
 
   return (
     <div style={{ display: "grid", gap: 16 }}>
-      {/* Futuristic Command Deck Header */}
-      <div className="jbt-upd-deck">
-        <div style={{ display: "grid", gap: 6 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-            <span className="jbt-upd-kicker">
-              {status.phase === "countdown"
-                ? `Countdown Active · ${formatCountdown(status.countdownRemainingSec)}`
-                : status.updateAvailable
-                  ? "New Release Ready"
-                  : "Up to Date"}
-            </span>
-            <span
-              className="jbt-upd-schedule-pill"
-              style={{
-                borderColor: status.updater.reachable ? "rgba(52,211,153,0.45)" : "rgba(251,191,36,0.45)",
-                color: status.updater.reachable ? "#a7f3d0" : "#fde68a",
-              }}
-            >
-              {status.updater.reachable
-                ? `Docker Agent Online · v${status.updater.dockerVersion || "Docker"}`
-                : "Docker Agent Offline"}
-            </span>
+      <Card style={{ display: "grid", gap: 14 }}>
+        <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+          <div style={{ display: "grid", gap: 6 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+              <Badge tone={status.phase === "countdown" ? "amber" : status.updateAvailable ? "blue" : "emerald"} auto>
+                {status.phase === "countdown"
+                  ? `Countdown Active · ${formatCountdown(status.countdownRemainingSec)}`
+                  : status.updateAvailable
+                    ? "New Release Ready"
+                    : "Up to Date"}
+              </Badge>
+              <Badge tone={status.updater.reachable ? "emerald" : "amber"} auto>
+                {status.updater.reachable
+                  ? `Docker Agent Online · v${status.updater.dockerVersion || "Docker"}`
+                  : "Docker Agent Offline"}
+              </Badge>
+            </div>
+            <h2 style={{ margin: "4px 0 0", fontSize: 20, fontWeight: 650 }}>
+              {status.updateAvailable && status.latest
+                ? `v${status.current.version} → v${status.latest.version}${latSha ? ` (${latSha})` : ""}`
+                : `Running v${status.current.version}${curSha ? ` (${curSha})` : ""}`}
+            </h2>
+            <p className="bos-text-muted" style={{ margin: 0, fontSize: 13 }}>
+              {status.latest?.releaseNotes
+                ? status.latest.releaseNotes
+                : "Connected to Justxsystems JBT Online release authority for automatic Docker image updates."}
+            </p>
           </div>
-          <h2 style={{ margin: "4px 0 0", fontSize: 20, fontWeight: 750 }}>
-            {status.updateAvailable && status.latest
-              ? `v${status.current.version} → v${status.latest.version}${latSha ? ` (${latSha})` : ""}`
-              : `Running v${status.current.version}${curSha ? ` (${curSha})` : ""}`}
-          </h2>
-          <p style={{ margin: 0, fontSize: 13, color: "rgba(226,236,255,0.78)" }}>
-            {status.latest?.releaseNotes
-              ? status.latest.releaseNotes
-              : "Connected to Justxsystems JBT Online release authority for automatic Docker image updates."}
-          </p>
-        </div>
 
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
-          <button
-            type="button"
-            className="jbt-upd-btn"
-            disabled={busy !== null}
-            onClick={() => void checkNow()}
-            title="Check JBT Online and GHCR Docker Registry for newer releases (works even if Docker Agent is offline)"
-          >
-            {busy === "check" ? "Checking…" : "Check for Updates Now"}
-          </button>
-          <button
-            type="button"
-            className="jbt-upd-btn"
-            disabled={busy !== null}
-            onClick={() => void restartOrReconnectAgent()}
-            title="Restart the isolated Docker updater sidecar (if reachable) and re-verify Docker connection"
-          >
-            {busy === "agent"
-              ? "Reconnecting…"
-              : status.updater.reachable
-                ? "Restart Agent"
-                : "Reconnect / Restart Agent"}
-          </button>
-          {status.phase === "countdown" ? (
-            <button
-              type="button"
-              className="jbt-upd-btn jbt-upd-btn-warn"
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
+            <Button
               disabled={busy !== null}
-              onClick={() => void cancelCountdown()}
+              onClick={() => void checkNow()}
+              title="Check JBT Online and GHCR Docker Registry for newer releases (works even if Docker Agent is offline)"
             >
-              Cancel Countdown
-            </button>
-          ) : null}
-          <button
-            type="button"
-            className="jbt-upd-btn jbt-upd-btn-primary"
-            disabled={busy !== null || !status.updater.reachable}
-            onClick={() => void triggerUpdate("countdown")}
-            title="Warn active users to save their work, then backup, pull latest image, and restart"
-          >
-            {busy === "countdown" ? "Starting…" : `Notify & Update (${countdownMinutes}m)`}
-          </button>
-          <button
-            type="button"
-            className="jbt-upd-btn jbt-upd-btn-danger"
-            disabled={busy !== null || !status.updater.reachable}
-            onClick={() => void triggerUpdate("immediate")}
-            title="Immediately backup MySQL, pull latest Docker images, and restart API & Web"
-          >
-            {busy === "immediate" ? "Updating…" : "Force Update Now"}
-          </button>
+              {busy === "check" ? "Checking…" : "Check for Updates Now"}
+            </Button>
+            <Button
+              disabled={busy !== null}
+              onClick={() => void restartOrReconnectAgent()}
+              title="Restart the isolated Docker updater sidecar (if reachable) and re-verify Docker connection"
+            >
+              {busy === "agent"
+                ? "Reconnecting…"
+                : status.updater.reachable
+                  ? "Restart Agent"
+                  : "Reconnect / Restart Agent"}
+            </Button>
+            {status.phase === "countdown" ? (
+              <Button disabled={busy !== null} onClick={() => void cancelCountdown()}>
+                Cancel Countdown
+              </Button>
+            ) : null}
+            <Button
+              variant="primary"
+              disabled={busy !== null || !status.updater.reachable}
+              onClick={() => void triggerUpdate("countdown")}
+              title="Warn active users to save their work, then backup, pull latest image, and restart"
+            >
+              {busy === "countdown" ? "Starting…" : `Notify & Update (${countdownMinutes}m)`}
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={busy !== null || !status.updater.reachable}
+              onClick={() => void triggerUpdate("immediate")}
+              title="Immediately backup MySQL, pull latest Docker images, and restart API & Web"
+            >
+              {busy === "immediate" ? "Updating…" : "Force Update Now"}
+            </Button>
+          </div>
         </div>
-      </div>
+      </Card>
 
       {!status.updater.reachable ? (
         <Alert
@@ -420,7 +404,7 @@ export function OnPremUpdatesAdminTab({
               started on your host
               {status.updater.error ? ` (Current probe: ${status.updater.error})` : ""}.
             </div>
-            <div style={{ fontFamily: "monospace", fontSize: 12, padding: "8px 10px", borderRadius: 8, background: "rgba(15,23,42,0.08)" }}>
+            <div style={{ fontFamily: "var(--bos-font-mono, ui-monospace, monospace)", fontSize: 12, padding: "8px 10px", borderRadius: 8, background: "var(--bos-surface-2)", border: "1px solid var(--bos-border-soft)" }}>
               docker compose pull &amp;&amp; docker compose up -d
             </div>
           </div>

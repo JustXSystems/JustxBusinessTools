@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { themeCssVars } from "@/lib/public-home/style";
-import type { PublicHomeConfig, PublicHomeSection } from "@/lib/public-home/types";
+import type { PublicHomeConfig, PublicHomeSection, PublicHomeTheme } from "@/lib/public-home/types";
 import {
   PhCtaSection,
   PhFeaturesSection,
@@ -16,6 +16,20 @@ import {
   PhStatsSection,
   PhToolsShowcaseSection,
 } from "./sections";
+
+/** Soft BOS is the sole shipping skin — public home always paints with these tokens. */
+const BOS_PUBLIC_HOME_THEME: PublicHomeTheme = {
+  colorScheme: "light",
+  bg0: "#F5F6F8",
+  bg1: "#FAFBFC",
+  accent: "#5B8DEF",
+  accentStrong: "#4271D6",
+  textHi: "#1B1F27",
+  textMid: "#667085",
+  fontSans: "var(--font-plex-sans), 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif",
+  fontDisplay: "var(--font-plex-sans), 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif",
+  radius: "16px",
+};
 
 function SectionView({ section }: { section: PublicHomeSection }) {
   if (!section.enabled) return null;
@@ -90,7 +104,7 @@ export function PublicHomePage() {
           minHeight: "100vh",
           display: "grid",
           placeItems: "center",
-          color: "rgba(255,255,255,0.55)",
+          color: "var(--bos-text-muted, #667085)",
         }}
         aria-busy="true"
       >
@@ -100,7 +114,7 @@ export function PublicHomePage() {
   }
 
   return (
-    <div className="ph-root" style={themeCssVars(config.theme)} data-scheme={config.theme.colorScheme}>
+    <div className="ph-root" style={themeCssVars(BOS_PUBLIC_HOME_THEME)} data-scheme="light">
       {config.sections.map((section) => (
         <SectionView key={section.id} section={section} />
       ))}

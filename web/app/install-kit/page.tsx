@@ -2,6 +2,19 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import {
+  Badge,
+  BosRoot,
+  Button,
+  Card,
+  DataTable,
+  EmptyState,
+  Footnote,
+  Hero,
+  Section,
+  StatusLight,
+  type BosColumn,
+} from "@/components/bos";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { usePlatformBranding } from "@/components/branding/BrandingProvider";
 import { ErpInstallKitCard, type InstallKitProductRequest } from "@/components/subscription/ErpInstallKitCard";
@@ -47,10 +60,10 @@ const STEPS = [
   },
 ];
 
-function statusClass(status: string): string {
-  if (status === "completed") return "ik-status ik-status-ok";
-  if (status === "failed" || status === "revoked") return "ik-status ik-status-fail";
-  return "ik-status ik-status-run";
+function statusTone(status: string): "emerald" | "coral" | "blue" {
+  if (status === "completed") return "emerald";
+  if (status === "failed" || status === "revoked") return "coral";
+  return "blue";
 }
 
 function packageIconSrc(pkg: InstallerEntitledPackage): string {
@@ -109,249 +122,216 @@ export default function InstallKitPortalPage() {
   }, [eligibility]);
 
   const deployable: OnPremProduct[] = eligibility?.availableProducts ?? [];
-  const manageLabel = eligibility?.eligible
-    ? "Manage On-Prem licences"
-    : "Browse Tool Market";
+  const manageLabel = eligibility?.eligible ? "Manage On-Prem licences" : "Browse Tool Market";
 
   const scrollToConsole = (product?: OnPremProduct) => {
     if (product) setRequestedProduct({ product, nonce: Date.now() });
     document.getElementById("ik-deploy-console")?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
-  return (
-    <div className="ik-portal">
-      <div className="ik-inner">
-        <div className="ik-topbar">
-          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            <Link href="/subscription" className="ik-back">
-              ← Tool Market
-            </Link>
-            <span className="ik-brand-chip">
-              <span className="ik-logo-zoom">
-                <img src={justxLogo} alt="Justxsystems" />
-              </span>
-              Justxsystems
-            </span>
-          </div>
-          <div className="ik-live-pill">
-            <i aria-hidden />
-            Control plane live
-          </div>
-        </div>
+  const sessionColumns: BosColumn<InstallerSession>[] = [
+    {
+      key: "product",
+      header: "Host profile",
+      cell: (s) => (
+        <span className="ik-edition-cell">
+          {!hostOnly ? <ProfileGlyph product={s.product} /> : null}
+          {formatHostProfileLabel(s.product, { hostOnly })}
+        </span>
+      ),
+    },
+    {
+      key: "host",
+      header: "Host / OS",
+      cell: (s) => (
+        <>
+          {s.targetHostname || "Awaiting launch"}
+          {s.targetOs ? ` · ${s.targetOs}/${s.targetArch ?? ""}` : ""}
+        </>
+      ),
+    },
+    { key: "stage", header: "Stage", cell: (s) => formatStageLabel(s.currentStage) },
+    {
+      key: "progress",
+      header: "Progress",
+      cell: (s) => (
+        <Badge tone={statusTone(s.status)} auto>
+          {s.status} · {s.progressPct}%
+        </Badge>
+      ),
+    },
+    { key: "createdAt", header: "Created", mono: true, cell: (s) => new Date(s.createdAt).toLocaleString() },
+    {
+      key: "open",
+      header: "Open",
+      align: "right",
+      cell: (s) =>
+        s.installedUrl ? (
+          <a href={s.installedUrl} target="_blank" rel="noopener noreferrer" className="bos-btn bos-btn-primary bos-btn-sm">
+            Open Host →
+          </a>
+        ) : (
+          "—"
+        ),
+    },
+  ];
 
-        <section className="ik-hero" aria-label="On-Premise Host installation hero">
-          <div className="ik-hero-scan" aria-hidden />
-          <div>
-            <h1 className="ik-brand">
-              <span>Justxsystems</span>
-              On-Premise Host
-            </h1>
-            <p className="ik-headline">One slim kit. Every licensed tool on your server.</p>
-            <p className="ik-support">
-              Deploy the Justx Host appliance with your On-Premise licences — suites, modules, and leaf tools —
-              via a signed launcher, verified downloads, and zero-touch activation.
-            </p>
-            <div className="ik-cta-row">
-              {!loading && !user ? (
-                <Link href="/login" className="ik-cta ik-cta-primary">
-                  Sign in to deploy →
-                </Link>
-              ) : (
-                <button type="button" className="ik-cta ik-cta-primary" onClick={() => scrollToConsole()}>
-                  Open deploy console →
-                </button>
-              )}
-              <Link href="/subscription" className="ik-cta ik-cta-ghost">
-                {manageLabel}
+  return (
+    <BosRoot canvas skin="bos">
+      <div className="ik-portal">
+        <div className="ik-inner">
+          <div className="ik-topbar">
+            <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+              <Link href="/subscription" className="bos-btn bos-btn-ghost bos-btn-sm ik-back">
+                ← Tool Market
               </Link>
-            </div>
-            {inventory.length > 0 ? (
-              <div className="ik-product-strip" aria-label="Licensed On-Premise products">
-                <span className="ik-product-strip-label">
-                  {inventory.length} licensed product{inventory.length === 1 ? "" : "s"} for On-Prem
-                  {eligibility?.validUntil
-                    ? ` · valid until ${new Date(eligibility.validUntil).toLocaleDateString()}`
-                    : ""}
+              <span className="ik-brand-chip">
+                <span className="ik-logo-zoom">
+                  <img src={justxLogo} alt="Justxsystems" />
                 </span>
-                {deployable.map((prod) => (
-                  <button
-                    key={prod}
-                    type="button"
-                    className="ik-cta ik-cta-ghost ik-cta-sm"
-                    onClick={() => scrollToConsole(prod)}
-                  >
-                    {!hostOnly ? <ProfileGlyph product={prod} /> : null}
-                    Deploy {formatHostProfileLabel(prod, { hostOnly })} →
-                  </button>
+                Justxsystems
+              </span>
+            </div>
+            <StatusLight state="on">Control plane live</StatusLight>
+          </div>
+
+          <Card className="ik-hero-card">
+            <div>
+              <Hero
+                eyebrow="On-Premise Host"
+                title="One slim kit. Every licensed tool on your server."
+                lede="Deploy the Justx Host appliance with your On-Premise licences — suites, modules, and leaf tools — via a signed launcher, verified downloads, and zero-touch activation."
+              />
+              <div className="ik-cta-row">
+                {!loading && !user ? (
+                  <Link href="/login" className="bos-btn bos-btn-primary">
+                    Sign in to deploy →
+                  </Link>
+                ) : (
+                  <Button variant="primary" onClick={() => scrollToConsole()}>
+                    Open deploy console →
+                  </Button>
+                )}
+                <Link href="/subscription" className="bos-btn bos-btn-secondary">
+                  {manageLabel}
+                </Link>
+              </div>
+              {inventory.length > 0 ? (
+                <div className="ik-product-strip" aria-label="Licensed On-Premise products">
+                  <span className="ik-product-strip-label">
+                    {inventory.length} licensed product{inventory.length === 1 ? "" : "s"} for On-Prem
+                    {eligibility?.validUntil
+                      ? ` · valid until ${new Date(eligibility.validUntil).toLocaleDateString()}`
+                      : ""}
+                  </span>
+                  {deployable.map((prod) => (
+                    <Button key={prod} size="sm" onClick={() => scrollToConsole(prod)}>
+                      {!hostOnly ? <ProfileGlyph product={prod} /> : null}
+                      Deploy {formatHostProfileLabel(prod, { hostOnly })} →
+                    </Button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+
+            <div className="ik-visual">
+              <div className="ik-core" title="Justxsystems On-Premise Host">
+                <span className="ik-logo-zoom">
+                  <img src={justxLogo} alt="Justxsystems" />
+                </span>
+                <small>On-Prem</small>
+              </div>
+            </div>
+          </Card>
+
+          {user && inventory.length > 0 ? (
+            <Section num="01" title="Licensed for On-Premise" description="Suites, modules, and tools entitled on this organization — all run on the Host you deploy below.">
+              <div className="ik-inventory">
+                {inventory.map((pkg) => (
+                  <article key={pkg.toolId} className="ik-inv-card">
+                    <span className="ik-inv-icon" aria-hidden>
+                      <img src={packageIconSrc(pkg)} alt="" />
+                    </span>
+                    <div className="ik-inv-body">
+                      <strong>{pkg.name}</strong>
+                      <span className="ik-inv-meta">{pkg.category}</span>
+                    </div>
+                    <Badge tone="emerald" auto>
+                      On-Prem
+                    </Badge>
+                  </article>
                 ))}
               </div>
-            ) : null}
-          </div>
+            </Section>
+          ) : null}
 
-          <div className="ik-visual">
-            <div className="ik-ring ik-ring-a" aria-hidden />
-            <div className="ik-ring ik-ring-b" aria-hidden />
-            <span className="ik-node ik-node-1" aria-hidden />
-            <span className="ik-node ik-node-2" aria-hidden />
-            <span className="ik-node ik-node-3" aria-hidden />
-            <div className="ik-core" title="Justxsystems On-Premise Host">
-              <span className="ik-logo-zoom">
-                <img src={justxLogo} alt="Justxsystems" />
-              </span>
-              <small>On-Prem</small>
-            </div>
-          </div>
-        </section>
-
-        {user && inventory.length > 0 ? (
-          <section className="ik-section" aria-label="Licensed On-Premise inventory">
-            <div className="ik-section-head">
-              <div>
-                <h2>Licensed for On-Premise</h2>
-                <p>Suites, modules, and tools entitled on this organization — all run on the Host you deploy below.</p>
-              </div>
-            </div>
-            <div className="ik-inventory">
-              {inventory.map((pkg) => (
-                <article key={pkg.toolId} className="ik-inv-card">
-                  <span className="ik-inv-icon" aria-hidden>
-                    <img src={packageIconSrc(pkg)} alt="" />
-                  </span>
-                  <div className="ik-inv-body">
-                    <strong>{pkg.name}</strong>
-                    <span className="ik-inv-meta">{pkg.category}</span>
-                  </div>
-                  <span className="ik-inv-held" title="On-Premise licence held">
-                    <i aria-hidden />
-                    On-Prem
-                  </span>
+          <Section num="02" title="Autonomous install sequence" description="From slim kit to live Host — four deterministic stages.">
+            <div className="ik-flow">
+              {STEPS.map((st) => (
+                <article key={st.num} className="ik-flow-step">
+                  <div className="ik-flow-num">STAGE {st.num}</div>
+                  <h3>{st.title}</h3>
+                  <p>{st.desc}</p>
                 </article>
               ))}
             </div>
-          </section>
-        ) : null}
+          </Section>
 
-        <section className="ik-section" aria-label="Installation sequence">
-          <div className="ik-section-head">
-            <div>
-              <h2>Autonomous install sequence</h2>
-              <p>From slim kit to live Host — four deterministic stages.</p>
-            </div>
-          </div>
-          <div className="ik-flow">
-            {STEPS.map((st) => (
-              <article key={st.num} className="ik-flow-step">
-                <div className="ik-flow-num">STAGE {st.num}</div>
-                <h3>{st.title}</h3>
-                <p>{st.desc}</p>
-              </article>
-            ))}
-          </div>
-        </section>
-
-        {!loading && !user ? (
-          <div className="ik-auth">
-            <h2 className="ik-brand" style={{ fontSize: "1.6rem" }}>
-              <span>Access required</span>
-              Sign in to generate your kit
-            </h2>
-            <p>
-              Use an organization Owner or Admin session to download a personalized Slim Online Installation Kit for
-              Windows, Linux, or macOS — covering every On-Premise licence on your plan.
-            </p>
-            <Link href="/login" className="ik-cta ik-cta-primary">
-              Sign in to JBT →
-            </Link>
-          </div>
-        ) : (
-          <>
-            <section id="ik-deploy-console" className="ik-console" aria-label="Deploy console">
-              <div className="ik-console-bar">
-                <h2>Deploy console</h2>
-                <span>Ed25519 · SHA-256 · Docker</span>
+          {!loading && !user ? (
+            <Card className="ik-auth">
+              <Hero
+                eyebrow="Access required"
+                title="Sign in to generate your kit"
+                lede="Use an organization Owner or Admin session to download a personalized Slim Online Installation Kit for Windows, Linux, or macOS — covering every On-Premise licence on your plan."
+              />
+              <div className="ik-cta-row" style={{ justifyContent: "center" }}>
+                <Link href="/login" className="bos-btn bos-btn-primary">
+                  Sign in to JBT →
+                </Link>
               </div>
-              <div className="ik-console-body">
+            </Card>
+          ) : (
+            <>
+              <Card id="ik-deploy-console">
+                <div style={{ display: "flex", justifyContent: "space-between", gap: 10, marginBottom: 14, flexWrap: "wrap" }}>
+                  <h2 className="bos-text-h2" style={{ margin: 0, fontSize: 16 }}>
+                    Deploy console
+                  </h2>
+                  <Badge tone="neutral" auto>
+                    Ed25519 · SHA-256 · Docker
+                  </Badge>
+                </div>
                 <ErpInstallKitCard fullPage requestedProduct={requestedProduct} />
-              </div>
-            </section>
+              </Card>
 
-            <section className="ik-console" aria-label="Installation telemetry">
-              <div className="ik-console-bar">
-                <h2>Live installation telemetry</h2>
-                <span>{sessions.length} run(s)</span>
-              </div>
-              <div className="ik-console-body">
+              <Card>
+                <div style={{ display: "flex", justifyContent: "space-between", gap: 10, marginBottom: 14, flexWrap: "wrap" }}>
+                  <h2 style={{ margin: 0, fontSize: 16, fontWeight: 650 }}>Live installation telemetry</h2>
+                  <Badge tone="blue" auto>
+                    {sessions.length} run(s)
+                  </Badge>
+                </div>
                 {sessions.length === 0 ? (
-                  <div className="ik-empty">
-                    No installation runs yet. Generate a slim kit above and launch it on your server — progress will
-                    stream here in real time.
-                  </div>
+                  <EmptyState title="No installation runs yet">
+                    Generate a slim kit above and launch it on your server — progress will stream here in real time.
+                  </EmptyState>
                 ) : (
-                  <div className="ik-table-wrap">
-                    <table className="ik-table">
-                      <thead>
-                        <tr>
-                          <th>Host profile</th>
-                          <th>Host / OS</th>
-                          <th>Stage</th>
-                          <th>Progress</th>
-                          <th>Created</th>
-                          <th style={{ textAlign: "right" }}>Open</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {sessions.map((s) => (
-                          <tr key={s.id}>
-                            <td className="ik-strong">
-                              <span className="ik-edition-cell">
-                                {!hostOnly ? <ProfileGlyph product={s.product} /> : null}
-                                {formatHostProfileLabel(s.product, { hostOnly })}
-                              </span>
-                            </td>
-                            <td>
-                              {s.targetHostname || "Awaiting launch"}
-                              {s.targetOs ? ` · ${s.targetOs}/${s.targetArch ?? ""}` : ""}
-                            </td>
-                            <td>{formatStageLabel(s.currentStage)}</td>
-                            <td>
-                              <span className={statusClass(s.status)}>
-                                {s.status} · {s.progressPct}%
-                              </span>
-                            </td>
-                            <td>{new Date(s.createdAt).toLocaleString()}</td>
-                            <td style={{ textAlign: "right" }}>
-                              {s.installedUrl ? (
-                                <a
-                                  href={s.installedUrl}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="btn btn-primary btn-sm"
-                                >
-                                  Open Host →
-                                </a>
-                              ) : (
-                                "—"
-                              )}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                  <DataTable columns={sessionColumns} rows={sessions} rowKey={(s) => String(s.id)} />
                 )}
-              </div>
-            </section>
-          </>
-        )}
+              </Card>
+            </>
+          )}
 
-        {!eligibility?.eligible ? (
-          <OnPremPricingCards
-            className="ik-section"
-            heading="On-Premise list prices"
-            subheading="License suites or individual On-Prem tools in Tool Market. Support and services are optional extras."
-          />
-        ) : null}
+          {!eligibility?.eligible ? (
+            <OnPremPricingCards
+              heading="On-Premise list prices"
+              subheading="License suites or individual On-Prem tools in Tool Market. Support and services are optional extras."
+            />
+          ) : null}
+
+          <Footnote>Justxsystems On-Premise Host · Signed slim installer · Soft BOS</Footnote>
+        </div>
       </div>
-    </div>
+    </BosRoot>
   );
 }

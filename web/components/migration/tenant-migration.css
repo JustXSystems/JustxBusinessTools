@@ -5,15 +5,11 @@
   display: grid;
   gap: 18px;
   padding: 22px;
-  border: 1px solid var(--border-hair);
-  border-radius: calc(var(--radius) + 4px);
-  background:
-    radial-gradient(120% 80% at 0% 0%, rgba(var(--accent-rgb), 0.14), transparent 55%),
-    radial-gradient(90% 70% at 100% 0%, rgba(var(--accent-rgb), 0.08), transparent 50%),
-    linear-gradient(160deg, var(--glass-2), transparent 70%),
-    var(--bg-1, var(--glass-1, transparent));
-  box-shadow: var(--shadow-soft);
-  color: var(--text-hi);
+  border: 1px solid var(--bos-border-soft, var(--border-hair));
+  border-radius: 16px;
+  background: var(--bos-surface, var(--bg-1, #fff));
+  box-shadow: var(--bos-shadow-md, var(--shadow-soft));
+  color: var(--bos-text, var(--text-hi));
   animation: tmig-in 0.45s var(--tmig-ease) both;
 }
 
@@ -41,11 +37,10 @@
   gap: 2px;
   padding: 10px 12px;
   border-radius: var(--radius);
-  border: 1px solid rgba(var(--accent-rgb), 0.35);
-  background: color-mix(in srgb, var(--glass-1) 88%, rgba(var(--accent-rgb), 0.16));
-  box-shadow: var(--shadow-soft);
-  backdrop-filter: blur(8px);
-  color: var(--text-hi);
+  border: 1px solid color-mix(in srgb, var(--bos-blue, #5b8def) 28%, transparent);
+  background: var(--bos-blue-100, #eaf0fe);
+  box-shadow: var(--bos-shadow-sm);
+  color: var(--bos-text, var(--text-hi));
 }
 .tmig-sticky-help strong {
   font-size: 12.5px;
@@ -157,7 +152,7 @@
   padding: 10px 12px;
   border-radius: var(--radius);
   border: 1px solid var(--border-hair);
-  background: color-mix(in srgb, var(--glass-2) 80%, transparent);
+  background: var(--bos-surface-2, var(--glass-2));
   transition: border-color 0.2s var(--tmig-ease), background 0.2s var(--tmig-ease), transform 0.2s var(--tmig-ease);
 }
 
@@ -196,7 +191,7 @@
   padding: 16px;
   border-radius: var(--radius);
   border: 1px solid var(--border-hair);
-  background: color-mix(in srgb, var(--bg-0, #0b0d12) 18%, var(--glass-2));
+  background: var(--bos-surface-2, var(--glass-2));
   animation: tmig-panel 0.35s var(--tmig-ease) both;
 }
 
@@ -226,7 +221,7 @@
   text-align: left;
   cursor: pointer;
   color: inherit;
-  background: var(--glass-2);
+  background: var(--bos-surface-2, var(--glass-2));
   border: 1px solid var(--border-hair);
   border-radius: var(--radius);
   transition: border-color 0.16s ease, background 0.16s ease, transform 0.12s ease, box-shadow 0.16s ease;
@@ -267,7 +262,7 @@
   padding: 12px;
   border-radius: var(--radius);
   border: 1px solid var(--border-hair);
-  background: var(--glass-2);
+  background: var(--bos-surface-2, var(--glass-2));
 }
 
 .tmig-kpi-label {
@@ -375,7 +370,7 @@
 .tmig-table th {
   position: sticky;
   top: 0;
-  background: var(--glass-3, var(--glass-2));
+  background: var(--bos-surface, var(--glass-3, var(--glass-2)));
   font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 0.04em;

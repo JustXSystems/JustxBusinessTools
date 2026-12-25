@@ -1,16 +1,16 @@
 /* Public marketing home — scoped under .ph-root */
 
 .ph-root {
-  --ph-bg0: #0a1628;
-  --ph-bg1: #0f1f3d;
-  --ph-accent: #00d4ff;
-  --ph-accent-strong: #ff6b1a;
-  --ph-text: rgba(255, 255, 255, 0.96);
-  --ph-muted: #b7c2d6;
-  --ph-font-sans: var(--font-ph-sans), system-ui, sans-serif;
-  --ph-font-display: var(--font-ph-display), system-ui, sans-serif;
+  --ph-bg0: var(--bos-bg, #f5f6f8);
+  --ph-bg1: var(--bos-surface-2, #fafbfc);
+  --ph-accent: var(--bos-blue, #5b8def);
+  --ph-accent-strong: var(--bos-blue-btn, #4271d6);
+  --ph-text: var(--bos-text, #1b1f27);
+  --ph-muted: var(--bos-text-muted, #667085);
+  --ph-font-sans: var(--font-plex-sans), "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --ph-font-display: var(--font-plex-sans), "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
   --ph-font-mono: var(--font-plex-mono), ui-monospace, monospace;
-  --ph-radius: 14px;
+  --ph-radius: 16px;
   --ph-section-text: var(--ph-text);
   --ph-section-muted: var(--ph-muted);
   --ph-section-accent: var(--ph-accent);
@@ -1414,4 +1414,245 @@
   .ph-hero-bg.is-on {
     opacity: 1;
   }
+}
+
+/* Soft BOS skin for the public marketing home */
+html[data-pack="bos"] .ph-root section,
+html[data-pack="bos"] .ph-root .ph-header {
+  background: var(--bos-bg, #f5f6f8) !important;
+  background-image: none !important;
+  color: var(--bos-text, #1b1f27) !important;
+}
+
+html[data-pack="bos"] .ph-root {
+  --ph-bg0: var(--bos-bg, #f5f6f8);
+  --ph-bg1: var(--bos-surface-2, #fafbfc);
+  --ph-accent: var(--bos-blue, #5b8def);
+  --ph-accent-strong: var(--bos-blue-btn, #4271d6);
+  --ph-text: var(--bos-text, #1b1f27);
+  --ph-muted: var(--bos-text-muted, #667085);
+  --ph-font-sans: var(--font-plex-sans), "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --ph-font-display: var(--font-plex-sans), "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --ph-radius: 16px;
+  background: var(--ph-bg0);
+  color: var(--ph-text);
+}
+
+html[data-pack="bos"] .ph-header {
+  background: var(--bos-topbar-bg, rgba(245, 246, 248, 0.82)) !important;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--bos-hairline, #eceef1);
+  box-shadow: none;
+}
+
+html[data-pack="bos"] .ph-nav a,
+html[data-pack="bos"] .ph-btn-ghost,
+html[data-pack="bos"] .ph-mobile-nav a {
+  color: var(--bos-text-muted, #667085);
+}
+
+html[data-pack="bos"] .ph-nav a:hover,
+html[data-pack="bos"] .ph-btn-ghost:hover,
+html[data-pack="bos"] .ph-mobile-nav a:hover {
+  color: var(--bos-text, #1b1f27);
+}
+
+html[data-pack="bos"] .ph-btn {
+  border-radius: 10px;
+  box-shadow: var(--bos-shadow-xs);
+}
+
+html[data-pack="bos"] .ph-btn-primary {
+  color: #fff;
+  background: var(--bos-blue-btn, #4271d6);
+  box-shadow: var(--bos-shadow-sm);
+}
+
+html[data-pack="bos"] .ph-btn-secondary {
+  color: var(--bos-text, #1b1f27);
+  background: var(--bos-surface, #fff);
+  border-color: var(--bos-border, #e5e8ec);
+}
+
+html[data-pack="bos"] .ph-btn-secondary:hover,
+html[data-pack="bos"] .ph-btn-ghost:hover {
+  border-color: var(--bos-border, #e5e8ec);
+  background: var(--bos-surface-2, #fafbfc);
+}
+
+html[data-pack="bos"] .ph-btn-link {
+  color: var(--bos-blue-600, #4271d6);
+}
+
+html[data-pack="bos"] .ph-menu-toggle {
+  color: var(--bos-text, #1b1f27);
+  background: var(--bos-surface, #fff);
+  border-color: var(--bos-border, #e5e8ec);
+}
+
+html[data-pack="bos"] .ph-hero-bg,
+html[data-pack="bos"] .ph-hero-bg.tint-2,
+html[data-pack="bos"] .ph-hero-bg.tint-3,
+html[data-pack="bos"] .ph-hero-bg.has-media {
+  background: var(--bos-bg, #f5f6f8);
+}
+
+html[data-pack="bos"] .ph-hero-grid-mask,
+html[data-pack="bos"] .ph-orb-cyan,
+html[data-pack="bos"] .ph-orb-orange,
+html[data-pack="bos"] .ph-overlay,
+html[data-pack="bos"] .ph-footer::before {
+  display: none;
+}
+
+html[data-pack="bos"] .ph-brand-signal,
+html[data-pack="bos"] .ph-display,
+html[data-pack="bos"] .ph-section-head h2,
+html[data-pack="bos"] .ph-cta h2,
+html[data-pack="bos"] .ph-feature-copy h3,
+html[data-pack="bos"] .ph-stat-value,
+html[data-pack="bos"] .ph-tool-card h3 {
+  color: var(--bos-text, #1b1f27);
+}
+
+html[data-pack="bos"] .ph-lead,
+html[data-pack="bos"] .ph-stat-label,
+html[data-pack="bos"] .ph-hero-words,
+html[data-pack="bos"] .ph-marquee-title,
+html[data-pack="bos"] .ph-feature-copy p,
+html[data-pack="bos"] .ph-cta p,
+html[data-pack="bos"] .ph-footer-brand p,
+html[data-pack="bos"] .ph-footer-legal {
+  color: var(--bos-text-muted, #667085);
+}
+
+html[data-pack="bos"] .ph-hero-chip,
+html[data-pack="bos"] .ph-stat,
+html[data-pack="bos"] .ph-pillar-card,
+html[data-pack="bos"] .ph-why-card,
+html[data-pack="bos"] .ph-tool-card,
+html[data-pack="bos"] .ph-plan-card,
+html[data-pack="bos"] .ph-faq-item,
+html[data-pack="bos"] .ph-marquee-item,
+html[data-pack="bos"] .ph-feature-media,
+html[data-pack="bos"] .ph-hero-media,
+html[data-pack="bos"] .ph-cta-panel,
+html[data-pack="bos"] .ph-footer-dock {
+  background: var(--bos-surface, #fff);
+  border: 1px solid var(--bos-border-soft, #edeff2);
+  color: var(--bos-text, #1b1f27);
+  box-shadow: var(--bos-shadow-sm);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+html[data-pack="bos"] .ph-hero-chip {
+  color: var(--bos-text-muted, #667085);
+}
+
+html[data-pack="bos"] .ph-hero-chip:hover {
+  color: var(--bos-blue-600, #4271d6);
+  background: var(--bos-blue-100, #eaf0fe);
+  border-color: var(--bos-border, #e5e8ec);
+}
+
+html[data-pack="bos"] .ph-hero-dot {
+  background: var(--bos-border, #e5e8ec);
+}
+
+html[data-pack="bos"] .ph-hero-dot.is-on {
+  background: var(--bos-blue-btn, #4271d6);
+}
+
+html[data-pack="bos"] .ph-hero-media::after {
+  background: linear-gradient(180deg, transparent 55%, rgba(245, 246, 248, 0.55));
+}
+
+html[data-pack="bos"] .ph-stats,
+html[data-pack="bos"] .ph-marquee {
+  border-color: var(--bos-hairline, #eceef1);
+}
+
+html[data-pack="bos"] .ph-stat-icon,
+html[data-pack="bos"] .ph-pillar-icon,
+html[data-pack="bos"] .ph-why-index {
+  background: var(--bos-blue-100, #eaf0fe);
+  border-color: var(--bos-border-soft, #edeff2);
+  color: var(--bos-blue-600, #4271d6);
+}
+
+html[data-pack="bos"] .ph-stat:hover .ph-stat-icon {
+  background: var(--bos-blue-100, #eaf0fe);
+  border-color: var(--bos-blue, #5b8def);
+  color: var(--bos-blue-600, #4271d6);
+}
+
+html[data-pack="bos"] .ph-tool-card:hover {
+  border-color: var(--bos-border, #e5e8ec);
+  box-shadow: var(--bos-shadow-md);
+}
+
+html[data-pack="bos"] .ph-tool-shot {
+  background: var(--bos-surface-2, #fafbfc);
+  border-color: var(--bos-border-soft, #edeff2);
+}
+
+html[data-pack="bos"] .ph-feature-list li::before,
+html[data-pack="bos"] .ph-tick-list li::before {
+  background: var(--bos-blue, #5b8def);
+  box-shadow: none;
+}
+
+html[data-pack="bos"] .ph-why-card::before {
+  background: var(--bos-blue-btn, #4271d6);
+}
+
+html[data-pack="bos"] .ph-why-card.tint-1,
+html[data-pack="bos"] .ph-why-card.tint-2,
+html[data-pack="bos"] .ph-why-card.tint-3,
+html[data-pack="bos"] .ph-why-card.tint-4,
+html[data-pack="bos"] .ph-why-card.tint-5,
+html[data-pack="bos"] .ph-why-card.tint-6 {
+  background: var(--bos-surface, #fff);
+}
+
+html[data-pack="bos"] .ph-footer,
+html[data-pack="bos"] .ph-footer a,
+html[data-pack="bos"] .ph-footer h4,
+html[data-pack="bos"] .ph-footer-top-link,
+html[data-pack="bos"] .ph-footer-links a {
+  color: var(--bos-text-muted, #667085);
+  background: var(--bos-surface, #fff);
+  border-color: var(--bos-hairline, #eceef1);
+}
+
+html[data-pack="bos"] .ph-footer {
+  background: var(--bos-surface, #fff);
+  border-top: 1px solid var(--bos-hairline, #eceef1);
+}
+
+html[data-pack="bos"] .ph-footer-dock {
+  background: var(--bos-surface-2, #fafbfc);
+}
+
+html[data-pack="bos"] .ph-footer-group {
+  border-bottom-color: var(--bos-hairline, #eceef1);
+}
+
+html[data-pack="bos"] .ph-footer-links a {
+  background: var(--bos-surface, #fff);
+  border: 1px solid var(--bos-border-soft, #edeff2);
+  color: var(--bos-text-muted, #667085);
+}
+
+html[data-pack="bos"] .ph-footer-links a:hover,
+html[data-pack="bos"] .ph-footer-top-link:hover {
+  color: var(--bos-blue-600, #4271d6);
+  background: var(--bos-blue-100, #eaf0fe);
+  border-color: var(--bos-border, #e5e8ec);
+}
+
+html[data-pack="bos"] .ph-footer-legal {
+  border-top-color: var(--bos-hairline, #eceef1);
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Alert } from "@/components/bos";
 import { apiUrl } from "@/lib/api-base";
 import { formatLicenseErrorMessage, isOnPremDeployment } from "@/lib/deployment-mode";
 
@@ -48,20 +49,9 @@ export function OnPremSsoButtons({
   return (
     <div style={{ display: "grid", gap: 10 }}>
       {ssoError ? (
-        <div
-          role="alert"
-          style={{
-            padding: "10px 12px",
-            borderRadius: 8,
-            background: "rgba(239, 68, 68, 0.12)",
-            border: "1px solid rgba(239, 68, 68, 0.4)",
-            color: "#b91c1c",
-            fontSize: 13,
-          }}
-        >
-          <strong>{ssoError.code ? `${ssoError.code}: ` : ""}</strong>
+        <Alert tone="coral" title={ssoError.code ? `SSO error · ${ssoError.code}` : "SSO sign-in failed"}>
           {ssoError.message}
-        </div>
+        </Alert>
       ) : null}
 
       {providers.length > 0 ? (

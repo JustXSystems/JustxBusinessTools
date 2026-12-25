@@ -9,8 +9,11 @@ import {
 describe("parsePublicHome", () => {
   it("defaults to enabled so guests see the marketing home at /", () => {
     expect(DEFAULT_PUBLIC_HOME.enabled).toBe(true);
+    expect(DEFAULT_PUBLIC_HOME.theme.colorScheme).toBe("light");
+    expect(DEFAULT_PUBLIC_HOME.theme.accent).toBe("#5B8DEF");
     expect(parsePublicHome(null).enabled).toBe(true);
     expect(parsePublicHome({}).enabled).toBe(true);
+    expect(parsePublicHome({}).theme.colorScheme).toBe("light");
   });
 
   it("preserves enabled false when explicitly set", () => {

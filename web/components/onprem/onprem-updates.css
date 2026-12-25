@@ -1,10 +1,5 @@
-/* ============================================================================
-   Justxsystems On-Premise Automated Docker Update — Futuristic Corporate UI
-   Self-contained (.jbt-upd-*) so it renders consistently across IMS, BOS,
-   Suite Home, and On-Premise IT Admin Console regardless of active theme.
-   ============================================================================ */
+/* On-Premise update surfaces — BOS tokens (soft light/dark, no HUD neon). */
 
-/* ---------- 1. Top Update Available HUD Bar ---------- */
 .jbt-upd-bar {
   position: relative;
   z-index: 950;
@@ -13,30 +8,23 @@
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
-  padding: 9px 16px;
-  background:
-    radial-gradient(520px 140px at 0% 50%, rgba(0, 223, 255, 0.2), transparent 70%),
-    radial-gradient(420px 140px at 100% 50%, rgba(72, 84, 235, 0.24), transparent 70%),
-    linear-gradient(90deg, #091326 0%, #0f1f3d 55%, #0c1730 100%);
-  border-bottom: 1px solid rgba(0, 223, 255, 0.28);
-  color: #f0f6ff;
-  font-family: var(--font-inter, system-ui, -apple-system, sans-serif);
+  padding: 10px 16px;
+  background: var(--bos-blue-100);
+  border-bottom: 1px solid color-mix(in srgb, var(--bos-blue) 28%, transparent);
+  color: var(--bos-text);
+  font-family: var(--bos-font-body, "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif);
   font-size: 12.5px;
-  box-shadow: 0 8px 28px -12px rgba(4, 12, 34, 0.65);
+  box-shadow: var(--bos-shadow-xs);
 }
 
 .jbt-upd-bar.is-countdown {
-  background:
-    radial-gradient(460px 140px at 0% 50%, rgba(245, 158, 11, 0.28), transparent 70%),
-    linear-gradient(90deg, #241406 0%, #3a1d06 55%, #241108 100%);
-  border-bottom-color: rgba(251, 191, 36, 0.55);
+  background: var(--bos-amber-100);
+  border-bottom-color: color-mix(in srgb, var(--bos-amber) 40%, transparent);
 }
 
 .jbt-upd-bar.is-urgent {
-  background:
-    radial-gradient(460px 140px at 0% 50%, rgba(239, 68, 68, 0.34), transparent 70%),
-    linear-gradient(90deg, #2a0a0e 0%, #450d15 55%, #2a0a0e 100%);
-  border-bottom-color: rgba(248, 113, 113, 0.65);
+  background: var(--bos-coral-100);
+  border-bottom-color: color-mix(in srgb, var(--bos-coral) 40%, transparent);
 }
 
 .jbt-upd-bar-left {
@@ -49,59 +37,50 @@
 }
 
 .jbt-upd-beacon {
-  width: 9px;
-  height: 9px;
+  width: 7px;
+  height: 7px;
   border-radius: 999px;
   flex: none;
-  background: #00dfff;
-  box-shadow: 0 0 0 0 rgba(0, 223, 255, 0.75);
-  animation: jbt-upd-pulse 2s ease-out infinite;
+  background: var(--bos-blue);
+  box-shadow: none;
+  animation: none;
 }
 
 .jbt-upd-bar.is-countdown .jbt-upd-beacon {
-  background: #fbbf24;
-  box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.75);
+  background: var(--bos-amber);
 }
 
 .jbt-upd-bar.is-urgent .jbt-upd-beacon {
-  background: #f87171;
-  box-shadow: 0 0 0 0 rgba(248, 113, 113, 0.8);
+  background: var(--bos-coral);
 }
 
-@keyframes jbt-upd-pulse {
-  to {
-    box-shadow: 0 0 0 10px rgba(0, 223, 255, 0);
-  }
+.jbt-upd-ver-pill,
+.jbt-upd-schedule-pill,
+.jbt-upd-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-family: var(--bos-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 11px;
+  font-weight: 650;
 }
 
 .jbt-upd-ver-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 9px;
-  border-radius: 999px;
-  background: rgba(0, 223, 255, 0.14);
-  border: 1px solid rgba(0, 223, 255, 0.35);
-  color: #7eefff;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 11px;
-  font-weight: 700;
+  background: var(--bos-surface);
+  border: 1px solid var(--bos-border);
+  color: var(--bos-blue-600);
 }
 
 .jbt-upd-schedule-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 9px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  color: rgba(240, 246, 255, 0.85);
-  font-size: 11.5px;
+  background: var(--bos-surface);
+  border: 1px solid var(--bos-border-soft);
+  color: var(--bos-text-muted);
 }
 
 .jbt-upd-notes {
-  color: rgba(226, 236, 255, 0.78);
+  color: var(--bos-text-muted);
   max-width: 420px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -121,21 +100,21 @@
   justify-content: center;
   gap: 6px;
   padding: 6px 13px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  background: rgba(255, 255, 255, 0.08);
-  color: #f8fbff;
+  border-radius: 10px;
+  border: 1px solid var(--bos-border);
+  background: var(--bos-surface);
+  color: var(--bos-text);
   font: inherit;
-  font-size: 12px;
-  font-weight: 650;
+  font-size: 12.5px;
+  font-weight: 600;
   text-decoration: none;
   cursor: pointer;
-  transition: transform 0.14s ease, box-shadow 0.14s ease, background 0.14s ease, border-color 0.14s ease;
+  box-shadow: var(--bos-shadow-xs);
 }
 
 .jbt-upd-btn:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.16);
-  transform: translateY(-1px);
+  border-color: var(--bos-text-faint);
+  box-shadow: var(--bos-shadow-sm);
 }
 
 .jbt-upd-btn:disabled {
@@ -144,33 +123,32 @@
 }
 
 .jbt-upd-btn-primary {
-  background: linear-gradient(135deg, #2563eb 0%, #00c8ff 100%);
-  border-color: rgba(125, 240, 255, 0.5);
-  color: #041224;
-  box-shadow: 0 6px 20px -6px rgba(0, 200, 255, 0.65);
+  background: var(--bos-blue-btn);
+  border-color: transparent;
+  color: #fff;
 }
 
 .jbt-upd-btn-primary:hover:not(:disabled) {
-  background: linear-gradient(135deg, #3b82f6 0%, #38e2ff 100%);
-  box-shadow: 0 8px 24px -5px rgba(0, 223, 255, 0.8);
+  background: color-mix(in srgb, var(--bos-blue-btn) 88%, black 12%);
+  color: #fff;
 }
 
 .jbt-upd-btn-warn {
-  background: linear-gradient(135deg, #f59e0b 0%, #fbbf24 100%);
-  border-color: rgba(254, 240, 138, 0.6);
-  color: #271300;
+  background: var(--bos-surface);
+  border-color: var(--bos-amber);
+  color: var(--bos-amber-600);
 }
 
 .jbt-upd-btn-danger {
-  background: linear-gradient(135deg, #dc2626 0%, #f43f5e 100%);
-  border-color: rgba(253, 164, 175, 0.5);
-  color: #fff;
+  background: var(--bos-surface);
+  border-color: var(--bos-coral);
+  color: var(--bos-coral-600);
 }
 
 .jbt-upd-dismiss {
   border: 0;
   background: transparent;
-  color: rgba(240, 246, 255, 0.65);
+  color: var(--bos-text-muted);
   font-size: 16px;
   line-height: 1;
   padding: 4px 6px;
@@ -179,11 +157,10 @@
 }
 
 .jbt-upd-dismiss:hover {
-  color: #fff;
-  background: rgba(255, 255, 255, 0.1);
+  color: var(--bos-text);
+  background: var(--bos-surface-2);
 }
 
-/* ---------- 2. Full-Screen Modals (Save-Your-Work Countdown / Admin Confirm / Live Upgrading) ---------- */
 .jbt-upd-backdrop {
   position: fixed;
   inset: 0;
@@ -191,10 +168,10 @@
   display: grid;
   place-items: center;
   padding: 20px;
-  background: rgba(4, 10, 24, 0.78);
-  backdrop-filter: blur(14px) saturate(135%);
-  -webkit-backdrop-filter: blur(14px) saturate(135%);
-  font-family: var(--font-inter, system-ui, -apple-system, sans-serif);
+  background: rgba(16, 20, 28, 0.45);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  font-family: var(--bos-font-body, "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif);
 }
 
 .jbt-upd-card {
@@ -203,83 +180,67 @@
   width: min(620px, 100%);
   max-height: 92vh;
   overflow-y: auto;
-  padding: 28px;
-  border-radius: 24px;
-  color: #f3f7ff;
-  background:
-    radial-gradient(460px 220px at 0% 0%, rgba(0, 223, 255, 0.18), transparent 72%),
-    radial-gradient(420px 240px at 100% 100%, rgba(72, 84, 235, 0.22), transparent 72%),
-    linear-gradient(160deg, #0b162c 0%, #0f1d3a 60%, #0a1224 100%);
-  border: 1px solid rgba(0, 223, 255, 0.32);
-  box-shadow:
-    0 32px 80px -20px rgba(0, 0, 0, 0.78),
-    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  padding: 24px;
+  border-radius: 16px;
+  color: var(--bos-text);
+  background: var(--bos-surface);
+  border: 1px solid var(--bos-border-soft);
+  box-shadow: var(--bos-shadow-lg);
 }
 
 .jbt-upd-card.is-countdown {
-  border-color: rgba(251, 191, 36, 0.5);
-  background:
-    radial-gradient(460px 220px at 0% 0%, rgba(245, 158, 11, 0.22), transparent 72%),
-    radial-gradient(420px 240px at 100% 100%, rgba(239, 68, 68, 0.16), transparent 72%),
-    linear-gradient(160deg, #161210 0%, #1d1614 60%, #110d12 100%);
+  border-color: color-mix(in srgb, var(--bos-amber) 45%, var(--bos-border-soft));
 }
 
 .jbt-upd-card.is-urgent {
-  border-color: rgba(248, 113, 113, 0.65);
+  border-color: color-mix(in srgb, var(--bos-coral) 50%, var(--bos-border-soft));
 }
 
 .jbt-upd-kicker {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 12px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 750;
-  letter-spacing: 0.08em;
+  background: var(--bos-blue-100);
+  border: 1px solid color-mix(in srgb, var(--bos-blue) 28%, transparent);
+  color: var(--bos-blue-600);
   text-transform: uppercase;
-  background: rgba(0, 223, 255, 0.14);
-  border: 1px solid rgba(0, 223, 255, 0.35);
-  color: #7eefff;
+  letter-spacing: 0.04em;
 }
 
 .jbt-upd-card.is-countdown .jbt-upd-kicker {
-  background: rgba(251, 191, 36, 0.16);
-  border-color: rgba(251, 191, 36, 0.48);
-  color: #fde68a;
+  background: var(--bos-amber-100);
+  border-color: color-mix(in srgb, var(--bos-amber) 35%, transparent);
+  color: var(--bos-amber-600);
 }
 
 .jbt-upd-card.is-urgent .jbt-upd-kicker {
-  background: rgba(239, 68, 68, 0.2);
-  border-color: rgba(248, 113, 113, 0.55);
-  color: #fecaca;
+  background: var(--bos-coral-100);
+  border-color: color-mix(in srgb, var(--bos-coral) 35%, transparent);
+  color: var(--bos-coral-600);
 }
 
 .jbt-upd-title {
   margin: 14px 0 6px;
-  font-size: 23px;
-  font-weight: 780;
+  font-size: 20px;
+  font-weight: 650;
   letter-spacing: -0.02em;
-  line-height: 1.2;
+  line-height: 1.25;
+  color: var(--bos-text);
 }
 
 .jbt-upd-sub {
   margin: 0;
   font-size: 13.5px;
   line-height: 1.55;
-  color: rgba(226, 236, 255, 0.8);
+  color: var(--bos-text-muted);
 }
 
-/* Radial countdown ring */
 .jbt-upd-ring-wrap {
   display: flex;
   align-items: center;
   gap: 22px;
   margin: 22px 0;
   padding: 18px 20px;
-  border-radius: 18px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 16px;
+  background: var(--bos-surface-2);
+  border: 1px solid var(--bos-border-soft);
 }
 
 .jbt-upd-ring {
@@ -297,22 +258,21 @@
 
 .jbt-upd-ring-track {
   fill: none;
-  stroke: rgba(255, 255, 255, 0.14);
+  stroke: var(--bos-border);
   stroke-width: 8;
 }
 
 .jbt-upd-ring-fill {
   fill: none;
-  stroke: #fbbf24;
+  stroke: var(--bos-amber);
   stroke-width: 8;
   stroke-linecap: round;
-  filter: drop-shadow(0 0 8px rgba(251, 191, 36, 0.6));
+  filter: none;
   transition: stroke-dashoffset 0.9s linear, stroke 0.3s ease;
 }
 
 .jbt-upd-card.is-urgent .jbt-upd-ring-fill {
-  stroke: #f87171;
-  filter: drop-shadow(0 0 10px rgba(248, 113, 113, 0.75));
+  stroke: var(--bos-coral);
 }
 
 .jbt-upd-ring-text {
@@ -321,11 +281,12 @@
   display: grid;
   place-content: center;
   text-align: center;
+  color: var(--bos-text);
 }
 
 .jbt-upd-ring-text b {
-  font-size: 25px;
-  font-weight: 800;
+  font-size: 22px;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
 }
@@ -333,8 +294,8 @@
 .jbt-upd-ring-text small {
   font-size: 10px;
   text-transform: uppercase;
-  letter-spacing: 0.1em;
-  opacity: 0.75;
+  letter-spacing: 0.08em;
+  color: var(--bos-text-muted);
 }
 
 .jbt-upd-checklist {
@@ -344,7 +305,7 @@
   display: grid;
   gap: 8px;
   font-size: 13px;
-  color: rgba(240, 246, 255, 0.88);
+  color: var(--bos-text);
 }
 
 .jbt-upd-checklist li {
@@ -353,7 +314,6 @@
   gap: 8px;
 }
 
-/* Live Upgrade Mission-Control Pipeline */
 .jbt-upd-orb-head {
   display: flex;
   align-items: center;
@@ -363,8 +323,8 @@
 
 .jbt-upd-spinner {
   position: relative;
-  width: 58px;
-  height: 58px;
+  width: 40px;
+  height: 40px;
   flex: none;
 }
 
@@ -378,15 +338,15 @@
 }
 
 .jbt-upd-spinner::before {
-  border-top-color: #00dfff;
-  border-right-color: #3b82f6;
+  border-top-color: var(--bos-blue);
+  border-right-color: var(--bos-blue-600);
   animation: jbt-upd-spin 1.1s linear infinite;
 }
 
 .jbt-upd-spinner::after {
   inset: 8px;
-  border-bottom-color: #818cf8;
-  border-left-color: #34d399;
+  border-bottom-color: var(--bos-emerald);
+  border-left-color: var(--bos-amber);
   animation: jbt-upd-spin 1.8s linear infinite reverse;
 }
 
@@ -399,7 +359,7 @@
 .jbt-upd-progress-bar {
   height: 8px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--bos-surface-2);
   overflow: hidden;
   margin: 14px 0 18px;
 }
@@ -407,8 +367,8 @@
 .jbt-upd-progress-fill {
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, #2563eb 0%, #00dfff 60%, #34d399 100%);
-  box-shadow: 0 0 14px rgba(0, 223, 255, 0.65);
+  background: var(--bos-blue-btn);
+  box-shadow: none;
   transition: width 0.5s ease;
 }
 
@@ -424,22 +384,22 @@
   gap: 10px;
   padding: 9px 12px;
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: var(--bos-surface-2);
+  border: 1px solid var(--bos-border-soft);
   font-size: 13px;
-  color: rgba(226, 236, 255, 0.6);
+  color: var(--bos-text-muted);
 }
 
 .jbt-upd-stage.is-done {
-  color: #a7f3d0;
-  border-color: rgba(52, 211, 153, 0.28);
-  background: rgba(16, 185, 129, 0.08);
+  color: var(--bos-emerald-600);
+  border-color: color-mix(in srgb, var(--bos-emerald) 28%, transparent);
+  background: var(--bos-emerald-100);
 }
 
 .jbt-upd-stage.is-active {
-  color: #fff;
-  border-color: rgba(0, 223, 255, 0.45);
-  background: rgba(0, 223, 255, 0.11);
+  color: var(--bos-blue-600);
+  border-color: color-mix(in srgb, var(--bos-blue) 35%, transparent);
+  background: var(--bos-blue-100);
   font-weight: 650;
 }
 
@@ -450,19 +410,19 @@
   display: grid;
   place-items: center;
   font-size: 11px;
-  font-weight: 800;
-  background: rgba(255, 255, 255, 0.08);
+  font-weight: 700;
+  background: var(--bos-surface);
   flex: none;
 }
 
 .jbt-upd-stage.is-done .jbt-upd-stage-dot {
-  background: #10b981;
-  color: #032217;
+  background: var(--bos-emerald);
+  color: #fff;
 }
 
 .jbt-upd-stage.is-active .jbt-upd-stage-dot {
-  background: #00dfff;
-  color: #041422;
+  background: var(--bos-blue-btn);
+  color: #fff;
 }
 
 .jbt-upd-logs {
@@ -470,12 +430,12 @@
   overflow-y: auto;
   padding: 10px 12px;
   border-radius: 12px;
-  background: rgba(2, 6, 16, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  background: var(--bos-surface-2);
+  border: 1px solid var(--bos-border-soft);
+  font-family: var(--bos-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
   font-size: 11.5px;
   line-height: 1.5;
-  color: #cbd5e1;
+  color: var(--bos-text);
 }
 
 .jbt-upd-modal-actions {
@@ -500,19 +460,17 @@
   gap: 6px;
   padding: 14px;
   border-radius: 16px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(255, 255, 255, 0.05);
-  color: #f3f7ff;
+  border: 1px solid var(--bos-border);
+  background: var(--bos-surface);
+  color: var(--bos-text);
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: border-color 0.15s ease, background 0.15s ease, transform 0.15s ease;
 }
 
 .jbt-upd-choice:hover:not(:disabled) {
-  border-color: rgba(0, 223, 255, 0.55);
-  background: rgba(0, 223, 255, 0.1);
-  transform: translateY(-1px);
+  border-color: var(--bos-blue);
+  background: var(--bos-blue-100);
 }
 
 .jbt-upd-choice strong {
@@ -521,24 +479,54 @@
 
 .jbt-upd-choice span {
   font-size: 12px;
-  color: rgba(226, 236, 255, 0.72);
+  color: var(--bos-text-muted);
   line-height: 1.45;
 }
 
-/* ---------- 3. Admin Console Updates Deck ---------- */
 .jbt-upd-deck {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 18px;
   align-items: center;
   padding: 20px 22px;
-  border-radius: 18px;
-  color: #f3f7ff;
-  background:
-    radial-gradient(460px 200px at 0% 0%, rgba(0, 223, 255, 0.2), transparent 72%),
-    radial-gradient(400px 200px at 100% 100%, rgba(72, 84, 235, 0.25), transparent 72%),
-    linear-gradient(145deg, #0b162c 0%, #112244 100%);
-  border: 1px solid rgba(0, 223, 255, 0.28);
+  border-radius: 16px;
+  color: var(--bos-text);
+  background: var(--bos-surface);
+  border: 1px solid var(--bos-border-soft);
+  box-shadow: var(--bos-shadow-md);
+}
+
+.jbt-upd-inline-note {
+  margin-top: 14px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--bos-surface-2);
+  border: 1px solid var(--bos-border-soft);
+  font-size: 12.5px;
+  color: var(--bos-text);
+}
+
+.jbt-upd-inline-warn {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--bos-amber-100);
+  border: 1px solid color-mix(in srgb, var(--bos-amber) 35%, transparent);
+  font-size: 12.5px;
+  color: var(--bos-amber-600);
+}
+
+.jbt-upd-inline-error {
+  color: var(--bos-coral-600);
+  font-size: 12.5px;
+  margin-top: 8px;
+}
+
+.jbt-upd-pull {
+  font-size: 12px;
+  color: var(--bos-blue-600);
+  margin-bottom: 12px;
+  font-family: var(--bos-font-mono, ui-monospace, monospace);
 }
 
 @media (max-width: 720px) {
@@ -553,7 +541,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .jbt-upd-beacon,
   .jbt-upd-spinner::before,
   .jbt-upd-spinner::after {
     animation: none;
