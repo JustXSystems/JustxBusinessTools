@@ -70,6 +70,8 @@ type Props = {
   onActiveIndexChange: (index: number) => void;
   onValueChange: (value: string) => void;
   onSelect: (customer: SuggestedCustomer) => void;
+  /** Hide the built-in field label when a parent Field already provides one. */
+  hideLabel?: boolean;
 };
 
 export function CustomerNameSuggest({
@@ -81,6 +83,7 @@ export function CustomerNameSuggest({
   onActiveIndexChange,
   onValueChange,
   onSelect,
+  hideLabel = false,
 }: Props) {
   const listId = useId();
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -347,7 +350,7 @@ export function CustomerNameSuggest({
       className={`field qgv1-customer-name-field${showPanel ? " is-open" : ""}`}
       ref={wrapRef}
     >
-      <span>Customer / Site Owner Name *</span>
+      {hideLabel ? null : <span>Customer / Company Name *</span>}
       <div className="qgv1-cs-input-shell">
         <input
           ref={inputRef}

@@ -221,6 +221,34 @@
   gap: 8px 10px;
 }
 
+.qgv1-preview-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  margin-top: 12px;
+}
+
+.qgv1-preview-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-mid);
+}
+
+.qgv1-preview-toggle input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  padding: 0;
+  flex: 0 0 auto;
+  accent-color: rgb(var(--accent-rgb));
+}
+
 /* ---------- Customer name intelligence (desktop popover + mobile sheet) ---------- */
 .qgv1-customer-name-field {
   position: relative;

@@ -872,9 +872,10 @@ export function QuoteComposer({
               <div className="qgv1-customer-section">
                 <h4>Identity</h4>
                 <FormGrid>
-                  <Field label="Customer Name *">
+                  <Field label="Customer / Company Name *">
                     {() => (
                       <CustomerNameSuggest
+                        hideLabel
                         value={quote.customer.name}
                         suggestions={customerSuggestions}
                         open={suggestOpen}
@@ -894,7 +895,7 @@ export function QuoteComposer({
                       />
                     )}
                   </Field>
-                  <Field label="Company / Firm">
+                  <Field label="Owner / Person Name">
                     {({ id }) => <Input id={id} value={quote.customer.company} onChange={(e) => setCustomer("company", e.target.value)} />}
                   </Field>
                   <Field label="Client / party code" hint="Optional · used in quotation number when enabled in settings">
@@ -1223,7 +1224,7 @@ export function QuoteComposer({
                     disabled={hasEnteredDocumentGst(quote)}
                     onChange={(checked) => setField("showGstColumns", checked)}
                   />
-                  <span>Show GST on PDF / preview</span>
+                  <span>Show GST on preview &amp; PDF</span>
                 </label>
                 <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 13, cursor: "pointer" }}>
                   <Checkbox
@@ -1231,7 +1232,7 @@ export function QuoteComposer({
                     disabled={hasCommonDiscount(quote)}
                     onChange={(checked) => setField("showDiscountColumns", checked)}
                   />
-                  <span>Show Discount on PDF / preview</span>
+                  <span>Show Discount on preview &amp; PDF</span>
                 </label>
                 <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 13, cursor: "pointer" }}>
                   <Checkbox

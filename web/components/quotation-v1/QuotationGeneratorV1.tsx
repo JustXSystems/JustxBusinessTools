@@ -1502,7 +1502,7 @@ export function QuotationGeneratorV1() {
                       onSelect={applySuggestedCustomer}
                     />
                     <label className="field">
-                      <span>Company / firm</span>
+                      <span>Owner / Person Name</span>
                       <input
                         value={current.customer.company}
                         onChange={(e) =>
@@ -1828,33 +1828,34 @@ export function QuotationGeneratorV1() {
                 </label>
               </div>
 
-              <label className="field" style={{ marginTop: 12, display: "flex", alignItems: "center", gap: 8 }}>
-                <input
-                  type="checkbox"
-                  checked={showGstColumnsOf(current)}
-                  disabled={hasEnteredDocumentGst(current)}
-                  onChange={(e) => patch((q) => ({ ...q, showGstColumns: e.target.checked }))}
-                />
-                <span>Show GST on Live preview &amp; PDF</span>
-              </label>
+              <div className="qgv1-preview-toggles">
+                <label className="qgv1-preview-toggle">
+                  <input
+                    type="checkbox"
+                    checked={showGstColumnsOf(current)}
+                    disabled={hasEnteredDocumentGst(current)}
+                    onChange={(e) => patch((q) => ({ ...q, showGstColumns: e.target.checked }))}
+                  />
+                  <span>Show GST on preview &amp; PDF</span>
+                </label>
+                <label className="qgv1-preview-toggle">
+                  <input
+                    type="checkbox"
+                    checked={showDiscountColumnsOf(current)}
+                    disabled={hasCommonDiscount(current)}
+                    onChange={(e) => patch((q) => ({ ...q, showDiscountColumns: e.target.checked }))}
+                  />
+                  <span>Show Discount on preview &amp; PDF</span>
+                </label>
+              </div>
 
-              <label className="field" style={{ marginTop: 8, display: "flex", alignItems: "center", gap: 8 }}>
-                <input
-                  type="checkbox"
-                  checked={showDiscountColumnsOf(current)}
-                  disabled={hasCommonDiscount(current)}
-                  onChange={(e) => patch((q) => ({ ...q, showDiscountColumns: e.target.checked }))}
-                />
-                <span>Show Discount on Live preview &amp; PDF</span>
-              </label>
-
-              <label className="field" style={{ marginTop: 8, display: "flex", alignItems: "center", gap: 8 }}>
+              <label className="qgv1-preview-toggle" style={{ marginTop: 8 }}>
                 <input
                   type="checkbox"
                   checked={showGstNoteOf(current)}
                   onChange={(e) => patch((q) => ({ ...q, showGstNote: e.target.checked }))}
                 />
-                <span>Show GST / tax note on Live preview &amp; PDF</span>
+                <span>Show GST / tax note on preview &amp; PDF</span>
               </label>
 
               <div className="qgv1-grid3" style={{ marginTop: 14 }}>
