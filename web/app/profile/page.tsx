@@ -19,6 +19,11 @@ import {
 import { normalizeDocumentAccentColor, normalizeDocumentTextTone } from "@/lib/document-accent";
 import { normalizeShowGstinOnQuotation } from "@/lib/show-gstin-on-quotation";
 import {
+  companyCodeFromBusinessName,
+  normalizeQuoteNumbering,
+  previewStructuredQuoteNo,
+} from "@jbt/shared";
+import {
   normalizeLetterheadLogoMode,
   type LetterheadLogoMode,
 } from "@/lib/letterhead-logo";
@@ -83,7 +88,7 @@ const BUSINESS_PROFILE_TABS: Array<{ id: ProfileTab; label: string; hint: string
   { id: "delivery", label: "Delivery", hint: "Downloads & file webhooks" },
   { id: "tools", label: "My Tools", hint: "Licensed tools on Home" },
   { id: "team", label: "Team", hint: "Roles & profile access" },
-  { id: "quotations", label: "Quotations", hint: "Fonts, GSTIN, footer, category, For & terms" },
+  { id: "quotations", label: "Quotations", hint: "Fonts, GSTIN, numbering, footer, category, For & terms" },
 ];
 
 /** Individual / no-GSTIN accounts: personal details + home tools only. */
@@ -108,7 +113,7 @@ const TAB_SECTIONS: Record<ProfileTab, string[]> = {
   delivery: ["delivery"],
   tools: ["homeTools"],
   team: ["team"],
-  quotations: ["previewPdf", "fonts", "footer", "signature", "quoteTaxonomy", "quoteTerms"],
+  quotations: ["previewPdf", "quoteNumbering", "fonts", "footer", "signature", "quoteTaxonomy", "quoteTerms"],
 };
 
 function syncProfileTabInUrl(next: ProfileTab, hasBusinessGstin: boolean) {
@@ -145,6 +150,7 @@ function ProfilePageInner() {
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({
     fonts: true,
     previewPdf: true,
+    quoteNumbering: true,
     appearance: true,
   });
 
@@ -234,6 +240,7 @@ function ProfilePageInner() {
           documentAccentColor: normalizeDocumentAccentColor(p.documentAccentColor),
           documentTextTone: normalizeDocumentTextTone(p.documentTextTone),
           showGstinOnQuotation: normalizeShowGstinOnQuotation(p.showGstinOnQuotation),
+          quoteNumbering: normalizeQuoteNumbering(p.quoteNumbering, p.businessName),
           documentFooter: normalizeDocumentFooter(p.documentFooter),
           themePreset: normalizeThemePreset(p.themePreset),
           themePresets: p.themePresets ?? [],
@@ -307,6 +314,7 @@ function ProfilePageInner() {
         documentAccentColor: normalizeDocumentAccentColor(profile.documentAccentColor),
         documentTextTone: normalizeDocumentTextTone(profile.documentTextTone),
         showGstinOnQuotation: normalizeShowGstinOnQuotation(profile.showGstinOnQuotation),
+        quoteNumbering: normalizeQuoteNumbering(profile.quoteNumbering, profile.businessName),
         documentFooter: normalizeDocumentFooter(profile.documentFooter),
         themePreset: normalizeThemePreset(profile.themePreset),
         clockDisplay: normalizeClockDisplaySettings(profile.clockDisplay),
@@ -337,6 +345,7 @@ function ProfilePageInner() {
         documentAccentColor: normalizeDocumentAccentColor(saved.documentAccentColor),
         documentTextTone: normalizeDocumentTextTone(saved.documentTextTone),
         showGstinOnQuotation: normalizeShowGstinOnQuotation(saved.showGstinOnQuotation),
+        quoteNumbering: normalizeQuoteNumbering(saved.quoteNumbering, saved.businessName),
         documentFooter: normalizeDocumentFooter(saved.documentFooter),
         themePreset: normalizeThemePreset(saved.themePreset),
         themePresets: saved.themePresets ?? [],
@@ -1199,6 +1208,128 @@ function ProfilePageInner() {
                   Turn this off to omit GSTIN from the letterhead and customer details on the quotation
                   preview and exported PDF. The GSTIN stored on this Business Profile stays the same.
                 </p>
+              </CollapsibleSection>
+
+              <CollapsibleSection
+                {...sectionProps("quoteNumbering")}
+                title="Quotation numbering"
+                hint="Per Business Profile. Other profiles keep their current format until they opt in."
+                badge={
+                  normalizeQuoteNumbering(profile.quoteNumbering, profile.businessName).format === "structured"
+                    ? "structured"
+                    : "current"
+                }
+                badgeTone={
+                  normalizeQuoteNumbering(profile.quoteNumbering, profile.businessName).format === "structured"
+                    ? "accent"
+                    : "default"
+                }
+              >
+                {(() => {
+                  const numbering = {
+                    format:
+                      profile.quoteNumbering?.format === "structured" ? "structured" : "legacy",
+                    companyCode: String(profile.quoteNumbering?.companyCode ?? "")
+                      .toUpperCase()
+                      .replace(/[^A-Z0-9]/g, "")
+                      .slice(0, 3),
+                    productCode: String(profile.quoteNumbering?.productCode ?? "QT")
+                      .toUpperCase()
+                      .replace(/[^A-Z0-9]/g, "")
+                      .slice(0, 3),
+                  } as const;
+                  const companyCode =
+                    numbering.companyCode || companyCodeFromBusinessName(profile.businessName);
+                  const preview =
+                    numbering.format === "structured"
+                      ? previewStructuredQuoteNo({
+                          settings: {
+                            format: "structured",
+                            companyCode,
+                            productCode: numbering.productCode || "QT",
+                          },
+                          businessName: profile.businessName,
+                          client: { code: "CLI" },
+                          categoryCode: "UPS",
+                          dateIso: new Date().toISOString().slice(0, 10),
+                          seq: 1,
+                        })
+                      : `${companyCode}-UPS/RPR-${new Date().toISOString().slice(0, 7).replace("-", "/")}-0001`;
+                  return (
+                    <>
+                      <label className="field" htmlFor="quoteNumberingFormat">
+                        <span className="label">Number format</span>
+                        <select
+                          id="quoteNumberingFormat"
+                          value={numbering.format}
+                          disabled={!canEdit}
+                          onChange={(e) =>
+                            setProfile({
+                              ...profile,
+                              quoteNumbering: {
+                                ...numbering,
+                                format: e.target.value === "structured" ? "structured" : "legacy",
+                              },
+                            })
+                          }
+                        >
+                          <option value="legacy">Current (COMPANY-CATEGORY/FOR-YYYY/MM-0001)</option>
+                          <option value="structured">
+                            Structured (COMPANY-PRODUCT-CLIENT-CATEGORY-YYYY/MM-0001)
+                          </option>
+                        </select>
+                      </label>
+                      <div className="field-row2" style={{ marginTop: 12 }}>
+                        <label className="field" htmlFor="quoteCompanyCode">
+                          <span className="label">Owner company code</span>
+                          <input
+                            id="quoteCompanyCode"
+                            value={numbering.companyCode}
+                            disabled={!canEdit || numbering.format !== "structured"}
+                            maxLength={3}
+                            placeholder={companyCodeFromBusinessName(profile.businessName)}
+                            onChange={(e) =>
+                              setProfile({
+                                ...profile,
+                                quoteNumbering: {
+                                  ...numbering,
+                                  companyCode: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 3),
+                                },
+                              })
+                            }
+                          />
+                        </label>
+                        <label className="field" htmlFor="quoteProductCode">
+                          <span className="label">Product / document code</span>
+                          <input
+                            id="quoteProductCode"
+                            value={numbering.productCode}
+                            disabled={!canEdit || numbering.format !== "structured"}
+                            maxLength={3}
+                            placeholder="QT"
+                            onChange={(e) =>
+                              setProfile({
+                                ...profile,
+                                quoteNumbering: {
+                                  ...numbering,
+                                  productCode: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 3),
+                                },
+                              })
+                            }
+                          />
+                        </label>
+                      </div>
+                      <p className="section-note">
+                        Structured numbers look like <span className="mono">{preview}</span>
+                        {" "}
+                        — 3-character company code, 2- or 3-character product code (QT / INV / PO / SO),
+                        3-character client code from the quotation, 3-character category code, then the
+                        month and a 4-digit sequence that restarts each month. Existing saved quotations
+                        keep their original numbers and still open from the saved list.
+                      </p>
+                    </>
+                  );
+                })()}
               </CollapsibleSection>
 
               <CollapsibleSection

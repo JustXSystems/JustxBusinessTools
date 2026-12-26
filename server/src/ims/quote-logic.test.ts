@@ -145,6 +145,8 @@ describe("IMS quote-logic (V1 parity)", () => {
     expect(no).toBe("ZIGN-SOL/INST-2026/11-0042");
     expect(parseQuoteTrailingSeq(no)).toBe(42);
     expect(parseQuoteTrailingSeq(`${no}-R2`)).toBe(42);
+    expect(parseQuoteTrailingSeq("ZIG-QT-CLI-UPS-2026/12-0007")).toBe(7);
+    expect(parseQuoteTrailingSeq("ZIG-QT-CLI-UPS-2026/12-0007-R3")).toBe(7);
     expect(quoteEngMeta("ups", "sale").code).toBe("SEL");
     expect(
       formatV1QuoteNo({

@@ -5,7 +5,7 @@ import type {
   CompanyProfileV1,
   EngagementKey,
 } from "./types";
-import { formatLetterheadAddress } from "@jbt/shared";
+import { formatLetterheadAddress, normalizeQuoteNumbering } from "@jbt/shared";
 import { normalizeDocumentAccentColor, normalizeDocumentTextTone } from "@/lib/document-accent";
 import { DEFAULT_DOCUMENT_FOOTER, normalizeDocumentFooter } from "@/lib/document-footer";
 import { normalizeLetterheadLogoMode } from "@/lib/letterhead-logo";
@@ -298,6 +298,7 @@ export const DEFAULT_COMPANY: CompanyProfileV1 = {
   place: "Bengaluru",
   includeClientInQuoteNo: false,
   clientQuoteNoSource: "code",
+  quoteNumbering: { format: "legacy", companyCode: "", productCode: "QT" },
   documentAccentColor: "#0f3d3e",
   documentTextTone: "standard",
   documentFontFamily: "",
@@ -340,6 +341,7 @@ export type BusinessProfileBrandSource = {
   documentFontWeight?: number | null;
   documentFooter?: unknown;
   showGstinOnQuotation?: boolean | number | string | null;
+  quoteNumbering?: unknown;
 };
 
 /**
@@ -364,6 +366,7 @@ export function mergeCompanyFromBusinessProfile(
       documentTextTone: normalizeDocumentTextTone(company.documentTextTone),
       documentFooter: normalizeDocumentFooter(company.documentFooter),
       showGstinOnQuotation: normalizeShowGstinOnQuotation(company.showGstinOnQuotation),
+      quoteNumbering: normalizeQuoteNumbering(company.quoteNumbering, company.name),
     };
   }
 
@@ -425,6 +428,10 @@ export function mergeCompanyFromBusinessProfile(
     documentFooter: normalizeDocumentFooter(profile.documentFooter ?? base.documentFooter),
     showGstinOnQuotation: normalizeShowGstinOnQuotation(
       profile.showGstinOnQuotation ?? base.showGstinOnQuotation,
+    ),
+    quoteNumbering: normalizeQuoteNumbering(
+      profile.quoteNumbering ?? base.quoteNumbering,
+      name || base.name,
     ),
   };
 }

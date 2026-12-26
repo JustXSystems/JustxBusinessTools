@@ -898,7 +898,7 @@ export function QuoteComposer({
                   <Field label="Owner / Person Name">
                     {({ id }) => <Input id={id} value={quote.customer.company} onChange={(e) => setCustomer("company", e.target.value)} />}
                   </Field>
-                  <Field label="Client / party code" hint="Optional · used in quotation number when enabled in settings">
+                  <Field label="Client / party code" hint="Optional · 3-character code used in structured quotation numbers">
                     {({ id }) => (
                       <Input
                         id={id}

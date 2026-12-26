@@ -71,6 +71,13 @@ describe("gstNote", () => {
     expect(full.gstOverride.mode).toBe("auto");
   });
 
+  it("keeps stored quotation numbers when opening legacy or structured saved quotes", () => {
+    const legacy = { ...newQuotationDraft(), quoteNo: "ZIG-UPS/RPR-2026/12-0045" };
+    const structured = { ...newQuotationDraft(), quoteNo: "ZIG-QT-CLI-UPS-2026/12-0001" };
+    expect(normalizeQuotation(legacy).quoteNo).toBe("ZIG-UPS/RPR-2026/12-0045");
+    expect(normalizeQuotation(structured).quoteNo).toBe("ZIG-QT-CLI-UPS-2026/12-0001");
+  });
+
   it("allows clearing the note so the sheet can hide it", () => {
     expect(gstNoteOf({ gstNote: "" })).toBe("");
   });

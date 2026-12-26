@@ -2136,7 +2136,20 @@ export function registerEnquiries(router: Router, deps: ImsDeps): void {
       const engagement = normalizeQuoteEngagement(input.engagement ?? enq.engagement);
       const quoteDate = todayISO();
       const validUntil = quoteSettings.defaultValidityDays > 0 ? addDaysISO(quoteDate, quoteSettings.defaultValidityDays) : null;
-      const quoteNo = await allocateQuoteNo(conn, actor.tenantId, settings, company.quotePrefix, category, engagement, quoteDate);
+      const quoteNo = await allocateQuoteNo(
+        conn,
+        actor.tenantId,
+        settings,
+        company.quotePrefix,
+        category,
+        engagement,
+        quoteDate,
+        {
+          name: enq.customer_name,
+          company: enq.customer_company,
+        },
+        quoteSettings.taxonomy.categories.find((c) => c.key === category)?.code,
+      );
       const quoteId = randomUUID();
       const approvalToken = randomBytes(24).toString("hex");
 

@@ -1,5 +1,15 @@
 import { Router } from "express";
-import { formatLetterheadAddress } from "@jbt/shared";
+import {
+  formatLetterheadAddress,
+  formatStructuredQuoteNo,
+  maxStructuredQuoteSeq,
+  normalizeQuoteNumbering,
+  resolveQuoteCompanyCode,
+  structuredCategoryCode,
+  structuredClientCode,
+  type QuoteNumberingSettings,
+} from "@jbt/shared";
+import { loadQuoteNumbering } from "../lib/quote-numbering.js";
 import { pool } from "../db.js";
 import { ensureProfilePincodeColumn } from "../lib/profile-pincode.js";
 import { logAudit } from "../lib/audit.js";
@@ -137,19 +147,45 @@ async function loadActiveBusinessBrand(): Promise<{
   documentTextTone: DocumentTextTone;
   documentFooter: DocumentFooterSettings;
   showGstinOnQuotation: boolean;
+  quoteNumbering: QuoteNumberingSettings;
 } | null> {
   await ensureDocumentAccentColorColumn();
   await ensureDocumentFooterColumn();
   await ensureShowGstinOnQuotationColumn();
   await ensureLetterheadLogoColumns();
   await ensureProfilePincodeColumn();
-  const [rows] = await pool.query(
-    `SELECT business_name, logo_data_url, logo_large_data_url, letterhead_logo_mode,
-            address_line1, address_line2, state, state_code, pincode, gstin, phone, email,
-            document_accent_color, document_text_tone, document_footer, show_gstin_on_quotation
-     FROM business_profiles WHERE id = :id LIMIT 1`,
-    { id: getActiveProfileId() },
-  );
+  const quoteNumbering = await loadQuoteNumbering(getActiveProfileId());
+  let rows: unknown;
+  try {
+    const [found] = await pool.query(
+      `SELECT business_name, logo_data_url, logo_large_data_url, letterhead_logo_mode,
+              address_line1, address_line2, state, state_code, pincode, gstin, phone, email,
+              document_accent_color, document_text_tone, document_footer, show_gstin_on_quotation
+       FROM business_profiles WHERE id = :id LIMIT 1`,
+      { id: getActiveProfileId() },
+    );
+    rows = found;
+  } catch {
+    return {
+      businessName: "",
+      logo: null,
+      logoLarge: null,
+      letterheadLogoMode: "large",
+      addressLine1: null,
+      addressLine2: null,
+      state: null,
+      stateCode: null,
+      pincode: null,
+      gstin: null,
+      phone: null,
+      email: null,
+      documentAccentColor: normalizeDocumentAccentColor(null),
+      documentTextTone: normalizeDocumentTextTone(null),
+      documentFooter: normalizeDocumentFooter(null),
+      showGstinOnQuotation: true,
+      quoteNumbering,
+    };
+  }
   const row = Array.isArray(rows)
     ? (rows[0] as
         | {
@@ -190,6 +226,7 @@ async function loadActiveBusinessBrand(): Promise<{
     documentTextTone: normalizeDocumentTextTone(row.document_text_tone),
     documentFooter: normalizeDocumentFooter(row.document_footer),
     showGstinOnQuotation: normalizeShowGstinOnQuotation(row.show_gstin_on_quotation),
+    quoteNumbering,
   };
 }
 
@@ -230,6 +267,7 @@ function mergeCompanyWithBusinessBrand(
     documentAccentColor: normalizeDocumentAccentColor(null),
     documentTextTone: normalizeDocumentTextTone(null),
     showGstinOnQuotation: true,
+    quoteNumbering: normalizeQuoteNumbering(null),
     ...storedObj,
   };
   if (!brand) {
@@ -239,6 +277,7 @@ function mergeCompanyWithBusinessBrand(
       documentTextTone: normalizeDocumentTextTone(company.documentTextTone),
       documentFooter: normalizeDocumentFooter(company.documentFooter),
       showGstinOnQuotation: normalizeShowGstinOnQuotation(company.showGstinOnQuotation),
+      quoteNumbering: normalizeQuoteNumbering(company.quoteNumbering, company.name),
     };
   }
 
@@ -275,13 +314,22 @@ function mergeCompanyWithBusinessBrand(
     documentTextTone: brand.documentTextTone,
     documentFooter: brand.documentFooter,
     showGstinOnQuotation: brand.showGstinOnQuotation,
+    quoteNumbering: brand.quoteNumbering,
   };
+}
+
+async function companyWithProfileNumbering(
+  stored: Record<string, unknown> | null,
+): Promise<Record<string, unknown>> {
+  const brand = await loadActiveBusinessBrand();
+  const company = mergeCompanyWithBusinessBrand(stored, brand);
+  company.quoteNumbering = await loadQuoteNumbering(getActiveProfileId());
+  return company;
 }
 
 router.get("/company", async (_req, res) => {
   const stored = ((await getConfig(COMPANY_KEY)) as Record<string, unknown> | null) ?? null;
-  const brand = await loadActiveBusinessBrand();
-  res.json({ company: mergeCompanyWithBusinessBrand(stored, brand) });
+  res.json({ company: await companyWithProfileNumbering(stored) });
 });
 
 router.put("/company", async (req, res) => {
@@ -290,10 +338,9 @@ router.put("/company", async (req, res) => {
     res.status(400).json({ error: "company object required" });
     return;
   }
-  const brand = await loadActiveBusinessBrand();
   const incoming = { ...(body as Record<string, unknown>) };
   delete incoming.send;
-  const company = mergeCompanyWithBusinessBrand(incoming, brand);
+  const company = await companyWithProfileNumbering(incoming);
   await setConfig(COMPANY_KEY, company);
   res.json({ company });
 });
@@ -692,7 +739,70 @@ router.get("/:id", async (req, res) => {
   res.json({ quotation: mapRow(row as Record<string, unknown>) });
 });
 
+async function nextStructuredQuoteNo(
+  q: QuoteBody,
+  numbering: QuoteNumberingSettings,
+  businessName: string,
+): Promise<string> {
+  const profileId = getActiveProfileId();
+  const dateIso = /^\d{4}-\d{2}/.test(String(q.date ?? ""))
+    ? String(q.date)
+    : new Date().toISOString().slice(0, 10);
+  const yyyy = dateIso.slice(0, 4);
+  const mm = dateIso.slice(5, 7);
+  const key = `s:${profileId}:${yyyy}-${mm}`;
+  const counters = ((await getConfig(COUNTER_KEY)) as Record<string, number>) ?? {};
+  let nextSeq = (counters[key] || 0) + 1;
+  if (!counters[key]) {
+    const [existing] = await pool.query(
+      `SELECT doc_no FROM document_records
+       WHERE business_profile_id = :profileId AND tool_id = :toolId AND doc_no LIKE :pat`,
+      { profileId, toolId: TOOL_ID, pat: `%-${yyyy}/${mm}-%` },
+    );
+    const quoteNos = (Array.isArray(existing) ? existing : []).map((row) =>
+      String((row as { doc_no?: string }).doc_no ?? ""),
+    );
+    try {
+      const [imsExisting] = await pool.query(
+        `SELECT quote_no FROM ims_quotations
+         WHERE tenant_id = :profileId AND quote_no LIKE :pat`,
+        { profileId, pat: `%-${yyyy}/${mm}-%` },
+      );
+      for (const row of Array.isArray(imsExisting) ? imsExisting : []) {
+        quoteNos.push(String((row as { quote_no?: string }).quote_no ?? ""));
+      }
+    } catch {
+      /* IMS quotations table is absent on some deployments */
+    }
+    nextSeq = maxStructuredQuoteSeq(quoteNos) + 1;
+  }
+  counters[key] = nextSeq;
+  await setConfig(COUNTER_KEY, counters);
+
+  const cust = (q.customer && typeof q.customer === "object" ? q.customer : {}) as Record<string, unknown>;
+  const category = String(q.category ?? "other");
+  return formatStructuredQuoteNo({
+    companyCode: resolveQuoteCompanyCode(numbering, businessName),
+    productCode: numbering.productCode,
+    clientCode: structuredClientCode({
+      code: String(cust.code ?? ""),
+      name: String(cust.name ?? ""),
+      company: String(cust.company ?? ""),
+    }),
+    categoryCode: structuredCategoryCode(q._catCode ?? category.slice(0, 3).toUpperCase(), "OTH"),
+    dateIso,
+    seq: nextSeq,
+  });
+}
+
 async function nextQuoteNo(q: QuoteBody, prefix: string, companyCfg?: Record<string, unknown>): Promise<string> {
+  const numbering = normalizeQuoteNumbering(
+    companyCfg?.quoteNumbering,
+    companyCfg?.name,
+  );
+  if (numbering.format === "structured") {
+    return nextStructuredQuoteNo(q, numbering, String(companyCfg?.name ?? ""));
+  }
   const category = String(q.category ?? "other");
   const engagement = String(q.engagement ?? "misc");
   const now = new Date();
@@ -728,12 +838,10 @@ async function nextQuoteNo(q: QuoteBody, prefix: string, companyCfg?: Record<str
 
 router.post("/", async (req, res) => {
   const body = (req.body?.quotation ?? req.body ?? {}) as QuoteBody;
-  const company = ((await getConfig(COMPANY_KEY)) as { quotePrefix?: string } | null) ?? {};
+  const storedCompany = ((await getConfig(COMPANY_KEY)) as Record<string, unknown> | null) ?? {};
+  const company = await companyWithProfileNumbering(storedCompany);
   let quoteNo = body.quoteNo ? String(body.quoteNo) : "";
   const isNew = !quoteNo;
-  if (isNew) {
-    quoteNo = await nextQuoteNo(body, company.quotePrefix ?? "QT", company as Record<string, unknown>);
-  }
 
   const id = String(body.id ?? newDocumentId(TOOL_ID));
   const customer = (body.customer as {
@@ -749,6 +857,13 @@ router.post("/", async (req, res) => {
   if (!String(body.preparedBy ?? "").trim() || !String(customer.name ?? "").trim() || !String(customer.phone ?? "").trim()) {
     res.status(400).json({ error: "Prepared By, Customer Name, and Customer Phone are required" });
     return;
+  }
+  if (isNew) {
+    quoteNo = await nextQuoteNo(
+      body,
+      String(company.quotePrefix ?? "QT"),
+      company,
+    );
   }
 
   /** Keep Quotation customers in the shared Party Registry (IMS Suppliers & Customers). */

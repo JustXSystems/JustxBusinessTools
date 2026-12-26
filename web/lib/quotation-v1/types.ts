@@ -1,5 +1,6 @@
 import type { BusinessProfileSendSettings } from "@/lib/types/business-profile";
 import type { DocumentFooterSettings } from "@/lib/document-footer";
+import type { QuoteNumberingSettings } from "@jbt/shared";
 
 /** Built-in or tenant-custom taxonomy key (slug, max 24). */
 export type CategoryKey = string;
@@ -196,6 +197,8 @@ export type CompanyProfileV1 = {
   includeClientInQuoteNo?: boolean;
   /** Prefer party/client code (`code`) or sanitized client name (`name`) in quote numbers. */
   clientQuoteNoSource?: "code" | "name";
+  /** Business Profile quotation numbering; missing = current legacy format. */
+  quoteNumbering?: QuoteNumberingSettings;
   /** Letterhead / sheet accent from Business Profile (`#rrggbb`). */
   documentAccentColor?: string;
   /** Business Profile preview text tone; `dark` replaces soft gray text with near-black. */

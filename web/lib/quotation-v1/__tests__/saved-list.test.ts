@@ -74,7 +74,7 @@ describe("quotation-v1 saved list helpers", () => {
     const company = { ...DEFAULT_COMPANY, state: "Karnataka" };
     const a = newQuotationDraft("solar", "epc");
     a.id = "a";
-    a.quoteNo = "QT-A";
+    a.quoteNo = "ZIG-UPS/RPR-2026/12-0045";
     a.status = "submitted";
     a.customer.company = "Zigma";
     a.customer.city = "Mysuru";
@@ -86,7 +86,7 @@ describe("quotation-v1 saved list helpers", () => {
 
     const b = newQuotationDraft("ups", "sale");
     b.id = "b";
-    b.quoteNo = "QT-B";
+    b.quoteNo = "ZIG-QT-ACM-UPS-2026/12-0001";
     b.status = "draft";
     b.customer.company = "Acme";
     b.customer.city = "Bengaluru";
@@ -107,5 +107,17 @@ describe("quotation-v1 saved list helpers", () => {
     ).toEqual([a]);
     expect(filterSavedQuotations(list, company, { ...EMPTY_SAVED_FILTERS, valueMin: "1000" })).toEqual([a]);
     expect(filterSavedQuotations(list, company, { ...EMPTY_SAVED_FILTERS, preparedBy: "Anita" })).toEqual([b]);
+    expect(filterSavedQuotations(list, company, { ...EMPTY_SAVED_FILTERS, query: "ZIG-UPS/RPR" })).toEqual([a]);
+    expect(filterSavedQuotations(list, company, { ...EMPTY_SAVED_FILTERS, query: "ZIG-QT-ACM" })).toEqual([b]);
+  });
+
+  it("keeps legacy and structured quotation numbers on saved-list rows", () => {
+    const company = { ...DEFAULT_COMPANY, state: "Karnataka" };
+    const legacy = newQuotationDraft("ups", "repair");
+    legacy.quoteNo = "ZIG-UPS/RPR-2026/12-0045";
+    const structured = newQuotationDraft("ups", "repair");
+    structured.quoteNo = "ZIG-QT-CLI-UPS-2026/12-0001";
+    expect(buildSavedQuoteListRow(legacy, company).quoteNo).toBe("ZIG-UPS/RPR-2026/12-0045");
+    expect(buildSavedQuoteListRow(structured, company).quoteNo).toBe("ZIG-QT-CLI-UPS-2026/12-0001");
   });
 });

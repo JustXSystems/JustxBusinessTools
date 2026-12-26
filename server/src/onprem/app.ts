@@ -67,6 +67,11 @@ import {
   ensureOnPremShowGstinOnQuotationColumn,
   normalizeShowGstinOnQuotation,
 } from "../lib/show-gstin-on-quotation.js";
+import {
+  ensureOnPremQuoteNumberingColumn,
+  normalizeQuoteNumbering,
+  serializeQuoteNumbering,
+} from "../lib/quote-numbering.js";
 import quotationV1Router from "../routes/quotation-v1.js";
 import publicQuotationV1Router from "../routes/public-quotation-v1.js";
 import {
@@ -2639,6 +2644,7 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
       return;
     }
     await ensureOnPremShowGstinOnQuotationColumn(db).catch(() => undefined);
+    await ensureOnPremQuoteNumberingColumn(db).catch(() => undefined);
     const [rows] = await db.query<RowDataPacket[]>(
       `SELECT * FROM onprem_tenants WHERE id = :id LIMIT 1`,
       { id: sess.activeTenantId },
@@ -2676,6 +2682,7 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
         bankIfsc: r.bank_ifsc ?? null,
         bankUpi: r.bank_upi ?? null,
         showGstinOnQuotation: normalizeShowGstinOnQuotation(r.show_gstin_on_quotation),
+        quoteNumbering: normalizeQuoteNumbering(r.quote_numbering_json, r.business_name),
       },
     });
   });
@@ -2718,6 +2725,11 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
       await ensureOnPremShowGstinOnQuotationColumn(db);
       updates.push("show_gstin_on_quotation = :showGstinOnQuotation");
       params.showGstinOnQuotation = normalizeShowGstinOnQuotation(body.showGstinOnQuotation) ? 1 : 0;
+    }
+    if (body.quoteNumbering !== undefined) {
+      await ensureOnPremQuoteNumberingColumn(db);
+      updates.push("quote_numbering_json = :quoteNumbering");
+      params.quoteNumbering = serializeQuoteNumbering(body.quoteNumbering, body.businessName);
     }
     if (rawLogo === null || rawLogo === "") {
       updates.push("logo_url = NULL");

@@ -13,6 +13,14 @@ import { customFieldsFromJson, mergeCustomFieldValues, normalizeCustomFieldDefs,
 import { enqueueOpenDocChange, quotationOpenDocPayload } from "../lib/hybrid-sync/index.js";
 import { milestonesFromJson, normalizeBillingMilestones } from "./quote-logic.js";
 import {
+  formatStructuredQuoteNo,
+  maxStructuredQuoteSeq,
+  resolveQuoteCompanyCode,
+  structuredCategoryCode,
+  structuredClientCode,
+} from "@jbt/shared";
+import { loadQuoteNumbering } from "../lib/quote-numbering.js";
+import {
   computeQuoteTotals,
   clientQuoteNoSegment,
   formatV1QuoteNo,
@@ -306,7 +314,64 @@ export async function allocateQuoteNo(
   engagement: QuoteEngagement,
   quoteDate: string,
   client?: { code?: string | null; name?: string | null; company?: string | null },
+  categoryCode?: string | null,
 ): Promise<string> {
+  const numbering = await loadQuoteNumbering(tenantId, conn);
+  if (numbering.format === "structured") {
+    const ym = /^\d{4}-\d{2}/.test(quoteDate) ? quoteDate.slice(0, 7) : todayISO().slice(0, 7);
+    const seqKey = "qtn:structured";
+    const existingSeq = await one<{ seq_value: number }>(
+      conn,
+      `SELECT seq_value FROM ims_sequences WHERE tenant_id = :tenantId AND seq_key = :seqKey AND period = :ym FOR UPDATE`,
+      { tenantId, seqKey, ym },
+    );
+    let nextNo: number;
+    if (existingSeq) {
+      nextNo = Number(existingSeq.seq_value) + 1;
+      await exec(
+        conn,
+        `UPDATE ims_sequences SET seq_value = :nextNo WHERE tenant_id = :tenantId AND seq_key = :seqKey AND period = :ym`,
+        { tenantId, seqKey, ym, nextNo },
+      );
+    } else {
+      const yyyy = ym.slice(0, 4);
+      const mm = ym.slice(5, 7);
+      const [imsExisting, legacyExisting] = await Promise.all([
+        rows<{ quote_no: string }>(
+          conn,
+          `SELECT quote_no FROM ims_quotations WHERE tenant_id = :tenantId AND quote_no LIKE :pat`,
+          { tenantId, pat: `%-${yyyy}/${mm}-%` },
+        ),
+        rows<{ doc_no: string }>(
+          conn,
+          `SELECT doc_no FROM document_records WHERE business_profile_id = :tenantId AND tool_id = 'quotationv1' AND doc_no LIKE :pat`,
+          { tenantId, pat: `%-${yyyy}/${mm}-%` },
+        ).catch(() => []),
+      ]);
+      nextNo =
+        maxStructuredQuoteSeq([
+          ...imsExisting.map((r) => r.quote_no),
+          ...legacyExisting.map((r) => r.doc_no),
+        ]) + 1;
+      await exec(
+        conn,
+        `INSERT INTO ims_sequences (tenant_id, seq_key, period, seq_value) VALUES (:tenantId, :seqKey, :ym, :nextNo)
+         ON DUPLICATE KEY UPDATE seq_value = GREATEST(seq_value + 1, :nextNo)`,
+        { tenantId, seqKey, ym, nextNo },
+      );
+    }
+    const catFromSettings =
+      settings.quoteSettings.taxonomy?.categories?.find((c) => c.key === category)?.code ??
+      category.slice(0, 3).toUpperCase();
+    return formatStructuredQuoteNo({
+      companyCode: resolveQuoteCompanyCode(numbering, settings.businessName),
+      productCode: numbering.productCode,
+      clientCode: structuredClientCode(client ?? {}),
+      categoryCode: structuredCategoryCode(categoryCode || catFromSettings, "OTH"),
+      dateIso: quoteDate,
+      seq: nextNo,
+    });
+  }
   if (settings.quoteSettings.numberingMode === "ims_fy") {
     const base = await nextDocNo(
       conn,
@@ -1053,7 +1118,7 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
           code: clip(customer.code, 40) || clip(customer.company, 40) || clip(customer.name, 40),
           name: clip(customer.name, 120),
           company: clip(customer.company, 120),
-        }));
+        }, quoteSettings.taxonomy.categories.find((c) => c.key === category)?.code));
 
       const approvalToken = existing?.approval_token || clip(body.approvalToken, 64) || newApprovalToken();
       const nowIso = new Date().toISOString();

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { api, fetchProfile } from "@/lib/api";
+import { normalizeQuoteNumbering, previewStructuredQuoteNo } from "@jbt/shared";
 import { flashAppError, flashAppOk } from "@/lib/app-flash";
 import { publicAssetUrl, withBasePath, absolutePublicAssetUrl } from "@/lib/base-path";
 import { useAuth } from "@/components/auth/AuthProvider";
@@ -209,6 +210,17 @@ function previewQuoteNo(
     (q.category in CATEGORIES
       ? CATEGORIES[q.category as keyof typeof CATEGORIES].code
       : q.category.slice(0, 3).toUpperCase());
+  const numbering = normalizeQuoteNumbering(company.quoteNumbering, company.name);
+  if (numbering.format === "structured") {
+    return previewStructuredQuoteNo({
+      settings: numbering,
+      businessName: company.name,
+      client: q.customer,
+      categoryCode: catCode,
+      dateIso: q.date || now.toISOString().slice(0, 10),
+      seq: nextSeq,
+    });
+  }
   const engCode = taxonomyEngMeta(taxonomy, q.category, q.engagement).code;
   return `${p}-${catCode}/${engCode}-${yyyy}/${mm}-${seq}`;
 }
@@ -1525,7 +1537,7 @@ export function QuotationGeneratorV1() {
                             customer: { ...q.customer, code: e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/gi, "").slice(0, 24) },
                           }))
                         }
-                        placeholder="Optional · used in quote number"
+                        placeholder="Optional · 3-character code used in structured quote numbers"
                         maxLength={24}
                       />
                     </label>

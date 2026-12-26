@@ -406,6 +406,23 @@ describe("mergeCompanyFromBusinessProfile", () => {
     expect(merged.address).toBe("12 Main St");
     expect(merged.documentAccentColor).toBe("#224466");
     expect(merged.showGstinOnQuotation).toBe(true);
+    expect(merged.quoteNumbering?.format).toBe("legacy");
+  });
+
+  it("applies Business Profile quotation numbering without changing other letterhead fields", () => {
+    const merged = mergeCompanyFromBusinessProfile(
+      { ...DEFAULT_COMPANY, name: "Old Letterhead" },
+      {
+        businessName: "Zigma Technologies",
+        quoteNumbering: { format: "structured", companyCode: "ZIG", productCode: "QT" },
+      },
+    );
+    expect(merged.quoteNumbering).toEqual({
+      format: "structured",
+      companyCode: "ZIG",
+      productCode: "QT",
+    });
+    expect(merged.name).toBe("Zigma Technologies");
   });
 
   it("always applies Business Profile phone and email for quotation footer contact", () => {

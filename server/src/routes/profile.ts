@@ -42,6 +42,11 @@ import {
   normalizeShowGstinOnQuotation,
 } from "../lib/show-gstin-on-quotation.js";
 import {
+  ensureQuoteNumberingColumn,
+  normalizeQuoteNumbering,
+  serializeQuoteNumbering,
+} from "../lib/quote-numbering.js";
+import {
   ensureDocumentTypographyColumns,
   normalizeDocumentFontFamily,
   normalizeDocumentFontSize,
@@ -133,6 +138,7 @@ type ProfileRow = {
   document_font_weight?: number | null;
   authorized_signature_url?: string | null;
   show_gstin_on_quotation?: number | boolean | string | null;
+  quote_numbering?: unknown;
   document_footer?: unknown;
   theme_preset?: string | null;
   clock_display_visible?: number | boolean | null;
@@ -235,6 +241,7 @@ function toApi(
     documentFontWeight: normalizeDocumentFontWeight(row.document_font_weight),
     authorizedSignatureUrl: withFileAccessToken(row.authorized_signature_url ?? null),
     showGstinOnQuotation: normalizeShowGstinOnQuotation(row.show_gstin_on_quotation),
+    quoteNumbering: normalizeQuoteNumbering(row.quote_numbering, row.business_name),
     documentFooter: normalizeDocumentFooter(row.document_footer),
     themePreset: normalizeThemePreset(row.theme_preset),
     themePresets: THEME_PRESETS.map((p) => ({
@@ -276,6 +283,7 @@ async function ensureProfileExtras() {
   await ensureLetterheadLogoColumns();
   await ensureDocumentFooterColumn();
   await ensureShowGstinOnQuotationColumn();
+  await ensureQuoteNumberingColumn();
   await ensureDocumentTypographyColumns();
   await ensureThemePresetColumn();
   await ensureClockDisplayColumns();
@@ -516,6 +524,10 @@ router.put("/", requireWriteAccess, requireBusinessProfileOwner, async (req, res
         ? 1
         : 0
       : undefined;
+  const quoteNumbering =
+    body.quoteNumbering !== undefined
+      ? serializeQuoteNumbering(body.quoteNumbering, businessName)
+      : undefined;
 
   let themePreset: string | null | undefined;
   if (body.themePreset !== undefined) {
@@ -599,6 +611,7 @@ router.put("/", requireWriteAccess, requireBusinessProfileOwner, async (req, res
       ${documentFontWeight !== undefined ? ", document_font_weight = :documentFontWeight" : ""}
       ${authorizedSignatureUrl !== undefined ? ", authorized_signature_url = :authorizedSignatureUrl" : ""}
       ${showGstinOnQuotation !== undefined ? ", show_gstin_on_quotation = :showGstinOnQuotation" : ""}
+      ${quoteNumbering !== undefined ? ", quote_numbering = :quoteNumbering" : ""}
       ${documentFooter !== undefined ? ", document_footer = :documentFooter" : ""}
       ${themePreset !== undefined ? ", theme_preset = :themePreset" : ""}
       ${
@@ -608,7 +621,8 @@ router.put("/", requireWriteAccess, requireBusinessProfileOwner, async (req, res
         pageLayout !== undefined ||
         navLauncher !== undefined ||
         homeHeroCard !== undefined ||
-        quoteTaxonomy !== undefined
+        quoteTaxonomy !== undefined ||
+        quoteNumbering !== undefined
           ? ", config_version = config_version + 1"
           : ""
       }
@@ -660,6 +674,7 @@ router.put("/", requireWriteAccess, requireBusinessProfileOwner, async (req, res
       ...(documentFontWeight !== undefined ? { documentFontWeight } : {}),
       ...(authorizedSignatureUrl !== undefined ? { authorizedSignatureUrl } : {}),
       ...(showGstinOnQuotation !== undefined ? { showGstinOnQuotation } : {}),
+      ...(quoteNumbering !== undefined ? { quoteNumbering } : {}),
       ...(documentFooter !== undefined ? { documentFooter } : {}),
       ...(themePreset !== undefined ? { themePreset } : {}),
       ...(clockDisplay !== undefined

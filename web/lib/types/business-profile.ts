@@ -27,6 +27,7 @@ import {
 } from "@/lib/home-hero-card";
 import { DEFAULT_DOCUMENT_FOOTER, type DocumentFooterSettings } from "@/lib/document-footer";
 import type { QuoteTaxonomy } from "@/lib/ims/quote-taxonomy";
+import type { QuoteNumberingSettings } from "@jbt/shared";
 import {
   DEFAULT_LETTERHEAD_LOGO_MODE,
   type LetterheadLogoMode,
@@ -274,6 +275,12 @@ export type BusinessProfile = {
    */
   quoteTaxonomy: QuoteTaxonomy;
   /**
+   * Per-profile quotation numbering. Default `legacy` keeps the current
+   * PREFIX-CAT/ENG-YYYY/MM-0001 shape. `structured` uses
+   * COMPANY-PRODUCT-CLIENT-CATEGORY-YYYY/MM-0001.
+   */
+  quoteNumbering: QuoteNumberingSettings;
+  /**
    * Accent used on tool document previews and generated PDFs
    * (quote-sheet headings, borders, table headers, site-survey report, etc.).
    * `#rrggbb`; defaults to quotation teal `#0f3d3e`.
@@ -398,6 +405,7 @@ export const EMPTY_PROFILE: BusinessProfile = {
   terms: null,
   quoteTerms: {},
   // Normalized on profile load/save via normalizeQuoteTaxonomy (avoids catalog↔profile cycle).
+  quoteNumbering: { format: "legacy", companyCode: "", productCode: "QT" },
   quoteTaxonomy: {
     categories: [],
     engagements: [],

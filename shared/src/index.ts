@@ -5,3 +5,4 @@ export * from "./brand";
 export * from "./letterhead-address";
 export * from "./gmap2mappls/index";
 export * from "./quote-taxonomy-presets";
+export * from "./quote-numbering";
