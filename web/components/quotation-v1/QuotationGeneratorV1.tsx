@@ -4,7 +4,12 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { api, fetchProfile } from "@/lib/api";
-import { normalizePartyCode, normalizeQuoteNumbering, previewStructuredQuoteNo } from "@jbt/shared";
+import {
+  normalizePartyCode,
+  normalizeQuoteNumbering,
+  previewStructuredQuoteNo,
+  quoteNoMatchesFormat,
+} from "@jbt/shared";
 import { checkPartyCodeAvailable, partyCodeTakenMessage } from "@/lib/party-code-check";
 import { flashAppError, flashAppOk } from "@/lib/app-flash";
 import { publicAssetUrl, withBasePath, absolutePublicAssetUrl } from "@/lib/base-path";
@@ -319,6 +324,13 @@ export function QuotationGeneratorV1() {
     [list],
   );
   const isSaved = Boolean(current.quoteNo && snapshotOf(current) === lastSaved);
+  const numbering = normalizeQuoteNumbering(company.quoteNumbering, company.name);
+  const needsNumberFormatConvert =
+    Boolean(current.quoteNo) &&
+    !quoteNoMatchesFormat(
+      current.quoteNo,
+      numbering.format === "structured" ? "structured" : "legacy",
+    );
   const savedCityOptions = useMemo(() => uniqueSavedCities(list), [list]);
   const savedPreparedByOptions = useMemo(() => uniqueSavedPreparedBy(list), [list]);
   const activeFilterCount = useMemo(() => countActiveSavedFilters(savedFilters), [savedFilters]);
@@ -612,6 +624,59 @@ export function QuotationGeneratorV1() {
     } catch (e) {
       flash(e instanceof Error ? e.message : "Save failed", "err");
       return null;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function convertSavedQuoteNumber() {
+    if (!current.quoteNo) {
+      flash("Save this quotation first.", "err");
+      return;
+    }
+    if (snapshotOf(current) !== lastSaved) {
+      flash("Save changes first, then convert the quotation number to the active format.", "err");
+      return;
+    }
+    if (
+      !window.confirm(
+        `Convert ${current.quoteNo} to the active numbering format? A new quotation number will be assigned.`,
+      )
+    ) {
+      return;
+    }
+    setBusy(true);
+    try {
+      const data = await api<{ quotation: QuotationV1; previousQuoteNo?: string; converted?: boolean }>(
+        `/quotation-v1/${encodeURIComponent(current.id)}/convert-numbering`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            _catCode:
+              quoteTaxonomyRef.current.categories.find((c) => c.key === current.category)?.code ??
+              (current.category in CATEGORIES
+                ? CATEGORIES[current.category as keyof typeof CATEGORIES].code
+                : current.category.slice(0, 3).toUpperCase()),
+            _engCode: taxonomyEngMeta(
+              quoteTaxonomyRef.current,
+              current.category,
+              current.engagement,
+            ).code,
+          }),
+        },
+      );
+      if (data.converted) {
+        const saved = normalizeQuotation(data.quotation);
+        setCurrent(saved);
+        setLastSaved(snapshotOf(saved));
+        flash(`Converted ${data.previousQuoteNo || current.quoteNo} to ${saved.quoteNo}.`);
+      } else {
+        flash(`${current.quoteNo} already uses the active numbering format.`);
+      }
+      invalidateAdminData("quotation-v1");
+      await reloadMeta();
+    } catch (e) {
+      flash(e instanceof Error ? e.message : "Could not convert quotation number", "err");
     } finally {
       setBusy(false);
     }
@@ -1338,6 +1403,16 @@ export function QuotationGeneratorV1() {
               <span className="qgv1-compose-bar-no mono" title="Quotation number">
                 {previewQuoteNo(current, company, {}, quoteTaxonomy)}
               </span>
+              {needsNumberFormatConvert ? (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm qgv1-compose-convert-format"
+                  disabled={busy}
+                  onClick={() => void convertSavedQuoteNumber()}
+                >
+                  Convert to active format
+                </button>
+              ) : null}
               <span className="qgv1-compose-bar-total">₹{money(totals.grand)}</span>
               <span className={`qgv1-compose-bar-status is-${current.status}`}>{current.status}</span>
             </div>

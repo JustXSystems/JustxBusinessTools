@@ -1325,7 +1325,7 @@ function ProfilePageInner() {
                         — 3-character company code, 2- or 3-character product code (QT / INV / PO / SO),
                         3-character client code from the quotation, 3-character category code, then the
                         month and a 4-digit sequence that restarts each month. Existing saved quotations
-                        keep their original numbers and still open from the saved list.
+                        keep their original numbers until you convert them in Composer to the active format.
                       </p>
                     </>
                   );

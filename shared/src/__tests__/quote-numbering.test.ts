@@ -1,13 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
   formatStructuredQuoteNo,
+  isImsFyQuoteNo,
+  isLegacyV1QuoteNo,
   isStructuredQuoteNo,
   maxStructuredQuoteSeq,
   normalizeQuoteNumbering,
   previewStructuredQuoteNo,
   quoteNoCode3,
+  quoteNoMatchesFormat,
   quoteNoProductCode,
+  quoteNoRevisionSuffix,
   quoteNoTrailingSeq,
+  stripQuoteNoRevision,
 } from "../quote-numbering";
 
 describe("quote numbering", () => {
@@ -63,5 +68,21 @@ describe("quote numbering", () => {
         seq: 45,
       }),
     ).toBe("ZIG-SO-RAV-SOL-2026/12-0045");
+  });
+
+  it("detects whether a saved number already uses the active format", () => {
+    expect(stripQuoteNoRevision("ZIG-QT-ABC-UPS-2026/12-0001-R2")).toBe("ZIG-QT-ABC-UPS-2026/12-0001");
+    expect(quoteNoRevisionSuffix("ZIG-QT-ABC-UPS-2026/12-0001-R2")).toBe("-R2");
+    expect(isLegacyV1QuoteNo("ZIG-UPS/RPR-2026/12-0045")).toBe(true);
+    expect(isLegacyV1QuoteNo("ZIG-QT-ABC-UPS/RPR-2026/12-0045")).toBe(true);
+    expect(isImsFyQuoteNo("ZIG-QTN-2026/12-0001")).toBe(true);
+    expect(isImsFyQuoteNo("ZIG-UPS/RPR-2026/12-0045")).toBe(false);
+    expect(quoteNoMatchesFormat("ZIG-UPS/RPR-2026/12-0045", "legacy")).toBe(true);
+    expect(quoteNoMatchesFormat("ZIG-UPS/RPR-2026/12-0045", "structured")).toBe(false);
+    expect(quoteNoMatchesFormat("ZIG-QT-ABC-UPS-2026/12-0001", "structured")).toBe(true);
+    expect(quoteNoMatchesFormat("ZIG-QT-ABC-UPS-2026/12-0001-R2", "structured")).toBe(true);
+    expect(quoteNoMatchesFormat("ZIG-QTN-2026/12-0001", "ims_fy")).toBe(true);
+    expect(quoteNoMatchesFormat("ZIG-QTN-2026/12-0001", "legacy")).toBe(false);
+    expect(quoteNoMatchesFormat("", "structured")).toBe(true);
   });
 });

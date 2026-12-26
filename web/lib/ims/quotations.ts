@@ -85,6 +85,11 @@ export const imsQuotations = {
     post<{ quotation: ImsQuotation }>("/quotations", { quotation, ...opts }),
   remove: (id: string) => del<void>(`/quotations/${encodeURIComponent(id)}`),
   revise: (id: string) => post<{ quotation: ImsQuotation }>(`/quotations/${encodeURIComponent(id)}/revise`, {}),
+  convertNumbering: (id: string) =>
+    post<{ quotation: ImsQuotation; previousQuoteNo: string; converted: boolean }>(
+      `/quotations/${encodeURIComponent(id)}/convert-numbering`,
+      {},
+    ),
   convert: (id: string, target: ImsQuoteConvertTarget) =>
     post<ImsQuoteConvertResult>(`/quotations/${encodeURIComponent(id)}/convert`, { target }),
   importLegacy: () => post<{ imported: number; skipped: number }>("/quotations/import-legacy", {}),

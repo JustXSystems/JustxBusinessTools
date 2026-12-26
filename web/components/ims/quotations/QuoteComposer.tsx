@@ -97,7 +97,7 @@ import { SearchableSelect } from "@/components/quote/SearchableSelect";
 import { type BusinessProfileSendSettings } from "@/lib/types/business-profile";
 import { api } from "@/lib/api";
 import { checkPartyCodeAvailable, partyCodeTakenMessage } from "@/lib/party-code-check";
-import { normalizePartyCode } from "@jbt/shared";
+import { normalizePartyCode, normalizeQuoteNumbering, quoteNoMatchesFormat } from "@jbt/shared";
 import { useIms, useImsData } from "../core";
 import { ItemPickerDialog } from "../shared/pickers";
 import { CustomFieldsEditor } from "../shared/CustomFieldsEditor";
@@ -204,6 +204,15 @@ export function QuoteComposer({
   const isOwner = session.access.role === "owner";
   const canSales = can("sales");
   const canBom = can("bom");
+  const numbering = normalizeQuoteNumbering(company.quoteNumbering, company.name);
+  const activeNumberKind =
+    numbering.format === "structured"
+      ? "structured"
+      : quoteSettings.numberingMode === "ims_fy"
+        ? "ims_fy"
+        : "legacy";
+  const needsNumberFormatConvert =
+    Boolean(quote.quoteNo) && !quoteNoMatchesFormat(quote.quoteNo, activeNumberKind);
 
   const signatureLocked = Boolean(
     quote.quoteNo &&
@@ -458,6 +467,35 @@ export function QuoteComposer({
     } catch (err) {
       toast.show({ tone: "coral", title: err instanceof Error ? err.message : "Failed to save quotation" });
       return null;
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const convertSavedQuoteNumber = async () => {
+    if (!quote.quoteNo) return;
+    if (
+      !window.confirm(
+        `Convert ${quote.quoteNo} to the active numbering format? A new quotation number will be assigned.`,
+      )
+    ) {
+      return;
+    }
+    setSaving(true);
+    try {
+      const res = await imsQuotations.convertNumbering(quote.id);
+      if (res.converted) onSaved(res.quotation);
+      toast.show({
+        tone: "emerald",
+        title: res.converted
+          ? `Converted ${res.previousQuoteNo} to ${res.quotation.quoteNo}`
+          : `${quote.quoteNo} already uses the active numbering format`,
+      });
+    } catch (err) {
+      toast.show({
+        tone: "coral",
+        title: err instanceof Error ? err.message : "Could not convert quotation number",
+      });
     } finally {
       setSaving(false);
     }
@@ -728,6 +766,11 @@ export function QuoteComposer({
               {quote.status}
             </Badge>
             {quote.revision && quote.revision > 1 ? <Badge tone="neutral">Rev R{quote.revision}</Badge> : null}
+            {needsNumberFormatConvert ? (
+              <Button size="sm" variant="secondary" disabled={saving} onClick={() => void convertSavedQuoteNumber()}>
+                Convert to active format
+              </Button>
+            ) : null}
             {quote.enquiryId ? (
               <Button size="sm" variant="ghost" onClick={() => navigate("enquiries", `open:${quote.enquiryId}`)}>
                 📩 {quote.enquiryNo ?? "Enquiry"} ↗

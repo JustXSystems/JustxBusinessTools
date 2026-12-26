@@ -16,12 +16,17 @@ import { milestonesFromJson, normalizeBillingMilestones } from "./quote-logic.js
 import {
   formatStructuredQuoteNo,
   maxStructuredQuoteSeq,
+  normalizeQuoteNumbering,
   partyCodeOrNull,
+  quoteNoMatchesFormat,
+  quoteNoRevisionSuffix,
   resolveQuoteCompanyCode,
   structuredCategoryCode,
   structuredClientCode,
+  type QuoteNumberFormatKind,
 } from "@jbt/shared";
 import { loadQuoteNumbering } from "../lib/quote-numbering.js";
+import { quotationNumberTaken, rewriteQuotationNumber } from "../lib/quote-number-rewrite.js";
 import {
   computeQuoteTotals,
   clientQuoteNoSegment,
@@ -284,6 +289,7 @@ export async function loadQuotationConfig(deps: ImsDeps, tenantId: number, setti
     place: qs.place || String(legacyCompany.place ?? "Bengaluru"),
     includeClientInQuoteNo: qs.includeClientInQuoteNo === true,
     clientQuoteNoSource: qs.clientQuoteNoSource === "name" ? "name" : "code",
+    quoteNumbering: await loadQuoteNumbering(tenantId),
     documentAccentColor: hostProfile?.documentAccentColor ?? brand?.accent ?? "#2563eb",
     documentTextTone: hostProfile?.documentTextTone ?? "dark",
     documentFontFamily: qs.documentFontFamily || hostProfile?.documentFontFamily || "",
@@ -1430,6 +1436,115 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
       ip: req.ip,
     });
     res.status(204).send();
+  });
+
+  /* ---------- Convert saved number to the active format ---------- */
+  router.post("/quotations/:id/convert-numbering", async (req, res) => {
+    const actor = actorOf(res);
+    requireAnyPerm(res, ["quotations", "sales"]);
+    const settings = await getSettings(deps, actor.tenantId);
+    const { company, quoteSettings } = await loadQuotationConfig(deps, actor.tenantId, settings);
+    const numbering = normalizeQuoteNumbering(company.quoteNumbering, company.name);
+    const kind: QuoteNumberFormatKind =
+      numbering.format === "structured"
+        ? "structured"
+        : quoteSettings.numberingMode === "ims_fy"
+          ? "ims_fy"
+          : "legacy";
+
+    const converted = await tx(deps.db, async (conn) => {
+      const row = await one<QuoteRow>(
+        conn,
+        `SELECT * FROM ims_quotations WHERE tenant_id = :tenantId AND id = :id LIMIT 1 FOR UPDATE`,
+        { tenantId: actor.tenantId, id: req.params.id },
+      );
+      if (!row) throw notFound("Quotation not found");
+      const previousQuoteNo = String(row.quote_no ?? "").trim();
+      if (!previousQuoteNo) throw badRequest("Save this quotation before converting its number format.");
+      if (quoteNoMatchesFormat(previousQuoteNo, kind)) {
+        return { row, previousQuoteNo, converted: false };
+      }
+
+      const suffix = quoteNoRevisionSuffix(previousQuoteNo);
+      const quoteDate = isoOf(row.quote_date) || todayISO();
+      const category = normalizeQuoteCategory(row.category, quoteSettings.taxonomy);
+      const engagement = normalizeQuoteEngagement(row.engagement, quoteSettings.taxonomy);
+      const categoryCode =
+        quoteSettings.taxonomy?.categories?.find((c) => c.key === category)?.code ??
+        category.slice(0, 3).toUpperCase();
+      const display = json<{ customerCode?: string }>(row.display_json, {});
+      const party = row.party_id
+        ? await one<{ code: string | null }>(
+            conn,
+            `SELECT code FROM ims_parties WHERE tenant_id = :tenantId AND id = :id LIMIT 1`,
+            { tenantId: actor.tenantId, id: row.party_id },
+          ).catch(() => null)
+        : null;
+      let nextQuoteNo = "";
+      for (let attempt = 0; attempt < 25; attempt += 1) {
+        const minted = `${await allocateQuoteNo(
+          conn,
+          actor.tenantId,
+          settings,
+          company.quotePrefix,
+          category,
+          engagement,
+          quoteDate,
+          {
+            code: display.customerCode || party?.code || row.customer_company || row.customer_name,
+            name: row.customer_name,
+            company: row.customer_company,
+          },
+          categoryCode,
+        )}${suffix}`;
+        if (!(await quotationNumberTaken(actor.tenantId, minted, row.id, conn))) {
+          nextQuoteNo = minted;
+          break;
+        }
+      }
+      if (!nextQuoteNo) throw conflict("Could not allocate a unique quotation number in the active format");
+
+      await rewriteQuotationNumber({
+        profileId: actor.tenantId,
+        quotationId: row.id,
+        nextQuoteNo,
+        historyEvent: `Converted number format: ${previousQuoteNo} → ${nextQuoteNo}`,
+        db: conn,
+      });
+
+      const fresh = await one<QuoteRow>(
+        conn,
+        `SELECT q.*, so.so_no, inv.invoice_no, b.doc_no AS bom_doc_no, p.code AS party_code
+         FROM ims_quotations q
+         LEFT JOIN ims_sales_orders so ON so.tenant_id = q.tenant_id AND so.id = q.converted_so_id
+         LEFT JOIN ims_invoices inv ON inv.tenant_id = q.tenant_id AND inv.id = q.converted_invoice_id
+         LEFT JOIN ims_bom_docs b ON b.tenant_id = q.tenant_id AND b.id = q.converted_bom_id
+         LEFT JOIN ims_parties p ON p.tenant_id = q.tenant_id AND p.id = q.party_id
+         WHERE q.tenant_id = :tenantId AND q.id = :id LIMIT 1`,
+        { tenantId: actor.tenantId, id: row.id },
+      );
+      return { row: fresh!, previousQuoteNo, converted: true };
+    });
+
+    const mapped = mapQuoteRow(converted.row);
+    if (converted.converted) {
+      await enqueueOpenDocChange(deps.db, {
+        tenantId: actor.tenantId,
+        entityType: "quotation",
+        entityId: mapped.id,
+        op: "upsert",
+        payload: quotationOpenDocPayload(mapped),
+      }).catch(() => null);
+      await recordEvent(deps, actor, {
+        type: "quotation.convert_numbering",
+        entityType: "quotation",
+        entityId: mapped.id,
+        summary: `Converted ${converted.previousQuoteNo} to ${mapped.quoteNo}`,
+        payload: { previousQuoteNo: converted.previousQuoteNo, quoteNo: mapped.quoteNo },
+        ip: req.ip,
+      });
+    }
+    res.json({ quotation: mapped, previousQuoteNo: converted.previousQuoteNo, converted: converted.converted });
   });
 
   /* ---------- Revise (Create R2 / R3) ---------- */

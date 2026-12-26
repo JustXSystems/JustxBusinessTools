@@ -93,6 +93,54 @@ export function isStructuredQuoteNo(quoteNo: string | null | undefined): boolean
   return STRUCTURED_RE.test(String(quoteNo ?? "").trim().toUpperCase());
 }
 
+/** Active quotation-number format for a Business Profile / IMS tenant. */
+export type QuoteNumberFormatKind = "structured" | "legacy" | "ims_fy";
+
+const LEGACY_V1_QUOTE_NO_RE = /-[A-Z0-9]{2,8}\/[A-Z0-9]{2,8}-\d{4}\/\d{2}-\d{1,6}$/;
+const IMS_FY_QUOTE_NO_RE = /^.+-\d{4}\/\d{2}-\d{1,6}$/;
+
+/** Drop an IMS revision suffix (`-R2`) so format checks see the base number. */
+export function stripQuoteNoRevision(quoteNo: string | null | undefined): string {
+  return String(quoteNo ?? "")
+    .trim()
+    .replace(/-R\d+$/i, "");
+}
+
+/** Optional `-R2` suffix, including the leading hyphen. Empty when the number has none. */
+export function quoteNoRevisionSuffix(quoteNo: string | null | undefined): string {
+  const m = String(quoteNo ?? "")
+    .trim()
+    .match(/-R(\d+)$/i);
+  return m ? `-R${m[1]}` : "";
+}
+
+/** V1 Category/For numbers look like `ZIG-UPS/RPR-2026/12-0045` (optional client segment). */
+export function isLegacyV1QuoteNo(quoteNo: string | null | undefined): boolean {
+  return LEGACY_V1_QUOTE_NO_RE.test(stripQuoteNoRevision(quoteNo).toUpperCase());
+}
+
+/** IMS Standard numbers look like `ZIG-QTN-2026/12-0001` (optional client segment). */
+export function isImsFyQuoteNo(quoteNo: string | null | undefined): boolean {
+  const base = stripQuoteNoRevision(quoteNo).toUpperCase();
+  return IMS_FY_QUOTE_NO_RE.test(base) && !isStructuredQuoteNo(base) && !isLegacyV1QuoteNo(base);
+}
+
+/**
+ * True when a saved quotation number already uses the active format.
+ * Empty / unsaved numbers count as matching so Composer does not offer a convert.
+ */
+export function quoteNoMatchesFormat(
+  quoteNo: string | null | undefined,
+  kind: QuoteNumberFormatKind,
+): boolean {
+  const raw = String(quoteNo ?? "").trim();
+  if (!raw) return true;
+  if (kind === "structured") return isStructuredQuoteNo(raw);
+  if (isStructuredQuoteNo(raw)) return false;
+  if (kind === "legacy") return isLegacyV1QuoteNo(raw);
+  return isImsFyQuoteNo(raw);
+}
+
 /** Trailing monthly sequence from a quotation number, ignoring an optional `-R2` revision suffix. */
 export function quoteNoTrailingSeq(quoteNo: string | null | undefined): number {
   const m = String(quoteNo ?? "")

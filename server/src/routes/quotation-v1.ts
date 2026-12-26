@@ -4,6 +4,8 @@ import {
   formatStructuredQuoteNo,
   maxStructuredQuoteSeq,
   normalizeQuoteNumbering,
+  quoteNoMatchesFormat,
+  quoteNoRevisionSuffix,
   resolveQuoteCompanyCode,
   structuredCategoryCode,
   structuredClientCode,
@@ -11,6 +13,7 @@ import {
   type QuoteNumberingSettings,
 } from "@jbt/shared";
 import { loadQuoteNumbering } from "../lib/quote-numbering.js";
+import { quotationNumberTaken, rewriteQuotationNumber } from "../lib/quote-number-rewrite.js";
 import { isPartyCodeConflict } from "../parties/index.js";
 import { pool } from "../db.js";
 import { ensureProfilePincodeColumn } from "../lib/profile-pincode.js";
@@ -833,16 +836,29 @@ async function nextQuoteNo(q: QuoteBody, prefix: string, companyCfg?: Record<str
   if (numbering.format === "structured") {
     return nextStructuredQuoteNo(q, numbering, String(companyCfg?.name ?? ""));
   }
+  return nextLegacyQuoteNo(q, prefix, companyCfg);
+}
+
+function quoteDateIso(q: QuoteBody): string {
+  const raw = q.date;
+  if (raw instanceof Date && !Number.isNaN(raw.getTime())) return raw.toISOString().slice(0, 10);
+  const text = String(raw ?? "");
+  if (/^\d{4}-\d{2}/.test(text)) return text.slice(0, 10);
+  const parsed = text ? new Date(text) : null;
+  if (parsed && !Number.isNaN(parsed.getTime())) return parsed.toISOString().slice(0, 10);
+  return new Date().toISOString().slice(0, 10);
+}
+
+function legacyQuoteNoParts(
+  q: QuoteBody,
+  prefix: string,
+  companyCfg?: Record<string, unknown>,
+  dateIso = new Date().toISOString().slice(0, 10),
+) {
   const category = String(q.category ?? "other");
   const engagement = String(q.engagement ?? "misc");
-  const now = new Date();
-  const yyyy = now.getFullYear();
-  const mm = String(now.getMonth() + 1).padStart(2, "0");
-  const key = `${category}-${engagement}-${yyyy}-${mm}`;
-  const counters = ((await getConfig(COUNTER_KEY)) as Record<string, number>) ?? {};
-  counters[key] = (counters[key] || 0) + 1;
-  await setConfig(COUNTER_KEY, counters);
-  const seq = String(counters[key]).padStart(4, "0");
+  const yyyy = dateIso.slice(0, 4);
+  const mm = dateIso.slice(5, 7);
   const catCode = String(q._catCode ?? category.slice(0, 3).toUpperCase()).slice(0, 6);
   const engCode = String(q._engCode ?? engagement.slice(0, 3).toUpperCase()).slice(0, 6);
   const p = (prefix || "QT").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6) || "QT";
@@ -851,7 +867,6 @@ async function nextQuoteNo(q: QuoteBody, prefix: string, companyCfg?: Record<str
   if (includeClient) {
     const cust = (q.customer && typeof q.customer === "object" ? q.customer : {}) as Record<string, unknown>;
     const source = companyCfg?.clientQuoteNoSource === "name" ? "name" : "code";
-    // Prefer explicit client/party code; never GSTIN (too long/noisy for doc numbers).
     const raw =
       source === "code"
         ? String(cust.code ?? cust.company ?? cust.name ?? "").trim()
@@ -863,7 +878,47 @@ async function nextQuoteNo(q: QuoteBody, prefix: string, companyCfg?: Record<str
         .slice(0, 8) || "CLIENT";
     mid = `${seg}-${catCode}/${engCode}`;
   }
-  return `${p}-${mid}-${yyyy}/${mm}-${seq}`;
+  return { category, engagement, yyyy, mm, key: `${category}-${engagement}-${yyyy}-${mm}`, p, mid };
+}
+
+function formatLegacyQuoteNo(parts: ReturnType<typeof legacyQuoteNoParts>, seq: number): string {
+  return `${parts.p}-${parts.mid}-${parts.yyyy}/${parts.mm}-${String(Math.max(1, seq)).padStart(4, "0")}`;
+}
+
+async function nextLegacyQuoteNo(
+  q: QuoteBody,
+  prefix: string,
+  companyCfg?: Record<string, unknown>,
+  dateIso?: string,
+): Promise<string> {
+  const parts = legacyQuoteNoParts(q, prefix, companyCfg, dateIso);
+  const counters = ((await getConfig(COUNTER_KEY)) as Record<string, number>) ?? {};
+  counters[parts.key] = (counters[parts.key] || 0) + 1;
+  await setConfig(COUNTER_KEY, counters);
+  return formatLegacyQuoteNo(parts, counters[parts.key]);
+}
+
+async function nextConvertedQuoteNo(opts: {
+  quotation: QuoteBody;
+  quotationId: string;
+  previousQuoteNo: string;
+  prefix: string;
+  company: Record<string, unknown>;
+}): Promise<string> {
+  const numbering = normalizeQuoteNumbering(opts.company.quoteNumbering, opts.company.name);
+  const suffix = quoteNoRevisionSuffix(opts.previousQuoteNo);
+  const profileId = getActiveProfileId();
+  const withSuffix = (base: string) => `${base}${suffix}`;
+
+  for (let attempt = 0; attempt < 25; attempt += 1) {
+    const mintedBase =
+      numbering.format === "structured"
+        ? await nextStructuredQuoteNo(opts.quotation, numbering, String(opts.company.name ?? ""))
+        : await nextLegacyQuoteNo(opts.quotation, opts.prefix, opts.company, quoteDateIso(opts.quotation));
+    const minted = withSuffix(mintedBase);
+    if (!(await quotationNumberTaken(profileId, minted, opts.quotationId))) return minted;
+  }
+  throw new Error("Could not allocate a unique quotation number in the active format");
 }
 
 router.post("/", async (req, res) => {
@@ -1127,6 +1182,86 @@ router.post("/", async (req, res) => {
       return;
     }
     throw err;
+  }
+});
+
+router.post("/:id/convert-numbering", async (req, res) => {
+  const profileId = getActiveProfileId();
+  const [rows] = await pool.query(
+    `SELECT * FROM document_records
+     WHERE id = :id AND business_profile_id = :profileId AND tool_id = :toolId`,
+    { id: req.params.id, profileId, toolId: TOOL_ID },
+  );
+  const row = Array.isArray(rows) ? (rows[0] as Record<string, unknown> | undefined) : undefined;
+  if (!row) {
+    res.status(404).json({ error: "Quotation not found" });
+    return;
+  }
+
+  const existing = mapRow(row);
+  const previousQuoteNo = String(existing.quoteNo ?? "").trim();
+  if (!previousQuoteNo) {
+    res.status(400).json({ error: "Save this quotation before converting its number format." });
+    return;
+  }
+
+  const storedCompany = ((await getConfig(COMPANY_KEY)) as Record<string, unknown> | null) ?? {};
+  const company = await companyWithProfileNumbering(storedCompany);
+  const numbering = normalizeQuoteNumbering(company.quoteNumbering, company.name);
+  const kind = numbering.format === "structured" ? "structured" : "legacy";
+  if (quoteNoMatchesFormat(previousQuoteNo, kind)) {
+    const [hydrated] = await hydrateQuoteCustomerCodes([existing]);
+    res.json({ quotation: hydrated, previousQuoteNo, converted: false });
+    return;
+  }
+
+  const quotation: QuoteBody = {
+    ...existing,
+    date: quoteDateIso(existing),
+    _catCode: req.body?._catCode,
+    _engCode: req.body?._engCode,
+  };
+
+  try {
+    const nextQuoteNo = await nextConvertedQuoteNo({
+      quotation,
+      quotationId: String(existing.id),
+      previousQuoteNo,
+      prefix: String(company.quotePrefix ?? "QT"),
+      company,
+    });
+    if (nextQuoteNo.length > 48) {
+      res.status(400).json({ error: "The converted quotation number is too long to store." });
+      return;
+    }
+    const historyEvent = `Converted number format: ${previousQuoteNo} → ${nextQuoteNo}`;
+    await rewriteQuotationNumber({
+      profileId,
+      quotationId: String(existing.id),
+      nextQuoteNo,
+      historyEvent,
+    });
+    await appendHistory({ ...existing, quoteNo: nextQuoteNo }, Number(existing._grandTotal ?? 0), "convert-numbering");
+    await logAudit(
+      "quotationv1.convert_numbering",
+      "document",
+      String(existing.id),
+      { previousQuoteNo, quoteNo: nextQuoteNo },
+      req.ip,
+    );
+    const [freshRows] = await pool.query(
+      `SELECT * FROM document_records
+       WHERE id = :id AND business_profile_id = :profileId AND tool_id = :toolId`,
+      { id: existing.id, profileId, toolId: TOOL_ID },
+    );
+    const [hydrated] = await hydrateQuoteCustomerCodes([
+      mapRow((Array.isArray(freshRows) ? freshRows[0] : {}) as Record<string, unknown>),
+    ]);
+    res.json({ quotation: hydrated, previousQuoteNo, converted: true });
+  } catch (err) {
+    res.status(500).json({
+      error: err instanceof Error ? err.message : "Could not convert quotation number format",
+    });
   }
 });
 

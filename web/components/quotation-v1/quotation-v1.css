@@ -146,6 +146,10 @@
   white-space: nowrap;
 }
 
+.qgv1-compose-convert-format {
+  flex: 0 0 auto;
+}
+
 .qgv1-compose-bar-total {
   font-size: 13px;
   font-weight: 800;
