@@ -814,6 +814,19 @@
 .qgv1-compose .qgv1-items input {
   padding: 6px 8px;
   font-size: 12px;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.qgv1-extra-charge {
+  display: grid;
+  gap: 8px;
+}
+
+.qgv1-extra-charge-label,
+.qgv1-extra-charge-label input {
+  width: 100%;
 }
 
 .qgv1-compose .qgv1-items .amt {

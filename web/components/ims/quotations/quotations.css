@@ -18,6 +18,14 @@
   width: 100%;
   border-collapse: collapse;
   font-size: 13px;
+  table-layout: fixed;
+}
+
+.ims-q-line-table .bos-input,
+.ims-q-line-table input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 .ims-q-line-table th {

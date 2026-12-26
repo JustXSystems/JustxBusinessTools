@@ -121,6 +121,12 @@ import { SendViaEmailComposeModal } from "@/components/send-via/SendViaEmailComp
 import { ToolPageHero } from "@/components/shell/ToolPageHero";
 import { PaperFit } from "@/components/common/PaperFit";
 import { ComposePreviewSplit } from "@/components/layout/ComposePreviewSplit";
+import {
+  ResizableColGroup,
+  ResizableTh,
+  useResizableTableCols,
+} from "@/components/common/ResizableTableCols";
+import { QGV1_LINE_COLS } from "@/lib/resizable-table-cols";
 import { CollectionViewSurface, TRACKER_VIEW_FIELDS } from "@/components/common/CollectionViewSurface";
 import { CustomerNameSuggest } from "./CustomerNameSuggest";
 import { LineAmountReverseModal } from "./LineAmountReverseModal";
@@ -248,6 +254,7 @@ export function QuotationGeneratorV1() {
     normalizeSendSettings(null),
   );
   const [current, setCurrent] = useState<QuotationV1>(() => newQuotationDraft());
+  const lineCols = useResizableTableCols("jbt.qgv1.line", QGV1_LINE_COLS);
   const [list, setList] = useState<QuotationV1[]>([]);
   const [history, setHistory] = useState<QuoteHistoryRow[]>([]);
   const [notifications, setNotifications] = useState<QuoteNotification[]>([]);
@@ -1806,18 +1813,82 @@ export function QuotationGeneratorV1() {
                 </div>
               </div>
               <div className="qgv1-table-wrap">
-                <table className="qgv1-items">
+                <table
+                  className={`qgv1-items rtc-table${lineCols.activeId ? " is-col-resizing" : ""}`}
+                  style={lineCols.tableStyle}
+                >
+                  <ResizableColGroup cols={QGV1_LINE_COLS} widths={lineCols.widths} />
                   <thead>
                     <tr>
-                      <th>Description</th>
-                      <th>Qty</th>
-                      <th>Rate</th>
-                      <th>Disc %</th>
-                      <th>GST%</th>
-                      <th title="Click amount to reverse-calculate rate from inclusive total">
+                      <ResizableTh
+                        col={QGV1_LINE_COLS[0]!}
+                        widths={lineCols.widths}
+                        activeId={lineCols.activeId}
+                        beginResize={lineCols.beginResize}
+                        nudge={lineCols.nudge}
+                        reset={lineCols.reset}
+                      >
+                        Description
+                      </ResizableTh>
+                      <ResizableTh
+                        col={QGV1_LINE_COLS[1]!}
+                        widths={lineCols.widths}
+                        activeId={lineCols.activeId}
+                        beginResize={lineCols.beginResize}
+                        nudge={lineCols.nudge}
+                        reset={lineCols.reset}
+                      >
+                        Qty
+                      </ResizableTh>
+                      <ResizableTh
+                        col={QGV1_LINE_COLS[2]!}
+                        widths={lineCols.widths}
+                        activeId={lineCols.activeId}
+                        beginResize={lineCols.beginResize}
+                        nudge={lineCols.nudge}
+                        reset={lineCols.reset}
+                      >
+                        Rate
+                      </ResizableTh>
+                      <ResizableTh
+                        col={QGV1_LINE_COLS[3]!}
+                        widths={lineCols.widths}
+                        activeId={lineCols.activeId}
+                        beginResize={lineCols.beginResize}
+                        nudge={lineCols.nudge}
+                        reset={lineCols.reset}
+                      >
+                        Disc %
+                      </ResizableTh>
+                      <ResizableTh
+                        col={QGV1_LINE_COLS[4]!}
+                        widths={lineCols.widths}
+                        activeId={lineCols.activeId}
+                        beginResize={lineCols.beginResize}
+                        nudge={lineCols.nudge}
+                        reset={lineCols.reset}
+                      >
+                        GST%
+                      </ResizableTh>
+                      <ResizableTh
+                        col={QGV1_LINE_COLS[5]!}
+                        widths={lineCols.widths}
+                        activeId={lineCols.activeId}
+                        beginResize={lineCols.beginResize}
+                        nudge={lineCols.nudge}
+                        reset={lineCols.reset}
+                        title="Click amount to reverse-calculate rate from inclusive total"
+                      >
                         Amount
-                      </th>
-                      <th />
+                      </ResizableTh>
+                      <ResizableTh
+                        col={QGV1_LINE_COLS[6]!}
+                        widths={lineCols.widths}
+                        activeId={lineCols.activeId}
+                        beginResize={lineCols.beginResize}
+                        nudge={lineCols.nudge}
+                        reset={lineCols.reset}
+                      />
                     </tr>
                   </thead>
                   <tbody>
@@ -1923,8 +1994,8 @@ export function QuotationGeneratorV1() {
                 </table>
               </div>
 
-              <div className="qgv1-grid3" style={{ marginTop: 14 }}>
-                <label className="field">
+              <div className="qgv1-extra-charge" style={{ marginTop: 14 }}>
+                <label className="field qgv1-extra-charge-label">
                   <span>Extra charge label</span>
                   <input
                     value={current.extraCharge.label}
@@ -1936,30 +2007,32 @@ export function QuotationGeneratorV1() {
                     }
                   />
                 </label>
-                <label className="field">
-                  <span>Amount</span>
-                  <input
-                    value={String(current.extraCharge.amount)}
-                    onChange={(e) =>
-                      patch((q) => ({
-                        ...q,
-                        extraCharge: { ...q.extraCharge, amount: sanitizeNumStr(e.target.value) },
-                      }))
-                    }
-                  />
-                </label>
-                <label className="field">
-                  <span>GST %</span>
-                  <input
-                    value={String(current.extraCharge.gst)}
-                    onChange={(e) =>
-                      patch((q) => ({
-                        ...q,
-                        extraCharge: { ...q.extraCharge, gst: sanitizeNumStr(e.target.value) },
-                      }))
-                    }
-                  />
-                </label>
+                <div className="qgv1-grid2">
+                  <label className="field">
+                    <span>Amount</span>
+                    <input
+                      value={String(current.extraCharge.amount)}
+                      onChange={(e) =>
+                        patch((q) => ({
+                          ...q,
+                          extraCharge: { ...q.extraCharge, amount: sanitizeNumStr(e.target.value) },
+                        }))
+                      }
+                    />
+                  </label>
+                  <label className="field">
+                    <span>GST %</span>
+                    <input
+                      value={String(current.extraCharge.gst)}
+                      onChange={(e) =>
+                        patch((q) => ({
+                          ...q,
+                          extraCharge: { ...q.extraCharge, gst: sanitizeNumStr(e.target.value) },
+                        }))
+                      }
+                    />
+                  </label>
+                </div>
               </div>
 
               <div className="qgv1-preview-toggles">

@@ -1,0 +1,58 @@
+.rtc-table {
+  table-layout: fixed;
+  width: 100%;
+}
+
+.rtc-table th {
+  position: relative;
+}
+
+.rtc-table input,
+.rtc-table select,
+.rtc-table textarea,
+.rtc-table .bos-input {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.rtc-handle {
+  position: absolute;
+  top: 0;
+  right: -4px;
+  width: 9px;
+  height: 100%;
+  z-index: 3;
+  cursor: col-resize;
+  touch-action: none;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+}
+
+.rtc-handle::after {
+  content: "";
+  width: 2px;
+  margin: 18% 0;
+  border-radius: 2px;
+  background: transparent;
+  transition: background 0.12s ease;
+}
+
+.rtc-table th:hover .rtc-handle::after,
+.rtc-handle:hover::after,
+.rtc-handle:focus-visible::after,
+.rtc-table.is-col-resizing .rtc-handle.is-active::after {
+  background: rgba(var(--accent-rgb, 37, 99, 235), 0.7);
+}
+
+.rtc-handle:focus-visible {
+  outline: none;
+}
+
+body.is-rtc-resizing,
+body.is-rtc-resizing * {
+  cursor: col-resize !important;
+  user-select: none !important;
+}

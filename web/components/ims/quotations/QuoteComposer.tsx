@@ -21,6 +21,12 @@ import { LineAmountReverseModal } from "@/components/quotation-v1/LineAmountReve
 import { QuoteSheet } from "@/components/quotation-v1/QuoteSheet";
 import { PaperFit } from "@/components/common/PaperFit";
 import { ComposePreviewSplit } from "@/components/layout/ComposePreviewSplit";
+import {
+  ResizableColGroup,
+  ResizableTh,
+  useResizableTableCols,
+} from "@/components/common/ResizableTableCols";
+import { IMS_QUOTE_LINE_COLS } from "@/lib/resizable-table-cols";
 import { SendViaEmailComposeModal } from "@/components/send-via/SendViaEmailComposeModal";
 import { deliverToolArtifact, pdfBase64ToBytes } from "@/lib/artifact-delivery";
 import { withBasePath } from "@/lib/base-path";
@@ -165,6 +171,7 @@ export function QuoteComposer({
   const [exporting, setExporting] = useState(false);
   const [itemPickerOpen, setItemPickerOpen] = useState(false);
   const [reverseIdx, setReverseIdx] = useState<number | null>(null);
+  const lineCols = useResizableTableCols("ims.quote.line", IMS_QUOTE_LINE_COLS);
   const [forceSignature, setForceSignature] = useState(false);
 
   // Customer suggestions (shared Party Registry + past quotations)
@@ -1125,17 +1132,40 @@ export function QuoteComposer({
               </div>
 
               <div style={{ overflowX: "auto" }}>
-                <table className="ims-q-line-table">
+                <table
+                  className={`ims-q-line-table rtc-table${lineCols.activeId ? " is-col-resizing" : ""}`}
+                  style={lineCols.tableStyle}
+                >
+                  <ResizableColGroup cols={IMS_QUOTE_LINE_COLS} widths={lineCols.widths} />
                   <thead>
                     <tr>
-                      <th style={{ minWidth: 200 }}>Description</th>
-                      <th style={{ width: 80 }}>HSN</th>
-                      <th style={{ width: 64 }}>Unit</th>
-                      <th style={{ width: 64 }}>Qty</th>
-                      <th style={{ width: 92 }}>Rate (₹)</th>
-                      <th style={{ width: 64 }}>Disc %</th>
-                      <th style={{ width: 64 }}>GST %</th>
-                      <th style={{ width: 76 }}></th>
+                      {(
+                        [
+                          ["desc", "Description"],
+                          ["hsn", "HSN"],
+                          ["unit", "Unit"],
+                          ["qty", "Qty"],
+                          ["rate", "Rate (₹)"],
+                          ["disc", "Disc %"],
+                          ["gst", "GST %"],
+                          ["act", ""],
+                        ] as const
+                      ).map(([id, label]) => {
+                        const col = IMS_QUOTE_LINE_COLS.find((c) => c.id === id)!;
+                        return (
+                          <ResizableTh
+                            key={id}
+                            col={col}
+                            widths={lineCols.widths}
+                            activeId={lineCols.activeId}
+                            beginResize={lineCols.beginResize}
+                            nudge={lineCols.nudge}
+                            reset={lineCols.reset}
+                          >
+                            {label}
+                          </ResizableTh>
+                        );
+                      })}
                     </tr>
                   </thead>
                   <tbody>
@@ -1218,8 +1248,8 @@ export function QuoteComposer({
               </div>
 
               {/* Extra charge + GST Override + Display Toggles */}
-              <FormGrid>
-                <Field label="Extra Charge Label">
+              <FormGrid columns="repeat(2, minmax(0, 1fr))">
+                <Field label="Extra Charge Label" full>
                   {({ id }) => (
                     <Input
                       id={id}
