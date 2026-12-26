@@ -18,11 +18,8 @@ import {
 } from "@/lib/types/business-profile";
 import { normalizeDocumentAccentColor, normalizeDocumentTextTone } from "@/lib/document-accent";
 import { normalizeShowGstinOnQuotation } from "@/lib/show-gstin-on-quotation";
-import {
-  companyCodeFromBusinessName,
-  normalizeQuoteNumbering,
-  previewStructuredQuoteNo,
-} from "@jbt/shared";
+import { normalizeQuoteNumbering } from "@jbt/shared";
+import { QuoteNumberingFormatPanel } from "@/components/profile/QuoteNumberingFormatPanel";
 import {
   normalizeLetterheadLogoMode,
   type LetterheadLogoMode,
@@ -1213,7 +1210,7 @@ function ProfilePageInner() {
               <CollapsibleSection
                 {...sectionProps("quoteNumbering")}
                 title="Quotation numbering"
-                hint="Per Business Profile. Other profiles keep their current format until they opt in."
+                hint="View the active format, then Edit to switch or retune it for this Business Profile."
                 badge={
                   normalizeQuoteNumbering(profile.quoteNumbering, profile.businessName).format === "structured"
                     ? "structured"
@@ -1225,111 +1222,12 @@ function ProfilePageInner() {
                     : "default"
                 }
               >
-                {(() => {
-                  const numbering = {
-                    format:
-                      profile.quoteNumbering?.format === "structured" ? "structured" : "legacy",
-                    companyCode: String(profile.quoteNumbering?.companyCode ?? "")
-                      .toUpperCase()
-                      .replace(/[^A-Z0-9]/g, "")
-                      .slice(0, 3),
-                    productCode: String(profile.quoteNumbering?.productCode ?? "QT")
-                      .toUpperCase()
-                      .replace(/[^A-Z0-9]/g, "")
-                      .slice(0, 3),
-                  } as const;
-                  const companyCode =
-                    numbering.companyCode || companyCodeFromBusinessName(profile.businessName);
-                  const preview =
-                    numbering.format === "structured"
-                      ? previewStructuredQuoteNo({
-                          settings: {
-                            format: "structured",
-                            companyCode,
-                            productCode: numbering.productCode || "QT",
-                          },
-                          businessName: profile.businessName,
-                          client: { code: "CLI" },
-                          categoryCode: "UPS",
-                          dateIso: new Date().toISOString().slice(0, 10),
-                          seq: 1,
-                        })
-                      : `${companyCode}-UPS/RPR-${new Date().toISOString().slice(0, 7).replace("-", "/")}-0001`;
-                  return (
-                    <>
-                      <label className="field" htmlFor="quoteNumberingFormat">
-                        <span className="label">Number format</span>
-                        <select
-                          id="quoteNumberingFormat"
-                          value={numbering.format}
-                          disabled={!canEdit}
-                          onChange={(e) =>
-                            setProfile({
-                              ...profile,
-                              quoteNumbering: {
-                                ...numbering,
-                                format: e.target.value === "structured" ? "structured" : "legacy",
-                              },
-                            })
-                          }
-                        >
-                          <option value="legacy">Current (COMPANY-CATEGORY/FOR-YYYY/MM-0001)</option>
-                          <option value="structured">
-                            Structured (COMPANY-PRODUCT-CLIENT-CATEGORY-YYYY/MM-0001)
-                          </option>
-                        </select>
-                      </label>
-                      <div className="field-row2" style={{ marginTop: 12 }}>
-                        <label className="field" htmlFor="quoteCompanyCode">
-                          <span className="label">Owner company code</span>
-                          <input
-                            id="quoteCompanyCode"
-                            value={numbering.companyCode}
-                            disabled={!canEdit || numbering.format !== "structured"}
-                            maxLength={3}
-                            placeholder={companyCodeFromBusinessName(profile.businessName)}
-                            onChange={(e) =>
-                              setProfile({
-                                ...profile,
-                                quoteNumbering: {
-                                  ...numbering,
-                                  companyCode: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 3),
-                                },
-                              })
-                            }
-                          />
-                        </label>
-                        <label className="field" htmlFor="quoteProductCode">
-                          <span className="label">Product / document code</span>
-                          <input
-                            id="quoteProductCode"
-                            value={numbering.productCode}
-                            disabled={!canEdit || numbering.format !== "structured"}
-                            maxLength={3}
-                            placeholder="QT"
-                            onChange={(e) =>
-                              setProfile({
-                                ...profile,
-                                quoteNumbering: {
-                                  ...numbering,
-                                  productCode: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 3),
-                                },
-                              })
-                            }
-                          />
-                        </label>
-                      </div>
-                      <p className="section-note">
-                        Structured numbers look like <span className="mono">{preview}</span>
-                        {" "}
-                        — 3-character company code, 2- or 3-character product code (QT / INV / PO / SO),
-                        3-character client code from the quotation, 3-character category code, then the
-                        month and a 4-digit sequence that restarts each month. Existing saved quotations
-                        keep their original numbers until you convert them in Composer to the active format.
-                      </p>
-                    </>
-                  );
-                })()}
+                <QuoteNumberingFormatPanel
+                  value={profile.quoteNumbering}
+                  businessName={profile.businessName}
+                  disabled={!canEdit}
+                  onChange={(quoteNumbering) => setProfile({ ...profile, quoteNumbering })}
+                />
               </CollapsibleSection>
 
               <CollapsibleSection
