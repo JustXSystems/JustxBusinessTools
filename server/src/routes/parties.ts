@@ -4,12 +4,22 @@ import { pool } from "../db.js";
 import { getActiveProfileId, getActiveUserId } from "../lib/request-context.js";
 import { requireWriteAccess } from "../middleware/require-write.js";
 import {
+  checkPartyCodeAvailability,
+  isPartyCodeConflict,
   listRegistryParties,
   loadRegistryParty,
+  partyCodeConflictFromUnknown,
   partyToCustomerSnapshot,
   suggestRegistryParties,
   upsertRegistryParty,
 } from "../parties/index.js";
+
+function sendPartyCodeConflict(res: { status: (n: number) => { json: (b: unknown) => void } }, err: unknown): boolean {
+  const conflict = isPartyCodeConflict(err) ? err : partyCodeConflictFromUnknown(err);
+  if (!conflict) return false;
+  res.status(409).json({ error: conflict.message, code: "PARTY_CODE_TAKEN" });
+  return true;
+}
 
 const router = Router();
 
@@ -70,6 +80,19 @@ router.get("/suggest", async (req, res) => {
   });
 });
 
+router.get("/code-check", async (req, res) => {
+  const tenantId = getActiveProfileId();
+  if (!tenantId) {
+    res.status(400).json({ error: "Select a business profile first" });
+    return;
+  }
+  const code = typeof req.query.code === "string" ? req.query.code : "";
+  const exceptId = typeof req.query.exceptId === "string" ? req.query.exceptId : null;
+  const name = typeof req.query.name === "string" ? req.query.name : null;
+  const result = await checkPartyCodeAvailability(pool, tenantId, code, { exceptId, name });
+  res.json(result);
+});
+
 router.get("/:id", async (req, res) => {
   const tenantId = getActiveProfileId();
   if (!tenantId) {
@@ -114,19 +137,24 @@ router.post("/upsert", async (req, res) => {
     return;
   }
   const body = parsed.data;
-  const result = await upsertRegistryParty(pool, tenantId, {
-    ...body,
-    kind: body.kind ?? "customer",
-    mobile: body.mobile ?? body.phone,
-    createdBy: getActiveUserId(),
-    sourceTool: body.sourceTool ?? "parties",
-    sourceRef: body.sourceRef ?? null,
-  });
-  res.status(result.created ? 201 : 200).json({
-    party: result.party,
-    created: result.created,
-    customer: partyToCustomerSnapshot(result.party),
-  });
+  try {
+    const result = await upsertRegistryParty(pool, tenantId, {
+      ...body,
+      kind: body.kind ?? "customer",
+      mobile: body.mobile ?? body.phone,
+      createdBy: getActiveUserId(),
+      sourceTool: body.sourceTool ?? "parties",
+      sourceRef: body.sourceRef ?? null,
+    });
+    res.status(result.created ? 201 : 200).json({
+      party: result.party,
+      created: result.created,
+      customer: partyToCustomerSnapshot(result.party),
+    });
+  } catch (err) {
+    if (sendPartyCodeConflict(res, err)) return;
+    throw err;
+  }
 });
 
 export default router;

@@ -7,7 +7,8 @@ import { draftInvoiceNo, insertImsInvoice, upsertParty } from "./connect.js";
 import { actorName, actorOf, isOwner, parse, qstr, recordEvent, requireAnyPerm, requirePerm, type ImsDeps } from "./context.js";
 import { syncOpportunityAfterBomConvert, syncOpportunityAfterQuoteApproved } from "./crm.js";
 import { exec, isoOf, json, money, one, rows, tsOf, tx, type Queryable } from "./db.js";
-import { badRequest, conflict, forbidden, normalizeImsWhatsAppPhone, notFound } from "./host.js";
+import { ImsError, badRequest, conflict, forbidden, normalizeImsWhatsAppPhone, notFound } from "./host.js";
+import { isPartyCodeConflict } from "../parties/index.js";
 import { addDaysISO, computeTotals, isIntraState, nameKey, round2, round3, todayISO, type ImsLineInput, docSeriesCode } from "./logic.js";
 import { customFieldsFromJson, mergeCustomFieldValues, normalizeCustomFieldDefs, type CustomFieldDef } from "./custom-fields.js";
 import { enqueueOpenDocChange, quotationOpenDocPayload } from "../lib/hybrid-sync/index.js";
@@ -1114,8 +1115,9 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
         partyId = up.id;
         if (!enteredCode && up.code) customer.code = up.code;
         else if (enteredCode) customer.code = enteredCode;
-      } catch {
-        /* non-fatal */
+      } catch (err) {
+        if (err instanceof ImsError || isPartyCodeConflict(err)) throw err;
+        /* non-fatal for unrelated registry issues */
       }
 
       const quoteNo =

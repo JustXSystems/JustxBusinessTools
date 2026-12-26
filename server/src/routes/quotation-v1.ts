@@ -11,6 +11,7 @@ import {
   type QuoteNumberingSettings,
 } from "@jbt/shared";
 import { loadQuoteNumbering } from "../lib/quote-numbering.js";
+import { isPartyCodeConflict } from "../parties/index.js";
 import { pool } from "../db.js";
 import { ensureProfilePincodeColumn } from "../lib/profile-pincode.js";
 import { logAudit } from "../lib/audit.js";
@@ -918,6 +919,10 @@ router.post("/", async (req, res) => {
       }
     }
   } catch (err) {
+    if (isPartyCodeConflict(err)) {
+      res.status(409).json({ error: err.message, code: "PARTY_CODE_TAKEN" });
+      return;
+    }
     console.warn("[quotation-v1] party registry upsert skipped", err instanceof Error ? err.message : err);
   }
 

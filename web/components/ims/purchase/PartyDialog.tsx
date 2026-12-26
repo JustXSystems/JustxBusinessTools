@@ -1,7 +1,7 @@
 "use client";
 
 import "./purchase.css";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Alert, Button, Dialog, Field, FormGrid, Input, Segmented, Select, Textarea } from "@/components/bos";
 import { ims, type PartyKind } from "@/lib/ims/api";
 import { inr } from "@/lib/ims/format";
@@ -10,6 +10,7 @@ import { customFieldsApi } from "@/lib/ims/custom-fields";
 import { priceLists } from "@/lib/ims/price-lists";
 import { GST_STATES, gstinPlace, isValidGstin, stateCodeOf } from "@/lib/ims/settings";
 import { normalizePartyCode } from "@jbt/shared";
+import { checkPartyCodeAvailable, partyCodeTakenMessage } from "@/lib/party-code-check";
 import { useImsAction, useImsData } from "../core";
 import { CustomFieldsEditor } from "../shared/CustomFieldsEditor";
 
@@ -110,6 +111,7 @@ function PartyForm({ onClose, party, defaultKind, lockKind, onSaved }: { onClose
   const { run, busy } = useImsAction();
   const [f, setF] = useState<Form>(() => toForm(party, defaultKind));
   const [touched, setTouched] = useState(false);
+  const [codeError, setCodeError] = useState<string | null>(null);
   const team = useImsData(() => ims.team().then((r) => r.members.filter((m) => m.active)), []);
   const lists = useImsData(() => priceLists.list().then((r) => r.priceLists.filter((l) => l.active)), []);
   const fieldDefs = useImsData(() => customFieldsApi.list("party").then((r) => r.fields.filter((d) => d.active)), []);
@@ -120,9 +122,37 @@ function PartyForm({ onClose, party, defaultKind, lockKind, onSaved }: { onClose
   const stateCode = place?.stateCode ?? stateCodeOf(f.state);
   const managers = [...(team.data ?? [])].sort((a, b) => Number(b.isAccountManager) - Number(a.isAccountManager) || String(a.name ?? a.email).localeCompare(String(b.name ?? b.email)));
 
+  useEffect(() => {
+    const code = normalizePartyCode(f.code);
+    if (!code) {
+      setCodeError(null);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void checkPartyCodeAvailable(code, { exceptId: party?.id, name: f.name })
+        .then((result) => {
+          if (!cancelled) setCodeError(partyCodeTakenMessage(result));
+        })
+        .catch(() => {
+          if (!cancelled) setCodeError(null);
+        });
+    }, 220);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [f.code, f.name, party?.id]);
+
   const save = async () => {
     setTouched(true);
     if (Object.keys(errors).length) return;
+    const latest = await checkPartyCodeAvailable(f.code, { exceptId: party?.id, name: f.name }).catch(() => null);
+    const taken = latest ? partyCodeTakenMessage(latest) : codeError;
+    if (taken) {
+      setCodeError(taken);
+      return;
+    }
     const amount = Number(f.balanceAmount) || 0;
     const input: PartyInput = {
       kind: f.kind,
@@ -209,7 +239,7 @@ function PartyForm({ onClose, party, defaultKind, lockKind, onSaved }: { onClose
             <Field label="Business name *" error={shown.name}>
               {({ id, describedBy, invalid }) => <Input id={id} aria-describedby={describedBy} aria-invalid={invalid} autoFocus value={f.name} onChange={(e) => set("name", e.target.value)} placeholder="e.g. Havells India Distribution" maxLength={200} />}
             </Field>
-            <Field label="Client / party code" hint="Used in quotation numbers. Saving a quotation with a code updates this master.">
+            <Field label="Client / party code" hint="Must be unique. Used in quotation numbers. Saving a quotation with a code updates this master." error={shown.code || codeError || undefined}>
               {({ id, describedBy }) => (
                 <Input
                   id={id}

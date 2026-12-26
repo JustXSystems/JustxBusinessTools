@@ -10,6 +10,8 @@ import type {
   ToolMigrationSlice,
 } from "./types.js";
 import { finalizeToolPack } from "./pack.js";
+import { partyCodeOrNull } from "@jbt/shared";
+import { findPartyByCode } from "../../parties/index.js";
 
 const TOOL_ID = "quotationv1";
 const CONFIG_BASE_KEYS = [
@@ -216,6 +218,11 @@ async function upsertParties(
     const id = String(p.id ?? "");
     if (!id) continue;
     try {
+      let code = partyCodeOrNull(p.code);
+      if (code) {
+        const owner = await findPartyByCode(db, profileId, code, id);
+        if (owner) code = null;
+      }
       await db.query(
         `INSERT INTO jbt_parties
          (id, tenant_id, kind, name, code, company, contact_person, mobile, email, gstin, pan, address, city, state, state_code,
@@ -245,7 +252,7 @@ async function upsertParties(
           tenantId: profileId,
           kind: String(p.kind ?? "customer").slice(0, 10),
           name: String(p.name ?? "Customer").slice(0, 200),
-          code: p.code ?? null,
+          code,
           company: p.company ?? null,
           contactPerson: p.contact_person ?? p.contactPerson ?? null,
           mobile: p.mobile ?? null,

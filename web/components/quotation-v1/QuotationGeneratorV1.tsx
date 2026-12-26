@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { api, fetchProfile } from "@/lib/api";
-import { normalizeQuoteNumbering, previewStructuredQuoteNo } from "@jbt/shared";
+import { normalizePartyCode, normalizeQuoteNumbering, previewStructuredQuoteNo } from "@jbt/shared";
+import { checkPartyCodeAvailable, partyCodeTakenMessage } from "@/lib/party-code-check";
 import { flashAppError, flashAppOk } from "@/lib/app-flash";
 import { publicAssetUrl, withBasePath, absolutePublicAssetUrl } from "@/lib/base-path";
 import { useAuth } from "@/components/auth/AuthProvider";
@@ -271,6 +272,7 @@ export function QuotationGeneratorV1() {
   const [customerSuggestOpen, setCustomerSuggestOpen] = useState(false);
   const [customerSuggestIndex, setCustomerSuggestIndex] = useState(0);
   const [registryCustomerSuggestions, setRegistryCustomerSuggestions] = useState<SuggestedCustomer[]>([]);
+  const [codeError, setCodeError] = useState<string | null>(null);
   const [reverseItemId, setReverseItemId] = useState<string | null>(null);
   /** Off-screen QuoteSheet host when exporting a saved quote that is not on the new/edit route. */
   const [pdfHostQuote, setPdfHostQuote] = useState<QuotationV1 | null>(null);
@@ -384,6 +386,28 @@ export function QuotationGeneratorV1() {
       window.clearTimeout(t);
     };
   }, [current.customer.name]);
+
+  useEffect(() => {
+    const code = normalizePartyCode(current.customer.code);
+    if (!code) {
+      setCodeError(null);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void checkPartyCodeAvailable(code, { exceptId: current.partyId, name: current.customer.name })
+        .then((result) => {
+          if (!cancelled) setCodeError(partyCodeTakenMessage(result));
+        })
+        .catch(() => {
+          if (!cancelled) setCodeError(null);
+        });
+    }, 220);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [current.customer.code, current.customer.name, current.partyId]);
 
   const applySuggestedCustomer = useCallback((s: SuggestedCustomer) => {
     setCustomerSuggestOpen(false);
@@ -517,6 +541,16 @@ export function QuotationGeneratorV1() {
     const missing = getMissingRequiredFields(current);
     if (missing.length) {
       flash(`Please fill in before continuing: ${missing.join(", ")}.`, "err");
+      return null;
+    }
+    const latestCode = await checkPartyCodeAvailable(current.customer.code, {
+      exceptId: current.partyId,
+      name: current.customer.name,
+    }).catch(() => null);
+    const taken = latestCode ? partyCodeTakenMessage(latestCode) : codeError;
+    if (taken) {
+      setCodeError(taken);
+      flash(taken, "err");
       return null;
     }
     if (current.quoteNo && snapshotOf(current) === lastSaved && !markStatus) {
@@ -1537,9 +1571,11 @@ export function QuotationGeneratorV1() {
                             customer: { ...q.customer, code: e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/gi, "").slice(0, 24) },
                           }))
                         }
-                        placeholder="Optional · 3-character code used in structured quote numbers"
+                        placeholder="Optional · must be unique on the party master"
                         maxLength={24}
+                        aria-invalid={Boolean(codeError)}
                       />
+                      {codeError ? <small className="err">{codeError}</small> : null}
                     </label>
                   </div>
                 </div>

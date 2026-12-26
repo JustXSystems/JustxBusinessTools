@@ -5,7 +5,7 @@ import { actorOf, can, optText, parse, parsePatch, qstr, recordEvent, requirePer
 import { exec, isoOf, likeOf, money, one, rows, tsOf, tx, type Queryable } from "./db.js";
 import { badRequest, conflict, forbidden, notFound, type ImsActor } from "./host.js";
 import { partyCodeOrNull } from "@jbt/shared";
-import { syncBosPartyProjection } from "../parties/index.js";
+import { assertUniquePartyCode, partyCodeConflictFromUnknown, syncBosPartyProjection } from "../parties/index.js";
 import { customFieldsFromJson, mergeCustomFieldValues, normalizeCustomFieldDefs, type CustomFieldDef } from "./custom-fields.js";
 import { OPEN_PO_STATUSES, isValidGstin, panFromGstin, resolvePartyState, round2, round3, stockStatus } from "./logic.js";
 
@@ -301,6 +301,16 @@ async function assertUniqueGstin(db: Queryable, tenantId: number, gstin: string 
   if (dupe) throw conflict(`GSTIN ${gstin} is already saved for ${dupe.name}`);
 }
 
+async function assertUniqueCode(db: Queryable, tenantId: number, code: unknown, exceptId: string | null): Promise<void> {
+  try {
+    await assertUniquePartyCode(db as never, tenantId, code, exceptId);
+  } catch (err) {
+    const conflictErr = partyCodeConflictFromUnknown(err, partyCodeOrNull(code));
+    if (conflictErr) throw conflict(conflictErr.message);
+    throw err;
+  }
+}
+
 /** Creating a supplier from a PO (po) or a customer from an invoice (sales) is allowed without full party rights. */
 function requireCreatePerm(res: Response, kind: PartyKind): void {
   if (can(res, "suppliers")) return;
@@ -320,7 +330,13 @@ async function insertParty(db: Queryable, actor: ImsActor, values: Record<string
     vals.push(`:${k}`);
     params[k] = typeof v === "boolean" ? (v ? 1 : 0) : v;
   }
-  await exec(db, `INSERT INTO ims_parties (${cols.join(", ")}) VALUES (${vals.join(", ")})`, params);
+  try {
+    await exec(db, `INSERT INTO ims_parties (${cols.join(", ")}) VALUES (${vals.join(", ")})`, params);
+  } catch (err) {
+    const conflictErr = partyCodeConflictFromUnknown(err, partyCodeOrNull(values.code));
+    if (conflictErr) throw conflict(conflictErr.message);
+    throw err;
+  }
   return id;
 }
 
@@ -332,7 +348,15 @@ async function updateParty(db: Queryable, tenantId: number, id: string, values: 
     sets.push(`${COLUMN[k]} = :${k}`);
     params[k] = typeof v === "boolean" ? (v ? 1 : 0) : v;
   }
-  if (sets.length) await exec(db, `UPDATE ims_parties SET ${sets.join(", ")} WHERE tenant_id = :tenantId AND id = :id`, params);
+  if (sets.length) {
+    try {
+      await exec(db, `UPDATE ims_parties SET ${sets.join(", ")} WHERE tenant_id = :tenantId AND id = :id`, params);
+    } catch (err) {
+      const conflictErr = partyCodeConflictFromUnknown(err, partyCodeOrNull(values.code));
+      if (conflictErr) throw conflict(conflictErr.message);
+      throw err;
+    }
+  }
   return Object.keys(values).filter((k) => COLUMN[k]);
 }
 
@@ -524,6 +548,7 @@ export function registerParties(router: Router, deps: ImsDeps): void {
     requireCreatePerm(res, input.kind);
     const values = await normalizeParty(deps, actor, input, null);
     await assertUniqueGstin(deps.db, actor.tenantId, input.gstin, null);
+    await assertUniqueCode(deps.db, actor.tenantId, input.code, null);
     const id = await insertParty(deps.db, actor, values);
     await syncBosPartyProjection(deps.db, actor.tenantId, id);
     await recordEvent(deps, actor, { type: "party.created", entityType: "party", entityId: id, summary: `Added ${input.kind === "both" ? "supplier & customer" : input.kind} ${input.name}` });
@@ -555,10 +580,12 @@ export function registerParties(router: Router, deps: ImsDeps): void {
           const current = mapParty(existing);
           const sent = Object.fromEntries(Object.entries(input).filter(([k]) => mapped[k] !== undefined)) as Partial<PartyInputT>;
           if (sent.kind && sent.kind !== current.kind && current.kind !== "both") sent.kind = "both";
+          if (sent.code !== undefined) await assertUniqueCode(deps.db, actor.tenantId, sent.code, current.id);
           await updateParty(deps.db, actor.tenantId, current.id, { ...(await normalizeParty(deps, actor, sent, current)), active: true });
           await syncBosPartyProjection(deps.db, actor.tenantId, current.id);
           updated += 1;
         } else {
+          await assertUniqueCode(deps.db, actor.tenantId, input.code, null);
           const id = await insertParty(deps.db, actor, await normalizeParty(deps, actor, input, null));
           await syncBosPartyProjection(deps.db, actor.tenantId, id);
           created += 1;
@@ -584,6 +611,7 @@ export function registerParties(router: Router, deps: ImsDeps): void {
     const patch = parsePatch(PartyInput, req.body);
     const values = await normalizeParty(deps, actor, patch, current);
     if (patch.gstin) await assertUniqueGstin(deps.db, actor.tenantId, patch.gstin, current.id);
+    if (patch.code !== undefined) await assertUniqueCode(deps.db, actor.tenantId, patch.code, current.id);
     const fields = await updateParty(deps.db, actor.tenantId, current.id, values);
     if (fields.length) {
       await syncBosPartyProjection(deps.db, actor.tenantId, current.id);

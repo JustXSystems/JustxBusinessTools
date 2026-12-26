@@ -4,8 +4,9 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { actorName, actorOf, can, entitledConnections, parse, qint, qstr, recordEvent, requirePerm, type ImsDeps } from "./context.js";
 import { exec, isoOf, money, one, rows, tsOf, tx, type Queryable } from "./db.js";
-import { badRequest, notFound, ImsError, type ImsActor } from "./host.js";
+import { badRequest, conflict, notFound, ImsError, type ImsActor } from "./host.js";
 import { partyCodeOrNull } from "@jbt/shared";
+import { assertUniquePartyCode, partyCodeConflictFromUnknown } from "../parties/index.js";
 import { addDaysISO, computeTotals, isIntraState, mobileKey, nameKey, round2, todayISO, type ImsLineInput, type ImsTotals } from "./logic.js";
 import { getSettings, type ImsSettings } from "./settings.js";
 import type { CatalogItem, CatalogParty, ImsCatalogSource, ImsDocumentSource, SourceParty, SourceRecord } from "./sources/types.js";
@@ -95,7 +96,15 @@ export async function upsertParty(conn: Queryable, actor: ImsActor, p: PartyUpse
     found = sameName.find((r) => (mobile ? mobileKey(r.mobile) === mobile || !mobileKey(r.mobile) : true)) ?? null;
   }
   if (found) {
+    try {
+      await assertUniquePartyCode(conn as never, actor.tenantId, code, found.id);
+    } catch (err) {
+      const conflictErr = partyCodeConflictFromUnknown(err, code);
+      if (conflictErr) throw conflict(conflictErr.message);
+      throw err;
+    }
     const kind = found.kind === p.kind || found.kind === "both" ? found.kind : "both";
+    try {
     await exec(
       conn,
       `UPDATE ims_parties SET kind = :kind,
@@ -122,6 +131,13 @@ export async function upsertParty(conn: Queryable, actor: ImsActor, p: PartyUpse
     return { id: found.id, name: found.name, code: code ?? found.code ?? null, created: false };
   }
   const id = randomUUID();
+  try {
+    await assertUniquePartyCode(conn as never, actor.tenantId, code, id);
+  } catch (err) {
+    const conflictErr = partyCodeConflictFromUnknown(err, code);
+    if (conflictErr) throw conflict(conflictErr.message);
+    throw err;
+  }
   await exec(
     conn,
     `INSERT INTO ims_parties (id, tenant_id, kind, name, code, contact_person, mobile, email, gstin, address, city, state, notes, created_by)

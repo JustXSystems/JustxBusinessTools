@@ -15,6 +15,8 @@ import {
   type ProjectStatus,
 } from "@/lib/bos-app/api";
 import { addDaysISO, inr, LEAVE_LABEL, PROJECT_STAGES, todayLocal } from "@/lib/bos-app/format";
+import { normalizePartyCode } from "@jbt/shared";
+import { checkPartyCodeAvailable, partyCodeTakenMessage } from "@/lib/party-code-check";
 import { useBosAction, useBosApp } from "./core";
 
 /* ---------- Building blocks ---------- */
@@ -313,6 +315,7 @@ export function PartyDialog({ open, onClose, party, defaultKind = "customer", on
   const init = () => ({
     kind: (party?.kind ?? defaultKind) as PartyKind,
     name: party?.name ?? "",
+    code: party?.code ?? "",
     company: party?.company ?? "",
     gstin: party?.gstin ?? "",
     phone: party?.phone ?? "",
@@ -328,8 +331,36 @@ export function PartyDialog({ open, onClose, party, defaultKind = "customer", on
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reload the record each time the dialog opens
   }, [open, party?.id]);
   const v = f.values;
+  const [codeError, setCodeError] = useState<string | null>(null);
+  useEffect(() => {
+    const code = normalizePartyCode(v.code);
+    if (!open || !code) {
+      setCodeError(null);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void checkPartyCodeAvailable(code, { exceptId: party?.id, name: v.name })
+        .then((result) => {
+          if (!cancelled) setCodeError(partyCodeTakenMessage(result));
+        })
+        .catch(() => {
+          if (!cancelled) setCodeError(null);
+        });
+    }, 220);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [open, v.code, v.name, party?.id]);
   const submit = async () => {
-    const body = { kind: v.kind, name: v.name.trim(), company: optional(v.company), gstin: optional(v.gstin), phone: optional(v.phone), email: optional(v.email), address: optional(v.address), city: optional(v.city), state: optional(v.state) };
+    const latest = await checkPartyCodeAvailable(v.code, { exceptId: party?.id, name: v.name }).catch(() => null);
+    const taken = latest ? partyCodeTakenMessage(latest) : codeError;
+    if (taken) {
+      setCodeError(taken);
+      return;
+    }
+    const body = { kind: v.kind, name: v.name.trim(), code: normalizePartyCode(v.code) || null, company: optional(v.company), gstin: optional(v.gstin), phone: optional(v.phone), email: optional(v.email), address: optional(v.address), city: optional(v.city), state: optional(v.state) };
     const out = await run("party", () => (party ? bos.updateParty(party.id, body) : bos.createParty(body)), { success: party ? "Saved" : `${v.kind === "vendor" ? "Vendor" : "Customer"} added`, description: body.name });
     if (out) {
       onSaved?.(out.party);
@@ -354,6 +385,19 @@ export function PartyDialog({ open, onClose, party, defaultKind = "customer", on
           )}
         </Field>
         {text("name", "Name", { required: true })}
+        <Field label="Client / party code" error={codeError || undefined} hint="Must be unique across customers and vendors">
+          {({ id, describedBy, invalid }) => (
+            <Input
+              id={id}
+              aria-describedby={describedBy}
+              aria-invalid={invalid}
+              value={v.code}
+              maxLength={24}
+              placeholder="e.g. C01"
+              onChange={(e) => f.set("code")(normalizePartyCode(e.target.value))}
+            />
+          )}
+        </Field>
         {text("company", "Company")}
         {text("gstin", "GSTIN", { placeholder: "29ABCDE1234F1Z5" })}
         {text("phone", "Phone", { type: "tel" })}

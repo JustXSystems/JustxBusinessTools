@@ -96,6 +96,8 @@ import {
 import { SearchableSelect } from "@/components/quote/SearchableSelect";
 import { type BusinessProfileSendSettings } from "@/lib/types/business-profile";
 import { api } from "@/lib/api";
+import { checkPartyCodeAvailable, partyCodeTakenMessage } from "@/lib/party-code-check";
+import { normalizePartyCode } from "@jbt/shared";
 import { useIms, useImsData } from "../core";
 import { ItemPickerDialog } from "../shared/pickers";
 import { CustomFieldsEditor } from "../shared/CustomFieldsEditor";
@@ -169,6 +171,7 @@ export function QuoteComposer({
   const [partySuggestions, setPartySuggestions] = useState<SuggestedCustomer[]>([]);
   const [suggestOpen, setSuggestOpen] = useState(false);
   const [suggestIdx, setSuggestIdx] = useState(0);
+  const [codeError, setCodeError] = useState<string | null>(null);
 
   // Email modal state
   const [emailOpen, setEmailOpen] = useState(false);
@@ -247,6 +250,28 @@ export function QuoteComposer({
       clearTimeout(timer);
     };
   }, [quote.customer.name]);
+
+  useEffect(() => {
+    const code = normalizePartyCode(quote.customer.code);
+    if (!code) {
+      setCodeError(null);
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      void checkPartyCodeAvailable(code, { exceptId: quote.partyId, name: quote.customer.company || quote.customer.name })
+        .then((result) => {
+          if (!cancelled) setCodeError(partyCodeTakenMessage(result));
+        })
+        .catch(() => {
+          if (!cancelled) setCodeError(null);
+        });
+    }, 220);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [quote.customer.code, quote.customer.name, quote.customer.company, quote.partyId]);
 
   const customerSuggestions = useMemo(() => {
     const activeParty = quote.customer.name.trim().length >= 2 ? partySuggestions : [];
@@ -365,6 +390,16 @@ export function QuoteComposer({
     const missing = getMissingRequiredFields(quote);
     if (missing.length) {
       toast.show({ tone: "coral", title: `Required: ${missing.join(", ")}` });
+      return null;
+    }
+    const latestCode = await checkPartyCodeAvailable(quote.customer.code, {
+      exceptId: quote.partyId,
+      name: quote.customer.company || quote.customer.name,
+    }).catch(() => null);
+    const taken = latestCode ? partyCodeTakenMessage(latestCode) : codeError;
+    if (taken) {
+      setCodeError(taken);
+      toast.show({ tone: "coral", title: taken });
       return null;
     }
     const crmCfg = session.settings?.moduleConfigs?.crm;
@@ -898,10 +933,16 @@ export function QuoteComposer({
                   <Field label="Owner / Person Name">
                     {({ id }) => <Input id={id} value={quote.customer.company} onChange={(e) => setCustomer("company", e.target.value)} />}
                   </Field>
-                  <Field label="Client / party code" hint="Optional · 3-character code used in structured quotation numbers">
-                    {({ id }) => (
+                  <Field
+                    label="Client / party code"
+                    hint="Optional · must be unique across the party master"
+                    error={codeError || undefined}
+                  >
+                    {({ id, describedBy, invalid }) => (
                       <Input
                         id={id}
+                        aria-describedby={describedBy}
+                        aria-invalid={invalid}
                         value={quote.customer.code || ""}
                         maxLength={24}
                         placeholder="e.g. C001"

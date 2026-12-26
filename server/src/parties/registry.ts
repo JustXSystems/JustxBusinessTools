@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { partyCodeOrNull } from "@jbt/shared";
+import { assertUniquePartyCode, partyCodeConflictFromUnknown } from "./code.js";
 import { enqueueHybridChange, localHybridOrigin } from "../lib/hybrid-sync/index.js";
 import { mergeKinds, toBosKind, toRegistryKind, type RegistryPartyKind } from "./kinds.js";
 import { findMatchingParty, normalizeGstin, phoneKey, type PartyMatchProbe } from "./match.js";
@@ -278,8 +279,12 @@ export async function upsertRegistryParty(
   const kind = toRegistryKind(input.kind);
   const existing = await findExisting(db, tenantId, { name, mobile, phone: mobile, gstin, email: input.email });
 
+  const incomingCode = partyCodeOrNull(input.code);
+
   if (existing) {
+    await assertUniquePartyCode(db, tenantId, incomingCode, existing.id);
     const nextKind = mergeKinds(toRegistryKind(existing.kind), kind);
+    try {
     await exec(
       db,
       `UPDATE jbt_parties SET
@@ -303,7 +308,7 @@ export async function upsertRegistryParty(
         id: existing.id,
         kind: nextKind,
         company: clip(input.company, 200),
-        code: partyCodeOrNull(input.code),
+        code: incomingCode,
         contactPerson: clip(input.contactPerson, 120),
         mobile,
         email: clip(input.email, 180),
@@ -316,6 +321,11 @@ export async function upsertRegistryParty(
         notes: clip(input.notes, 4000),
       },
     );
+    } catch (err) {
+      const conflict = partyCodeConflictFromUnknown(err, incomingCode);
+      if (conflict) throw conflict;
+      throw err;
+    }
     await recordOrigin(db, tenantId, existing.id, input.sourceTool, input.sourceRef);
     await syncBosPartyProjection(db, tenantId, existing.id);
     const updated = (await loadRegistryParty(db, tenantId, existing.id))!;
@@ -324,6 +334,8 @@ export async function upsertRegistryParty(
   }
 
   const id = input.id && String(input.id).length <= 36 ? String(input.id) : randomUUID();
+  await assertUniquePartyCode(db, tenantId, incomingCode, id);
+  try {
   await exec(
     db,
     `INSERT INTO jbt_parties (
@@ -340,7 +352,7 @@ export async function upsertRegistryParty(
       tenantId,
       kind,
       name,
-      code: partyCodeOrNull(input.code),
+      code: incomingCode,
       company: clip(input.company, 200),
       contactPerson: clip(input.contactPerson, 120),
       mobile,
@@ -362,6 +374,11 @@ export async function upsertRegistryParty(
       createdBy: input.createdBy ?? null,
     },
   );
+  } catch (err) {
+    const conflict = partyCodeConflictFromUnknown(err, incomingCode);
+    if (conflict) throw conflict;
+    throw err;
+  }
   await recordOrigin(db, tenantId, id, input.sourceTool, input.sourceRef);
   await syncBosPartyProjection(db, tenantId, id);
   const created = (await loadRegistryParty(db, tenantId, id))!;

@@ -22,8 +22,11 @@ import { createPublicInvoicePortalRouter } from "../routes/public-invoice-portal
 import { createPublicImsEnquiryRouter } from "../routes/public-ims-enquiry.js";
 import { createPublicImsQuotationRouter } from "../routes/public-ims-quotation.js";
 import {
+  checkPartyCodeAvailability,
+  isPartyCodeConflict,
   listRegistryParties,
   loadRegistryParty,
+  partyCodeConflictFromUnknown,
   partyToCustomerSnapshot,
   suggestRegistryParties,
   upsertRegistryParty,
@@ -3003,6 +3006,15 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
     });
   });
 
+  partiesRouter.get("/code-check", async (req, res) => {
+    const tenantId = req.onpremSession!.activeTenantId;
+    const code = typeof req.query.code === "string" ? req.query.code : "";
+    const exceptId = typeof req.query.exceptId === "string" ? req.query.exceptId : null;
+    const name = typeof req.query.name === "string" ? req.query.name : null;
+    const result = await checkPartyCodeAvailability(db, tenantId, code, { exceptId, name });
+    res.json(result);
+  });
+
   partiesRouter.get("/:id", async (req, res) => {
     const party = await loadRegistryParty(db, req.onpremSession!.activeTenantId, req.params.id);
     if (!party) {
@@ -3015,28 +3027,37 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
   partiesRouter.post(["/", "/upsert"], async (req, res) => {
     const sess = req.onpremSession!;
     const body = (req.body ?? {}) as Record<string, unknown>;
-    const result = await upsertRegistryParty(db, sess.activeTenantId, {
-      name: String(body.name ?? "").trim() || "Unnamed Party",
-      kind: (body.kind as "customer" | "supplier" | "both" | "vendor" | undefined) ?? "customer",
-      code: body.code == null ? null : String(body.code),
-      company: body.company == null ? null : String(body.company),
-      contactPerson: body.contactPerson == null ? null : String(body.contactPerson),
-      mobile: body.mobile == null ? (body.phone == null ? null : String(body.phone)) : String(body.mobile),
-      email: body.email == null ? null : String(body.email),
-      gstin: body.gstin == null ? null : String(body.gstin),
-      address: body.address == null ? null : String(body.address),
-      city: body.city == null ? null : String(body.city),
-      state: body.state == null ? null : String(body.state),
-      notes: body.notes == null ? null : String(body.notes),
-      createdBy: sess.userId,
-      sourceTool: typeof body.sourceTool === "string" ? body.sourceTool : "parties",
-      sourceRef: typeof body.sourceRef === "string" ? body.sourceRef : null,
-    });
-    res.status(result.created ? 201 : 200).json({
-      party: result.party,
-      created: result.created,
-      customer: partyToCustomerSnapshot(result.party),
-    });
+    try {
+      const result = await upsertRegistryParty(db, sess.activeTenantId, {
+        name: String(body.name ?? "").trim() || "Unnamed Party",
+        kind: (body.kind as "customer" | "supplier" | "both" | "vendor" | undefined) ?? "customer",
+        code: body.code == null ? null : String(body.code),
+        company: body.company == null ? null : String(body.company),
+        contactPerson: body.contactPerson == null ? null : String(body.contactPerson),
+        mobile: body.mobile == null ? (body.phone == null ? null : String(body.phone)) : String(body.mobile),
+        email: body.email == null ? null : String(body.email),
+        gstin: body.gstin == null ? null : String(body.gstin),
+        address: body.address == null ? null : String(body.address),
+        city: body.city == null ? null : String(body.city),
+        state: body.state == null ? null : String(body.state),
+        notes: body.notes == null ? null : String(body.notes),
+        createdBy: sess.userId,
+        sourceTool: typeof body.sourceTool === "string" ? body.sourceTool : "parties",
+        sourceRef: typeof body.sourceRef === "string" ? body.sourceRef : null,
+      });
+      res.status(result.created ? 201 : 200).json({
+        party: result.party,
+        created: result.created,
+        customer: partyToCustomerSnapshot(result.party),
+      });
+    } catch (err) {
+      const conflict = isPartyCodeConflict(err) ? err : partyCodeConflictFromUnknown(err);
+      if (conflict) {
+        res.status(409).json({ error: conflict.message, code: "PARTY_CODE_TAKEN" });
+        return;
+      }
+      throw err;
+    }
   });
 
   app.use("/api/parties", partiesRouter);

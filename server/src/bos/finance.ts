@@ -24,8 +24,12 @@ import {
   type InvoiceStatus,
 } from "./logic.js";
 import { getSettings } from "./workspace.js";
+import { partyCodeOrNull } from "@jbt/shared";
 import {
+  assertUniquePartyCode,
+  isPartyCodeConflict,
   loadRegistryParty,
+  partyCodeConflictFromUnknown,
   partyToCustomerSnapshot,
   syncBosPartyProjection,
   toBosKind,
@@ -51,6 +55,7 @@ export const PARTY_KINDS = ["customer", "vendor", "both"] as const;
 export const PartyInput = z.object({
   kind: z.enum(PARTY_KINDS).default("customer"),
   name: z.string().trim().min(1, "Required").max(200),
+  code: z.string().trim().max(24).nullable().optional(),
   company: optText(200),
   gstin: optText(20),
   email: optText(180),
@@ -106,6 +111,7 @@ export async function createParty(
   const result = await upsertRegistryParty(conn ?? deps.db, actor.tenantId, {
     kind: toRegistryKind(input.kind),
     name: input.name,
+    code: partyCodeOrNull(input.code),
     company: input.company ?? null,
     mobile: input.phone ?? null,
     email: input.email ?? null,
@@ -572,10 +578,16 @@ export function registerFinance(router: Router, deps: BosDeps): void {
   router.post("/parties", async (req, res) => {
     const actor = actorOf(res);
     const input = parse(PartyInput, req.body);
-    const id = await createParty(deps, actor, input);
-    await recordEvent(deps, actor, { type: "party.create", entityType: "party", entityId: id, summary: `Added ${input.kind} ${input.name}`, ip: req.ip });
-    const party = await loadRegistryParty(deps.db, actor.tenantId, id);
-    res.status(201).json({ party: mapRegistryToBosParty(party!) });
+    try {
+      const id = await createParty(deps, actor, input);
+      await recordEvent(deps, actor, { type: "party.create", entityType: "party", entityId: id, summary: `Added ${input.kind} ${input.name}`, ip: req.ip });
+      const party = await loadRegistryParty(deps.db, actor.tenantId, id);
+      res.status(201).json({ party: mapRegistryToBosParty(party!) });
+    } catch (err) {
+      const conflictErr = isPartyCodeConflict(err) ? err : partyCodeConflictFromUnknown(err);
+      if (conflictErr) throw new BosError(409, conflictErr.message);
+      throw err;
+    }
   });
 
   router.patch("/parties/:id", async (req, res) => {
@@ -583,9 +595,18 @@ export function registerFinance(router: Router, deps: BosDeps): void {
     const existing = await loadRegistryParty(deps.db, actor.tenantId, req.params.id);
     if (!existing) throw notFound("Customer or vendor");
     const input = parsePatch(PartyInput, req.body);
+    const nextCode = input.code !== undefined ? partyCodeOrNull(input.code) : existing.code;
+    try {
+      if (input.code !== undefined) await assertUniquePartyCode(deps.db, actor.tenantId, nextCode, existing.id);
+    } catch (err) {
+      const conflictErr = isPartyCodeConflict(err) ? err : partyCodeConflictFromUnknown(err);
+      if (conflictErr) throw new BosError(409, conflictErr.message);
+      throw err;
+    }
     const next = {
       kind: input.kind !== undefined ? toRegistryKind(input.kind) : existing.kind,
       name: input.name ?? existing.name,
+      code: nextCode,
       company: input.company !== undefined ? input.company : existing.company,
       mobile: input.phone !== undefined ? input.phone : existing.mobile,
       email: input.email !== undefined ? input.email : existing.email,
@@ -597,7 +618,7 @@ export function registerFinance(router: Router, deps: BosDeps): void {
     };
     await exec(
       deps.db,
-      `UPDATE jbt_parties SET kind = :kind, name = :name, company = :company, mobile = :mobile, email = :email,
+      `UPDATE jbt_parties SET kind = :kind, name = :name, code = :code, company = :company, mobile = :mobile, email = :email,
          gstin = :gstin, address = :address, city = :city, state = :state, notes = :notes, active = 1
        WHERE tenant_id = :tenantId AND id = :id`,
       { tenantId: actor.tenantId, id: existing.id, ...next },

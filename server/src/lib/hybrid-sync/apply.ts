@@ -1,5 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import type { RowDataPacket } from "mysql2/promise";
+import { partyCodeOrNull } from "@jbt/shared";
+import { assertUniquePartyCode } from "../../parties/index.js";
 import { shouldApplyRemote } from "./lww.js";
 import type { HybridDb } from "./outbox.js";
 import type {
@@ -173,6 +175,8 @@ async function applyParty(db: HybridDb, tenantId: number, change: HybridChangeEn
     return;
   }
   const p = change.payload as HybridPartyPayload;
+  const code = partyCodeOrNull(p.code);
+  if (code) await assertUniquePartyCode(db, tenantId, code, p.id);
   await db.query(
     `INSERT INTO jbt_parties (
        id, tenant_id, kind, name, code, company, contact_person, mobile, email, gstin, pan,
@@ -208,7 +212,7 @@ async function applyParty(db: HybridDb, tenantId: number, change: HybridChangeEn
       tenantId,
       p.kind || "customer",
       p.name,
-      p.code ?? null,
+      code,
       p.company,
       p.contactPerson,
       p.mobile,

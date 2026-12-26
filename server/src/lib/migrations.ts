@@ -27,6 +27,7 @@ const SHARED_ERP_MIGRATIONS = new Set([
   "039_jbt_party_registry",
   "076_hybrid_sync",
   "097_jbt_party_code",
+  "098_jbt_party_code_unique",
 ]);
 
 /** Resolve mysql/migrations relative to monorepo root (server/src/lib → ../../../mysql/migrations). */
