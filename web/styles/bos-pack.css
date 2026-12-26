@@ -863,12 +863,18 @@ html[data-pack="bos"] .hhc-avatar {
   box-shadow: var(--bos-shadow-xs) !important;
 }
 
-/* Public Light/Dark switch — BOS pill, available on every screen */
+/* Public Light/Dark switch — compact floating BOS chip, available on every screen */
 html[data-pack="bos"] .jbt-scheme-switch {
   position: fixed;
   right: max(12px, env(safe-area-inset-right, 0px));
   bottom: max(12px, env(safe-area-inset-bottom, 0px));
   z-index: 70;
+  touch-action: none;
+  cursor: grab;
+}
+html[data-pack="bos"] .jbt-scheme-switch.is-dragging {
+  cursor: grabbing;
+  user-select: none;
 }
 html[data-pack="bos"] .jbt-scheme-toggle {
   display: flex;
@@ -880,6 +886,10 @@ html[data-pack="bos"] .jbt-scheme-toggle {
   box-shadow: var(--bos-shadow-sm);
 }
 html[data-pack="bos"] .jbt-scheme-toggle button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
   font-family: var(--font-plex-mono, "IBM Plex Mono", ui-monospace, monospace);
   font-size: 10.5px;
   letter-spacing: 0.04em;
@@ -893,10 +903,45 @@ html[data-pack="bos"] .jbt-scheme-toggle button {
   cursor: pointer;
   transition: all 180ms cubic-bezier(0.4, 0, 0.2, 1);
 }
+html[data-pack="bos"] .jbt-scheme-toggle button svg {
+  flex: 0 0 auto;
+}
+html[data-pack="bos"] .jbt-scheme-toggle .jbt-scheme-label {
+  display: inline-block;
+  white-space: nowrap;
+}
+html[data-pack="bos"] .jbt-scheme-toggle.is-compact button {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+}
+html[data-pack="bos"] .jbt-scheme-toggle.is-compact .jbt-scheme-label {
+  max-width: 0;
+  opacity: 0;
+  overflow: hidden;
+  margin: 0;
+  transition: max-width 180ms cubic-bezier(0.4, 0, 0.2, 1), opacity 180ms cubic-bezier(0.4, 0, 0.2, 1), margin 180ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+html[data-pack="bos"] .jbt-scheme-switch:hover .jbt-scheme-toggle.is-compact button,
+html[data-pack="bos"] .jbt-scheme-switch:focus-within .jbt-scheme-toggle.is-compact button,
+html[data-pack="bos"] .jbt-scheme-switch.is-dragging .jbt-scheme-toggle.is-compact button {
+  width: auto;
+  padding: 5px 10px;
+  gap: 6px;
+}
+html[data-pack="bos"] .jbt-scheme-switch:hover .jbt-scheme-toggle.is-compact .jbt-scheme-label,
+html[data-pack="bos"] .jbt-scheme-switch:focus-within .jbt-scheme-toggle.is-compact .jbt-scheme-label,
+html[data-pack="bos"] .jbt-scheme-switch.is-dragging .jbt-scheme-toggle.is-compact .jbt-scheme-label {
+  max-width: 3.4em;
+  opacity: 1;
+}
 html[data-pack="bos"] .jbt-scheme-toggle button.is-active {
-  background: var(--bos-surface);
-  color: var(--bos-text);
-  box-shadow: var(--bos-shadow-sm);
+  background: color-mix(in srgb, var(--bos-blue-btn) 16%, var(--bos-surface));
+  color: var(--bos-blue-btn, var(--bos-text));
+  box-shadow: var(--bos-shadow-sm), 0 0 0 1px color-mix(in srgb, var(--bos-blue-btn) 40%, transparent);
+}
+html[data-pack="bos"] .jbt-scheme-toggle:not(.is-compact) button {
+  gap: 6px;
 }
 html[data-pack="bos"] .profile-appearance-row {
   display: flex;
@@ -905,7 +950,7 @@ html[data-pack="bos"] .profile-appearance-row {
   gap: 10px;
 }
 @media (max-width: 1100px) {
-  html[data-pack="bos"] body:has(.bottom-nav) .jbt-scheme-switch {
+  html[data-pack="bos"] body:has(.bottom-nav) .jbt-scheme-switch:not([style*="left"]) {
     bottom: calc(var(--chrome-bottom, 72px) + 10px);
   }
 }
