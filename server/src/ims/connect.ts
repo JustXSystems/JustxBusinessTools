@@ -104,7 +104,6 @@ export async function upsertParty(conn: Queryable, actor: ImsActor, p: PartyUpse
       throw err;
     }
     const kind = found.kind === p.kind || found.kind === "both" ? found.kind : "both";
-    try {
     await exec(
       conn,
       `UPDATE ims_parties SET kind = :kind,
