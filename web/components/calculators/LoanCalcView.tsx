@@ -16,6 +16,7 @@ export function LoanCalcView() {
 
   return (
     <CalcLayout
+      toolId="loancalc"
       title="Loan Calculator"
       icon="💳"
       subtitle="See total interest and repayment before you borrow."

@@ -7,6 +7,7 @@ import { api, fetchProfile } from "@/lib/api";
 import { flashAppError, flashAppOk } from "@/lib/app-flash";
 import { publicAssetUrl, withBasePath, absolutePublicAssetUrl } from "@/lib/base-path";
 import { useAuth } from "@/components/auth/AuthProvider";
+import { useToolName } from "@/components/config/ConfigProvider";
 import { FitButton } from "@/components/common/FitButton";
 import { SendToBos } from "@/components/bos-app/SendToBos";
 import { useLiveRefresh, invalidateAdminData, invalidateLiveData } from "@/hooks/useLiveRefresh";
@@ -214,6 +215,10 @@ function previewQuoteNo(
 
 export function QuotationGeneratorV1() {
   const { user } = useAuth();
+  const productName = useToolName("quotationv1", "Quotation");
+  useEffect(() => {
+    document.title = productName;
+  }, [productName]);
   const [route, setRoute] = useToolTabSync<Route>("quotationv1", "new");
   const [company, setCompany] = useState<CompanyProfileV1>({ ...DEFAULT_COMPANY });
   const [sendSettings, setSendSettings] = useState<BusinessProfileSendSettings>(() =>
@@ -1192,7 +1197,7 @@ export function QuotationGeneratorV1() {
     <div className="qgv1-root tool-workspace qgv1-root-shell">
       <ToolPageHero
         eyebrow="Sales · Documents"
-        title="Quotation"
+        title={productName}
         subtitle="Draft · submit to company delivery · PDF · WhatsApp / Email"
         meta={
           <>

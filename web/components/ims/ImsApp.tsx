@@ -629,7 +629,8 @@ function SessionGate({
 }) {
   const [state, setState] = useState<{ session: ImsSession | null; error: unknown }>({ session: null, error: null });
   const [attempt, setAttempt] = useState(0);
-  const label = getErpProduct(productId ?? "imsdealer")?.shortName ?? "Inventory Management System";
+  const toolId = productId ?? "imsdealer";
+  const label = useToolName(toolId, getErpProduct(toolId)?.shortName ?? "Inventory Management System");
 
   useEffect(() => {
     let alive = true;

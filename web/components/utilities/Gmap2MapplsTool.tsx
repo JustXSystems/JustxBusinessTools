@@ -40,6 +40,7 @@ import { apiUrl } from "@/lib/api-base";
 import { withBasePath } from "@/lib/base-path";
 import { useSubscription } from "@/hooks/useSubscription";
 import { useToast } from "@/components/common/ToastProvider";
+import { useToolName } from "@/components/config/ConfigProvider";
 import { formatInr, resolveClientSkuPrice } from "@/lib/subscription-store-helpers";
 import {
   Alert,
@@ -119,6 +120,7 @@ export function Gmap2MapplsTool({
 }: {
   variant?: "embedded" | "standalone";
 } = {}) {
+  const productName = useToolName(PINWAY_TOOL_ID, PINWAY_PRODUCT_NAME);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -168,11 +170,11 @@ export function Gmap2MapplsTool({
     autoTrialRef.current = true;
     void startTrial(PINWAY_TOOL_ID)
       .then(() => {
-        showToast(`${PINWAY_PRODUCT_NAME} 14-day free trial started`);
+        showToast(`${productName} 14-day free trial started`);
       })
       .catch((err) => {
         autoTrialRef.current = false;
-        showToast(err instanceof Error ? err.message : `Could not start ${PINWAY_PRODUCT_NAME} trial`);
+        showToast(err instanceof Error ? err.message : `Could not start ${productName} trial`);
       });
   }, [subLoading, pinwayLicensed, pinwayTrialEligible, startTrial, showToast]);
 
@@ -486,14 +488,14 @@ export function Gmap2MapplsTool({
           try {
             autoTrialRef.current = true;
             await startTrial(PINWAY_TOOL_ID);
-            showToast(`${PINWAY_PRODUCT_NAME} 14-day free trial started`);
+            showToast(`${productName} 14-day free trial started`);
           } catch (err) {
             autoTrialRef.current = false;
             setError(err instanceof Error ? err.message : "Could not start trial");
             return;
           }
         } else {
-          setError(`Subscribe to ${PINWAY_PRODUCT_NAME} (${pinwayPriceHint}) to resolve places.`);
+          setError(`Subscribe to ${productName} (${pinwayPriceHint}) to resolve places.`);
           openUpgrade(PINWAY_TOOL_ID);
           return;
         }
@@ -516,10 +518,10 @@ export function Gmap2MapplsTool({
         if (!res.ok || !data.ok) {
           setResult(null);
           if ("code" in data && data.code === "license_required") {
-            setError(data.error || `${PINWAY_PRODUCT_NAME} subscription required.`);
+            setError(data.error || `${productName} subscription required.`);
             openUpgrade(PINWAY_TOOL_ID);
           } else if ("code" in data && data.code === "auth_required") {
-            setError(data.error || `Sign in to use ${PINWAY_PRODUCT_NAME}.`);
+            setError(data.error || `Sign in to use ${productName}.`);
           } else {
             setError(("error" in data && data.error) || "Could not resolve that location.");
           }
@@ -709,7 +711,7 @@ export function Gmap2MapplsTool({
         />
         <div className="g2m-brandmark-copy">
           <h1 className="g2m-title">{PINWAY_BRAND_NAME}</h1>
-          <p className="g2m-eyebrow">{PINWAY_PRODUCT_NAME}</p>
+          <p className="g2m-eyebrow">{productName}</p>
         </div>
       </div>
       <div className="g2m-nav-actions">
@@ -771,7 +773,7 @@ export function Gmap2MapplsTool({
       </ol>
 
       {pinwayLocked ? (
-        <section className="g2m-tile g2m-paywall" aria-label={`${PINWAY_PRODUCT_NAME} subscription`}>
+        <section className="g2m-tile g2m-paywall" aria-label={`${productName} subscription`}>
           <strong>{pinwayTrialEligible ? "Start your free trial" : `Subscribe to continue`}</strong>
           <p className="g2m-hint">
             {pinwayTrialEligible
@@ -784,7 +786,7 @@ export function Gmap2MapplsTool({
                 variant="primary"
                 onClick={() => {
                   void startTrial(PINWAY_TOOL_ID)
-                    .then(() => showToast(`${PINWAY_PRODUCT_NAME} 14-day free trial started`))
+                    .then(() => showToast(`${productName} 14-day free trial started`))
                     .catch((err) =>
                       showToast(err instanceof Error ? err.message : "Could not start trial"),
                     );

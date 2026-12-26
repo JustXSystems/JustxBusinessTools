@@ -72,6 +72,18 @@ describe("buildHostCommands", () => {
     expect(onNavigate).toHaveBeenCalledWith("/quotation?tab=list");
   });
 
+  it("uses admin SKU product names for tools and in-tool tabs", () => {
+    const cmds = buildHostCommands({
+      user: owner,
+      pathname: "/tools/quotationv1",
+      licensedToolIds: ["quotationv1"],
+      toolNames: { quotationv1: "Quotation Creator" },
+      onNavigate: () => undefined,
+    });
+    expect(cmds.find((c) => c.id === "tool-quotationv1")?.label).toBe("Quotation Creator");
+    expect(cmds.find((c) => c.id === "tab-quotationv1-list")?.label).toBe("Quotation Creator · Saved");
+  });
+
   it("omits this-tool tabs off a tool page", () => {
     const cmds = buildHostCommands({
       user: owner,

@@ -162,7 +162,7 @@ export function buildHostCommands(opts: BuildOpts): BosCommand[] {
       commands.push({
         id: `tab-${toolId}-${tab.id}`,
         section: "This tool",
-        label: `${getToolDefinition(toolId)?.name ?? toolId} · ${tab.label}`,
+        label: `${opts.toolNames?.[toolId]?.trim() || getToolDefinition(toolId)?.name || toolId} · ${tab.label}`,
         icon: "›",
         keywords: tab.keywords,
         onSelect: () => onNavigate(toolHref(toolId, tab.id, catalogRow)),

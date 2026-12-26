@@ -16,6 +16,7 @@ export function EmiCalcView() {
 
   return (
     <CalcLayout
+      toolId="emicalc"
       title="EMI Calculator"
       icon="🏦"
       subtitle="Monthly instalment, broken down clearly."

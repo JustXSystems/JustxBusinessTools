@@ -19,6 +19,7 @@ import {
 import { JUSTX_BOS_DARK, type ThemeTokens } from "@/lib/theme";
 import { setHostDefaultTokens } from "@/lib/host-color-scheme";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
+import { COMMERCE_CHANNEL, COMMERCE_REV_KEY } from "@/lib/commerce-revision";
 import {
   liveFirstFetch,
   readContingencyJson,
@@ -279,6 +280,24 @@ export function ConfigProvider({
   }, []);
 
   useLiveRefresh(refresh, { intervalMs: 45_000 });
+
+  useEffect(() => {
+    const onStorage = (ev: StorageEvent) => {
+      if (ev.key === COMMERCE_REV_KEY) void refresh();
+    };
+    let bc: BroadcastChannel | null = null;
+    try {
+      bc = new BroadcastChannel(COMMERCE_CHANNEL);
+      bc.onmessage = () => void refresh();
+    } catch {
+      bc = null;
+    }
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener("storage", onStorage);
+      bc?.close();
+    };
+  }, [refresh]);
 
   useEffect(() => {
     if (!applyOperatorTheme) {

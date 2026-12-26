@@ -6,6 +6,7 @@ import { TOOL_CATALOG } from "@/config/tools.config";
 import { useOptionalPlatformConfig } from "@/components/config/ConfigProvider";
 import { ToolIconMark } from "@/components/common/ToolIconMark";
 import { withBasePath } from "@/lib/base-path";
+import { overlayPublicHomeToolName } from "@/lib/public-home/display-names";
 import { sectionInlineStyle, hasRenderableMedia } from "@/lib/public-home/style";
 import type {
   CtaSection,
@@ -387,7 +388,10 @@ export function PhMarqueeSection({ section }: { section: MarqueeSection }) {
   const toolNames = useOptionalPlatformConfig()?.config?.toolNames;
   const items = useMemo(() => {
     if (section.source === "custom" && section.items.length) {
-      return section.items;
+      return section.items.map((item) => ({
+        ...item,
+        label: overlayPublicHomeToolName(item.id, item.label, toolNames),
+      }));
     }
     const byId = new Map(TOOL_CATALOG.map((t) => [t.id, t]));
     const ids = section.toolIds.length
@@ -398,7 +402,7 @@ export function PhMarqueeSection({ section }: { section: MarqueeSection }) {
       .filter(Boolean)
       .map((t) => ({
         id: t!.id,
-        label: toolNames?.[t!.id]?.trim() || t!.name,
+        label: overlayPublicHomeToolName(t!.id, t!.name, toolNames),
         icon: t!.icon,
         href: "",
         media: { kind: "none" as const, url: "", alt: "", objectFit: "cover" as const, posterUrl: "" },
@@ -451,7 +455,12 @@ export function PhMarqueeSection({ section }: { section: MarqueeSection }) {
 export function PhToolsShowcaseSection({ section }: { section: ToolsShowcaseSection }) {
   const toolNames = useOptionalPlatformConfig()?.config?.toolNames;
   const tools = useMemo(() => {
-    if (section.source === "custom" && section.tools.length) return section.tools;
+    if (section.source === "custom" && section.tools.length) {
+      return section.tools.map((tool) => ({
+        ...tool,
+        name: overlayPublicHomeToolName(tool.toolId, tool.name, toolNames),
+      }));
+    }
     const byId = new Map(TOOL_CATALOG.map((t) => [t.id, t]));
     const ids = section.toolIds.length
       ? section.toolIds
@@ -462,7 +471,7 @@ export function PhToolsShowcaseSection({ section }: { section: ToolsShowcaseSect
       .map((t) => ({
         id: t!.id,
         toolId: t!.id,
-        name: toolNames?.[t!.id]?.trim() || t!.name,
+        name: overlayPublicHomeToolName(t!.id, t!.name, toolNames),
         description: t!.desc,
         icon: t!.icon,
         screenshot: {

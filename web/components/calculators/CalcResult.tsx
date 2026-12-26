@@ -1,5 +1,8 @@
+"use client";
+
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { useToolName } from "@/components/config/ConfigProvider";
 
 type Item = { value: string; label: string };
 
@@ -28,19 +31,21 @@ export function CalcResult({ value, label, items }: Props) {
 
 type LayoutProps = {
   title: string;
+  toolId?: string;
   icon: string;
   subtitle: string;
   children: ReactNode;
   footer?: ReactNode;
 };
 
-export function CalcLayout({ title, icon, subtitle, children, footer }: LayoutProps) {
+export function CalcLayout({ title, toolId, icon, subtitle, children, footer }: LayoutProps) {
+  const displayTitle = useToolName(toolId ?? "", title);
   return (
     <div>
       <div className="tool-header">
         <Link href="/" className="back-btn" aria-label="Back">←</Link>
         <div className="tool-header-text">
-          <div className="tool-header-title">{icon} {title}</div>
+          <div className="tool-header-title">{icon} {displayTitle}</div>
           <div className="tool-header-sub">{subtitle}</div>
         </div>
       </div>

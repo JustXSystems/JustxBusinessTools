@@ -18,6 +18,7 @@ export function TaxCalcView() {
 
   return (
     <CalcLayout
+      toolId="taxcalc"
       title="Tax Calculator"
       icon="💼"
       subtitle="Rough estimate of income tax — old vs new regime."

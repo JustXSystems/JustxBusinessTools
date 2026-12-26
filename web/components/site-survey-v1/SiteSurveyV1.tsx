@@ -8,6 +8,7 @@ import { absolutePublicAssetUrl, publicAssetUrl } from "@/lib/base-path";
 import { resolveLetterheadLogo } from "@/lib/letterhead-logo";
 import { buildMailtoHref } from "@/lib/mailto";
 import { useAuth } from "@/components/auth/AuthProvider";
+import { useToolName } from "@/components/config/ConfigProvider";
 import { SendToBos } from "@/components/bos-app/SendToBos";
 import { CollectionViewSurface, TRACKER_VIEW_FIELDS } from "@/components/common/CollectionViewSurface";
 import { FitButton } from "@/components/common/FitButton";
@@ -622,6 +623,10 @@ function EstimateReport({ survey, company }: { survey: Survey; company: SurveyCo
 
 export function SiteSurveyV1() {
   const { user } = useAuth();
+  const productName = useToolName("sitesurveyv1", "Site Survey Generator V1");
+  useEffect(() => {
+    document.title = productName;
+  }, [productName]);
   const [route, setRoute] = useToolTabSync<Route>("sitesurveyv1", "new");
   const [company, setCompany] = useState<SurveyCompanySnapshot>({ ...DEFAULT_COMPANY });
   const [sendSettings, setSendSettings] = useState<BusinessProfileSendSettings>(() => normalizeSendSettings(null));
@@ -1248,7 +1253,7 @@ export function SiteSurveyV1() {
     <div className="ssv1-shell tool-workspace">
       <ToolPageHero
         eyebrow="Field · Solar"
-        title="Site Survey Generator V1"
+        title={productName}
         subtitle="Structured site survey · load estimate · branded PDF · WhatsApp / Email"
         meta={
           <>

@@ -186,13 +186,8 @@ export async function ensureToolSkuSchema(): Promise<void> {
 
       // IMS-native Quotation duplicate retired — Launchpad sells Quotation V1 (`quotationv1`) only.
       await pool.query(`UPDATE tool_skus SET available = 0 WHERE tool_id = 'erp-quotation'`).catch(() => undefined);
-      // Keep display names as full words (not truncated labels like Quotes / Stock / HR).
-      for (const sku of DEFAULT_TOOL_SKUS) {
-        await pool.query(`UPDATE tool_skus SET name = :name WHERE tool_id = :toolId`, {
-          toolId: sku.toolId,
-          name: sku.name,
-        }).catch(() => undefined);
-      }
+      // Product names are admin-editable (Admin → Tools → Product). INSERT IGNORE seeds
+      // defaults for new tools only. Existing tool_skus.name values stay as saved.
 
       // One-time conversion defaults: hard-lock high-ARPU tools + 14-day trial.
       // Skips rows already customized (non-default policy). Never fail SKU boot on this.

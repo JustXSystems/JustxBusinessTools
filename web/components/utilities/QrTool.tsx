@@ -5,12 +5,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ensureNativeCameraPermission } from "@/components/capacitor/CapacitorInit";
 import { useToast } from "@/components/common/ToastProvider";
 import { ToolIconMark } from "@/components/common/ToolIconMark";
+import { useToolName } from "@/components/config/ConfigProvider";
 import { fetchProfile } from "@/lib/api";
 
 type QrMode = "generate" | "scan";
 
 export function QrTool() {
   const { showToast } = useToast();
+  const productName = useToolName("qrscanner", "QR Code Scanner");
   const [mode, setMode] = useState<QrMode>("generate");
   const [text, setText] = useState("");
   const [scanResult, setScanResult] = useState<string | null>(null);
@@ -220,7 +222,7 @@ export function QrTool() {
         <Link href="/" className="back-btn" aria-label="Back">←</Link>
         <div className="tool-header-text">
           <div className="tool-header-title" style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-            <ToolIconMark toolId="qrscanner" fallback="🔳" size={24} sizeHint="sm" className="tool-header-icon" /> QR Code Scanner
+            <ToolIconMark toolId="qrscanner" fallback="🔳" size={24} sizeHint="sm" className="tool-header-icon" /> {productName}
           </div>
           <div className="tool-header-sub">
             Generate a QR code, or scan one with your camera or an image.

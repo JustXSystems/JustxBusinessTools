@@ -1204,6 +1204,12 @@ function SectionEditor({
                   updateSection(setConfig, section.id, { tools });
                 }}
               />
+              {tool.toolId ? (
+                <p className="bos-text-muted" style={{ margin: 0, fontSize: 12, lineHeight: 1.4 }}>
+                  Live product name follows Admin → Tools → Product name for {tool.toolId}. This field is the fallback
+                  label.
+                </p>
+              ) : null}
               <TextArea
                 value={tool.description}
                 onChange={(description) => {

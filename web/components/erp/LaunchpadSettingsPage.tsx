@@ -12,6 +12,7 @@ import {
   orderErpProductsForLaunchpad,
   readErpLaunchpadPrefs,
   settingsTabsForProduct,
+  withErpProductDisplayNames,
   writeErpLaunchpadPrefs,
   type ErpLaunchpadPrefs,
   type ErpProductDef,
@@ -67,6 +68,7 @@ export function LaunchpadSettingsPage() {
   const { config } = usePlatformConfig();
   const subscriptionCtx = useOptionalSubscriptionContext();
   const catalog = config?.catalog ?? [];
+  const toolNames = config?.toolNames ?? {};
   const configLicensed = useMemo(() => new Set(config?.licensedToolIds ?? []), [config?.licensedToolIds]);
   const [prefs, setPrefs] = useState<ErpLaunchpadPrefs>(() => readErpLaunchpadPrefs());
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -85,7 +87,10 @@ export function LaunchpadSettingsPage() {
     });
   }, [catalog, configLicensed, subscriptionCtx]);
 
-  const products = useMemo(() => orderErpProductsForLaunchpad(available, { ...prefs, hiddenIds: [] }), [available, prefs]);
+  const products = useMemo(
+    () => withErpProductDisplayNames(orderErpProductsForLaunchpad(available, { ...prefs, hiddenIds: [] }), toolNames),
+    [available, prefs, toolNames],
+  );
   const selected = products.find((p) => p.id === selectedId) ?? products[0] ?? null;
 
   const persist = useCallback((next: ErpLaunchpadPrefs) => {

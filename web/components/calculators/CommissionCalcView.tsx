@@ -16,6 +16,7 @@ export function CommissionCalcView() {
 
   return (
     <CalcLayout
+      toolId="dealercommission"
       title="Commission Calculator"
       icon="🤝"
       subtitle="Work out dealer / agent commission quickly."

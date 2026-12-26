@@ -24,6 +24,7 @@ export function SolarRoiCalcView() {
 
   return (
     <CalcLayout
+      toolId="solarroi"
       title="Solar ROI Calculator"
       icon="☀️"
       subtitle="Payback period and lifetime savings."

@@ -13,11 +13,13 @@ import {
   isErpProductId,
   orderErpProductsForLaunchpad,
   readErpLaunchpadPrefs,
+  withErpProductDisplayNames,
   writeErpLaunchpadPrefs,
   type ErpLaunchpadPrefs,
   type ErpProductDef,
 } from "@/lib/erp-products";
 import {
+  applyToolNameOverrides,
   catalogAlwaysOnHomeToolIds,
   isHomeToolAllowed,
   isToolEntitled,
@@ -182,6 +184,7 @@ export function ErpLaunchpad({
   const subscriptionCtx = useOptionalSubscriptionContext();
   const skuCatalog = subscriptionCtx?.subscription?.catalog ?? null;
   const catalog = config?.catalog ?? [];
+  const toolNames = config?.toolNames ?? {};
   const configLicensed = useMemo(() => new Set(config?.licensedToolIds ?? []), [config?.licensedToolIds]);
   const onPrem = isOnPremDeployment() || user?.deploymentMode === "onprem";
   const [prefs, setPrefs] = useState<ErpLaunchpadPrefs>(() => readErpLaunchpadPrefs());
@@ -221,7 +224,10 @@ export function ErpLaunchpad({
     });
   }, [alwaysOnHome, catalog, homeToolIds, isLicensed, onPrem]);
 
-  const products = useMemo(() => orderErpProductsForLaunchpad(available, prefs), [available, prefs]);
+  const products = useMemo(
+    () => withErpProductDisplayNames(orderErpProductsForLaunchpad(available, prefs), toolNames),
+    [available, prefs, toolNames],
+  );
 
   /** Non-ERP JBT tools that appear on the same launchpad when licensed and selected for Home. */
   const jbtTools = useMemo(() => {
@@ -251,8 +257,8 @@ export function ErpLaunchpad({
       }
       out.push(def);
     }
-    return out.sort((a, b) => a.name.localeCompare(b.name));
-  }, [alwaysOnHome, catalog, configLicensed, homeToolIds, isLicensed, onPrem]);
+    return applyToolNameOverrides(out, toolNames).sort((a, b) => a.name.localeCompare(b.name));
+  }, [alwaysOnHome, catalog, configLicensed, homeToolIds, isLicensed, onPrem, toolNames]);
 
   const persist = useCallback((next: ErpLaunchpadPrefs) => {
     setPrefs(writeErpLaunchpadPrefs(next));

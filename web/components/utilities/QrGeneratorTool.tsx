@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import { usePlatformConfig } from "@/components/config/ConfigProvider";
+import { usePlatformConfig, useToolName } from "@/components/config/ConfigProvider";
 import { useToast } from "@/components/common/ToastProvider";
 import { ToolPageHero } from "@/components/shell/ToolPageHero";
 import { ColorField, FieldInput, Segmented } from "@/components/utilities/qr-generator/controls";
@@ -178,6 +178,7 @@ export function QrGeneratorTool() {
 
 function QrWorkspace({ cfg }: { cfg: QrGeneratorConfig }) {
   const { showToast } = useToast();
+  const productName = useToolName(QR_TOOL_ID, cfg.title);
   const F = cfg.features;
   const locked = cfg.brand.lockDesign;
 
@@ -663,7 +664,7 @@ function QrWorkspace({ cfg }: { cfg: QrGeneratorConfig }) {
     <div className="tool-workspace qrg-root" data-verify={verifyStatus ?? undefined}>
       <ToolPageHero
         eyebrow="Utilities"
-        title={cfg.title}
+        title={productName}
         titleAddon={<QrAboutHeart onClick={() => setAboutOpen(true)} />}
         subtitle={cfg.subtitle}
         meta={

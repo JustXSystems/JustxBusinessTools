@@ -16,6 +16,7 @@ export function GstCalcView() {
 
   return (
     <CalcLayout
+      toolId="gstcalc"
       title="GST Calculator"
       icon="🧾"
       subtitle="Add or remove GST from any amount instantly."

@@ -202,6 +202,19 @@ export function getErpProduct(id: string): ErpProductDef | undefined {
   return BY_ID.get(id);
 }
 
+/** Overlay admin-configured SKU product names onto Launchpad / ERP product labels. */
+export function withErpProductDisplayNames(
+  products: ReadonlyArray<ErpProductDef>,
+  toolNames?: Record<string, string> | null,
+): ErpProductDef[] {
+  if (!toolNames || !Object.keys(toolNames).length) return [...products];
+  return products.map((product) => {
+    const name = toolNames[product.id]?.trim();
+    if (!name || (name === product.name && name === product.shortName)) return product;
+    return { ...product, name, shortName: name };
+  });
+}
+
 export function isErpProductId(id: string): boolean {
   return BY_ID.has(id);
 }

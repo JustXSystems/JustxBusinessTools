@@ -3,6 +3,7 @@ import {
   ERP_PRODUCTS,
   ERP_PRODUCT_IDS,
   getErpProduct,
+  withErpProductDisplayNames,
   imsModulesForProduct,
   isErpProductId,
   orderErpProductsForLaunchpad,
@@ -58,5 +59,16 @@ describe("ERP product registry", () => {
     expect(ordered.findIndex((p) => p.id === "erp-bom")).toBeLessThan(
       ordered.findIndex((p) => p.id === "imsdealer"),
     );
+  });
+
+  it("overlays admin SKU product names onto launchpad labels", () => {
+    const named = withErpProductDisplayNames(ERP_PRODUCTS, {
+      quotationv1: "Quotation Creator",
+      imsdealer: "Dealer IMS",
+    });
+    expect(named.find((p) => p.id === "quotationv1")?.name).toBe("Quotation Creator");
+    expect(named.find((p) => p.id === "quotationv1")?.shortName).toBe("Quotation Creator");
+    expect(named.find((p) => p.id === "imsdealer")?.name).toBe("Dealer IMS");
+    expect(named.find((p) => p.id === "bos")?.name).toBe(getErpProduct("bos")?.name);
   });
 });

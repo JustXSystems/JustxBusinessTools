@@ -16,6 +16,7 @@ export function ProfitCalcView() {
 
   return (
     <CalcLayout
+      toolId="profitcalc"
       title="Profit Calculator"
       icon="📈"
       subtitle="Margin, markup, and profit — all at once."

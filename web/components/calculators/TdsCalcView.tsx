@@ -20,7 +20,7 @@ export function TdsCalcView() {
   }
 
   return (
-    <CalcLayout title="TDS Calculator" icon="📉" subtitle="Work out TDS deduction by section.">
+    <CalcLayout toolId="tdscalc" title="TDS Calculator" icon="📉" subtitle="Work out TDS deduction by section.">
       <div className="panel">
         <label className="field">
           <span className="label">TDS Section</span>
