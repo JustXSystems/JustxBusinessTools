@@ -5,6 +5,7 @@ import { z } from "zod";
 import { actorName, actorOf, can, entitledConnections, parse, qint, qstr, recordEvent, requirePerm, type ImsDeps } from "./context.js";
 import { exec, isoOf, money, one, rows, tsOf, tx, type Queryable } from "./db.js";
 import { badRequest, notFound, ImsError, type ImsActor } from "./host.js";
+import { partyCodeOrNull } from "@jbt/shared";
 import { addDaysISO, computeTotals, isIntraState, mobileKey, nameKey, round2, todayISO, type ImsLineInput, type ImsTotals } from "./logic.js";
 import { getSettings, type ImsSettings } from "./settings.js";
 import type { CatalogItem, CatalogParty, ImsCatalogSource, ImsDocumentSource, SourceParty, SourceRecord } from "./sources/types.js";
@@ -51,6 +52,7 @@ const setLink = (conn: PoolConnection, tenantId: number, tool: string, ref: stri
 export type PartyUpsert = {
   kind: "customer" | "supplier" | "both";
   name: string;
+  code?: string | null;
   contactPerson?: string | null;
   mobile?: string | null;
   email?: string | null;
@@ -76,15 +78,16 @@ async function syncBosProjectionSafe(conn: Queryable, tenantId: number, partyId:
   }
 }
 
-export async function upsertParty(conn: Queryable, actor: ImsActor, p: PartyUpsert): Promise<{ id: string; name: string; created: boolean }> {
+export async function upsertParty(conn: Queryable, actor: ImsActor, p: PartyUpsert): Promise<{ id: string; name: string; code: string | null; created: boolean }> {
   const name = clip(p.name, 200) ?? "Customer";
   const gstin = clip(p.gstin, 20)?.toUpperCase() ?? null;
-  type Found = { id: string; kind: string; name: string; mobile: string | null };
+  const code = partyCodeOrNull(p.code);
+  type Found = { id: string; kind: string; name: string; mobile: string | null; code: string | null };
   let found: Found | null = gstin
-    ? await one<Found>(conn, `SELECT id, kind, name, mobile FROM ims_parties WHERE tenant_id = :tenantId AND gstin = :gstin ORDER BY active DESC LIMIT 1`, { tenantId: actor.tenantId, gstin })
+    ? await one<Found>(conn, `SELECT id, kind, name, mobile, code FROM ims_parties WHERE tenant_id = :tenantId AND gstin = :gstin ORDER BY active DESC LIMIT 1`, { tenantId: actor.tenantId, gstin })
     : null;
   if (!found) {
-    const sameName = await rows<Found>(conn, `SELECT id, kind, name, mobile FROM ims_parties WHERE tenant_id = :tenantId AND LOWER(name) = LOWER(:name) ORDER BY active DESC LIMIT 20`, {
+    const sameName = await rows<Found>(conn, `SELECT id, kind, name, mobile, code FROM ims_parties WHERE tenant_id = :tenantId AND LOWER(name) = LOWER(:name) ORDER BY active DESC LIMIT 20`, {
       tenantId: actor.tenantId,
       name,
     });
@@ -96,6 +99,7 @@ export async function upsertParty(conn: Queryable, actor: ImsActor, p: PartyUpse
     await exec(
       conn,
       `UPDATE ims_parties SET kind = :kind,
+         code = IF(:code IS NULL, code, :code),
          gstin = COALESCE(NULLIF(gstin, ''), :gstin), mobile = COALESCE(NULLIF(mobile, ''), :mobile), email = COALESCE(NULLIF(email, ''), :email),
          address = COALESCE(NULLIF(address, ''), :address), city = COALESCE(NULLIF(city, ''), :city), state = COALESCE(NULLIF(state, ''), :state),
          contact_person = COALESCE(NULLIF(contact_person, ''), :contactPerson), active = 1
@@ -104,6 +108,7 @@ export async function upsertParty(conn: Queryable, actor: ImsActor, p: PartyUpse
         tenantId: actor.tenantId,
         id: found.id,
         kind,
+        code,
         gstin,
         mobile: clip(p.mobile, 40),
         email: clip(p.email, 180),
@@ -114,18 +119,19 @@ export async function upsertParty(conn: Queryable, actor: ImsActor, p: PartyUpse
       },
     );
     await syncBosProjectionSafe(conn, actor.tenantId, found.id);
-    return { id: found.id, name: found.name, created: false };
+    return { id: found.id, name: found.name, code: code ?? found.code ?? null, created: false };
   }
   const id = randomUUID();
   await exec(
     conn,
-    `INSERT INTO ims_parties (id, tenant_id, kind, name, contact_person, mobile, email, gstin, address, city, state, notes, created_by)
-     VALUES (:id, :tenantId, :kind, :name, :contactPerson, :mobile, :email, :gstin, :address, :city, :state, :notes, :userId)`,
+    `INSERT INTO ims_parties (id, tenant_id, kind, name, code, contact_person, mobile, email, gstin, address, city, state, notes, created_by)
+     VALUES (:id, :tenantId, :kind, :name, :code, :contactPerson, :mobile, :email, :gstin, :address, :city, :state, :notes, :userId)`,
     {
       id,
       tenantId: actor.tenantId,
       kind: p.kind,
       name,
+      code,
       contactPerson: clip(p.contactPerson, 120),
       mobile: clip(p.mobile, 40),
       email: clip(p.email, 180),
@@ -138,7 +144,7 @@ export async function upsertParty(conn: Queryable, actor: ImsActor, p: PartyUpse
     },
   );
   await syncBosProjectionSafe(conn, actor.tenantId, id);
-  return { id, name, created: true };
+  return { id, name, code, created: true };
 }
 
 export type InvoiceInsert = {

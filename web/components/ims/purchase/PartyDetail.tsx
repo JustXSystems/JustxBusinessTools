@@ -66,7 +66,7 @@ function DetailView({ d, onEdit, onClose }: { d: Detail; onEdit: (p: Party) => v
             <KindBadge kind={p.kind} />
             {!p.active ? <Badge tone="neutral">ARCHIVED</Badge> : null}
           </div>
-          <div className="ims-detail-sub">{[p.contactPerson, p.mobile, p.email, p.city].filter(Boolean).join(" · ") || "No contact details yet"}</div>
+          <div className="ims-detail-sub">{[p.code, p.contactPerson, p.mobile, p.email, p.city].filter(Boolean).join(" · ") || "No contact details yet"}</div>
           {p.tags.length ? (
             <div className="ims-row" style={{ marginTop: 6 }}>
               {p.tags.map((t) => (
@@ -117,6 +117,7 @@ function DetailView({ d, onEdit, onClose }: { d: Detail; onEdit: (p: Party) => v
       {tab === "overview" ? (
         <KeyValues
           rows={[
+            ["Client / party code", p.code ? <span className="bos-code">{p.code}</span> : "—"],
             ["GSTIN", p.gstin ? <span className="bos-code">{p.gstin}</span> : "Unregistered"],
             ["PAN", p.pan],
             ["State", p.state ? `${p.state}${p.stateCode ? ` (${p.stateCode})` : ""}` : null],

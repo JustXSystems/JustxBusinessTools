@@ -3018,6 +3018,7 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
     const result = await upsertRegistryParty(db, sess.activeTenantId, {
       name: String(body.name ?? "").trim() || "Unnamed Party",
       kind: (body.kind as "customer" | "supplier" | "both" | "vendor" | undefined) ?? "customer",
+      code: body.code == null ? null : String(body.code),
       company: body.company == null ? null : String(body.company),
       contactPerson: body.contactPerson == null ? null : String(body.contactPerson),
       mobile: body.mobile == null ? (body.phone == null ? null : String(body.phone)) : String(body.mobile),

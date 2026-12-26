@@ -772,6 +772,7 @@ export type PartyOption = {
   id: string;
   kind: PartyKind;
   name: string;
+  code: string | null;
   contactPerson: string | null;
   mobile: string | null;
   email: string | null;

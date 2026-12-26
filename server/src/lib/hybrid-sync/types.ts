@@ -43,6 +43,7 @@ export type HybridPartyPayload = {
   id: string;
   kind: string;
   name: string;
+  code?: string | null;
   company: string | null;
   contactPerson: string | null;
   mobile: string | null;

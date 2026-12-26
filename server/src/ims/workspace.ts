@@ -582,7 +582,7 @@ export function registerWorkspace(router: Router, deps: ImsDeps): void {
       ),
       rows<{ id: string; name: string; kind: string; mobile: string | null }>(
         deps.db,
-        `SELECT id, name, kind, mobile FROM ims_parties WHERE tenant_id = :tenantId AND (name LIKE :q OR mobile LIKE :q OR gstin LIKE :q) ORDER BY name LIMIT 6`,
+        `SELECT id, name, kind, mobile FROM ims_parties WHERE tenant_id = :tenantId AND (name LIKE :q OR code LIKE :q OR mobile LIKE :q OR gstin LIKE :q) ORDER BY name LIMIT 6`,
         params,
       ),
       rows<{ id: string; invoice_no: string; customer_name: string; grand_total: string }>(

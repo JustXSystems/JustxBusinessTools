@@ -7,6 +7,7 @@ import {
   resolveQuoteCompanyCode,
   structuredCategoryCode,
   structuredClientCode,
+  partyCodeOrNull,
   type QuoteNumberingSettings,
 } from "@jbt/shared";
 import { loadQuoteNumbering } from "../lib/quote-numbering.js";
@@ -64,7 +65,7 @@ import {
 } from "../lib/quotation-followup-reminders.js";
 import { requireBusinessProfileOwner } from "../middleware/require-business-profile-owner.js";
 import { signatureOf, signatureUpdateDecision } from "../lib/quotation-signature.js";
-import { upsertRegistryParty } from "../parties/index.js";
+import { loadRegistryParty, upsertRegistryParty } from "../parties/index.js";
 
 const TOOL_ID = "quotationv1";
 const COMPANY_KEY = "quotation_v1_company";
@@ -128,6 +129,31 @@ function mapRow(row: Record<string, unknown>) {
     updatedAt: String(row.updated_at ?? ""),
     _grandTotal: Number(row.grand_total ?? 0),
   };
+}
+
+async function hydrateQuoteCustomerCodes<T extends Record<string, unknown>>(quotations: T[]): Promise<T[]> {
+  const profileId = getActiveProfileId();
+  if (!profileId) return quotations;
+  const missing = quotations.filter((q) => {
+    const customer = (q.customer && typeof q.customer === "object" ? q.customer : {}) as { code?: unknown };
+    return Boolean(q.partyId) && !partyCodeOrNull(customer.code);
+  });
+  const ids = [...new Set(missing.map((q) => String(q.partyId)))];
+  if (!ids.length) return quotations;
+  const codes = new Map<string, string>();
+  await Promise.all(
+    ids.map(async (id) => {
+      const party = await loadRegistryParty(pool, profileId, id).catch(() => null);
+      if (party?.code) codes.set(id, party.code);
+    }),
+  );
+  return quotations.map((q) => {
+    const code = codes.get(String(q.partyId ?? ""));
+    if (!code) return q;
+    const customer = (q.customer && typeof q.customer === "object" ? { ...(q.customer as Record<string, unknown>) } : {}) as Record<string, unknown>;
+    if (partyCodeOrNull(customer.code)) return q;
+    return { ...q, customer: { ...customer, code } };
+  });
 }
 
 async function loadActiveBusinessBrand(): Promise<{
@@ -721,7 +747,9 @@ router.get("/", async (_req, res) => {
      ORDER BY updated_at DESC`,
     { profileId: getActiveProfileId(), toolId: TOOL_ID },
   );
-  const quotations = (Array.isArray(rows) ? rows : []).map((r) => mapRow(r as Record<string, unknown>));
+  const quotations = await hydrateQuoteCustomerCodes(
+    (Array.isArray(rows) ? rows : []).map((r) => mapRow(r as Record<string, unknown>)),
+  );
   res.json({ quotations });
 });
 
@@ -736,7 +764,8 @@ router.get("/:id", async (req, res) => {
     res.status(404).json({ error: "Quotation not found" });
     return;
   }
-  res.json({ quotation: mapRow(row as Record<string, unknown>) });
+  const [quotation] = await hydrateQuoteCustomerCodes([mapRow(row as Record<string, unknown>)]);
+  res.json({ quotation });
 });
 
 async function nextStructuredQuoteNo(
@@ -848,6 +877,7 @@ router.post("/", async (req, res) => {
     name?: string;
     phone?: string;
     company?: string;
+    code?: string;
     email?: string;
     gstin?: string;
     address?: string;
@@ -858,22 +888,17 @@ router.post("/", async (req, res) => {
     res.status(400).json({ error: "Prepared By, Customer Name, and Customer Phone are required" });
     return;
   }
-  if (isNew) {
-    quoteNo = await nextQuoteNo(
-      body,
-      String(company.quotePrefix ?? "QT"),
-      company,
-    );
-  }
 
-  /** Keep Quotation customers in the shared Party Registry (IMS Suppliers & Customers). */
+  /** Keep Quotation customers (including client / party code) in the shared Party Registry. */
   let partyId = body.partyId ? String(body.partyId) : "";
   try {
     const profileId = getActiveProfileId();
     if (profileId) {
+      const enteredCode = partyCodeOrNull(customer.code);
       const upserted = await upsertRegistryParty(pool, profileId, {
         kind: "customer",
         name: String(customer.name),
+        code: enteredCode,
         company: customer.company ?? null,
         mobile: customer.phone ?? null,
         email: customer.email ?? null,
@@ -886,9 +911,22 @@ router.post("/", async (req, res) => {
         sourceRef: id,
       });
       partyId = upserted.party.id;
+      const masterCode = enteredCode || upserted.party.code || "";
+      if (masterCode) {
+        customer.code = masterCode;
+        body.customer = { ...(typeof body.customer === "object" && body.customer ? body.customer : {}), ...customer, code: masterCode };
+      }
     }
   } catch (err) {
     console.warn("[quotation-v1] party registry upsert skipped", err instanceof Error ? err.message : err);
+  }
+
+  if (isNew) {
+    quoteNo = await nextQuoteNo(
+      body,
+      String(company.quotePrefix ?? "QT"),
+      company,
+    );
   }
 
   let existing: QuoteBody | null = null;

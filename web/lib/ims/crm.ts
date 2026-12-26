@@ -60,6 +60,7 @@ export type DocumentFlowNodeKey =
 export type CrmAccount = {
   partyId: string;
   name: string;
+  code: string;
   kind: "customer" | "both";
   contactPerson: string;
   mobile: string;

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { partyCodeOrNull } from "@jbt/shared";
 import { enqueueHybridChange, localHybridOrigin } from "../lib/hybrid-sync/index.js";
 import { mergeKinds, toBosKind, toRegistryKind, type RegistryPartyKind } from "./kinds.js";
 import { findMatchingParty, normalizeGstin, phoneKey, type PartyMatchProbe } from "./match.js";
@@ -9,6 +10,7 @@ export type RegistryPartyRow = {
   tenant_id: number;
   kind: string;
   name: string;
+  code: string | null;
   company: string | null;
   contact_person: string | null;
   mobile: string | null;
@@ -36,6 +38,7 @@ export type RegistryParty = {
   id: string;
   kind: RegistryPartyKind;
   name: string;
+  code: string | null;
   company: string | null;
   contactPerson: string | null;
   mobile: string | null;
@@ -61,6 +64,8 @@ export type RegistryParty = {
 export type RegistryPartyUpsert = {
   kind?: RegistryPartyKind | string;
   name: string;
+  /** Client / party code. Non-empty values overwrite the master so quotations can keep it current. */
+  code?: string | null;
   company?: string | null;
   contactPerson?: string | null;
   mobile?: string | null;
@@ -120,6 +125,7 @@ export function mapRegistryParty(r: RegistryPartyRow): RegistryParty {
     id: r.id,
     kind: toRegistryKind(r.kind),
     name: r.name,
+    code: partyCodeOrNull(r.code),
     company: r.company,
     contactPerson: r.contact_person,
     mobile: r.mobile,
@@ -164,7 +170,7 @@ export async function listRegistryParties(
   if (!opts.includeInactive) where.push("active = 1");
   const q = clip(opts.q, 80);
   if (q) {
-    where.push("(name LIKE :q OR company LIKE :q OR contact_person LIKE :q OR mobile LIKE :q OR gstin LIKE :q OR email LIKE :q OR city LIKE :q OR tags LIKE :q)");
+    where.push("(name LIKE :q OR code LIKE :q OR company LIKE :q OR contact_person LIKE :q OR mobile LIKE :q OR gstin LIKE :q OR email LIKE :q OR city LIKE :q OR tags LIKE :q)");
     params.q = `%${q.replace(/[%_]/g, "")}%`;
   }
   const limit = Math.min(Math.max(opts.limit ?? 5000, 1), 20000);
@@ -279,6 +285,7 @@ export async function upsertRegistryParty(
       `UPDATE jbt_parties SET
          kind = :kind,
          company = COALESCE(NULLIF(company, ''), :company),
+         code = IF(:code IS NULL, code, :code),
          contact_person = COALESCE(NULLIF(contact_person, ''), :contactPerson),
          mobile = COALESCE(NULLIF(mobile, ''), :mobile),
          email = COALESCE(NULLIF(email, ''), :email),
@@ -296,6 +303,7 @@ export async function upsertRegistryParty(
         id: existing.id,
         kind: nextKind,
         company: clip(input.company, 200),
+        code: partyCodeOrNull(input.code),
         contactPerson: clip(input.contactPerson, 120),
         mobile,
         email: clip(input.email, 180),
@@ -319,11 +327,11 @@ export async function upsertRegistryParty(
   await exec(
     db,
     `INSERT INTO jbt_parties (
-       id, tenant_id, kind, name, company, contact_person, mobile, email, gstin, pan,
+       id, tenant_id, kind, name, code, company, contact_person, mobile, email, gstin, pan,
        address, city, state, state_code, payment_terms_days, credit_limit, opening_balance,
        account_manager_id, account_manager_name, tags, notes, active, created_by
      ) VALUES (
-       :id, :tenantId, :kind, :name, :company, :contactPerson, :mobile, :email, :gstin, :pan,
+       :id, :tenantId, :kind, :name, :code, :company, :contactPerson, :mobile, :email, :gstin, :pan,
        :address, :city, :state, :stateCode, :paymentTermsDays, :creditLimit, :openingBalance,
        :accountManagerId, :accountManagerName, :tags, :notes, :active, :createdBy
      )`,
@@ -332,6 +340,7 @@ export async function upsertRegistryParty(
       tenantId,
       kind,
       name,
+      code: partyCodeOrNull(input.code),
       company: clip(input.company, 200),
       contactPerson: clip(input.contactPerson, 120),
       mobile,
@@ -377,6 +386,7 @@ async function enqueueHybridParty(
       id: party.id,
       kind: party.kind,
       name: party.name,
+      code: party.code,
       company: party.company,
       contactPerson: party.contactPerson,
       mobile: party.mobile,
@@ -417,6 +427,7 @@ export async function suggestRegistryParties(
 export function partyToCustomerSnapshot(party: RegistryParty): {
   name: string;
   company: string;
+  code: string;
   address: string;
   city: string;
   state: string;
@@ -427,6 +438,7 @@ export function partyToCustomerSnapshot(party: RegistryParty): {
   return {
     name: party.name,
     company: party.company ?? "",
+    code: party.code ?? "",
     address: party.address ?? "",
     city: party.city ?? "",
     state: party.state ?? "",

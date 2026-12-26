@@ -11,6 +11,7 @@ describe("Migration track resolver (SaaS vs On-Premise)", () => {
   it("classifies IMS, BOS, shared-erp, and SaaS-only migrations accurately", () => {
     expect(classifyMainMigration("001_schema_migrations")).toBe("shared-erp");
     expect(classifyMainMigration("039_jbt_party_registry")).toBe("shared-erp");
+    expect(classifyMainMigration("097_jbt_party_code")).toBe("shared-erp");
     expect(classifyMainMigration("076_hybrid_sync")).toBe("shared-erp");
     expect(classifyMainMigration("038_ims_profile_modules")).toBe("saas");
     expect(classifyMainMigration("075_saas_business_profile_series")).toBe("saas");
@@ -28,6 +29,7 @@ describe("Migration track resolver (SaaS vs On-Premise)", () => {
     const imsIds = imsEntries.map((e) => e.id);
     expect(imsIds[0]).toBe("onprem_001_onprem_core");
     expect(imsIds).toContain("039_jbt_party_registry");
+    expect(imsIds).toContain("097_jbt_party_code");
     expect(imsIds).toContain("076_hybrid_sync");
     expect(imsIds).toContain("028_ims_core");
     expect(imsIds).toContain("074_ims_multi_gstin_series");

@@ -15,6 +15,7 @@ import { milestonesFromJson, normalizeBillingMilestones } from "./quote-logic.js
 import {
   formatStructuredQuoteNo,
   maxStructuredQuoteSeq,
+  partyCodeOrNull,
   resolveQuoteCompanyCode,
   structuredCategoryCode,
   structuredClientCode,
@@ -62,6 +63,7 @@ type QuoteRow = {
   party_id: string | null;
   enquiry_id?: string | null;
   enquiry_no?: string | null;
+  party_code?: string | null;
   customer_name: string;
   customer_company: string | null;
   customer_city: string | null;
@@ -167,7 +169,7 @@ function mapQuoteRow(r: QuoteRow) {
     customer: {
       name: r.customer_name ?? "",
       company: r.customer_company ?? "",
-      code: display.customerCode ?? "",
+      code: display.customerCode || r.party_code || "",
       address: r.customer_address ?? "",
       city: r.customer_city ?? "",
       state: r.customer_state ?? "",
@@ -513,11 +515,12 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
     }
     const list = await rows<QuoteRow>(
       deps.db,
-      `SELECT q.*, so.so_no, inv.invoice_no, b.doc_no AS bom_doc_no
+      `SELECT q.*, so.so_no, inv.invoice_no, b.doc_no AS bom_doc_no, p.code AS party_code
        FROM ims_quotations q
        LEFT JOIN ims_sales_orders so ON so.tenant_id = q.tenant_id AND so.id = q.converted_so_id
        LEFT JOIN ims_invoices inv ON inv.tenant_id = q.tenant_id AND inv.id = q.converted_invoice_id
        LEFT JOIN ims_bom_docs b ON b.tenant_id = q.tenant_id AND b.id = q.converted_bom_id
+       LEFT JOIN ims_parties p ON p.tenant_id = q.tenant_id AND p.id = q.party_id
        WHERE ${where.join(" AND ")}
        ORDER BY q.updated_at DESC
        LIMIT 2000`,
@@ -954,11 +957,12 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
     const actor = actorOf(res);
     const row = await one<QuoteRow>(
       deps.db,
-      `SELECT q.*, so.so_no, inv.invoice_no, b.doc_no AS bom_doc_no
+      `SELECT q.*, so.so_no, inv.invoice_no, b.doc_no AS bom_doc_no, p.code AS party_code
        FROM ims_quotations q
        LEFT JOIN ims_sales_orders so ON so.tenant_id = q.tenant_id AND so.id = q.converted_so_id
        LEFT JOIN ims_invoices inv ON inv.tenant_id = q.tenant_id AND inv.id = q.converted_invoice_id
        LEFT JOIN ims_bom_docs b ON b.tenant_id = q.tenant_id AND b.id = q.converted_bom_id
+       LEFT JOIN ims_parties p ON p.tenant_id = q.tenant_id AND p.id = q.party_id
        WHERE q.tenant_id = :tenantId AND q.id = :id LIMIT 1`,
       { tenantId: actor.tenantId, id: req.params.id },
     );
@@ -1094,9 +1098,11 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
       // Upsert customer into shared Party Registry (jbt_parties / ims_parties).
       let partyId = clip(body.partyId, 64) ?? existing?.party_id ?? null;
       try {
+        const enteredCode = partyCodeOrNull(customer.code);
         const up = await upsertParty(conn, actor, {
           kind: "customer",
           name: String(customer.company || customer.name),
+          code: enteredCode,
           contactPerson: customer.company ? String(customer.name) : null,
           mobile: clip(customer.phone, 40),
           email: clip(customer.email, 180),
@@ -1106,6 +1112,8 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
           state: clip(customer.state, 80),
         });
         partyId = up.id;
+        if (!enteredCode && up.code) customer.code = up.code;
+        else if (enteredCode) customer.code = enteredCode;
       } catch {
         /* non-fatal */
       }
@@ -1313,11 +1321,12 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
 
       const fresh = await one<QuoteRow>(
         conn,
-        `SELECT q.*, so.so_no, inv.invoice_no, b.doc_no AS bom_doc_no
+        `SELECT q.*, so.so_no, inv.invoice_no, b.doc_no AS bom_doc_no, p.code AS party_code
          FROM ims_quotations q
          LEFT JOIN ims_sales_orders so ON so.tenant_id = q.tenant_id AND so.id = q.converted_so_id
          LEFT JOIN ims_invoices inv ON inv.tenant_id = q.tenant_id AND inv.id = q.converted_invoice_id
          LEFT JOIN ims_bom_docs b ON b.tenant_id = q.tenant_id AND b.id = q.converted_bom_id
+         LEFT JOIN ims_parties p ON p.tenant_id = q.tenant_id AND p.id = q.party_id
          WHERE q.tenant_id = :tenantId AND q.id = :id LIMIT 1`,
         { tenantId: actor.tenantId, id },
       );
@@ -1609,9 +1618,11 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
       let partyId = q.party_id;
       const partyName = q.customer_company || q.customer_name || "Customer";
       if (!partyId) {
+        const display = json<DisplayJson>(q.display_json, {});
         const up = await upsertParty(conn, actor, {
           kind: "customer",
           name: partyName,
+          code: partyCodeOrNull(display.customerCode),
           contactPerson: q.customer_company ? q.customer_name : null,
           mobile: q.customer_phone,
           email: q.customer_email,

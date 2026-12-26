@@ -225,6 +225,7 @@ function Customer360Body({ data, onSwitch }: { data: Customer360; onSwitch: (par
           <div className="ims-row" style={{ gap: 8, flexWrap: "wrap", marginTop: 8 }}>
             {a.accountTier ? <Badge tone={ACCOUNT_TIER_META[a.accountTier].tone}>{ACCOUNT_TIER_META[a.accountTier].label}</Badge> : null}
             <Badge tone={LIFECYCLE_META[a.lifecycleStage].tone}>{LIFECYCLE_META[a.lifecycleStage].label}</Badge>
+            {a.code ? <Badge tone="neutral">{a.code}</Badge> : null}
             {a.gstin ? <Badge tone="neutral">{a.gstin}</Badge> : null}
             <span className="ims-faint">{[a.city, a.state].filter(Boolean).join(", ")}</span>
           </div>

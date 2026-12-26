@@ -175,17 +175,18 @@ async function applyParty(db: HybridDb, tenantId: number, change: HybridChangeEn
   const p = change.payload as HybridPartyPayload;
   await db.query(
     `INSERT INTO jbt_parties (
-       id, tenant_id, kind, name, company, contact_person, mobile, email, gstin, pan,
+       id, tenant_id, kind, name, code, company, contact_person, mobile, email, gstin, pan,
        address, city, state, state_code, payment_terms_days, credit_limit, opening_balance,
        tags, notes, active
      ) VALUES (
-       ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+       ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
        ?, ?, ?, ?, ?, ?, ?,
        ?, ?, ?
      )
      ON DUPLICATE KEY UPDATE
        kind = VALUES(kind),
        name = VALUES(name),
+       code = COALESCE(VALUES(code), code),
        company = VALUES(company),
        contact_person = VALUES(contact_person),
        mobile = VALUES(mobile),
@@ -207,6 +208,7 @@ async function applyParty(db: HybridDb, tenantId: number, change: HybridChangeEn
       tenantId,
       p.kind || "customer",
       p.name,
+      p.code ?? null,
       p.company,
       p.contactPerson,
       p.mobile,

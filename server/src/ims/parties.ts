@@ -4,6 +4,7 @@ import { z } from "zod";
 import { actorOf, can, optText, parse, parsePatch, qstr, recordEvent, requirePerm, type ImsDeps } from "./context.js";
 import { exec, isoOf, likeOf, money, one, rows, tsOf, tx, type Queryable } from "./db.js";
 import { badRequest, conflict, forbidden, notFound, type ImsActor } from "./host.js";
+import { partyCodeOrNull } from "@jbt/shared";
 import { syncBosPartyProjection } from "../parties/index.js";
 import { customFieldsFromJson, mergeCustomFieldValues, normalizeCustomFieldDefs, type CustomFieldDef } from "./custom-fields.js";
 import { OPEN_PO_STATUSES, isValidGstin, panFromGstin, resolvePartyState, round2, round3, stockStatus } from "./logic.js";
@@ -15,6 +16,7 @@ type PartyRow = {
   id: string;
   kind: string;
   name: string;
+  code?: string | null;
   contact_person: string | null;
   mobile: string | null;
   email: string | null;
@@ -63,6 +65,7 @@ export function mapParty(r: PartyRow) {
     id: r.id,
     kind: kindOf(r.kind),
     name: r.name,
+    code: partyCodeOrNull(r.code),
     contactPerson: r.contact_person,
     mobile: r.mobile,
     email: r.email,
@@ -161,6 +164,10 @@ const blank = (v: unknown) => (typeof v === "string" && v.trim() === "" ? null :
 const PartyInput = z.object({
   kind: z.enum(PARTY_KINDS).default("supplier"),
   name: z.string().trim().min(1, "Name is required").max(200),
+  code: z.preprocess(
+    (v) => (typeof v === "string" ? partyCodeOrNull(v) : v === null ? null : v),
+    z.string().max(24).nullable().optional(),
+  ),
   contactPerson: z.preprocess(blank, optText(120)),
   mobile: z.preprocess(blank, z.string().trim().max(40).regex(/^\+?[\d\s()-]{6,}$/, "Use a valid phone number").nullable().optional()),
   email: z.preprocess(blank, z.string().trim().max(180).email("Use a valid email").nullable().optional()),
@@ -201,6 +208,7 @@ type PartyInputT = z.infer<typeof PartyInput>;
 const COLUMN: Record<string, string> = {
   kind: "kind",
   name: "name",
+  code: "code",
   contactPerson: "contact_person",
   mobile: "mobile",
   email: "email",
@@ -335,6 +343,11 @@ const IMPORT_ALIASES: Record<string, keyof PartyInputT> = {
   suppliername: "name",
   customername: "name",
   company: "name",
+  code: "code",
+  partycode: "code",
+  clientcode: "code",
+  customercode: "code",
+  clientpartycode: "code",
   kind: "kind",
   type: "kind",
   contact: "contactPerson",
@@ -369,7 +382,7 @@ function importRow(raw: Record<string, unknown>): Record<string, unknown> {
       const s = value.toLowerCase();
       value = s.startsWith("both") ? "both" : s.startsWith("cust") ? "customer" : s.startsWith("vend") || s.startsWith("supp") ? "supplier" : value;
     }
-    if (typeof value === "number" && (key === "mobile" || key === "gstin" || key === "pan" || key === "stateCode")) value = String(value);
+    if (typeof value === "number" && (key === "mobile" || key === "gstin" || key === "pan" || key === "stateCode" || key === "code")) value = String(value);
     out[key] = value;
   }
   return out;
@@ -389,7 +402,7 @@ export function registerParties(router: Router, deps: ImsDeps): void {
     if (req.query.includeInactive !== "1") where.push("active = 1");
     const q = qstr(req.query.q);
     if (q) {
-      where.push("(name LIKE :q OR contact_person LIKE :q OR mobile LIKE :q OR gstin LIKE :q OR city LIKE :q OR tags LIKE :q)");
+      where.push("(name LIKE :q OR code LIKE :q OR contact_person LIKE :q OR mobile LIKE :q OR gstin LIKE :q OR city LIKE :q OR tags LIKE :q)");
       params.q = likeOf(q);
     }
     const list = (await rows<PartyRow>(deps.db, `SELECT * FROM ims_parties WHERE ${where.join(" AND ")} ORDER BY name LIMIT 5000`, params)).map(mapParty);

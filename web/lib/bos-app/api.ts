@@ -92,6 +92,7 @@ export type BosParty = {
   kind: PartyKind;
   name: string;
   company: string | null;
+  code?: string | null;
   gstin: string | null;
   email: string | null;
   phone: string | null;

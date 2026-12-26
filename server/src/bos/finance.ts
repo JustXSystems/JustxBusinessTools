@@ -158,6 +158,7 @@ function mapRegistryToBosParty(party: NonNullable<Awaited<ReturnType<typeof load
     kind: toBosKind(party.kind),
     name: party.name,
     company: snap.company || null,
+    code: snap.code || null,
     gstin: snap.gstin || null,
     email: snap.email || null,
     phone: snap.phone || null,

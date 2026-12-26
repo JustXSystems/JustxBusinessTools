@@ -87,6 +87,7 @@ router.get("/:id", async (req, res) => {
 const UpsertBody = z.object({
   kind: z.enum(["customer", "supplier", "both", "vendor"]).optional(),
   name: z.string().trim().min(1).max(200),
+  code: z.string().trim().max(24).nullable().optional(),
   company: z.string().trim().max(200).nullable().optional(),
   contactPerson: z.string().trim().max(120).nullable().optional(),
   mobile: z.string().trim().max(40).nullable().optional(),

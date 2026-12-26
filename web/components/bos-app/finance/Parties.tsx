@@ -27,15 +27,16 @@ export function Parties() {
         const rows = parties.filter(
           (p) =>
             (filter === "all" || p.kind === filter || p.kind === "both") &&
-            (!q || `${p.name} ${p.company ?? ""} ${p.phone ?? ""} ${p.gstin ?? ""} ${p.city ?? ""}`.toLowerCase().includes(q)),
+            (!q || `${p.name} ${p.code ?? ""} ${p.company ?? ""} ${p.phone ?? ""} ${p.gstin ?? ""} ${p.city ?? ""}`.toLowerCase().includes(q)),
         );
         const customers = parties.filter((p) => p.kind !== "vendor");
         const receivable = customers.reduce((s, p) => s + (p.balance ?? 0), 0);
         const synced = parties.filter((p) => p.sourceTool).length;
 
         const columns: BosColumn<BosParty>[] = [
-          { key: "name", header: "Name", cell: (p) => <PersonCell avatar={<PersonAvatar name={p.name} />} name={p.name} role={[p.company, p.city].filter(Boolean).join(" · ") || undefined} /> },
+          { key: "name", header: "Name", cell: (p) => <PersonCell avatar={<PersonAvatar name={p.name} />} name={p.name} role={[p.code, p.company, p.city].filter(Boolean).join(" · ") || undefined} /> },
           { key: "kind", header: "Type", cell: (p) => <Badge tag={KIND_TAG[p.kind].tag}>{KIND_TAG[p.kind].text}</Badge> },
+          { key: "code", header: "Code", mono: true, cell: (p) => p.code ?? "—" },
           { key: "gstin", header: "GSTIN", mono: true, cell: (p) => p.gstin ?? "—" },
           { key: "phone", header: "Phone", mono: true, cell: (p) => p.phone ?? "—" },
           { key: "invoiced", header: "Invoiced", align: "right", mono: true, cell: (p) => (p.kind === "vendor" ? "—" : inr(p.invoiced ?? 0)) },

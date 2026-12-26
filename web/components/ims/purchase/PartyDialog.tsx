@@ -9,12 +9,14 @@ import { purchase, type Party, type PartyInput } from "@/lib/ims/purchase";
 import { customFieldsApi } from "@/lib/ims/custom-fields";
 import { priceLists } from "@/lib/ims/price-lists";
 import { GST_STATES, gstinPlace, isValidGstin, stateCodeOf } from "@/lib/ims/settings";
+import { normalizePartyCode } from "@jbt/shared";
 import { useImsAction, useImsData } from "../core";
 import { CustomFieldsEditor } from "../shared/CustomFieldsEditor";
 
 type Form = {
   kind: PartyKind;
   name: string;
+  code: string;
   contactPerson: string;
   mobile: string;
   email: string;
@@ -39,6 +41,7 @@ type Form = {
 const toForm = (p: Party | null, kind: PartyKind): Form => ({
   kind: p?.kind ?? kind,
   name: p?.name ?? "",
+  code: p?.code ?? "",
   contactPerson: p?.contactPerson ?? "",
   mobile: p?.mobile ?? "",
   email: p?.email ?? "",
@@ -124,6 +127,7 @@ function PartyForm({ onClose, party, defaultKind, lockKind, onSaved }: { onClose
     const input: PartyInput = {
       kind: f.kind,
       name: f.name.trim(),
+      code: nullable(normalizePartyCode(f.code)),
       contactPerson: nullable(f.contactPerson),
       mobile: nullable(f.mobile),
       email: nullable(f.email),
@@ -204,6 +208,19 @@ function PartyForm({ onClose, party, defaultKind, lockKind, onSaved }: { onClose
             </Field>
             <Field label="Business name *" error={shown.name}>
               {({ id, describedBy, invalid }) => <Input id={id} aria-describedby={describedBy} aria-invalid={invalid} autoFocus value={f.name} onChange={(e) => set("name", e.target.value)} placeholder="e.g. Havells India Distribution" maxLength={200} />}
+            </Field>
+            <Field label="Client / party code" hint="Used in quotation numbers. Saving a quotation with a code updates this master.">
+              {({ id, describedBy }) => (
+                <Input
+                  id={id}
+                  aria-describedby={describedBy}
+                  value={f.code}
+                  maxLength={24}
+                  placeholder="e.g. C01"
+                  onChange={(e) => set("code", normalizePartyCode(e.target.value))}
+                  style={{ textTransform: "uppercase" }}
+                />
+              )}
             </Field>
             <Field label="Tags" hint="Comma separated — e.g. preferred, cables">
               {({ id, describedBy }) => <Input id={id} aria-describedby={describedBy} value={f.tags} onChange={(e) => set("tags", e.target.value)} placeholder="preferred, local" />}

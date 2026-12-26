@@ -18,6 +18,7 @@ type Row = Party & { stats: PartyStats };
 
 const EXPORT_COLUMNS: ReadonlyArray<ExportColumn<Row>> = [
   { header: "Name", value: (p) => p.name },
+  { header: "Client / party code", value: (p) => p.code },
   { header: "Type", value: (p) => p.kind },
   { header: "Contact person", value: (p) => p.contactPerson },
   { header: "Mobile", value: (p) => p.mobile },
@@ -43,7 +44,7 @@ const EXPORT_COLUMNS: ReadonlyArray<ExportColumn<Row>> = [
   { header: "Notes", value: (p) => p.notes },
 ];
 
-const TEMPLATE_HEADERS = ["Name", "Type", "Contact person", "Mobile", "Email", "GSTIN", "Address", "City", "State", "Payment terms days", "Credit limit", "Opening balance", "Tags", "Notes"];
+const TEMPLATE_HEADERS = ["Name", "Client / party code", "Type", "Contact person", "Mobile", "Email", "GSTIN", "Address", "City", "State", "Payment terms days", "Credit limit", "Opening balance", "Tags", "Notes"];
 
 function BalanceCell({ s }: { s: PartyStats }) {
   if (Math.abs(s.netBalance) < 0.005) return <span className="ims-faint">Settled</span>;
@@ -104,7 +105,7 @@ export function PartiesModule() {
         (!flags.has("balance") || Math.abs(p.stats.netBalance) >= 0.005) &&
         (!flags.has("openPo") || p.stats.openPoCount > 0) &&
         (showArchived || p.active) &&
-        (!q || [p.name, p.contactPerson, p.mobile, p.email, p.gstin, p.city, p.tags.join(" ")].some((v) => v && v.toLowerCase().includes(q))),
+        (!q || [p.name, p.code, p.contactPerson, p.mobile, p.email, p.gstin, p.city, p.tags.join(" ")].some((v) => v && v.toLowerCase().includes(q))),
     );
   }, [all, kind, stateFilter, flags, showArchived, query]);
   const pageRows = rows.slice(page * PAGE, page * PAGE + PAGE);
@@ -151,11 +152,12 @@ export function PartiesModule() {
               {!p.active ? <Badge tone="neutral" auto>ARCHIVED</Badge> : null}
             </span>
           }
-          role={[p.contactPerson, p.city].filter(Boolean).join(" · ") || undefined}
+          role={[p.code, p.contactPerson, p.city].filter(Boolean).join(" · ") || undefined}
         />
       ),
     },
     { key: "kind", header: "Type", cell: (p) => <KindBadge kind={p.kind} /> },
+    { key: "code", header: "Code", mono: true, cell: (p) => p.code ?? <span className="ims-faint">—</span> },
     { key: "gstin", header: "GSTIN", mono: true, cell: (p) => p.gstin ?? <span className="ims-faint">Unregistered</span> },
     { key: "mobile", header: "Mobile", mono: true, cell: (p) => p.mobile ?? "—" },
     { key: "items", header: "Items", align: "right", cell: (p) => (p.kind === "customer" ? "—" : p.stats.itemsSupplied || "—") },

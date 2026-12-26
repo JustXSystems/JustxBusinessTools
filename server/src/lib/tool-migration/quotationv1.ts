@@ -218,14 +218,15 @@ async function upsertParties(
     try {
       await db.query(
         `INSERT INTO jbt_parties
-         (id, tenant_id, kind, name, company, contact_person, mobile, email, gstin, pan, address, city, state, state_code,
+         (id, tenant_id, kind, name, code, company, contact_person, mobile, email, gstin, pan, address, city, state, state_code,
           payment_terms_days, credit_limit, opening_balance, account_manager_id, account_manager_name, tags, notes, active, created_by)
          VALUES
-         (:id, :tenantId, :kind, :name, :company, :contactPerson, :mobile, :email, :gstin, :pan, :address, :city, :state, :stateCode,
+         (:id, :tenantId, :kind, :name, :code, :company, :contactPerson, :mobile, :email, :gstin, :pan, :address, :city, :state, :stateCode,
           :paymentTermsDays, :creditLimit, :openingBalance, :accountManagerId, :accountManagerName, :tags, :notes, :active, :createdBy)
          ON DUPLICATE KEY UPDATE
            kind = VALUES(kind),
            name = VALUES(name),
+           code = COALESCE(VALUES(code), code),
            company = VALUES(company),
            contact_person = VALUES(contact_person),
            mobile = VALUES(mobile),
@@ -244,6 +245,7 @@ async function upsertParties(
           tenantId: profileId,
           kind: String(p.kind ?? "customer").slice(0, 10),
           name: String(p.name ?? "Customer").slice(0, 200),
+          code: p.code ?? null,
           company: p.company ?? null,
           contactPerson: p.contact_person ?? p.contactPerson ?? null,
           mobile: p.mobile ?? null,

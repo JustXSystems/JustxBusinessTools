@@ -122,6 +122,7 @@ async function loadParty(deps: ImsDeps, tenantId: number, partyId: string) {
     id: string;
     kind: string;
     name: string;
+    code: string | null;
     contact_person: string | null;
     mobile: string | null;
     email: string | null;
@@ -138,7 +139,7 @@ async function loadParty(deps: ImsDeps, tenantId: number, partyId: string) {
     updated_at: string;
   }>(
     deps.db,
-    `SELECT id, kind, name, contact_person, mobile, email, gstin, city, state, address,
+    `SELECT id, kind, name, code, contact_person, mobile, email, gstin, city, state, address,
             account_manager_id, account_manager_name, tags, notes, active, created_at, updated_at
      FROM jbt_parties WHERE tenant_id = :tenantId AND id = :id`,
     { tenantId, id: partyId },
@@ -193,6 +194,7 @@ async function mapAccount(deps: ImsDeps, tenantId: number, partyId: string) {
   return {
     partyId: p.id,
     name: p.name,
+    code: p.code ?? "",
     kind: p.kind === "both" ? "both" : "customer",
     contactPerson: p.contact_person ?? "",
     mobile: p.mobile ?? "",
