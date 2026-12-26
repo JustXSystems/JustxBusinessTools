@@ -295,10 +295,6 @@
   min-width: 0;
 }
 
-.bos.admin-bos .admin-cc-nav-foot .bos-theme-toggle {
-  max-width: 100%;
-}
-
 .bos.admin-bos .admin-cc-nav-foot .bos-btn {
   justify-content: flex-start;
   min-width: 0;
@@ -2012,7 +2008,7 @@
 
   /*
    * BOS hides .bos-nav-foot on the pill strip. Re-show it as trailing icon
-   * actions so theme / Enter Operator / logout stay reachable without a
+   * actions so Enter Operator / logout stay reachable without a
    * second sticky bar eating vertical space.
    */
   .bos.admin-bos .bos-nav-foot {

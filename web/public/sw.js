@@ -1,4 +1,4 @@
-const CACHE = "jbt-shell-v12";
+const CACHE = "jbt-shell-v13";
 
 function appBase() {
   try {

@@ -3,23 +3,105 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#00dfff" />
+    <meta name="theme-color" content="#F5F6F8" />
     <title>Offline — Justxsystems</title>
     <style>
+      :root {
+        color-scheme: light;
+        --bg: #f5f6f8;
+        --text: #1b1f27;
+        --muted: #667085;
+        --surface: #ffffff;
+        --surface-2: #fafbfc;
+        --border: #edeff2;
+        --blue: #4271d6;
+        --shadow: 0 1px 3px rgba(16, 24, 40, 0.08), 0 1px 2px rgba(16, 24, 40, 0.05);
+      }
+      html[data-scheme="dark"] {
+        color-scheme: dark;
+        --bg: #1c1c1e;
+        --text: #f2f2f7;
+        --muted: #98989d;
+        --surface: #2c2c2e;
+        --surface-2: #262628;
+        --border: #333335;
+        --blue: #618ded;
+        --shadow: 0 1px 3px rgba(0, 0, 0, 0.35), 0 1px 2px rgba(0, 0, 0, 0.25);
+      }
       body {
         margin: 0;
         min-height: 100vh;
         display: flex;
         align-items: center;
         justify-content: center;
-        background: #0a0b0f;
-        color: rgba(255, 255, 255, 0.9);
+        background: var(--bg);
+        color: var(--text);
         font-family: system-ui, sans-serif;
         padding: 24px;
         text-align: center;
       }
       h1 { font-size: 1.25rem; margin: 0 0 8px; }
-      p { color: rgba(235, 238, 250, 0.62); font-size: 0.9rem; line-height: 1.5; }
+      p { color: var(--muted); font-size: 0.9rem; line-height: 1.5; }
+      .jbt-scheme-switch {
+        position: fixed;
+        right: max(12px, env(safe-area-inset-right, 0px));
+        bottom: max(12px, env(safe-area-inset-bottom, 0px));
+        z-index: 70;
+        touch-action: none;
+        cursor: grab;
+      }
+      .jbt-scheme-switch.is-dragging { cursor: grabbing; user-select: none; }
+      .jbt-scheme-toggle {
+        display: flex;
+        gap: 2px;
+        padding: 3px;
+        border-radius: 999px;
+        background: var(--surface-2);
+        border: 1px solid var(--border);
+        box-shadow: var(--shadow);
+      }
+      .jbt-scheme-toggle button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 30px;
+        height: 30px;
+        padding: 0;
+        gap: 0;
+        border: none;
+        border-radius: 999px;
+        background: transparent;
+        color: var(--muted);
+        font: 600 10.5px/1 ui-monospace, monospace;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        cursor: pointer;
+      }
+      .jbt-scheme-toggle .jbt-scheme-label {
+        display: inline-block;
+        max-width: 0;
+        opacity: 0;
+        overflow: hidden;
+        white-space: nowrap;
+      }
+      .jbt-scheme-switch:hover .jbt-scheme-toggle button,
+      .jbt-scheme-switch:focus-within .jbt-scheme-toggle button,
+      .jbt-scheme-switch.is-dragging .jbt-scheme-toggle button {
+        width: auto;
+        padding: 5px 10px;
+        gap: 6px;
+      }
+      .jbt-scheme-switch:hover .jbt-scheme-label,
+      .jbt-scheme-switch:focus-within .jbt-scheme-label,
+      .jbt-scheme-switch.is-dragging .jbt-scheme-label {
+        max-width: 3.4em;
+        opacity: 1;
+      }
+      .jbt-scheme-toggle button.is-active {
+        background: color-mix(in srgb, var(--blue) 16%, var(--surface));
+        color: var(--blue);
+        box-shadow: var(--shadow), 0 0 0 1px color-mix(in srgb, var(--blue) 40%, transparent);
+      }
     </style>
   </head>
   <body>
@@ -27,5 +109,100 @@
       <h1>You are offline</h1>
       <p>Reconnect to load Justxsystems. Saved data syncs when you are back online.</p>
     </div>
+    <div class="jbt-scheme-switch" id="scheme-switch">
+      <div class="jbt-scheme-toggle" role="radiogroup" aria-label="Color theme">
+        <button type="button" role="radio" data-scheme="light" aria-label="Light">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="2" />
+            <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+          </svg>
+          <span class="jbt-scheme-label">Light</span>
+        </button>
+        <button type="button" role="radio" data-scheme="dark" aria-label="Dark">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M21 14.5A8.5 8.5 0 0 1 9.5 3 7 7 0 1 0 21 14.5z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+          </svg>
+          <span class="jbt-scheme-label">Dark</span>
+        </button>
+      </div>
+    </div>
+    <script>
+      (function () {
+        var KEY = "jbt.bos.theme";
+        var POS = "jbt.bos.theme.pos";
+        var root = document.documentElement;
+        var chip = document.getElementById("scheme-switch");
+        var buttons = chip.querySelectorAll("button");
+        function readScheme() {
+          try {
+            var stored = localStorage.getItem(KEY);
+            if (stored === "light" || stored === "dark") return stored;
+          } catch (e) {}
+          return "light";
+        }
+        function applyScheme(scheme) {
+          root.dataset.scheme = scheme;
+          root.style.colorScheme = scheme;
+          buttons.forEach(function (btn) {
+            var on = btn.getAttribute("data-scheme") === scheme;
+            btn.classList.toggle("is-active", on);
+            btn.setAttribute("aria-checked", on ? "true" : "false");
+          });
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute("content", scheme === "dark" ? "#1C1C1E" : "#F5F6F8");
+        }
+        function setScheme(scheme) {
+          try { localStorage.setItem(KEY, scheme); } catch (e) {}
+          applyScheme(scheme);
+        }
+        applyScheme(readScheme());
+        buttons.forEach(function (btn) {
+          btn.addEventListener("click", function () { setScheme(btn.getAttribute("data-scheme")); });
+        });
+        try {
+          var raw = localStorage.getItem(POS);
+          if (raw) {
+            var pos = JSON.parse(raw);
+            if (typeof pos.x === "number" && typeof pos.y === "number") {
+              chip.style.left = pos.x + "px";
+              chip.style.top = pos.y + "px";
+              chip.style.right = "auto";
+              chip.style.bottom = "auto";
+            }
+          }
+        } catch (e) {}
+        var drag = null;
+        chip.addEventListener("pointerdown", function (e) {
+          if (e.button !== 0) return;
+          var rect = chip.getBoundingClientRect();
+          drag = { x: e.clientX, y: e.clientY, left: rect.left, top: rect.top, moved: false };
+        });
+        window.addEventListener("pointermove", function (e) {
+          if (!drag) return;
+          if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 4) return;
+          drag.moved = true;
+          chip.classList.add("is-dragging");
+          var x = Math.max(8, Math.min(window.innerWidth - chip.offsetWidth - 8, drag.left + (e.clientX - drag.x)));
+          var y = Math.max(8, Math.min(window.innerHeight - chip.offsetHeight - 8, drag.top + (e.clientY - drag.y)));
+          chip.style.left = x + "px";
+          chip.style.top = y + "px";
+          chip.style.right = "auto";
+          chip.style.bottom = "auto";
+        });
+        window.addEventListener("pointerup", function () {
+          if (!drag) return;
+          var moved = drag.moved;
+          drag = null;
+          chip.classList.remove("is-dragging");
+          if (!moved) return;
+          try {
+            localStorage.setItem(POS, JSON.stringify({
+              x: Math.round(chip.getBoundingClientRect().left),
+              y: Math.round(chip.getBoundingClientRect().top)
+            }));
+          } catch (e) {}
+        });
+      })();
+    </script>
   </body>
 </html>

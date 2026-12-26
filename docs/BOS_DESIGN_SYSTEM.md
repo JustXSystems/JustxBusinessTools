@@ -31,7 +31,7 @@ Design** (`/tools/bosdesign`).
 2. Presets are only **Business Operating System (Light)** and **(Dark)**; legacy Electric/IMS names alias to these.
 3. Kit tools always resolve to the soft BOS skin (`resolveBosSkin` → `"bos"`).
 4. Primary actions are solid `--bos-blue-btn`; destructive is coral outline (not filled red).
-5. Light/Dark is a **public** floating host switch on every screen: compact sun/moon icons, labels on hover, drag to move. Resolution: stored user choice → Business Profile **Brand & UI** (`/profile?tab=brand`) / organization default → light.
+5. Light/Dark is a **public** floating host switch on every screen, including on-prem and the offline fallback: compact sun/moon icons, labels on hover, drag to move. Chrome no longer repeats a second Light/Dark control. Resolution: stored user choice → Business Profile **Brand & UI** (`/profile?tab=brand`) / organization default → light.
 
 ## Kit isolation
 

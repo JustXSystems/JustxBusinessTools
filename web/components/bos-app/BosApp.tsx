@@ -14,7 +14,6 @@ import {
   SearchInput,
   Segmented,
   Skeleton,
-  ThemeToggle,
   Topbar,
   useBosTheme,
   useCommandHotkey,
@@ -96,7 +95,7 @@ function writeUrl(ws: WorkspaceKey, module: string | undefined) {
 }
 
 function Shell({ session: initial, mode, onSignOut }: { session: BosSession; mode: BosAppMode; onSignOut?: () => void }) {
-  const { theme, setTheme, toggleTheme } = useBosTheme();
+  const { theme, toggleTheme } = useBosTheme();
   const bosIconCfg = useToolIconConfig("bos");
   const productLogo = resolveIconAssetUrl(resolveToolIconSource(bosIconCfg, BOS_LOGO, { theme, size: "md" }));
   const { show } = useToast();
@@ -251,7 +250,6 @@ function Shell({ session: initial, mode, onSignOut }: { session: BosSession; mod
               if (e.key === "Enter" || e.key === " ") setPaletteOpen(true);
             }}
           />
-          <ThemeToggle theme={theme} onChange={setTheme} />
           <IconButton icon="bell" aria-label="Activity and notifications" onClick={() => navigate("settings", "audit")} />
           {mode === "tool" ? (
             <Button size="sm" variant="ghost" onClick={() => window.open(withBasePath("/bos"), "_blank", "noopener")} title="Open BOS as a full-screen app" aria-label="Full screen">

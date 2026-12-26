@@ -19,7 +19,6 @@ import {
   NavBrand,
   SearchInput,
   Skeleton,
-  ThemeToggle,
   TimePill,
   Topbar,
   useBosTheme,
@@ -316,7 +315,7 @@ function Shell({
   onSignOut?: () => void;
   productId?: string;
 }) {
-  const { theme, setTheme, toggleTheme } = useBosTheme();
+  const { theme, toggleTheme } = useBosTheme();
   const erpProduct = getErpProduct(productId);
   const toolId = productId;
   const iconCfg = useToolIconConfig(toolId);
@@ -527,7 +526,6 @@ function Shell({
                   <span className="ims-topbar-label">Ask AI</span>
                 </Button>
               ) : null}
-              <ThemeToggle theme={theme} onChange={setTheme} />
               <span className="ims-bell">
                 <IconButton icon="bell" aria-label={`Notifications${notes.length ? ` (${notes.length})` : ""}`} onClick={() => setNotesOpen(true)} />
                 {notes.length ? <span className="ims-bell-dot">{notes.length > 9 ? "9+" : notes.length}</span> : null}

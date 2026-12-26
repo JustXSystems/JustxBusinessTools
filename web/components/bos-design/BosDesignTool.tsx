@@ -10,7 +10,6 @@ import {
   IconButton,
   SearchInput,
   Segmented,
-  ThemeToggle,
   Topbar,
   useBosTheme,
   useCommandHotkey,
@@ -29,7 +28,7 @@ const LOGO_LIGHT = "/icons/BOS/png/mark-light/bos-mark-light-128.png";
 const LOGO_DARK = "/icons/BOS/png/mark-dark/bos-mark-dark-128.png";
 
 function Workbench() {
-  const { theme, setTheme, toggleTheme } = useBosTheme();
+  const { theme, toggleTheme } = useBosTheme();
   const logoSrc = publicAssetUrl(theme === "dark" ? LOGO_DARK : LOGO_LIGHT);
   const { show } = useToast();
   const [workspace, setWorkspace] = useState<WorkspaceKey>("design");
@@ -72,7 +71,6 @@ function Workbench() {
               if (e.key === "Enter" || e.key === " ") openPalette();
             }}
           />
-          <ThemeToggle theme={theme} onChange={setTheme} />
           <IconButton icon="bell" dot aria-label="Notifications" onClick={() => show({ title: "3 new notifications", description: "Payroll processed for July · GST filing due in 4 days" })} />
           <Avatar size="md" tone="var(--bos-blue)">
             {SIGNED_IN_USER.initials}

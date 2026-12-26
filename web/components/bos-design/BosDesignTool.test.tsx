@@ -4,6 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import BosDesignTool from "@/components/bos-design/BosDesignTool";
+import { setHostColorScheme } from "@/lib/host-color-scheme";
 
 function tabs(name: string) {
   return within(screen.getByRole("tablist", { name })).getAllByRole("tab");
@@ -60,13 +61,12 @@ describe("BosDesignTool", () => {
     expect(consoleError).not.toHaveBeenCalled();
   });
 
-  it("switches theme on the BOS root only", () => {
+  it("follows the host Light/Dark scheme on the BOS root only", () => {
     const { container } = render(<BosDesignTool />);
     const root = container.firstElementChild as HTMLElement;
-    const toggle = screen.getByRole("radiogroup", { name: "Color theme" });
     const next = root.dataset.bosTheme === "dark" ? "light" : "dark";
     act(() => {
-      fireEvent.click(within(toggle).getAllByRole("radio").find((r) => r.textContent?.toLowerCase().includes(next))!);
+      setHostColorScheme(next);
     });
     expect(root.dataset.bosTheme).toBe(next);
     expect(document.documentElement.dataset.bosTheme).toBeUndefined();

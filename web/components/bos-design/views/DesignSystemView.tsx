@@ -277,7 +277,7 @@ export function DesignSystemView({ logoSrc, onOpenLaunch }: { logoSrc: string; o
       <Hero
         eyebrow="Business Operating System · Soft System"
         title="Calm, soft, and effortless."
-        lede="The Business Operating System design system: soft shadows instead of glass or emboss, low-saturation accents, generous rounding, and gentle 150–250ms motion everywhere. Every component below is a live React component from @/components/bos — toggle Light/Dark in the top bar to see the same calm philosophy carried into dark mode."
+        lede="The Business Operating System design system: soft shadows instead of glass or emboss, low-saturation accents, generous rounding, and gentle 150–250ms motion everywhere. Every component below is a live React component from @/components/bos — use the floating Light/Dark switch to see the same calm philosophy carried into dark mode."
       />
 
       <Section id="brand" num="00 — Brand" title="Same mark, new light" description="The Justxsystems glyph on white — it needs to hold up without the dark canvas and glow it was designed against.">

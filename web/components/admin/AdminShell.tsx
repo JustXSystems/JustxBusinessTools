@@ -8,8 +8,6 @@ import {
   BosRoot,
   Button,
   CommandPalette,
-  ThemeToggle,
-  useBosTheme,
   useCommandHotkey,
   type BosCommand,
   type BosNavItem,
@@ -69,7 +67,6 @@ function AdminShellChrome({ children }: { children: ReactNode }) {
   const router = useRouter();
   const { user, logout } = useAuth();
   const { branding } = usePlatformBranding();
-  const { theme, setTheme } = useBosTheme();
   const [collapsed, setCollapsed] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const compact = useCompactViewport();
@@ -170,15 +167,6 @@ function AdminShellChrome({ children }: { children: ReactNode }) {
         variant="ghost"
         size="sm"
         iconOnly
-        icon="palette"
-        aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
-        title={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
-        onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-      />
-      <Button
-        variant="ghost"
-        size="sm"
-        iconOnly
         icon="login"
         aria-label="Enter Operator"
         title="Enter Operator"
@@ -202,7 +190,6 @@ function AdminShellChrome({ children }: { children: ReactNode }) {
       <div className="admin-cc-nav-foot">{iconSession}</div>
     ) : (
       <div className="admin-cc-nav-foot">
-        <ThemeToggle theme={theme} onChange={setTheme} />
         <p className="admin-cc-session-meta" title={user?.email || undefined}>
           {user?.name || user?.email || "Platform admin"}
         </p>

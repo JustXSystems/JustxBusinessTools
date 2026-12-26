@@ -1,7 +1,6 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { HostColorSchemeToggle } from "@/components/theme/HostColorSchemeToggle";
 import {
   followHostDefaultColorScheme,
   readActiveHostColorScheme,
@@ -30,7 +29,6 @@ export function AppearanceSettingsPanel() {
         theme below (or the organization theme) applies until you pick Light or Dark for yourself.
       </p>
       <div className="profile-appearance-row">
-        <HostColorSchemeToggle />
         <button
           type="button"
           className="btn btn-ghost btn-sm"
