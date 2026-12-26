@@ -2120,23 +2120,6 @@ html[data-scheme="dark"] .qgv1-cat {
   margin-top: 12px;
 }
 
-.qgv1-compose .qgv1-gst-note-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 12px;
-}
-
-.qgv1-compose .qgv1-gst-note-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-}
-
 .qgv1-compose .qgv1-gst-note-hidden {
   margin: 6px 0 0;
   font-size: 12px;

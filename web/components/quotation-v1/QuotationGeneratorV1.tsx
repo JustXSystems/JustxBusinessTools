@@ -2061,20 +2061,10 @@ export function QuotationGeneratorV1() {
               </button>
 
               <div className="field qgv1-gst-note-field">
-                <div className="qgv1-gst-note-head">
-                  <span>
-                    GST / tax note
-                    <span className="muted"> · Beside totals on PDF</span>
-                  </span>
-                  <label className="qgv1-gst-note-toggle">
-                    <input
-                      type="checkbox"
-                      checked={showGstNoteOf(current)}
-                      onChange={(e) => patch((q) => ({ ...q, showGstNote: e.target.checked }))}
-                    />
-                    <span>Show on Live preview &amp; PDF</span>
-                  </label>
-                </div>
+                <span>
+                  GST / tax note
+                  <span className="muted"> · Beside totals on PDF</span>
+                </span>
                 {showGstNoteOf(current) ? (
                   <textarea
                     className="qgv1-notes-area qgv1-gst-note-area"
@@ -2084,7 +2074,9 @@ export function QuotationGeneratorV1() {
                     placeholder={DEFAULT_GST_NOTE}
                   />
                 ) : (
-                  <p className="muted qgv1-gst-note-hidden">Hidden on live preview and PDF. Turn the switch on to edit the note.</p>
+                  <p className="muted qgv1-gst-note-hidden">
+                    Hidden on live preview and PDF. Turn on “Show GST / tax note on preview &amp; PDF” to edit the note.
+                  </p>
                 )}
               </div>
             </section>

@@ -1313,28 +1313,19 @@ export function QuoteComposer({
                   </Field>
                 ) : null}
                 <Field label="GST / tax note · Beside totals on PDF">
-                  {({ id }) => (
-                    <div style={{ display: "grid", gap: 8 }}>
-                      <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 13, cursor: "pointer" }}>
-                        <Checkbox
-                          checked={showGstNote}
-                          onChange={(checked) => setField("showGstNote", checked)}
-                        />
-                        <span>Show on PDF / preview</span>
-                      </label>
-                      {showGstNote ? (
-                        <Input
-                          id={id}
-                          value={quote.gstNote ?? DEFAULT_GST_NOTE}
-                          onChange={(e) => setField("gstNote", e.target.value)}
-                        />
-                      ) : (
-                        <p style={{ margin: 0, fontSize: 12, color: "var(--bos-muted)" }}>
-                          Hidden on PDF and preview. Turn the switch on to edit the note.
-                        </p>
-                      )}
-                    </div>
-                  )}
+                  {({ id }) =>
+                    showGstNote ? (
+                      <Input
+                        id={id}
+                        value={quote.gstNote ?? DEFAULT_GST_NOTE}
+                        onChange={(e) => setField("gstNote", e.target.value)}
+                      />
+                    ) : (
+                      <p style={{ margin: 0, fontSize: 12, color: "var(--bos-muted)" }}>
+                        Hidden on PDF and preview. Turn on “Show GST / tax note on PDF / preview” to edit the note.
+                      </p>
+                    )
+                  }
                 </Field>
                 <Field label="Buyback Row Label">
                   {({ id }) => (
