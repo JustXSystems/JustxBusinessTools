@@ -6,7 +6,9 @@
 import {
   JUSTX_SOFTWARE_CATEGORIES,
   JUSTX_SOFTWARE_ENGAGEMENTS,
+  formatQuoteMonthStamp,
   isJustxSoftwareGstin,
+  type QuoteDateSeparator,
 } from "@jbt/shared";
 import { round2 } from "./logic.js";
 
@@ -700,6 +702,8 @@ export function formatV1QuoteNo(input: {
   seq: number;
   /** Optional client code/name segment inserted after prefix. */
   clientSegment?: string | null;
+  /** Year/Month join. Default `/` keeps `YYYY/MM`. */
+  dateSeparator?: QuoteDateSeparator;
 }): string {
   const p =
     (input.prefix || "QT")
@@ -715,12 +719,10 @@ export function formatV1QuoteNo(input: {
       : input.category.slice(0, 3).toUpperCase() || "OTH"
   ).slice(0, 6);
   const engCode = quoteEngMeta(input.category, input.engagement).code.slice(0, 6);
-  const d = /^\d{4}-\d{2}/.test(input.dateIso) ? input.dateIso : new Date().toISOString().slice(0, 10);
-  const yyyy = d.slice(0, 4);
-  const mm = d.slice(5, 7);
   const seqStr = String(Math.max(1, Math.trunc(input.seq))).padStart(4, "0");
   const mid = client ? `${client}-${catCode}/${engCode}` : `${catCode}/${engCode}`;
-  return `${p}-${mid}-${yyyy}/${mm}-${seqStr}`;
+  const stamp = formatQuoteMonthStamp(input.dateIso, input.dateSeparator);
+  return `${p}-${mid}-${stamp}-${seqStr}`;
 }
 
 /** Parse trailing numeric sequence from a V1 quote number (e.g. `...-0042` -> 42). */

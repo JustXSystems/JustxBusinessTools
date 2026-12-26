@@ -156,6 +156,71 @@
   color: var(--accent);
 }
 
+.qnf-month-edit {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 13px;
+  font-weight: 750;
+  color: var(--text-hi);
+}
+
+.qnf-sep-input {
+  width: 1.35em;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid rgba(var(--accent-rgb), 0.55);
+  background: transparent;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 750;
+  text-align: center;
+  outline: none;
+}
+
+.qnf-sep-input:focus-visible {
+  border-bottom-color: var(--accent);
+}
+
+.qnf-sep-block {
+  display: grid;
+  gap: 8px;
+}
+
+.qnf-sep-kicker {
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-mid);
+}
+
+.qnf-sep-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.qnf-sep-choice {
+  display: grid;
+  gap: 4px;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border-hair);
+  background: var(--glass-2, var(--bg-2));
+  color: inherit;
+  cursor: pointer;
+}
+
+.qnf-sep-choice.is-selected {
+  border-color: rgba(var(--accent-rgb), 0.7);
+  background:
+    radial-gradient(180px 60px at 100% 0%, rgba(var(--accent-rgb), 0.16), transparent 70%),
+    var(--glass-1, var(--bg-1));
+  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.12);
+}
+
 .qnf-preview-line {
   margin: 10px 0 0;
   font-size: 12px;
@@ -230,7 +295,8 @@
 @media (max-width: 720px) {
   .qnf-hero,
   .qnf-choice-grid,
-  .qnf-code-grid {
+  .qnf-code-grid,
+  .qnf-sep-grid {
     grid-template-columns: 1fr;
   }
 

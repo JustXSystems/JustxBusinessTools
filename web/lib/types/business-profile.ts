@@ -277,7 +277,7 @@ export type BusinessProfile = {
   /**
    * Per-profile quotation numbering. Default `legacy` keeps the current
    * PREFIX-CAT/ENG-YYYY/MM-0001 shape. `structured` uses
-   * COMPANY-PRODUCT-CLIENT-CATEGORY-YYYY/MM-0001.
+   * COMPANY-PRODUCT-CLIENT-CATEGORY-YYYY/MM-0001. `dateSeparator` can be `/`, `-`, or blank.
    */
   quoteNumbering: QuoteNumberingSettings;
   /**
@@ -405,7 +405,7 @@ export const EMPTY_PROFILE: BusinessProfile = {
   terms: null,
   quoteTerms: {},
   // Normalized on profile load/save via normalizeQuoteTaxonomy (avoids catalog↔profile cycle).
-  quoteNumbering: { format: "legacy", companyCode: "", productCode: "QT" },
+  quoteNumbering: { format: "legacy", companyCode: "", productCode: "QT", dateSeparator: "/" },
   quoteTaxonomy: {
     categories: [],
     engagements: [],

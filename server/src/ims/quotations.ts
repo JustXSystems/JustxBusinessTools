@@ -18,6 +18,7 @@ import {
   maxStructuredQuoteSeq,
   normalizeQuoteNumbering,
   partyCodeOrNull,
+  quoteMonthLikePatterns,
   quoteNoMatchesFormat,
   quoteNoRevisionSuffix,
   resolveQuoteCompanyCode,
@@ -348,13 +349,13 @@ export async function allocateQuoteNo(
       const [imsExisting, legacyExisting] = await Promise.all([
         rows<{ quote_no: string }>(
           conn,
-          `SELECT quote_no FROM ims_quotations WHERE tenant_id = :tenantId AND quote_no LIKE :pat`,
-          { tenantId, pat: `%-${yyyy}/${mm}-%` },
+          `SELECT quote_no FROM ims_quotations WHERE tenant_id = :tenantId AND (quote_no LIKE :slash OR quote_no LIKE :dash OR quote_no LIKE :compact)`,
+          { tenantId, ...quoteMonthLikePatterns(yyyy, mm) },
         ),
         rows<{ doc_no: string }>(
           conn,
-          `SELECT doc_no FROM document_records WHERE business_profile_id = :tenantId AND tool_id = 'quotationv1' AND doc_no LIKE :pat`,
-          { tenantId, pat: `%-${yyyy}/${mm}-%` },
+          `SELECT doc_no FROM document_records WHERE business_profile_id = :tenantId AND tool_id = 'quotationv1' AND (doc_no LIKE :slash OR doc_no LIKE :dash OR doc_no LIKE :compact)`,
+          { tenantId, ...quoteMonthLikePatterns(yyyy, mm) },
         ).catch(() => []),
       ]);
       nextNo =
@@ -379,6 +380,7 @@ export async function allocateQuoteNo(
       categoryCode: structuredCategoryCode(categoryCode || catFromSettings, "OTH"),
       dateIso: quoteDate,
       seq: nextNo,
+      dateSeparator: numbering.dateSeparator,
     });
   }
   if (settings.quoteSettings.numberingMode === "ims_fy") {
@@ -424,13 +426,13 @@ export async function allocateQuoteNo(
     const [imsExisting, legacyExisting] = await Promise.all([
       rows<{ quote_no: string }>(
         conn,
-        `SELECT quote_no FROM ims_quotations WHERE tenant_id = :tenantId AND category = :category AND engagement = :engagement AND quote_no LIKE :pat`,
-        { tenantId, category, engagement, pat: `%-${yyyy}/${mm}-%` },
+        `SELECT quote_no FROM ims_quotations WHERE tenant_id = :tenantId AND category = :category AND engagement = :engagement AND (quote_no LIKE :slash OR quote_no LIKE :dash OR quote_no LIKE :compact)`,
+        { tenantId, category, engagement, ...quoteMonthLikePatterns(yyyy, mm) },
       ),
       rows<{ doc_no: string }>(
         conn,
-        `SELECT doc_no FROM document_records WHERE business_profile_id = :tenantId AND tool_id = 'quotationv1' AND doc_no LIKE :pat`,
-        { tenantId, pat: `%-${yyyy}/${mm}-%` },
+        `SELECT doc_no FROM document_records WHERE business_profile_id = :tenantId AND tool_id = 'quotationv1' AND (doc_no LIKE :slash OR doc_no LIKE :dash OR doc_no LIKE :compact)`,
+        { tenantId, ...quoteMonthLikePatterns(yyyy, mm) },
       ).catch(() => []),
     ]);
     let maxSeq = 0;
@@ -461,6 +463,7 @@ export async function allocateQuoteNo(
     dateIso: quoteDate,
     seq: nextNo,
     clientSegment,
+    dateSeparator: numbering.dateSeparator,
   });
 }
 
@@ -1461,7 +1464,7 @@ export function registerQuotations(router: Router, deps: ImsDeps): void {
       if (!row) throw notFound("Quotation not found");
       const previousQuoteNo = String(row.quote_no ?? "").trim();
       if (!previousQuoteNo) throw badRequest("Save this quotation before converting its number format.");
-      if (quoteNoMatchesFormat(previousQuoteNo, kind)) {
+      if (quoteNoMatchesFormat(previousQuoteNo, kind, kind === "ims_fy" ? undefined : numbering.dateSeparator)) {
         return { row, previousQuoteNo, converted: false };
       }
 

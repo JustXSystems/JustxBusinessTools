@@ -4,9 +4,12 @@
  *   PREFIX-CAT/ENG-YYYY/MM-0001   e.g. ZIG-UPS/RPR-2026/12-0045
  * Opt-in `structured`:
  *   CCC-PP-LLL-CAT-YYYY/MM-0001   e.g. ZIG-QT-CLI-UPS-2026/12-0001
+ * The Year/Month join defaults to `/` and can be `-` or blank (`YYYYMM`).
  */
 
 export type QuoteNumberingFormat = "legacy" | "structured";
+/** Year/Month join: `/` → YYYY/MM, `-` → YYYY-MM, `` → YYYYMM. */
+export type QuoteDateSeparator = "/" | "-" | "";
 
 export type QuoteNumberingSettings = {
   /** `legacy` = current PREFIX-CAT/ENG format; `structured` = company-product-client-category. */
@@ -15,16 +18,23 @@ export type QuoteNumberingSettings = {
   companyCode: string;
   /** 2- or 3-character document/product code (QT, INV, PO, SO, …). */
   productCode: string;
+  /** Join between year and month. Default `/` keeps existing numbers unchanged. */
+  dateSeparator: QuoteDateSeparator;
 };
+
+export const DEFAULT_QUOTE_DATE_SEPARATOR: QuoteDateSeparator = "/";
 
 export const DEFAULT_QUOTE_NUMBERING: QuoteNumberingSettings = {
   format: "legacy",
   companyCode: "",
   productCode: "QT",
+  dateSeparator: DEFAULT_QUOTE_DATE_SEPARATOR,
 };
 
-const STRUCTURED_RE =
-  /^[A-Z0-9]{3}-[A-Z0-9]{2,3}-[A-Z0-9]{3}-[A-Z0-9]{3}-\d{4}\/\d{2}-\d{1,6}(?:-R\d+)?$/;
+const DATE_STAMP_RE = String.raw`(?:\d{4}\/\d{2}|\d{4}-\d{2}|\d{4}(?:0[1-9]|1[0-2]))`;
+const STRUCTURED_RE = new RegExp(
+  `^[A-Z0-9]{3}-[A-Z0-9]{2,3}-[A-Z0-9]{3}-[A-Z0-9]{3}-${DATE_STAMP_RE}-\\d{1,6}(?:-R\\d+)?$`,
+);
 
 function alnum(raw: unknown): string {
   return String(raw ?? "")
@@ -51,6 +61,36 @@ export function companyCodeFromBusinessName(name: unknown): string {
   return quoteNoCode3(name, "QT");
 }
 
+export function normalizeQuoteDateSeparator(raw: unknown): QuoteDateSeparator {
+  if (raw === "" || raw === "none" || raw === "YYYYMM") return "";
+  if (raw === "-" || raw === "hyphen" || raw === "YYYY-MM") return "-";
+  return DEFAULT_QUOTE_DATE_SEPARATOR;
+}
+
+/** `2026/12`, `2026-12`, or `202612` from an ISO date. */
+export function formatQuoteMonthStamp(
+  dateIso: string,
+  separator: QuoteDateSeparator = DEFAULT_QUOTE_DATE_SEPARATOR,
+): string {
+  const d = /^\d{4}-\d{2}/.test(dateIso) ? dateIso : new Date().toISOString().slice(0, 10);
+  const yyyy = d.slice(0, 4);
+  const mm = d.slice(5, 7);
+  return `${yyyy}${normalizeQuoteDateSeparator(separator)}${mm}`;
+}
+
+/** LIKE patterns that find a month stamp in any supported Year/Month join. */
+export function quoteMonthLikePatterns(yyyy: string, mm: string): {
+  slash: string;
+  dash: string;
+  compact: string;
+} {
+  return {
+    slash: `%-${yyyy}/${mm}-%`,
+    dash: `%-${yyyy}-${mm}-%`,
+    compact: `%-${yyyy}${mm}-%`,
+  };
+}
+
 export function normalizeQuoteNumbering(
   raw: unknown,
   businessName?: unknown,
@@ -63,6 +103,7 @@ export function normalizeQuoteNumbering(
     format,
     companyCode: companyCodeRaw,
     productCode,
+    dateSeparator: normalizeQuoteDateSeparator(obj.dateSeparator),
   };
 }
 
@@ -96,8 +137,22 @@ export function isStructuredQuoteNo(quoteNo: string | null | undefined): boolean
 /** Active quotation-number format for a Business Profile / IMS tenant. */
 export type QuoteNumberFormatKind = "structured" | "legacy" | "ims_fy";
 
-const LEGACY_V1_QUOTE_NO_RE = /-[A-Z0-9]{2,8}\/[A-Z0-9]{2,8}-\d{4}\/\d{2}-\d{1,6}$/;
+const LEGACY_V1_QUOTE_NO_RE = new RegExp(
+  `-[A-Z0-9]{2,8}\\/[A-Z0-9]{2,8}-${DATE_STAMP_RE}-\\d{1,6}$`,
+);
 const IMS_FY_QUOTE_NO_RE = /^.+-\d{4}\/\d{2}-\d{1,6}$/;
+const DATE_SEP_SLASH_RE = /-(\d{4})\/(\d{2})-\d{1,6}$/;
+const DATE_SEP_DASH_RE = /-(\d{4})-(\d{2})-\d{1,6}$/;
+const DATE_SEP_COMPACT_RE = /-(\d{4})(0[1-9]|1[0-2])-\d{1,6}$/;
+
+/** Year/Month join used by a saved quotation number, or null when it has none. */
+export function quoteNoDateSeparator(quoteNo: string | null | undefined): QuoteDateSeparator | null {
+  const base = stripQuoteNoRevision(quoteNo).toUpperCase();
+  if (DATE_SEP_SLASH_RE.test(base)) return "/";
+  if (DATE_SEP_DASH_RE.test(base)) return "-";
+  if (DATE_SEP_COMPACT_RE.test(base)) return "";
+  return null;
+}
 
 /** Drop an IMS revision suffix (`-R2`) so format checks see the base number. */
 export function stripQuoteNoRevision(quoteNo: string | null | undefined): string {
@@ -132,13 +187,18 @@ export function isImsFyQuoteNo(quoteNo: string | null | undefined): boolean {
 export function quoteNoMatchesFormat(
   quoteNo: string | null | undefined,
   kind: QuoteNumberFormatKind,
+  dateSeparator?: QuoteDateSeparator,
 ): boolean {
   const raw = String(quoteNo ?? "").trim();
   if (!raw) return true;
-  if (kind === "structured") return isStructuredQuoteNo(raw);
-  if (isStructuredQuoteNo(raw)) return false;
-  if (kind === "legacy") return isLegacyV1QuoteNo(raw);
-  return isImsFyQuoteNo(raw);
+  let layoutOk = false;
+  if (kind === "structured") layoutOk = isStructuredQuoteNo(raw);
+  else if (isStructuredQuoteNo(raw)) layoutOk = false;
+  else if (kind === "legacy") layoutOk = isLegacyV1QuoteNo(raw);
+  else layoutOk = isImsFyQuoteNo(raw);
+  if (!layoutOk) return false;
+  if (kind === "ims_fy" || dateSeparator === undefined) return true;
+  return quoteNoDateSeparator(raw) === normalizeQuoteDateSeparator(dateSeparator);
 }
 
 /** Trailing monthly sequence from a quotation number, ignoring an optional `-R2` revision suffix. */
@@ -167,12 +227,11 @@ export function formatStructuredQuoteNo(input: {
   categoryCode: string;
   dateIso: string;
   seq: number;
+  dateSeparator?: QuoteDateSeparator;
 }): string {
-  const d = /^\d{4}-\d{2}/.test(input.dateIso) ? input.dateIso : new Date().toISOString().slice(0, 10);
-  const yyyy = d.slice(0, 4);
-  const mm = d.slice(5, 7);
   const seqStr = String(Math.max(1, Math.trunc(input.seq))).padStart(4, "0");
-  return `${quoteNoCode3(input.companyCode, "QT")}-${quoteNoProductCode(input.productCode, "QT")}-${quoteNoCode3(input.clientCode, "CLI")}-${structuredCategoryCode(input.categoryCode, "OTH")}-${yyyy}/${mm}-${seqStr}`;
+  const stamp = formatQuoteMonthStamp(input.dateIso, input.dateSeparator);
+  return `${quoteNoCode3(input.companyCode, "QT")}-${quoteNoProductCode(input.productCode, "QT")}-${quoteNoCode3(input.clientCode, "CLI")}-${structuredCategoryCode(input.categoryCode, "OTH")}-${stamp}-${seqStr}`;
 }
 
 /** Preview helper used by Business Profile and unsaved quotation drafts. */
@@ -191,5 +250,6 @@ export function previewStructuredQuoteNo(input: {
     categoryCode: structuredCategoryCode(input.categoryCode, "OTH"),
     dateIso: input.dateIso || new Date().toISOString().slice(0, 10),
     seq: input.seq ?? 1,
+    dateSeparator: input.settings.dateSeparator,
   });
 }

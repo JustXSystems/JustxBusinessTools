@@ -414,13 +414,14 @@ describe("mergeCompanyFromBusinessProfile", () => {
       { ...DEFAULT_COMPANY, name: "Old Letterhead" },
       {
         businessName: "Zigma Technologies",
-        quoteNumbering: { format: "structured", companyCode: "ZIG", productCode: "QT" },
+        quoteNumbering: { format: "structured", companyCode: "ZIG", productCode: "QT", dateSeparator: "/" },
       },
     );
     expect(merged.quoteNumbering).toEqual({
       format: "structured",
       companyCode: "ZIG",
       productCode: "QT",
+      dateSeparator: "/",
     });
     expect(merged.name).toBe("Zigma Technologies");
   });

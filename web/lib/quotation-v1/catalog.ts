@@ -298,7 +298,7 @@ export const DEFAULT_COMPANY: CompanyProfileV1 = {
   place: "Bengaluru",
   includeClientInQuoteNo: false,
   clientQuoteNoSource: "code",
-  quoteNumbering: { format: "legacy", companyCode: "", productCode: "QT" },
+  quoteNumbering: { format: "legacy", companyCode: "", productCode: "QT", dateSeparator: "/" },
   documentAccentColor: "#0f3d3e",
   documentTextTone: "standard",
   documentFontFamily: "",

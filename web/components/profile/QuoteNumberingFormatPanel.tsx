@@ -3,8 +3,10 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   companyCodeFromBusinessName,
+  formatQuoteMonthStamp,
   normalizeQuoteNumbering,
   previewStructuredQuoteNo,
+  type QuoteDateSeparator,
   type QuoteNumberingSettings,
 } from "@jbt/shared";
 import "./quote-numbering-format.css";
@@ -20,21 +22,45 @@ type FormatSegment = {
   key: string;
   label: string;
   value: string;
-  editable?: "companyCode" | "productCode";
+  editable?: "companyCode" | "productCode" | "dateSeparator";
 };
 
-function monthStamp(date = new Date()) {
-  return `${date.getFullYear()}/${String(date.getMonth() + 1).padStart(2, "0")}`;
+const SEPARATOR_CHOICES: Array<{ id: QuoteDateSeparator; label: string; sample: string }> = [
+  { id: "/", label: "Slash", sample: "YYYY/MM" },
+  { id: "-", label: "Hyphen", sample: "YYYY-MM" },
+  { id: "", label: "None", sample: "YYYYMM" },
+];
+
+function sameNumbering(a: QuoteNumberingSettings, b: QuoteNumberingSettings) {
+  return (
+    a.format === b.format &&
+    a.companyCode === b.companyCode &&
+    a.productCode === b.productCode &&
+    a.dateSeparator === b.dateSeparator
+  );
+}
+
+function monthParts(date = new Date()) {
+  return {
+    yyyy: String(date.getFullYear()),
+    mm: String(date.getMonth() + 1).padStart(2, "0"),
+    dateIso: date.toISOString().slice(0, 10),
+  };
 }
 
 function formatTitle(format: QuoteNumberingSettings["format"]) {
   return format === "structured" ? "Structured" : "Current";
 }
 
-function formatPattern(format: QuoteNumberingSettings["format"]) {
+function datePattern(separator: QuoteDateSeparator) {
+  return separator === "" ? "YYYYMM" : `YYYY${separator}MM`;
+}
+
+function formatPattern(format: QuoteNumberingSettings["format"], separator: QuoteDateSeparator) {
+  const stamp = datePattern(separator);
   return format === "structured"
-    ? "COMPANY-PRODUCT-CLIENT-CATEGORY-YYYY/MM-0001"
-    : "COMPANY-CATEGORY/FOR-YYYY/MM-0001";
+    ? `COMPANY-PRODUCT-CLIENT-CATEGORY-${stamp}-0001`
+    : `COMPANY-CATEGORY/FOR-${stamp}-0001`;
 }
 
 export function QuoteNumberingFormatPanel({ value, businessName, disabled, onChange }: Props) {
@@ -45,27 +71,27 @@ export function QuoteNumberingFormatPanel({ value, businessName, disabled, onCha
 
   useEffect(() => {
     if (editing) return;
-    setDraft((current) =>
-      current.format === numbering.format &&
-      current.companyCode === numbering.companyCode &&
-      current.productCode === numbering.productCode
-        ? current
-        : numbering,
-    );
+    setDraft((current) => (sameNumbering(current, numbering) ? current : numbering));
   }, [editing, numbering]);
 
   const active = editing ? draft : numbering;
   const resolvedCompany = active.companyCode || companyCodeFromBusinessName(businessName);
   const productCode = active.productCode || "QT";
-  const stamp = monthStamp();
+  const parts = monthParts();
+  const stamp = formatQuoteMonthStamp(parts.dateIso, active.dateSeparator);
   const preview =
     active.format === "structured"
       ? previewStructuredQuoteNo({
-          settings: { format: "structured", companyCode: resolvedCompany, productCode },
+          settings: {
+            format: "structured",
+            companyCode: resolvedCompany,
+            productCode,
+            dateSeparator: active.dateSeparator,
+          },
           businessName,
           client: { code: "CLI" },
           categoryCode: "UPS",
-          dateIso: new Date().toISOString().slice(0, 10),
+          dateIso: parts.dateIso,
           seq: 1,
         })
       : `${resolvedCompany}-UPS/RPR-${stamp}-0001`;
@@ -77,13 +103,13 @@ export function QuoteNumberingFormatPanel({ value, businessName, disabled, onCha
           { key: "product", label: "Product", value: productCode, editable: "productCode" },
           { key: "client", label: "Client", value: "CLI" },
           { key: "category", label: "Category", value: "UPS" },
-          { key: "month", label: "Month", value: stamp },
+          { key: "month", label: "Year / Month", value: stamp, editable: "dateSeparator" },
           { key: "seq", label: "Seq", value: "0001" },
         ]
       : [
           { key: "company", label: "Company", value: resolvedCompany },
           { key: "type", label: "Category / For", value: "UPS/RPR" },
-          { key: "month", label: "Month", value: stamp },
+          { key: "month", label: "Year / Month", value: stamp, editable: "dateSeparator" },
           { key: "seq", label: "Seq", value: "0001" },
         ];
 
@@ -113,13 +139,18 @@ export function QuoteNumberingFormatPanel({ value, businessName, disabled, onCha
     onChange(next);
   }
 
+  function patchSeparator(raw: string) {
+    const cleaned = raw.replace(/[^/-]/g, "").slice(0, 1);
+    patch({ dateSeparator: cleaned === "" || cleaned === "/" || cleaned === "-" ? cleaned : draft.dateSeparator });
+  }
+
   return (
     <div className={`qnf-panel${editing ? " is-editing" : ""}`}>
       <div className="qnf-hero">
         <div className="qnf-hero-copy">
           <span className="qnf-kicker">Active quotation format</span>
           <strong className="qnf-title">{formatTitle(active.format)}</strong>
-          <span className="qnf-pattern mono">{formatPattern(active.format)}</span>
+          <span className="qnf-pattern mono">{formatPattern(active.format, active.dateSeparator)}</span>
         </div>
         {disabled ? (
           <span className="qnf-lock">View only</span>
@@ -150,7 +181,20 @@ export function QuoteNumberingFormatPanel({ value, businessName, disabled, onCha
               {index > 0 ? <span className="qnf-seg-join" aria-hidden /> : null}
               <div className={`qnf-seg${editing && segment.editable ? " is-live" : ""}`}>
                 <span className="qnf-seg-label">{segment.label}</span>
-                {editing && segment.editable ? (
+                {editing && segment.editable === "dateSeparator" ? (
+                  <span className="qnf-month-edit mono">
+                    <span>{parts.yyyy}</span>
+                    <input
+                      className="qnf-sep-input mono"
+                      aria-label="Year Month separator"
+                      value={draft.dateSeparator}
+                      maxLength={1}
+                      placeholder="·"
+                      onChange={(e) => patchSeparator(e.target.value)}
+                    />
+                    <span>{parts.mm}</span>
+                  </span>
+                ) : editing && segment.editable ? (
                   <input
                     className="qnf-seg-input mono"
                     aria-label={segment.editable === "companyCode" ? "Owner company code" : "Product / document code"}
@@ -197,11 +241,12 @@ export function QuoteNumberingFormatPanel({ value, businessName, disabled, onCha
                       format: "structured",
                       companyCode: draft.companyCode || companyCodeFromBusinessName(businessName),
                       productCode: draft.productCode || "QT",
+                      dateSeparator: draft.dateSeparator,
                     },
                     businessName,
                     client: { code: "CLI" },
                     categoryCode: "UPS",
-                    dateIso: new Date().toISOString().slice(0, 10),
+                    dateIso: parts.dateIso,
                     seq: 1,
                   }),
                 },
@@ -222,6 +267,31 @@ export function QuoteNumberingFormatPanel({ value, businessName, disabled, onCha
                 </button>
               );
             })}
+          </div>
+
+          <div className="qnf-sep-block">
+            <span className="qnf-sep-kicker">Year / Month join</span>
+            <div className="qnf-sep-grid" role="group" aria-label="Year Month join">
+              {SEPARATOR_CHOICES.map((choice) => {
+                const selected = draft.dateSeparator === choice.id;
+                return (
+                  <button
+                    key={choice.sample}
+                    type="button"
+                    className={`qnf-sep-choice${selected ? " is-selected" : ""}`}
+                    aria-pressed={selected}
+                    onClick={() => patch({ dateSeparator: choice.id })}
+                  >
+                    <span className="qnf-choice-name">{choice.label}</span>
+                    <span className="qnf-choice-sample mono">{choice.sample}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="section-note qnf-legacy-note">
+              Edit the join between year and month. Slash keeps `YYYY/MM`, hyphen uses `YYYY-MM`, and a blank
+              join uses `YYYYMM`.
+            </p>
           </div>
 
           {draft.format === "structured" ? (

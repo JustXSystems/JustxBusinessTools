@@ -212,7 +212,12 @@ export function QuoteComposer({
         ? "ims_fy"
         : "legacy";
   const needsNumberFormatConvert =
-    Boolean(quote.quoteNo) && !quoteNoMatchesFormat(quote.quoteNo, activeNumberKind);
+    Boolean(quote.quoteNo) &&
+    !quoteNoMatchesFormat(
+      quote.quoteNo,
+      activeNumberKind,
+      activeNumberKind === "ims_fy" ? undefined : numbering.dateSeparator,
+    );
 
   const signatureLocked = Boolean(
     quote.quoteNo &&

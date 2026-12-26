@@ -1,9 +1,11 @@
 import { Router } from "express";
 import {
   formatLetterheadAddress,
+  formatQuoteMonthStamp,
   formatStructuredQuoteNo,
   maxStructuredQuoteSeq,
   normalizeQuoteNumbering,
+  quoteMonthLikePatterns,
   quoteNoMatchesFormat,
   quoteNoRevisionSuffix,
   resolveQuoteCompanyCode,
@@ -789,8 +791,9 @@ async function nextStructuredQuoteNo(
   if (!counters[key]) {
     const [existing] = await pool.query(
       `SELECT doc_no FROM document_records
-       WHERE business_profile_id = :profileId AND tool_id = :toolId AND doc_no LIKE :pat`,
-      { profileId, toolId: TOOL_ID, pat: `%-${yyyy}/${mm}-%` },
+       WHERE business_profile_id = :profileId AND tool_id = :toolId
+         AND (doc_no LIKE :slash OR doc_no LIKE :dash OR doc_no LIKE :compact)`,
+      { profileId, toolId: TOOL_ID, ...quoteMonthLikePatterns(yyyy, mm) },
     );
     const quoteNos = (Array.isArray(existing) ? existing : []).map((row) =>
       String((row as { doc_no?: string }).doc_no ?? ""),
@@ -798,8 +801,8 @@ async function nextStructuredQuoteNo(
     try {
       const [imsExisting] = await pool.query(
         `SELECT quote_no FROM ims_quotations
-         WHERE tenant_id = :profileId AND quote_no LIKE :pat`,
-        { profileId, pat: `%-${yyyy}/${mm}-%` },
+         WHERE tenant_id = :profileId AND (quote_no LIKE :slash OR quote_no LIKE :dash OR quote_no LIKE :compact)`,
+        { profileId, ...quoteMonthLikePatterns(yyyy, mm) },
       );
       for (const row of Array.isArray(imsExisting) ? imsExisting : []) {
         quoteNos.push(String((row as { quote_no?: string }).quote_no ?? ""));
@@ -825,6 +828,7 @@ async function nextStructuredQuoteNo(
     categoryCode: structuredCategoryCode(q._catCode ?? category.slice(0, 3).toUpperCase(), "OTH"),
     dateIso,
     seq: nextSeq,
+    dateSeparator: numbering.dateSeparator,
   });
 }
 
@@ -836,7 +840,7 @@ async function nextQuoteNo(q: QuoteBody, prefix: string, companyCfg?: Record<str
   if (numbering.format === "structured") {
     return nextStructuredQuoteNo(q, numbering, String(companyCfg?.name ?? ""));
   }
-  return nextLegacyQuoteNo(q, prefix, companyCfg);
+  return nextLegacyQuoteNo(q, prefix, companyCfg, undefined, numbering.dateSeparator);
 }
 
 function quoteDateIso(q: QuoteBody): string {
@@ -881,8 +885,13 @@ function legacyQuoteNoParts(
   return { category, engagement, yyyy, mm, key: `${category}-${engagement}-${yyyy}-${mm}`, p, mid };
 }
 
-function formatLegacyQuoteNo(parts: ReturnType<typeof legacyQuoteNoParts>, seq: number): string {
-  return `${parts.p}-${parts.mid}-${parts.yyyy}/${parts.mm}-${String(Math.max(1, seq)).padStart(4, "0")}`;
+function formatLegacyQuoteNo(
+  parts: ReturnType<typeof legacyQuoteNoParts>,
+  seq: number,
+  dateSeparator?: QuoteNumberingSettings["dateSeparator"],
+): string {
+  const stamp = formatQuoteMonthStamp(`${parts.yyyy}-${parts.mm}-01`, dateSeparator);
+  return `${parts.p}-${parts.mid}-${stamp}-${String(Math.max(1, seq)).padStart(4, "0")}`;
 }
 
 async function nextLegacyQuoteNo(
@@ -890,12 +899,13 @@ async function nextLegacyQuoteNo(
   prefix: string,
   companyCfg?: Record<string, unknown>,
   dateIso?: string,
+  dateSeparator?: QuoteNumberingSettings["dateSeparator"],
 ): Promise<string> {
   const parts = legacyQuoteNoParts(q, prefix, companyCfg, dateIso);
   const counters = ((await getConfig(COUNTER_KEY)) as Record<string, number>) ?? {};
   counters[parts.key] = (counters[parts.key] || 0) + 1;
   await setConfig(COUNTER_KEY, counters);
-  return formatLegacyQuoteNo(parts, counters[parts.key]);
+  return formatLegacyQuoteNo(parts, counters[parts.key], dateSeparator);
 }
 
 async function nextConvertedQuoteNo(opts: {
@@ -914,7 +924,13 @@ async function nextConvertedQuoteNo(opts: {
     const mintedBase =
       numbering.format === "structured"
         ? await nextStructuredQuoteNo(opts.quotation, numbering, String(opts.company.name ?? ""))
-        : await nextLegacyQuoteNo(opts.quotation, opts.prefix, opts.company, quoteDateIso(opts.quotation));
+        : await nextLegacyQuoteNo(
+            opts.quotation,
+            opts.prefix,
+            opts.company,
+            quoteDateIso(opts.quotation),
+            numbering.dateSeparator,
+          );
     const minted = withSuffix(mintedBase);
     if (!(await quotationNumberTaken(profileId, minted, opts.quotationId))) return minted;
   }
@@ -1209,7 +1225,7 @@ router.post("/:id/convert-numbering", async (req, res) => {
   const company = await companyWithProfileNumbering(storedCompany);
   const numbering = normalizeQuoteNumbering(company.quoteNumbering, company.name);
   const kind = numbering.format === "structured" ? "structured" : "legacy";
-  if (quoteNoMatchesFormat(previousQuoteNo, kind)) {
+  if (quoteNoMatchesFormat(previousQuoteNo, kind, numbering.dateSeparator)) {
     const [hydrated] = await hydrateQuoteCustomerCodes([existing]);
     res.json({ quotation: hydrated, previousQuoteNo, converted: false });
     return;

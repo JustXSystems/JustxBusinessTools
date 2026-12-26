@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { api, fetchProfile } from "@/lib/api";
 import {
+  formatQuoteMonthStamp,
   normalizePartyCode,
   normalizeQuoteNumbering,
   previewStructuredQuoteNo,
@@ -228,7 +229,11 @@ function previewQuoteNo(
     });
   }
   const engCode = taxonomyEngMeta(taxonomy, q.category, q.engagement).code;
-  return `${p}-${catCode}/${engCode}-${yyyy}/${mm}-${seq}`;
+  const stamp = formatQuoteMonthStamp(
+    q.date || `${yyyy}-${mm}-01`,
+    numbering.dateSeparator,
+  );
+  return `${p}-${catCode}/${engCode}-${stamp}-${seq}`;
 }
 
 export function QuotationGeneratorV1() {
@@ -330,6 +335,7 @@ export function QuotationGeneratorV1() {
     !quoteNoMatchesFormat(
       current.quoteNo,
       numbering.format === "structured" ? "structured" : "legacy",
+      numbering.dateSeparator,
     );
   const savedCityOptions = useMemo(() => uniqueSavedCities(list), [list]);
   const savedPreparedByOptions = useMemo(() => uniqueSavedPreparedBy(list), [list]);
