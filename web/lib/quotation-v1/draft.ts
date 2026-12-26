@@ -57,6 +57,11 @@ export function gstNoteOf(q: Pick<QuotationV1, "gstNote">): string {
   return q.gstNote;
 }
 
+/** Live preview / PDF GST / tax note beside totals; legacy quotes without the field keep the note visible. */
+export function showGstNoteOf(q: Pick<QuotationV1, "showGstNote">): boolean {
+  return q.showGstNote !== false;
+}
+
 /** Live preview / PDF line GST columns; hidden when document CGST/SGST/IGST is entered. */
 export function showGstColumnsOf(
   q: Pick<QuotationV1, "showGstColumns"> & Partial<Pick<QuotationV1, "gstOverride">>,
@@ -121,7 +126,7 @@ const DEFAULT_DOCUMENT_DISCOUNT = { mode: "percent" as const, value: 0 };
 const DEFAULT_EXTRA_CHARGE = { label: "Transport / Miscellaneous", amount: 0, gst: 0 };
 const DEFAULT_GST_OVERRIDE = { mode: "auto" as const, cgst: null, sgst: null, igst: null };
 
-/** Backfill fields added after v1 (city, country, followUpDate, gstNote, showGstColumns, engagementCustomLabel) on older saved docs. */
+/** Backfill fields added after v1 (city, country, followUpDate, gstNote, showGstNote, showGstColumns, engagementCustomLabel) on older saved docs. */
 export function normalizeQuotation(q: QuotationV1): QuotationV1 {
   const src = (q && typeof q === "object" ? q : {}) as QuotationV1;
   const discMode = src.documentDiscount?.mode === "fixed" ? "fixed" : "percent";
@@ -154,6 +159,7 @@ export function normalizeQuotation(q: QuotationV1): QuotationV1 {
     ...src,
     followUpDate: src.followUpDate ?? "",
     gstNote: src.gstNote ?? DEFAULT_GST_NOTE,
+    showGstNote: src.showGstNote !== false,
     showGstColumns: hasEnteredDocumentGst({ gstOverride }) ? false : src.showGstColumns !== false,
     showDiscountColumns: commonDiscount ? false : src.showDiscountColumns !== false,
     documentDiscount,
@@ -229,6 +235,7 @@ export function newQuotationDraft(
     billingMilestones: [],
     customFields: {},
     gstNote: DEFAULT_GST_NOTE,
+    showGstNote: true,
     showGstColumns: true,
     showDiscountColumns: true,
     documentDiscount: { ...DEFAULT_DOCUMENT_DISCOUNT },

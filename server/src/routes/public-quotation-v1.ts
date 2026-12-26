@@ -215,6 +215,7 @@ function mapImsQuotationToPublic(row: Record<string, unknown>) {
     extraCharge: parseJsonVal<Record<string, unknown>>(row.extra_charge_json, { label: "", amount: "", gst: 18 }),
     gstOverride: parseJsonVal<Record<string, unknown>>(row.gst_override_json, { mode: "auto", cgst: null, sgst: null, igst: null }),
     showGstColumns: typeof display.showGstColumns === "boolean" ? display.showGstColumns : true,
+    showGstNote: typeof display.showGstNote === "boolean" ? display.showGstNote : true,
     showDiscountColumns: typeof display.showDiscountColumns === "boolean" ? display.showDiscountColumns : true,
     gstNote: typeof display.gstNote === "string" ? display.gstNote : undefined,
     buybackLabel: typeof display.buybackLabel === "string" ? display.buybackLabel : undefined,

@@ -12,6 +12,7 @@ import {
   quoteTermsForOptions,
   showDiscountColumnsOf,
   showGstColumnsOf,
+  showGstNoteOf,
   showGstTotalsOf,
   typeLabel,
   withDocumentDiscount,
@@ -72,6 +73,28 @@ describe("gstNote", () => {
 
   it("allows clearing the note so the sheet can hide it", () => {
     expect(gstNoteOf({ gstNote: "" })).toBe("");
+  });
+});
+
+describe("showGstNote", () => {
+  it("seeds drafts with the GST / tax note visible", () => {
+    expect(newQuotationDraft().showGstNote).toBe(true);
+    expect(showGstNoteOf(newQuotationDraft())).toBe(true);
+  });
+
+  it("keeps the note visible for legacy quotes without the field", () => {
+    const q = newQuotationDraft();
+    delete q.showGstNote;
+    expect(showGstNoteOf(q)).toBe(true);
+    expect(normalizeQuotation(q).showGstNote).toBe(true);
+  });
+
+  it("honours an explicit hide without clearing the stored note", () => {
+    const q = newQuotationDraft();
+    q.showGstNote = false;
+    expect(showGstNoteOf(q)).toBe(false);
+    expect(normalizeQuotation(q).showGstNote).toBe(false);
+    expect(normalizeQuotation(q).gstNote).toBe(DEFAULT_GST_NOTE);
   });
 });
 

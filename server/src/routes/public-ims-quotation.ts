@@ -56,6 +56,7 @@ function mapImsQuotationToPublic(row: Record<string, unknown>) {
       igst: null,
     }),
     showGstColumns: typeof display.showGstColumns === "boolean" ? display.showGstColumns : true,
+    showGstNote: typeof display.showGstNote === "boolean" ? display.showGstNote : true,
     showDiscountColumns: typeof display.showDiscountColumns === "boolean" ? display.showDiscountColumns : true,
     gstNote: typeof display.gstNote === "string" ? display.gstNote : undefined,
     buybackLabel: typeof display.buybackLabel === "string" ? display.buybackLabel : undefined,

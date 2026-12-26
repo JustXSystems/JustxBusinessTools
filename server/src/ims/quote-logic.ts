@@ -755,6 +755,7 @@ export type ImsQuoteSettings = {
   managerEmail: string;
   /** Default sheet display options. */
   defaultShowGstColumns: boolean;
+  defaultShowGstNote: boolean;
   defaultShowDiscountColumns: boolean;
   defaultGstNote: string;
   defaultBuybackLabel: string;
@@ -784,6 +785,7 @@ export const DEFAULT_IMS_QUOTE_SETTINGS: ImsQuoteSettings = {
   salesEmail: "",
   managerEmail: "",
   defaultShowGstColumns: true,
+  defaultShowGstNote: true,
   defaultShowDiscountColumns: true,
   defaultGstNote: "",
   defaultBuybackLabel: "",
@@ -854,6 +856,10 @@ export function normalizeImsQuoteSettings(raw: unknown): ImsQuoteSettings {
       typeof obj.defaultShowGstColumns === "boolean"
         ? obj.defaultShowGstColumns
         : DEFAULT_IMS_QUOTE_SETTINGS.defaultShowGstColumns,
+    defaultShowGstNote:
+      typeof obj.defaultShowGstNote === "boolean"
+        ? obj.defaultShowGstNote
+        : DEFAULT_IMS_QUOTE_SETTINGS.defaultShowGstNote,
     defaultShowDiscountColumns:
       typeof obj.defaultShowDiscountColumns === "boolean"
         ? obj.defaultShowDiscountColumns

@@ -41,6 +41,7 @@ import {
   sanitizeSignedNumStr,
   showDiscountColumnsOf,
   showGstColumnsOf,
+  showGstNoteOf,
   withDocumentDiscount,
   withGstOverride,
   snapshotOf,
@@ -1847,6 +1848,15 @@ export function QuotationGeneratorV1() {
                 <span>Show Discount on Live preview &amp; PDF</span>
               </label>
 
+              <label className="field" style={{ marginTop: 8, display: "flex", alignItems: "center", gap: 8 }}>
+                <input
+                  type="checkbox"
+                  checked={showGstNoteOf(current)}
+                  onChange={(e) => patch((q) => ({ ...q, showGstNote: e.target.checked }))}
+                />
+                <span>Show GST / tax note on Live preview &amp; PDF</span>
+              </label>
+
               <div className="qgv1-grid3" style={{ marginTop: 14 }}>
                 <label className="field">
                   <span>Document discount</span>
@@ -2044,19 +2054,33 @@ export function QuotationGeneratorV1() {
                 Reset GST to auto
               </button>
 
-              <label className="field qgv1-gst-note-field">
-                <span>
-                  GST / tax note
-                  <span className="muted"> · Beside totals on PDF</span>
-                </span>
-                <textarea
-                  className="qgv1-notes-area qgv1-gst-note-area"
-                  rows={3}
-                  value={current.gstNote ?? DEFAULT_GST_NOTE}
-                  onChange={(e) => patch((q) => ({ ...q, gstNote: e.target.value }))}
-                  placeholder={DEFAULT_GST_NOTE}
-                />
-              </label>
+              <div className="field qgv1-gst-note-field">
+                <div className="qgv1-gst-note-head">
+                  <span>
+                    GST / tax note
+                    <span className="muted"> · Beside totals on PDF</span>
+                  </span>
+                  <label className="qgv1-gst-note-toggle">
+                    <input
+                      type="checkbox"
+                      checked={showGstNoteOf(current)}
+                      onChange={(e) => patch((q) => ({ ...q, showGstNote: e.target.checked }))}
+                    />
+                    <span>Show on Live preview &amp; PDF</span>
+                  </label>
+                </div>
+                {showGstNoteOf(current) ? (
+                  <textarea
+                    className="qgv1-notes-area qgv1-gst-note-area"
+                    rows={3}
+                    value={current.gstNote ?? DEFAULT_GST_NOTE}
+                    onChange={(e) => patch((q) => ({ ...q, gstNote: e.target.value }))}
+                    placeholder={DEFAULT_GST_NOTE}
+                  />
+                ) : (
+                  <p className="muted qgv1-gst-note-hidden">Hidden on live preview and PDF. Turn the switch on to edit the note.</p>
+                )}
+              </div>
             </section>
 
             <details className="qgv1-card qgv1-card-compact qgv1-disclosure qgv1-notes-card" open>

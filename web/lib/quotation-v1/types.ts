@@ -125,6 +125,12 @@ export type QuotationV1 = {
    */
   gstNote?: string;
   /**
+   * When false, omit the GST / tax note beside totals on the live preview / PDF.
+   * The stored note text is kept so it can be shown again later.
+   * Undefined on older docs defaults to true (note shown when GST totals are shown).
+   */
+  showGstNote?: boolean;
+  /**
    * When false, omit all GST on the live preview / PDF sheet: GST% and GST Amount
    * columns, CGST/SGST/IGST, Total GST, tax-treatment line, and the GST note.
    * Undefined on older docs defaults to true (GST shown).

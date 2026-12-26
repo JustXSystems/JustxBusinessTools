@@ -69,6 +69,7 @@ import {
   sanitizeSignedNumStr,
   showDiscountColumnsOf,
   showGstColumnsOf,
+  showGstNoteOf,
   withDocumentDiscount,
   withGstOverride,
   suggestCustomersFromQuotations,
@@ -186,6 +187,7 @@ export function QuoteComposer({
 
   const totals = useMemo(() => computeTotals(quote, company), [quote, company]);
   const showGstCols = showGstColumnsOf(quote);
+  const showGstNote = showGstNoteOf(quote);
   const showDiscCols = showDiscountColumnsOf(quote);
   const profileTerms = (quoteSettings.termsByEngagement ?? {}) as ProfileQuoteTerms;
   const quoteCustomDefs = useImsData(() => customFieldsApi.list("quotation").then((r) => r.fields.filter((f) => f.active)), []);
@@ -1231,6 +1233,13 @@ export function QuoteComposer({
                   />
                   <span>Show Discount on PDF / preview</span>
                 </label>
+                <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 13, cursor: "pointer" }}>
+                  <Checkbox
+                    checked={showGstNote}
+                    onChange={(checked) => setField("showGstNote", checked)}
+                  />
+                  <span>Show GST / tax note on PDF / preview</span>
+                </label>
               </div>
 
               <FormGrid>
@@ -1302,13 +1311,28 @@ export function QuoteComposer({
                     )}
                   </Field>
                 ) : null}
-                <Field label="GST Note (printed beside totals)">
+                <Field label="GST / tax note · Beside totals on PDF">
                   {({ id }) => (
-                    <Input
-                      id={id}
-                      value={quote.gstNote ?? DEFAULT_GST_NOTE}
-                      onChange={(e) => setField("gstNote", e.target.value)}
-                    />
+                    <div style={{ display: "grid", gap: 8 }}>
+                      <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 13, cursor: "pointer" }}>
+                        <Checkbox
+                          checked={showGstNote}
+                          onChange={(checked) => setField("showGstNote", checked)}
+                        />
+                        <span>Show on PDF / preview</span>
+                      </label>
+                      {showGstNote ? (
+                        <Input
+                          id={id}
+                          value={quote.gstNote ?? DEFAULT_GST_NOTE}
+                          onChange={(e) => setField("gstNote", e.target.value)}
+                        />
+                      ) : (
+                        <p style={{ margin: 0, fontSize: 12, color: "var(--bos-muted)" }}>
+                          Hidden on PDF and preview. Turn the switch on to edit the note.
+                        </p>
+                      )}
+                    </div>
                   )}
                 </Field>
                 <Field label="Buyback Row Label">

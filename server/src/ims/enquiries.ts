@@ -2224,6 +2224,7 @@ export function registerEnquiries(router: Router, deps: ImsDeps): void {
           gstJson: JSON.stringify({ mode: "auto", cgst: null, sgst: null, igst: null }),
           displayJson: JSON.stringify({
             showGstColumns: quoteSettings.defaultShowGstColumns,
+            showGstNote: quoteSettings.defaultShowGstNote !== false,
             showDiscountColumns: quoteSettings.defaultShowDiscountColumns,
             gstNote: quoteSettings.defaultGstNote || undefined,
             buybackLabel: quoteSettings.defaultBuybackLabel || undefined,

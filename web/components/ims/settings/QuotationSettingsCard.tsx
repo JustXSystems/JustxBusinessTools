@@ -251,10 +251,18 @@ export function QuotationSettingsCard({ draft, set, errors, readOnly }: TabProps
 
       <ToggleRow
         label="Show GST on live preview and PDF by default"
-        desc="New quotations start with GST columns, CGST/SGST/IGST, and GST notes visible on the live preview and PDF. Can still be toggled per quotation."
+        desc="New quotations start with GST columns, CGST/SGST/IGST, and GST totals visible on the live preview and PDF. Can still be toggled per quotation."
         checked={qs.defaultShowGstColumns}
         disabled={readOnly}
         onChange={(v) => patch({ defaultShowGstColumns: v })}
+      />
+
+      <ToggleRow
+        label="Show GST / tax note on live preview and PDF by default"
+        desc="New quotations start with the GST / tax note beside totals on the live preview and PDF. Can still be toggled per quotation."
+        checked={qs.defaultShowGstNote !== false}
+        disabled={readOnly}
+        onChange={(v) => patch({ defaultShowGstNote: v })}
       />
 
       <ToggleRow

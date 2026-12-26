@@ -293,6 +293,7 @@ export function quotationOpenDocPayload(mapped: {
   extraCharge?: unknown;
   gstOverride?: unknown;
   showGstColumns?: boolean;
+  showGstNote?: boolean;
   showDiscountColumns?: boolean;
   gstNote?: string;
   buybackLabel?: string;
@@ -343,6 +344,7 @@ export function quotationOpenDocPayload(mapped: {
     gstOverride: mapped.gstOverride,
     display: {
       showGstColumns: mapped.showGstColumns,
+      showGstNote: mapped.showGstNote,
       showDiscountColumns: mapped.showDiscountColumns,
       gstNote: mapped.gstNote,
       buybackLabel: mapped.buybackLabel,

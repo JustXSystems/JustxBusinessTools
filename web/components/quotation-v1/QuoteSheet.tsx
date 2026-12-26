@@ -12,6 +12,7 @@ import {
   printedQuoteTotals,
   showDiscountColumnsOf,
   showGstColumnsOf,
+  showGstNoteOf,
   showGstTotalsOf,
   typeLabel,
 } from "@/lib/quotation-v1";
@@ -48,7 +49,7 @@ export function QuoteSheet({ quote: raw, company: c, showBreakMarkers, customFie
     letterheadLogoMode: c.letterheadLogoMode,
   });
   const docCustom = docVisibleCustomFields(customFieldDefs ?? [], q.customFields);
-  const gstNoteLines = showGstTotals
+  const gstNoteLines = showGstTotals && showGstNoteOf(q)
     ? gstNoteOf(q)
         .split("\n")
         .map((l) => l.trim())

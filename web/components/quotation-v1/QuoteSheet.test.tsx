@@ -56,6 +56,17 @@ describe("QuoteSheet GST visibility", () => {
     expect(text).toContain("GSTIN");
   });
 
+  it("hides only the GST / tax note when that switch is off", () => {
+    const q = sampleQuote(true);
+    q.showGstNote = false;
+    const { container } = render(<QuoteSheet quote={q} company={company} />);
+    const text = container.textContent ?? "";
+    expect(text).not.toMatch(/GST extra as applicable/);
+    expect(screen.getByText("GST%")).toBeTruthy();
+    expect(screen.getByText("Total GST")).toBeTruthy();
+    expect(screen.getAllByText(/CGST/).length).toBeGreaterThan(0);
+  });
+
   it("keeps CGST, SGST, Total GST and the taxed grand when document rates are entered", () => {
     const q = sampleQuote(true);
     q.gstOverride = { mode: "manual", cgst: 9, sgst: 9, igst: null };

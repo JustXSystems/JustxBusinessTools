@@ -669,6 +669,7 @@ export const SettingsInput = z.object({
       salesEmail: z.string().trim().max(180).optional(),
       managerEmail: z.string().trim().max(180).optional(),
       defaultShowGstColumns: z.boolean().optional(),
+      defaultShowGstNote: z.boolean().optional(),
       defaultShowDiscountColumns: z.boolean().optional(),
       defaultGstNote: z.string().trim().max(300).optional(),
       defaultBuybackLabel: z.string().trim().max(120).optional(),
