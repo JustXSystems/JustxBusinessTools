@@ -9,3 +9,4 @@
 @import "../styles/nav-shell.css";
 /* Soft BOS pack LAST so it outranks Electric glass leftovers in nav-shell / operator-home */
 @import "../styles/bos-pack.css";
+@import "../styles/field-overflow-preview.css";

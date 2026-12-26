@@ -1,0 +1,26 @@
+/* Live full-value card for clipped text fields. Mounted once from ClientInit. */
+.field-overflow-preview {
+  position: fixed;
+  z-index: 1250;
+  box-sizing: border-box;
+  max-width: min(420px, calc(100vw - 16px));
+  padding: 8px 10px;
+  border: 1px solid var(--bos-border, #e5e8ec);
+  border-radius: 8px;
+  background: var(--bos-surface, #ffffff);
+  color: var(--bos-text, #1b1f27);
+  box-shadow: var(--bos-shadow-md, 0 3px 10px rgba(16, 24, 40, 0.11));
+  font-family: var(--font-plex-sans, "IBM Plex Sans"), system-ui, sans-serif;
+  font-size: 13px;
+  font-weight: 450;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+@media print {
+  .field-overflow-preview {
+    display: none !important;
+  }
+}
