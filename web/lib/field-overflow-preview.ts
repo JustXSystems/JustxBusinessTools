@@ -20,7 +20,7 @@ export type PreviewViewport = { width: number; height: number };
 export type PreviewPlacement = {
   top: number;
   left: number;
-  side: "above" | "below";
+  side: "above" | "below" | "right";
   maxWidth: number;
 };
 
@@ -133,10 +133,18 @@ export function placeOverflowPreview(
   viewport: PreviewViewport,
   gap = 6,
   margin = 8,
+  preferRight = false,
 ): PreviewPlacement {
   const maxWidth = Math.max(120, Math.min(420, viewport.width - margin * 2));
   const width = Math.min(card.width || maxWidth, maxWidth);
   const height = card.height || 32;
+
+  if (preferRight && anchor.right + gap + width <= viewport.width - margin) {
+    let top = anchor.top;
+    top = Math.min(Math.max(margin, top), Math.max(margin, viewport.height - margin - height));
+    return { top, left: anchor.right + gap, side: "right", maxWidth };
+  }
+
   const spaceBelow = viewport.height - anchor.bottom - gap - margin;
   const spaceAbove = anchor.top - gap - margin;
   const fitsBelow = spaceBelow >= height;

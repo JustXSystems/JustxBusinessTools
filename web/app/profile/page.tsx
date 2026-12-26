@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "next/navigation";
 import { HomeToolPicker } from "@/components/profile/HomeToolPicker";
 import { useAuth } from "@/components/auth/AuthProvider";
@@ -38,6 +38,12 @@ import {
 import { type ThemeTokens } from "@/lib/theme";
 import { setHostDefaultTokens } from "@/lib/host-color-scheme";
 import { AppearanceSettingsPanel } from "@/components/profile/AppearanceSettingsPanel";
+import { OverflowPreviewSettingsPanel } from "@/components/profile/OverflowPreviewSettingsPanel";
+import {
+  overflowPreviewModeLabel,
+  readOverflowPreviewMode,
+  subscribeOverflowPreviewMode,
+} from "@/lib/field-overflow-preview-settings";
 import { invalidateLiveData } from "@/hooks/useLiveRefresh";
 import { fetchProfile, saveProfile } from "@/lib/api";
 import { flashAppError, flashAppOk } from "@/lib/app-flash";
@@ -105,7 +111,7 @@ const TEAM_TAB: { id: ProfileTab; label: string; hint: string } = {
 const TAB_SECTIONS: Record<ProfileTab, string[]> = {
   personal: ["personal"],
   company: ["identity", "address", "bank", "terms"],
-  brand: ["appearance", "theme", "clock", "flash", "pageWidth", "navLauncher", "homeHeroCard"],
+  brand: ["appearance", "overflowPreview", "theme", "clock", "flash", "pageWidth", "navLauncher", "homeHeroCard"],
   send: ["sendDefaults", "followUp"],
   delivery: ["delivery"],
   tools: ["homeTools"],
@@ -163,7 +169,12 @@ function ProfilePageInner() {
     return tabs;
   }, [hasBusinessGstin, canManageTeam]);
   const activeSections =
-    activeTab === "brand" && !hasBusinessGstin ? ["appearance"] : TAB_SECTIONS[activeTab];
+    activeTab === "brand" && !hasBusinessGstin ? ["appearance", "overflowPreview"] : TAB_SECTIONS[activeTab];
+  const overflowPreviewMode = useSyncExternalStore(
+    subscribeOverflowPreviewMode,
+    readOverflowPreviewMode,
+    () => "hover" as const,
+  );
   const quoteTermsCustomCount = countCustomQuoteTerms(profile.quoteTerms);
   const quoteTaxonomyCustom = countCustomQuoteTaxonomy(profile.quoteTaxonomy);
   const allActiveOpen = activeSections.every((id) => openSections[id]);
@@ -907,6 +918,14 @@ function ProfilePageInner() {
         hint="Light or Dark on this device — available on every screen"
       >
         <AppearanceSettingsPanel />
+      </CollapsibleSection>
+      <CollapsibleSection
+        {...sectionProps("overflowPreview")}
+        title="Clipped field preview"
+        hint="How a narrow text field shows its full value"
+        badge={overflowPreviewModeLabel(overflowPreviewMode)}
+      >
+        <OverflowPreviewSettingsPanel />
       </CollapsibleSection>
       {hasBusinessGstin ? (
       <>

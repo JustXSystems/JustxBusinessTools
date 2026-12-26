@@ -113,4 +113,18 @@ describe("placeOverflowPreview", () => {
     expect(placed.left).toBe(552);
     expect(placed.maxWidth).toBe(420);
   });
+
+  it("parks a hover tooltip to the right of the field when that space is free", () => {
+    const placed = placeOverflowPreview(
+      { top: 40, left: 20, width: 180, height: 32, bottom: 72, right: 200 },
+      { width: 240, height: 36 },
+      viewport,
+      6,
+      8,
+      true,
+    );
+    expect(placed.side).toBe("right");
+    expect(placed.left).toBe(206);
+    expect(placed.top).toBe(40);
+  });
 });

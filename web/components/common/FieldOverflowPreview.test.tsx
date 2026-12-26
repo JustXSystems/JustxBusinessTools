@@ -3,9 +3,14 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FieldOverflowPreview } from "@/components/common/FieldOverflowPreview";
+import {
+  OVERFLOW_PREVIEW_STORAGE_KEY,
+  writeOverflowPreviewMode,
+} from "@/lib/field-overflow-preview-settings";
 
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   vi.restoreAllMocks();
 });
 
@@ -33,7 +38,37 @@ function stubFieldBox(el: HTMLElement, width: number) {
 }
 
 describe("FieldOverflowPreview", () => {
-  it("shows the full value while typing in an overflowing field", async () => {
+  it("does not cover the field while typing in the default hover mode", async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <FieldOverflowPreview />
+        <input aria-label="Customer" defaultValue="" />
+      </>,
+    );
+    const input = screen.getByLabelText("Customer");
+    stubFieldBox(input, 90);
+    await user.click(input);
+    await user.type(input, "Meridian Solar EPC Private Limited");
+    expect(screen.queryByRole("tooltip")).toBeNull();
+  });
+
+  it("shows a compact hover tooltip for a clipped field", async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <FieldOverflowPreview />
+        <input aria-label="Customer" defaultValue="Meridian Solar EPC Private Limited" />
+      </>,
+    );
+    const input = screen.getByLabelText("Customer");
+    stubFieldBox(input, 90);
+    await user.hover(input);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Meridian Solar EPC Private Limited");
+  });
+
+  it("shows the full value while typing when Profile is set to While editing", async () => {
+    writeOverflowPreviewMode("edit");
     const user = userEvent.setup();
     render(
       <>
@@ -49,6 +84,7 @@ describe("FieldOverflowPreview", () => {
   });
 
   it("does not show a preview for a short value that fits", async () => {
+    writeOverflowPreviewMode("edit");
     const user = userEvent.setup();
     render(
       <>
@@ -68,6 +104,7 @@ describe("FieldOverflowPreview", () => {
   });
 
   it("never previews a password field", async () => {
+    writeOverflowPreviewMode("edit");
     const user = userEvent.setup();
     render(
       <>
@@ -83,6 +120,7 @@ describe("FieldOverflowPreview", () => {
   });
 
   it("hides the preview when Escape is pressed", async () => {
+    writeOverflowPreviewMode("edit");
     const user = userEvent.setup();
     render(
       <>
@@ -96,5 +134,22 @@ describe("FieldOverflowPreview", () => {
     expect(await screen.findByRole("tooltip")).toBeTruthy();
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("tooltip")).toBeNull();
+  });
+
+  it("uses a native title and no overlay when Profile turns the preview Off", async () => {
+    writeOverflowPreviewMode("off");
+    const user = userEvent.setup();
+    render(
+      <>
+        <FieldOverflowPreview />
+        <input aria-label="Customer" defaultValue="Meridian Solar EPC Private Limited" />
+      </>,
+    );
+    const input = screen.getByLabelText("Customer") as HTMLInputElement;
+    stubFieldBox(input, 90);
+    await user.hover(input);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    expect(input.title).toBe("Meridian Solar EPC Private Limited");
+    expect(localStorage.getItem(OVERFLOW_PREVIEW_STORAGE_KEY)).toBe("off");
   });
 });
