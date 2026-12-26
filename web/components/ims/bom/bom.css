@@ -7,6 +7,54 @@
   width: 100%;
   min-width: 0;
 }
+.ims-bom-layout.is-min-compose {
+  grid-template-columns: 36px minmax(0, 1fr);
+}
+.ims-bom-layout.is-min-preview {
+  grid-template-columns: minmax(0, 1fr) 36px;
+}
+.ims-bom-pane-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 8px;
+  min-height: 28px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--bos-text-muted, #667085);
+}
+.ims-bom-min-btn,
+.ims-bom-restore-btn {
+  appearance: none;
+  border: 1px solid var(--bos-border, #e5e8ec);
+  background: var(--bos-surface, #fff);
+  color: var(--bos-text, #1b1f27);
+  border-radius: 8px;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 8px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ims-bom-min-rail {
+  display: flex;
+  justify-content: center;
+}
+.ims-bom-restore-btn {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  height: auto;
+  min-height: 120px;
+  padding: 10px 6px;
+}
+.ims-bom-layout .ims-bom-compose[hidden],
+.ims-bom-layout .ims-bom-preview-wrap[hidden] {
+  display: none !important;
+}
 
 /* Create / Maintain list workspace */
 .ims-bom-list-card {
@@ -882,7 +930,9 @@ body.is-bom-resizing {
 
 @media (max-width: 1100px) {
   .ims-bom-layout,
-  .ims-bom-layout--confirm {
+  .ims-bom-layout--confirm,
+  .ims-bom-layout.is-min-compose,
+  .ims-bom-layout.is-min-preview {
     grid-template-columns: 1fr;
     height: auto;
     max-height: none;
@@ -896,8 +946,8 @@ body.is-bom-resizing {
     gap: 10px;
   }
   /* Author CSS can override the [hidden] UA rule without !important — keep panels truly exclusive. */
-  .ims-bom-layout.is-mobile .ims-bom-compose[hidden],
-  .ims-bom-layout.is-mobile .ims-bom-preview-wrap[hidden] {
+  .ims-bom-layout .ims-bom-compose[hidden],
+  .ims-bom-layout .ims-bom-preview-wrap[hidden] {
     display: none !important;
   }
   .ims-bom-layout.is-mobile .ims-bom-mobile-tabs {
@@ -1364,7 +1414,9 @@ body.is-bom-resizing {
   .ims-bom-line-editor,
   .ims-bom-split-handle,
   .ims-bom-preview-toolbar,
-  .ims-bom-mobile-tabs {
+  .ims-bom-mobile-tabs,
+  .ims-bom-pane-bar,
+  .ims-bom-min-rail {
     display: none !important;
   }
   .ims-bom-layout {

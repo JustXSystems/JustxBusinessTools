@@ -10,6 +10,7 @@ import { useAuth } from "@/components/auth/AuthProvider";
 import { DocumentEditor } from "@/components/documents/DocumentEditor";
 import { DocumentPreview } from "@/components/documents/DocumentPreview";
 import { PaperFit } from "@/components/common/PaperFit";
+import { ComposePreviewSplit } from "@/components/layout/ComposePreviewSplit";
 import { DocumentSavedList } from "@/components/documents/DocumentSavedList";
 import { ExportActions } from "@/components/export/ExportActions";
 import {
@@ -301,10 +302,17 @@ export function DocumentTool({ tool }: Props) {
           <div className="es-title">Loading…</div>
         </div>
       ) : (
-        <div className="preview-workspace">
+        <ComposePreviewSplit
+          className="preview-workspace"
+          storageKey="jbt.document.split"
+          composeLabel="Composer"
+          previewLabel="PDF preview"
+          compose={
           <div className="preview-editor">
             <DocumentEditor config={config} state={state} onChange={setState} />
           </div>
+          }
+          preview={
           <aside className="preview-pane" aria-label="Live document preview">
             <div className="preview-pane-toolbar">
               <div>
@@ -346,7 +354,8 @@ export function DocumentTool({ tool }: Props) {
               )}
             </div>
           </aside>
-        </div>
+          }
+        />
       )}
 
       <Modal

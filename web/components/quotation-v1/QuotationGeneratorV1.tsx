@@ -110,6 +110,7 @@ import { buildMailtoHref } from "@/lib/mailto";
 import { SendViaEmailComposeModal } from "@/components/send-via/SendViaEmailComposeModal";
 import { ToolPageHero } from "@/components/shell/ToolPageHero";
 import { PaperFit } from "@/components/common/PaperFit";
+import { ComposePreviewSplit } from "@/components/layout/ComposePreviewSplit";
 import { CollectionViewSurface, TRACKER_VIEW_FIELDS } from "@/components/common/CollectionViewSurface";
 import { CustomerNameSuggest } from "./CustomerNameSuggest";
 import { LineAmountReverseModal } from "./LineAmountReverseModal";
@@ -1265,7 +1266,12 @@ export function QuotationGeneratorV1() {
 
       <main className="qgv1-main">
         {route === "new" ? (
-          <div className="qgv1-workspace qgv1-compose-shell preview-workspace">
+          <ComposePreviewSplit
+            className="qgv1-workspace qgv1-compose-shell preview-workspace"
+            storageKey="jbt.qgv1.split"
+            composeLabel="Composer"
+            previewLabel="PDF preview"
+            compose={
             <div className="qgv1-editor qgv1-compose preview-editor">
             <div className="qgv1-page-head qgv1-compose-head">
               <div>
@@ -2116,7 +2122,8 @@ export function QuotationGeneratorV1() {
               ) : null}
             </div>
             </div>
-
+            }
+            preview={
             <aside className="qgv1-preview-pane preview-pane" aria-label="Live quotation preview">
               <div className="qgv1-preview-toolbar preview-pane-toolbar">
                 <div>
@@ -2155,7 +2162,8 @@ export function QuotationGeneratorV1() {
                 </PaperFit>
               </div>
             </aside>
-          </div>
+            }
+          />
         ) : null}
 
         {route === "list" ? (

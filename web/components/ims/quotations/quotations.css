@@ -1,16 +1,7 @@
 /* Native IMS Quotations layout — pairs BOS/IMS chrome with exact V1 QuoteSheet preview */
 
-.ims-q-split {
-  display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(360px, 0.9fr);
-  gap: 16px;
-  align-items: start;
-}
-
-@media (max-width: 1180px) {
-  .ims-q-split {
-    grid-template-columns: 1fr;
-  }
+.ims-q-split.cps-root {
+  align-items: stretch;
 }
 
 .ims-q-preview-sticky {

@@ -1,36 +1,54 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  COMPOSE_PREVIEW_DEFAULT_PCT,
+  COMPOSE_PREVIEW_MAX_PCT,
+  COMPOSE_PREVIEW_MIN_PCT,
+  clampComposePct,
+  type ComposePreviewMinimized,
+} from "@/lib/compose-preview-split";
 
 const STORAGE_KEY = "ims.bom.split.composePct";
+const MIN_STORAGE_KEY = "ims.bom.split.min";
 const MOBILE_TAB_KEY = "ims.bom.split.mobileTab";
-const DEFAULT_COMPOSE_PCT = 50;
-const MIN_COMPOSE_PCT = 28;
-const MAX_COMPOSE_PCT = 72;
 const MOBILE_MQ = "(max-width: 1100px)";
-
-function clampPct(raw: unknown): number {
-  const n = typeof raw === "number" ? raw : Number(raw);
-  if (!Number.isFinite(n)) return DEFAULT_COMPOSE_PCT;
-  return Math.min(MAX_COMPOSE_PCT, Math.max(MIN_COMPOSE_PCT, Math.round(n)));
-}
 
 function readStoredPct(): number {
   try {
-    if (typeof window === "undefined") return DEFAULT_COMPOSE_PCT;
+    if (typeof window === "undefined") return COMPOSE_PREVIEW_DEFAULT_PCT;
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (raw == null || raw === "") return DEFAULT_COMPOSE_PCT;
-    return clampPct(raw);
+    if (raw == null || raw === "") return COMPOSE_PREVIEW_DEFAULT_PCT;
+    return clampComposePct(raw);
   } catch {
-    return DEFAULT_COMPOSE_PCT;
+    return COMPOSE_PREVIEW_DEFAULT_PCT;
   }
 }
 
 function writeStoredPct(pct: number) {
   try {
-    window.localStorage.setItem(STORAGE_KEY, String(clampPct(pct)));
+    window.localStorage.setItem(STORAGE_KEY, String(clampComposePct(pct)));
   } catch {
     /* ignore quota / private mode */
+  }
+}
+
+function readStoredMin(): ComposePreviewMinimized {
+  try {
+    if (typeof window === "undefined") return null;
+    const raw = window.localStorage.getItem(MIN_STORAGE_KEY);
+    return raw === "compose" || raw === "preview" ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredMin(value: ComposePreviewMinimized) {
+  try {
+    if (!value) window.localStorage.removeItem(MIN_STORAGE_KEY);
+    else window.localStorage.setItem(MIN_STORAGE_KEY, value);
+  } catch {
+    /* ignore */
   }
 }
 
@@ -43,7 +61,15 @@ function readMobileTab(): "compose" | "preview" {
   }
 }
 
-/** Compose + PDF preview split. Default 50/50; drag the rail to resize (persisted). On narrow screens, tab between compose and preview. */
+function MinimizeIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden>
+      <path d="M5 12h14" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/** Compose + PDF preview split. Drag the rail to resize; minimize either pane so the other fills the screen. */
 export function BomSplitLayout({
   compose,
   preview,
@@ -54,7 +80,8 @@ export function BomSplitLayout({
   confirm?: boolean;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
-  const [composePct, setComposePct] = useState(DEFAULT_COMPOSE_PCT);
+  const [composePct, setComposePct] = useState(COMPOSE_PREVIEW_DEFAULT_PCT);
+  const [minimized, setMinimized] = useState<ComposePreviewMinimized>(null);
   const [dragging, setDragging] = useState(false);
   const [mobile, setMobile] = useState(false);
   const [mobileTab, setMobileTab] = useState<"compose" | "preview">("compose");
@@ -62,6 +89,7 @@ export function BomSplitLayout({
 
   useEffect(() => {
     setComposePct(readStoredPct());
+    setMinimized(readStoredMin());
     setMobileTab(readMobileTab());
     const mq = window.matchMedia(MOBILE_MQ);
     const apply = () => setMobile(mq.matches);
@@ -70,22 +98,27 @@ export function BomSplitLayout({
     return () => mq.removeEventListener("change", apply);
   }, []);
 
+  const persistMin = useCallback((next: ComposePreviewMinimized) => {
+    setMinimized(next);
+    writeStoredMin(next);
+  }, []);
+
   const setTab = useCallback((tab: "compose" | "preview") => {
     setMobileTab(tab);
+    persistMin(null);
     try {
       window.localStorage.setItem(MOBILE_TAB_KEY, tab);
     } catch {
       /* ignore */
     }
-  }, []);
+  }, [persistMin]);
 
   const applyClientX = useCallback((clientX: number) => {
     const root = rootRef.current;
     if (!root) return;
     const rect = root.getBoundingClientRect();
     if (rect.width < 80) return;
-    const next = clampPct(((clientX - rect.left) / rect.width) * 100);
-    setComposePct(next);
+    setComposePct(clampComposePct(((clientX - rect.left) / rect.width) * 100));
   }, []);
 
   useEffect(() => {
@@ -115,11 +148,14 @@ export function BomSplitLayout({
   }, [dragging, applyClientX]);
 
   const previewPct = 100 - composePct;
+  const hideCompose = (mobile && mobileTab !== "compose") || minimized === "compose";
+  const hidePreview = (mobile && mobileTab !== "preview") || minimized === "preview";
+  const showHandle = !mobile && !minimized;
 
   return (
     <div
       ref={rootRef}
-      className={`ims-bom-layout${confirm ? " ims-bom-layout--confirm" : ""}${dragging ? " is-resizing" : ""}${mobile ? " is-mobile" : ""}`}
+      className={`ims-bom-layout${confirm ? " ims-bom-layout--confirm" : ""}${dragging ? " is-resizing" : ""}${mobile ? " is-mobile" : ""}${minimized === "compose" ? " is-min-compose" : ""}${minimized === "preview" ? " is-min-preview" : ""}`}
       data-mobile-tab={mobile ? mobileTab : undefined}
       style={{ ["--ims-bom-compose-pct" as string]: `${composePct}%` }}
     >
@@ -146,17 +182,39 @@ export function BomSplitLayout({
         </div>
       ) : null}
 
-      <div className="ims-bom-compose" hidden={mobile && mobileTab !== "compose"}>
+      {minimized === "compose" && !mobile ? (
+        <div className="ims-bom-min-rail">
+          <button type="button" className="ims-bom-restore-btn" onClick={() => persistMin(null)}>
+            Show Composer
+          </button>
+        </div>
+      ) : null}
+
+      <div className="ims-bom-compose" hidden={hideCompose}>
+        {!mobile ? (
+          <div className="ims-bom-pane-bar no-print">
+            <span>Composer</span>
+            <button
+              type="button"
+              className="ims-bom-min-btn"
+              aria-label="Minimize Composer"
+              title="Minimize Composer"
+              onClick={() => persistMin(minimized === "compose" ? null : "compose")}
+            >
+              <MinimizeIcon />
+            </button>
+          </div>
+        ) : null}
         {compose}
       </div>
-      {!mobile ? (
+      {showHandle ? (
         <div
           className={`ims-bom-split-handle${dragging ? " is-active" : ""}`}
           role="separator"
           aria-orientation="vertical"
           aria-label="Resize compose and preview panels"
-          aria-valuemin={MIN_COMPOSE_PCT}
-          aria-valuemax={MAX_COMPOSE_PCT}
+          aria-valuemin={COMPOSE_PREVIEW_MIN_PCT}
+          aria-valuemax={COMPOSE_PREVIEW_MAX_PCT}
           aria-valuenow={composePct}
           aria-valuetext={`Compose ${composePct}%, preview ${previewPct}%`}
           tabIndex={0}
@@ -171,37 +229,59 @@ export function BomSplitLayout({
           }}
           onDoubleClick={(e) => {
             e.preventDefault();
-            setComposePct(DEFAULT_COMPOSE_PCT);
-            writeStoredPct(DEFAULT_COMPOSE_PCT);
+            setComposePct(COMPOSE_PREVIEW_DEFAULT_PCT);
+            writeStoredPct(COMPOSE_PREVIEW_DEFAULT_PCT);
           }}
           onKeyDown={(e) => {
             if (e.key === "ArrowLeft") {
               e.preventDefault();
               setComposePct((p) => {
-                const next = clampPct(p - 2);
+                const next = clampComposePct(p - 2);
                 writeStoredPct(next);
                 return next;
               });
             } else if (e.key === "ArrowRight") {
               e.preventDefault();
               setComposePct((p) => {
-                const next = clampPct(p + 2);
+                const next = clampComposePct(p + 2);
                 writeStoredPct(next);
                 return next;
               });
             } else if (e.key === "Home" || e.key === "Enter") {
               e.preventDefault();
-              setComposePct(DEFAULT_COMPOSE_PCT);
-              writeStoredPct(DEFAULT_COMPOSE_PCT);
+              setComposePct(COMPOSE_PREVIEW_DEFAULT_PCT);
+              writeStoredPct(COMPOSE_PREVIEW_DEFAULT_PCT);
             }
           }}
         >
           <span className="ims-bom-split-grip" aria-hidden="true" />
         </div>
       ) : null}
-      <div className="ims-bom-preview-wrap" hidden={mobile && mobileTab !== "preview"}>
+      <div className="ims-bom-preview-wrap" hidden={hidePreview}>
+        {!mobile ? (
+          <div className="ims-bom-pane-bar no-print">
+            <span>PDF preview</span>
+            <button
+              type="button"
+              className="ims-bom-min-btn"
+              aria-label="Minimize PDF preview"
+              title="Minimize PDF preview"
+              onClick={() => persistMin(minimized === "preview" ? null : "preview")}
+            >
+              <MinimizeIcon />
+            </button>
+          </div>
+        ) : null}
         {preview}
       </div>
+
+      {minimized === "preview" && !mobile ? (
+        <div className="ims-bom-min-rail">
+          <button type="button" className="ims-bom-restore-btn" onClick={() => persistMin(null)}>
+            Show PDF preview
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }

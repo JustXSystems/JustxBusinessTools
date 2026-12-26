@@ -1,0 +1,212 @@
+.cps-root,
+.cps-root.preview-workspace,
+.cps-root.qgv1-compose-shell.preview-workspace {
+  --cps-compose-pct: 50%;
+  display: grid;
+  grid-template-columns: minmax(0, var(--cps-compose-pct)) 12px minmax(0, 1fr);
+  gap: 0;
+  align-items: stretch;
+  width: 100%;
+  min-width: 0;
+}
+
+.cps-root.is-resizing {
+  user-select: none;
+  cursor: col-resize;
+}
+
+.cps-pane {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.cps-pane[hidden] {
+  display: none !important;
+}
+
+.cps-pane-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 8px;
+  min-height: 28px;
+}
+
+.cps-pane-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--bos-text-muted, #667085);
+}
+
+.cps-min-btn,
+.cps-restore-btn {
+  appearance: none;
+  border: 1px solid var(--bos-border, #e5e8ec);
+  background: var(--bos-surface, #fff);
+  color: var(--bos-text, #1b1f27);
+  border-radius: 8px;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 8px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cps-min-btn:hover,
+.cps-restore-btn:hover {
+  border-color: var(--bos-blue, #5b8def);
+  color: var(--bos-blue-btn, #4271d6);
+}
+
+.cps-handle {
+  position: relative;
+  z-index: 2;
+  width: 12px;
+  cursor: col-resize;
+  touch-action: none;
+  display: grid;
+  place-items: center;
+}
+
+.cps-handle::before {
+  content: "";
+  width: 2px;
+  height: 100%;
+  min-height: 48px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--bos-border, #e5e8ec) 85%, transparent);
+}
+
+.cps-handle:hover::before,
+.cps-handle.is-active::before,
+.cps-handle:focus-visible::before {
+  width: 3px;
+  background: var(--bos-blue, #5b8def);
+}
+
+.cps-handle:focus-visible {
+  outline: 2px solid var(--bos-blue, #5b8def);
+  outline-offset: 2px;
+}
+
+.cps-grip {
+  position: absolute;
+  width: 4px;
+  height: 28px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--bos-text-muted, #667085) 55%, transparent);
+  pointer-events: none;
+}
+
+.cps-rail {
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+}
+
+.cps-rail .cps-restore-btn {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  height: auto;
+  min-height: 120px;
+  padding: 10px 6px;
+}
+
+.cps-root.is-min-compose,
+.cps-root.preview-workspace.is-min-compose,
+.cps-root.qgv1-compose-shell.preview-workspace.is-min-compose,
+.cps-root.is-min-preview,
+.cps-root.preview-workspace.is-min-preview,
+.cps-root.qgv1-compose-shell.preview-workspace.is-min-preview {
+  grid-template-columns: 36px minmax(0, 1fr);
+}
+
+.cps-root.is-min-preview,
+.cps-root.preview-workspace.is-min-preview,
+.cps-root.qgv1-compose-shell.preview-workspace.is-min-preview {
+  grid-template-columns: minmax(0, 1fr) 36px;
+}
+
+.cps-root.is-min-compose .cps-compose,
+.cps-root.is-min-preview .cps-preview,
+.cps-root.is-min-compose .cps-handle,
+.cps-root.is-min-preview .cps-handle {
+  display: none;
+}
+
+body.is-cps-resizing {
+  cursor: col-resize !important;
+  user-select: none !important;
+}
+
+@media (min-width: 1101px) {
+  .cps-root {
+    min-height: calc(100dvh - 168px);
+  }
+
+  .cps-pane {
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+}
+
+@media (max-width: 1100px) {
+  .cps-root,
+  .cps-root.preview-workspace,
+  .cps-root.qgv1-compose-shell.preview-workspace,
+  .cps-root.is-min-compose,
+  .cps-root.preview-workspace.is-min-compose,
+  .cps-root.qgv1-compose-shell.preview-workspace.is-min-compose,
+  .cps-root.is-min-preview,
+  .cps-root.preview-workspace.is-min-preview,
+  .cps-root.qgv1-compose-shell.preview-workspace.is-min-preview {
+    grid-template-columns: 1fr;
+    min-height: 0;
+  }
+
+  .cps-handle {
+    display: none;
+  }
+
+  .cps-root.is-min-compose .cps-compose,
+  .cps-root.is-min-preview .cps-preview {
+    display: none;
+  }
+
+  .cps-root.is-min-compose,
+  .cps-root.is-min-preview {
+    grid-template-columns: 1fr;
+  }
+
+  .cps-rail .cps-restore-btn {
+    writing-mode: horizontal-tb;
+    transform: none;
+    min-height: 32px;
+    width: 100%;
+  }
+}
+
+@media print {
+  .cps-pane-bar,
+  .cps-handle,
+  .cps-rail {
+    display: none !important;
+  }
+
+  .cps-root,
+  .cps-root.is-min-compose,
+  .cps-root.is-min-preview {
+    display: block;
+  }
+
+  .cps-root.is-min-compose .cps-compose,
+  .cps-root.is-min-preview .cps-preview {
+    display: block;
+  }
+}

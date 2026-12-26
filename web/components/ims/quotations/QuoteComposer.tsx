@@ -20,6 +20,7 @@ import { CustomerNameSuggest } from "@/components/quotation-v1/CustomerNameSugge
 import { LineAmountReverseModal } from "@/components/quotation-v1/LineAmountReverseModal";
 import { QuoteSheet } from "@/components/quotation-v1/QuoteSheet";
 import { PaperFit } from "@/components/common/PaperFit";
+import { ComposePreviewSplit } from "@/components/layout/ComposePreviewSplit";
 import { SendViaEmailComposeModal } from "@/components/send-via/SendViaEmailComposeModal";
 import { deliverToolArtifact, pdfBase64ToBytes } from "@/lib/artifact-delivery";
 import { withBasePath } from "@/lib/base-path";
@@ -779,7 +780,12 @@ export function QuoteComposer({
       </Card>
 
       {/* Main Split: Composer (Left) + Exact V1 Live Preview Sheet (Right) */}
-      <div className="ims-q-split">
+      <ComposePreviewSplit
+        className="ims-q-split"
+        storageKey="ims.quote.split"
+        composeLabel="Composer"
+        previewLabel="PDF preview"
+        compose={
         <div style={{ display: "grid", gap: 14 }} className="ims-q-no-print">
           {/* 1. Category, Engagement & Dates */}
           <Card interactive={false}>
@@ -1523,8 +1529,8 @@ export function QuoteComposer({
             </div>
           </Card>
         </div>
-
-        {/* Right: Exact V1 Live Preview Sheet */}
+        }
+        preview={
         <div className="ims-q-preview-sticky">
           <div ref={sheetRef}>
             <PaperFit>
@@ -1532,7 +1538,8 @@ export function QuoteComposer({
             </PaperFit>
           </div>
         </div>
-      </div>
+        }
+      />
 
       {/* IMS Item Picker Dialog */}
       <ItemPickerDialog
