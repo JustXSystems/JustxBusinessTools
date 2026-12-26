@@ -181,12 +181,6 @@ export function QuoteSheet({ quote: raw, company: c, showBreakMarkers, customFie
                 <br />
               </>
             ) : null}
-            {q.customer.code ? (
-              <>
-                Code: {q.customer.code}
-                <br />
-              </>
-            ) : null}
             {q.customer.address}
             <br />
             {[q.customer.city, q.customer.state, q.customer.country]

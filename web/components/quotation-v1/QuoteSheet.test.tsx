@@ -100,6 +100,20 @@ function commonDiscountQuote() {
   return q;
 }
 
+describe("QuoteSheet client code visibility", () => {
+  it("keeps client / party code off the preview and PDF customer block", () => {
+    const q = sampleQuote(true);
+    q.customer.code = "CLI";
+    q.customer.company = "Acme Power";
+    const { container } = render(<QuoteSheet quote={q} company={company} />);
+    const text = container.textContent ?? "";
+    expect(text).toContain("Acme Power");
+    expect(text).toContain("Site Owner");
+    expect(text).not.toMatch(/Code:\s*CLI/);
+    expect(text).not.toContain("CLI");
+  });
+});
+
 describe("QuoteSheet GSTIN visibility", () => {
   it("prints seller and customer GSTIN by default", () => {
     const { container } = render(<QuoteSheet quote={sampleQuote(true)} company={company} />);
