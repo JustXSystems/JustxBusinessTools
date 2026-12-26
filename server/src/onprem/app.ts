@@ -4,6 +4,7 @@ import crypto from "node:crypto";
 import express, { Router } from "express";
 import type { Pool, RowDataPacket } from "mysql2/promise";
 import { z } from "zod";
+import { loginLookupParams, requireEmployeeId } from "@jbt/shared";
 import { pool } from "../db.js";
 import {
   enabledProductsFor,
@@ -193,11 +194,12 @@ const SetupBodySchema = z.object({
   businessEmail: z.string().trim().email().optional().nullable().or(z.literal("")),
   adminName: z.string().trim().min(2).max(160),
   adminEmail: z.string().trim().email().max(190),
+  adminEmployeeId: z.string().trim().max(64).optional().nullable(),
   adminPassword: z.string().min(8).max(128),
 });
 
 const LoginBodySchema = z.object({
-  email: z.string().trim().email().max(190),
+  email: z.string().trim().min(1).max(190),
   password: z.string().min(1).max(128),
   mfaCode: z.string().trim().max(16).optional(),
   localBreakGlass: z.boolean().optional(),
@@ -219,6 +221,7 @@ const BranchCreateSchema = z.object({
 
 const UserCreateSchema = z.object({
   email: z.string().trim().email().max(190),
+  employeeId: z.string().trim().min(2).max(64),
   name: z.string().trim().min(1).max(160),
   phone: z.string().trim().max(40).optional().nullable(),
   role: z.enum(["owner", "admin", "staff", "viewer"]).default("staff"),
@@ -536,6 +539,12 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
 
     const passwordHash = await hashLocalPassword(data.adminPassword);
     const adminEmail = data.adminEmail.trim().toLowerCase();
+    const adminEmployee = data.adminEmployeeId ? requireEmployeeId(data.adminEmployeeId) : null;
+    if (adminEmployee && !adminEmployee.ok) {
+      res.status(400).json({ error: adminEmployee.error });
+      return;
+    }
+    const adminEmployeeId = adminEmployee?.ok ? adminEmployee.employeeId : null;
     const [existingUsers] = await db.query<RowDataPacket[]>(
       `SELECT id FROM onprem_users WHERE email = :email LIMIT 1`,
       { email: adminEmail },
@@ -546,11 +555,12 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
     } else {
       const [uRes] = await db.query(
         `INSERT INTO onprem_users
-           (email, name, role, password_hash, is_local_admin, auth_source, active)
+           (email, employee_id, name, role, password_hash, is_local_admin, auth_source, active)
          VALUES
-           (:email, :name, 'owner', :passwordHash, 1, 'local', 1)`,
+           (:email, :employeeId, :name, 'owner', :passwordHash, 1, 'local', 1)`,
         {
           email: adminEmail,
+          employeeId: adminEmployeeId,
           name: data.adminName.trim(),
           passwordHash,
         },
@@ -760,19 +770,22 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
   authRouter.post("/login", authRateLimit, async (req, res) => {
     const parsed = LoginBodySchema.safeParse(req.body ?? {});
     if (!parsed.success) {
-      res.status(400).json({ error: "Valid email and password are required" });
+      res.status(400).json({ error: "Employee ID or work email and password are required" });
       return;
     }
 
-    const email = parsed.data.email.toLowerCase();
+    const identifier = loginLookupParams(parsed.data.email);
     const [rows] = await db.query<RowDataPacket[]>(
       `SELECT id, password_hash, active, auth_source, is_local_admin, mfa_enabled, mfa_secret_enc
-       FROM onprem_users WHERE email = :email LIMIT 1`,
-      { email },
+       FROM onprem_users
+       WHERE (:email <> '' AND email = :email)
+          OR (:employeeId <> '' AND employee_id = :employeeId)
+       LIMIT 1`,
+      identifier,
     );
     const userRow = Array.isArray(rows) ? rows[0] : null;
     if (!userRow || Number(userRow.active) !== 1) {
-      res.status(401).json({ error: "Invalid email or password" });
+      res.status(401).json({ error: "Invalid Employee ID, work email, or password" });
       return;
     }
 
@@ -796,7 +809,7 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
 
     const ok = await verifyLocalPassword(parsed.data.password, String(userRow.password_hash));
     if (!ok) {
-      res.status(401).json({ error: "Invalid email or password" });
+      res.status(401).json({ error: "Invalid Employee ID, work email, or password" });
       return;
     }
 
@@ -1274,7 +1287,7 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
 
   onPremAdminRouter.get("/users", async (_req, res) => {
     const [rows] = await db.query<RowDataPacket[]>(
-      `SELECT id, email, name, phone, role, allowed_products, is_local_admin, auth_source, active, last_login_at, created_at
+      `SELECT id, email, employee_id, name, phone, role, allowed_products, is_local_admin, auth_source, active, last_login_at, created_at
        FROM onprem_users ORDER BY id ASC`,
     );
     const [utRows] = await db.query<RowDataPacket[]>(`SELECT user_id, tenant_id FROM onprem_user_tenants`);
@@ -1289,6 +1302,7 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
       users: (Array.isArray(rows) ? rows : []).map((r) => ({
         id: Number(r.id),
         email: String(r.email),
+        employeeId: r.employee_id == null ? null : String(r.employee_id),
         name: r.name == null ? null : String(r.name),
         phone: r.phone == null ? null : String(r.phone),
         role: normalizeOnPremRole(r.role),
@@ -1332,14 +1346,20 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
         return;
       }
     }
+    const employee = requireEmployeeId(d.employeeId);
+    if (!employee.ok) {
+      res.status(400).json({ error: employee.error });
+      return;
+    }
     const passwordHash = d.password ? await hashLocalPassword(d.password) : null;
     const normAllowed = normalizeAllowedProducts(d.allowedProducts);
     try {
       const [ins] = await db.query(
-        `INSERT INTO onprem_users (email, name, phone, role, allowed_products, password_hash, auth_source, active)
-         VALUES (:email, :name, :phone, :role, :allowedProducts, :passwordHash, 'local', 1)`,
+        `INSERT INTO onprem_users (email, employee_id, name, phone, role, allowed_products, password_hash, auth_source, active)
+         VALUES (:email, :employeeId, :name, :phone, :role, :allowedProducts, :passwordHash, 'local', 1)`,
         {
           email: d.email.toLowerCase(),
+          employeeId: employee.employeeId,
           name: d.name,
           phone: d.phone ?? null,
           role: d.role,
@@ -1358,7 +1378,7 @@ export function createOnPremApp(opts: OnPremAppOptions = {}): {
       res.status(201).json({ id: userId });
     } catch (err) {
       if ((err as { code?: string }).code === "ER_DUP_ENTRY") {
-        res.status(409).json({ error: "A user with this email already exists" });
+        res.status(409).json({ error: "A user with this work email or Employee ID already exists" });
         return;
       }
       throw err;

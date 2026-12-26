@@ -1,3 +1,4 @@
+import { requireEmployeeId, requireWorkEmail } from "@jbt/shared";
 import { GSTIN_RE as SERVER_STYLE_GSTIN } from "./register-gstin";
 
 export type AccountType = "individual" | "business";
@@ -8,6 +9,7 @@ export type RegisterFormState = {
   phone: string;
   email: string;
   password: string;
+  employeeId: string;
   gstin: string;
   businessName: string;
   joiningExisting: boolean;
@@ -33,7 +35,13 @@ export function validateRegisterForm(state: RegisterFormState): RegisterFormResu
   const name = state.name.trim();
 
   if (!email || password.length < 8) {
-    return { ok: false, error: "Email and password (min 8 chars) required" };
+    return {
+      ok: false,
+      error:
+        state.accountType === "business"
+          ? "Work email and password (min 8 chars) required"
+          : "Email and password (min 8 chars) required",
+    };
   }
 
   if (!name) {
@@ -43,6 +51,11 @@ export function validateRegisterForm(state: RegisterFormState): RegisterFormResu
   if (state.accountType === "individual") {
     return { ok: true };
   }
+
+  const workEmail = requireWorkEmail(email);
+  if (!workEmail.ok) return workEmail;
+  const employee = requireEmployeeId(state.employeeId);
+  if (!employee.ok) return employee;
 
   const gstin = state.gstin.trim().toUpperCase();
   if (!isValidRegisterGstin(gstin)) {

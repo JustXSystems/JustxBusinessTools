@@ -71,6 +71,7 @@ CREATE TABLE IF NOT EXISTS onprem_tenants (
 CREATE TABLE IF NOT EXISTS onprem_users (
   id INT UNSIGNED NOT NULL AUTO_INCREMENT,
   email VARCHAR(190) NOT NULL,
+  employee_id VARCHAR(64) NULL,
   name VARCHAR(160) NULL,
   phone VARCHAR(40) NULL,
   role VARCHAR(20) NOT NULL DEFAULT 'staff',
@@ -87,6 +88,7 @@ CREATE TABLE IF NOT EXISTS onprem_users (
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   UNIQUE KEY uq_onprem_users_email (email),
+  UNIQUE KEY uq_onprem_users_employee_id (employee_id),
   KEY idx_onprem_users_sso (sso_provider_id, external_subject),
   KEY idx_onprem_users_active (active)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

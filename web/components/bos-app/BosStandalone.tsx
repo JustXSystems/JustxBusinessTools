@@ -74,10 +74,10 @@ function LoginCard({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
         return;
       }
       if (!res.ok) {
-        throw new Error(data?.error || "Invalid email or password");
+        throw new Error(data?.error || "Invalid Employee ID, work email, or password");
       }
       await onSignedIn();
-    }, "Invalid email or password");
+    }, "Invalid Employee ID, work email, or password");
   };
 
   const submitMfa = (e: FormEvent) => {

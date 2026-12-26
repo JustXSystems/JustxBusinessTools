@@ -175,7 +175,7 @@ export default function LoginPage() {
             ? formatLicenseErrorMessage(data.code, data.error)
             : typeof data.error === "string"
               ? data.error
-              : "Invalid username or password",
+              : "Invalid Employee ID, work email, or password",
         );
         return;
       }
@@ -374,7 +374,7 @@ export default function LoginPage() {
 
             {(!onPrem || !ssoOnly || showBreakGlass) && mode === "password" ? (
               <form onSubmit={handlePasswordSubmit} autoComplete="off" method="post">
-                <Field label={onPrem ? "Work email" : "Employee ID or work email"}>
+                <Field label="Employee ID or work email">
                   {({ id, describedBy, invalid }) => (
                     <Input
                       id={id}
@@ -390,7 +390,7 @@ export default function LoginPage() {
                       autoComplete="off"
                       autoCapitalize="none"
                       spellCheck={false}
-                      inputMode="email"
+                      inputMode="text"
                       autoFocus
                     />
                   )}

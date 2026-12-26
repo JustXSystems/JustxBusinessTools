@@ -88,6 +88,7 @@ type BranchItem = { id: number; businessName: string; gstin: string | null; logo
 type UserItem = {
   id: number;
   email: string;
+  employeeId?: string | null;
   name: string | null;
   role: string;
   allowedProducts?: Array<"ims" | "bos"> | null;
@@ -207,6 +208,7 @@ export default function OnPremAdminPage() {
   const [userDialogOpen, setUserDialogOpen] = useState(false);
   const [uName, setUName] = useState("");
   const [uEmail, setUEmail] = useState("");
+  const [uEmployeeId, setUEmployeeId] = useState("");
   const [uRole, setURole] = useState<"viewer" | "staff" | "admin" | "owner">("staff");
   const [uProductScope, setUProductScope] = useState<"all" | "ims" | "bos">("all");
   const [uPassword, setUPassword] = useState("");
@@ -432,6 +434,7 @@ export default function OnPremAdminPage() {
         body: JSON.stringify({
           name: uName.trim(),
           email: uEmail.trim(),
+          employeeId: uEmployeeId.trim(),
           role: uRole,
           allowedProducts,
           ...(uPassword ? { password: uPassword } : {}),
@@ -440,6 +443,7 @@ export default function OnPremAdminPage() {
       setUserDialogOpen(false);
       setUName("");
       setUEmail("");
+      setUEmployeeId("");
       setUProductScope("all");
       setUPassword("");
       setNotice({ tone: "emerald", title: "User created." });
@@ -1177,7 +1181,8 @@ export default function OnPremAdminPage() {
                 <thead>
                   <tr style={{ textAlign: "left", borderBottom: "1px solid var(--bos-border, #e5e7eb)" }}>
                     <th style={{ padding: 8 }}>Name</th>
-                    <th style={{ padding: 8 }}>Email</th>
+                    <th style={{ padding: 8 }}>Employee ID</th>
+                    <th style={{ padding: 8 }}>Work email</th>
                     <th style={{ padding: 8 }}>Role</th>
                     <th style={{ padding: 8 }}>Apps</th>
                     <th style={{ padding: 8 }}>Auth Source</th>
@@ -1194,6 +1199,7 @@ export default function OnPremAdminPage() {
                       <td style={{ padding: 8 }}>
                         {u.name || "—"} {u.isLocalAdmin ? <Badge tone="amber" auto>Break-Glass</Badge> : null}
                       </td>
+                      <td style={{ padding: 8 }}>{u.employeeId || "—"}</td>
                       <td style={{ padding: 8 }}>{u.email}</td>
                       <td style={{ padding: 8 }}>{u.role}</td>
                       <td style={{ padding: 8 }}>
@@ -1518,7 +1524,10 @@ export default function OnPremAdminPage() {
               <Field label="Full Name">
                 {({ id }) => <Input id={id} value={uName} onChange={(e) => setUName(e.target.value)} required />}
               </Field>
-              <Field label="Email">
+              <Field label="Employee ID">
+                {({ id }) => <Input id={id} value={uEmployeeId} onChange={(e) => setUEmployeeId(e.target.value)} required />}
+              </Field>
+              <Field label="Work email">
                 {({ id }) => <Input id={id} type="email" value={uEmail} onChange={(e) => setUEmail(e.target.value)} required />}
               </Field>
               <Field label="Role">

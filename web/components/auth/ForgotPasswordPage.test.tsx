@@ -63,7 +63,7 @@ describe("/login/forgot", () => {
   it("emails a link and shows the inbox state with a resend cooldown", async () => {
     const calls = mockApi({ emailEnabled: true });
     render(<ForgotPasswordPage />);
-    const input = (await screen.findByPlaceholderText("you@company.com")) as HTMLInputElement;
+    const input = (await screen.findByPlaceholderText("EMP001 or you@company.com")) as HTMLInputElement;
     fireEvent.change(input, { target: { value: "jo@acme.test" } });
     fireEvent.click(screen.getByRole("button", { name: "Email me a reset link" }));
 
@@ -81,7 +81,7 @@ describe("/login/forgot", () => {
     );
     render(<ForgotPasswordPage />);
     expect(await screen.findByRole("button", { name: "Continue to reset" })).toBeTruthy();
-    fireEvent.change(screen.getByPlaceholderText("you@company.com"), { target: { value: "jo@acme.test" } });
+    fireEvent.change(screen.getByPlaceholderText("EMP001 or you@company.com"), { target: { value: "jo@acme.test" } });
     fireEvent.click(screen.getByRole("button", { name: "Continue to reset" }));
     await waitFor(() => expect(assign).toHaveBeenCalledWith("/login/reset#token=jbtpr_testtoken"));
   });
@@ -92,7 +92,7 @@ describe("/login/forgot", () => {
       { status: 202, body: { ok: true, delivery: "none" } },
     );
     render(<ForgotPasswordPage />);
-    fireEvent.change(await screen.findByPlaceholderText("you@company.com"), { target: { value: "missing@acme.test" } });
+    fireEvent.change(await screen.findByPlaceholderText("EMP001 or you@company.com"), { target: { value: "missing@acme.test" } });
     fireEvent.click(screen.getByRole("button", { name: "Continue to reset" }));
     expect(await screen.findByText("We could not start a reset")).toBeTruthy();
   });
@@ -100,7 +100,7 @@ describe("/login/forgot", () => {
   it("surfaces throttling instead of pretending success", async () => {
     mockApi({ emailEnabled: true }, { status: 429, body: { error: "Too many" } });
     render(<ForgotPasswordPage />);
-    const input = await screen.findByPlaceholderText("you@company.com");
+    const input = await screen.findByPlaceholderText("EMP001 or you@company.com");
     fireEvent.change(input, { target: { value: "jo@acme.test" } });
     fireEvent.click(screen.getByRole("button", { name: "Email me a reset link" }));
     await waitFor(() => expect(screen.getByText(/Too many attempts/)).toBeTruthy());

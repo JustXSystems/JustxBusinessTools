@@ -151,24 +151,24 @@ export default function ForgotPasswordPage() {
             <h2>Forgot your password?</h2>
             <p>
               {direct
-                ? "Enter your work email. We will open a secure page so you can choose a new password."
-                : "Enter your work email. If it matches an account, we will send a secure link to choose a new password."}
+                ? "Enter your Employee ID or work email. We will open a secure page so you can choose a new password."
+                : "Enter your Employee ID or work email. If it matches an account, we will send a secure link to the work email."}
             </p>
           </div>
-          <Field label="Work email">
+          <Field label="Employee ID or work email">
             {({ id, describedBy, invalid }) => (
               <Input
                 id={id}
                 aria-describedby={describedBy}
                 aria-invalid={invalid || undefined}
-                type="email"
-                inputMode="email"
-                autoComplete="email"
+                type="text"
+                inputMode="text"
+                autoComplete="username"
                 autoCapitalize="none"
                 spellCheck={false}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@company.com"
+                placeholder="EMP001 or you@company.com"
                 required
                 autoFocus
               />

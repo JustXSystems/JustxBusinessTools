@@ -2,6 +2,12 @@ import { Router } from "express";
 import { pool } from "../db.js";
 import { logAudit } from "../lib/audit.js";
 import { grantBranchAccess, revokeBranchAccess } from "../lib/auth/branch-access.js";
+import {
+  assignEmployeeIdIfMissing,
+  employeeIdTaken,
+  parseRequiredEmployeeId,
+  parseRequiredWorkEmail,
+} from "../lib/auth/employee-id.js";
 import { hashPassword } from "../lib/auth/session.js";
 import { publishNotification } from "../lib/notification-publish.js";
 import {
@@ -48,6 +54,7 @@ function mapMember(row: Record<string, unknown>, profileId: number) {
   return {
     id: Number(row.id),
     email: String(row.email),
+    employeeId: (row.employee_id as string | null) ?? null,
     name: (row.name as string | null) ?? null,
     phone: (row.phone as string | null) ?? null,
     status: String(row.status),
@@ -64,7 +71,7 @@ router.get("/pending", async (_req, res) => {
   if (!requireTeamManager(res)) return;
   const orgId = getActiveOrgId();
   const [rows] = await pool.query(
-    `SELECT u.id, u.email, u.name, u.phone, u.status, u.created_at, m.role
+    `SELECT u.id, u.email, u.employee_id, u.name, u.phone, u.status, u.created_at, m.role
      FROM org_members m
      INNER JOIN users u ON u.id = m.user_id
      WHERE m.organization_id = :orgId
@@ -78,6 +85,7 @@ router.get("/pending", async (_req, res) => {
     return {
       id: Number(row.id),
       email: String(row.email),
+      employeeId: (row.employee_id as string | null) ?? null,
       name: (row.name as string | null) ?? null,
       phone: (row.phone as string | null) ?? null,
       status: String(row.status),
@@ -94,7 +102,7 @@ router.get("/members", async (_req, res) => {
   const orgId = getActiveOrgId();
   const profileId = getActiveProfileId();
   const [rows] = await pool.query(
-    `SELECT u.id, u.email, u.name, u.phone, u.status, u.created_at, m.role,
+    `SELECT u.id, u.email, u.employee_id, u.name, u.phone, u.status, u.created_at, m.role,
             ba.user_id AS access_granted
      FROM org_members m
      INNER JOIN users u ON u.id = m.user_id
@@ -117,22 +125,29 @@ router.post("/invite", async (req, res) => {
   if (!requireTeamManager(res)) return;
   const orgId = getActiveOrgId();
   const profileId = getActiveProfileId();
-  const email = String(req.body?.email ?? "").trim().toLowerCase();
+  const workEmail = parseRequiredWorkEmail(req.body?.email);
+  if (!workEmail.ok) {
+    res.status(400).json({ error: workEmail.error });
+    return;
+  }
+  const email = workEmail.email;
+  const employee = parseRequiredEmployeeId(req.body?.employeeId);
+  if (!employee.ok) {
+    res.status(400).json({ error: employee.error });
+    return;
+  }
+  const employeeId = employee.employeeId;
   const role = String(req.body?.role ?? "staff").trim().toLowerCase();
   const password = String(req.body?.password ?? "");
   const name = String(req.body?.name ?? "").trim() || null;
   const phone = String(req.body?.phone ?? "").trim() || null;
 
-  if (!email) {
-    res.status(400).json({ error: "email required" });
-    return;
-  }
   if (role !== "staff" && role !== "viewer") {
     res.status(400).json({ error: "Invite as Staff or Viewer only" });
     return;
   }
 
-  const [existing] = await pool.query(`SELECT id, status FROM users WHERE email = :email`, { email });
+  const [existing] = await pool.query(`SELECT id, status, employee_id FROM users WHERE email = :email`, { email });
   let userId: number;
   let created = false;
 
@@ -144,12 +159,21 @@ router.post("/invite", async (req, res) => {
         { name, phone, id: userId },
       );
     }
+    const assigned = await assignEmployeeIdIfMissing(userId, employeeId);
+    if (!assigned.ok) {
+      res.status(409).json({ error: assigned.error });
+      return;
+    }
   } else if (password.length >= 8) {
+    if (await employeeIdTaken(employeeId)) {
+      res.status(409).json({ error: "Employee ID already registered" });
+      return;
+    }
     const hash = await hashPassword(password);
     const [result] = await pool.query(
-      `INSERT INTO users (email, password_hash, name, phone, status)
-       VALUES (:email, :hash, :name, :phone, 'active')`,
-      { email, hash, name, phone },
+      `INSERT INTO users (email, employee_id, password_hash, name, phone, status)
+       VALUES (:email, :employeeId, :hash, :name, :phone, 'active')`,
+      { email, employeeId, hash, name, phone },
     );
     userId = Number((result as { insertId: number }).insertId);
     created = true;

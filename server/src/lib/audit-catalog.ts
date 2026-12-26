@@ -109,7 +109,7 @@ const SEVERITY_BY_ACTION: Record<string, AuditSeverity> = {
 };
 
 const LABEL_BY_ACTION: Record<string, string> = {
-  "auth.login": "Signed in with email",
+  "auth.login": "Signed in with Employee ID or work email",
   "auth.google": "Signed in with Google",
   "auth.otp": "Signed in with phone OTP",
   "auth.mfa": "Completed MFA challenge",

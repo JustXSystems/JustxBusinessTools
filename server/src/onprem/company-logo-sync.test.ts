@@ -152,6 +152,7 @@ function createInMemoryOnPremDb() {
       users.push({
         id,
         email: params?.email,
+        employee_id: params?.employeeId ?? null,
         name: params?.name,
         role: params?.role ?? "owner",
         password_hash: params?.passwordHash,
@@ -165,8 +166,12 @@ function createInMemoryOnPremDb() {
       return [[{ cnt: users.filter((u) => u.active === 1).length }], []];
     }
     if (sql.includes("FROM onprem_users")) {
-      if (params?.email) {
-        const u = users.find((x) => x.email === params.email);
+      if (params?.email || params?.employeeId) {
+        const u = users.find(
+          (x) =>
+            (params?.email && x.email === params.email) ||
+            (params?.employeeId && x.employee_id === params.employeeId),
+        );
         return [u ? [{ ...u }] : [], []];
       }
       return [users.map((u) => ({ ...u })), []];

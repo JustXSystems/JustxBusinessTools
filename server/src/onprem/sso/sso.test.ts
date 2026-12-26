@@ -210,6 +210,7 @@ function createFullInMemoryOnPremDb() {
       users.push({
         id,
         email: params?.email,
+        employee_id: params?.employeeId ?? null,
         name: params?.name,
         phone: params?.phone ?? null,
         role: params?.role ?? "owner",
@@ -259,8 +260,12 @@ function createFullInMemoryOnPremDb() {
       const u = users.find((x) => x.id === (params?.userId ?? params?.id));
       return [u ? [u] : [], []];
     }
-    if (sql.includes("FROM onprem_users WHERE email = :email")) {
-      const u = users.find((x) => x.email === params?.email);
+    if (sql.includes("FROM onprem_users") && (sql.includes("email = :email") || sql.includes("employee_id = :employeeId"))) {
+      const u = users.find(
+        (x) =>
+          (params?.email && x.email === params.email) ||
+          (params?.employeeId && x.employee_id === params.employeeId),
+      );
       return [u ? [u] : [], []];
     }
     if (sql.includes("DELETE FROM onprem_user_tenants")) {

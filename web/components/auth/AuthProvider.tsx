@@ -36,6 +36,7 @@ type AuthContextValue = {
   register: (input: {
     accountType?: "individual" | "business";
     email: string;
+    employeeId?: string;
     password: string;
     name?: string;
     phone?: string;
@@ -174,6 +175,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (input: {
       accountType?: "individual" | "business";
       email: string;
+      employeeId?: string;
       password: string;
       name?: string;
       phone?: string;

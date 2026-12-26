@@ -1,3 +1,4 @@
+import { requireEmployeeId, requireWorkEmail } from "@jbt/shared";
 import { isValidGstin, normalizeGstin } from "../gstin.js";
 
 export type AccountType = "individual" | "business";
@@ -9,6 +10,7 @@ export type RegisterPayload = {
   name: string;
   phone: string | null;
   gstin: string;
+  employeeId: string | null;
 };
 
 export type RegisterValidationOk = { ok: true; data: RegisterPayload };
@@ -31,7 +33,7 @@ export function normalizeAccountType(raw: unknown): AccountType {
 /**
  * Validate the public registration body.
  * Individual: email + password + name (no GSTIN).
- * Business: email + password + name + valid GSTIN (business name checked on create).
+ * Business: Employee ID + work email + password + name + valid GSTIN (business name checked on create).
  */
 export function validateRegisterPayload(body: unknown): RegisterValidation {
   const src = body && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
@@ -45,7 +47,13 @@ export function validateRegisterPayload(body: unknown): RegisterValidation {
   const gstin = normalizeGstin(src.gstin);
 
   if (!email || password.length < 8) {
-    return { ok: false, error: "Email and password (min 8 chars) required" };
+    return {
+      ok: false,
+      error:
+        accountType === "business"
+          ? "Work email and password (min 8 chars) required"
+          : "Email and password (min 8 chars) required",
+    };
   }
 
   if (!name) {
@@ -55,9 +63,14 @@ export function validateRegisterPayload(body: unknown): RegisterValidation {
   if (accountType === "individual") {
     return {
       ok: true,
-      data: { accountType, email, password, name, phone, gstin: "" },
+      data: { accountType, email, password, name, phone, gstin: "", employeeId: null },
     };
   }
+
+  const workEmail = requireWorkEmail(email);
+  if (!workEmail.ok) return workEmail;
+  const employee = requireEmployeeId(src.employeeId);
+  if (!employee.ok) return employee;
 
   if (!isValidGstin(gstin)) {
     return { ok: false, error: "A valid 15-character GSTIN is required" };
@@ -65,7 +78,15 @@ export function validateRegisterPayload(body: unknown): RegisterValidation {
 
   return {
     ok: true,
-    data: { accountType, email, password, name, phone, gstin },
+    data: {
+      accountType,
+      email: workEmail.email,
+      password,
+      name,
+      phone,
+      gstin,
+      employeeId: employee.employeeId,
+    },
   };
 }
 

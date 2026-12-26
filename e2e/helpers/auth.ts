@@ -57,7 +57,7 @@ async function fillPasswordLogin(page: Page, email: string, password: string) {
   await page.getByRole("button", { name: /^Sign in$/i }).click();
 
   const rateLimited = page.getByText(/Too many requests/i).first();
-  const badCreds = page.getByText(/Invalid email or password/i).first();
+  const badCreds = page.getByText(/Invalid (email or password|Employee ID, work email, or password)/i).first();
   const mfa = page.getByLabel("Authenticator code");
   const leftLogin = page.waitForURL((url) => !url.pathname.includes("/login"), { timeout: 90_000 });
 

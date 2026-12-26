@@ -77,6 +77,7 @@ export default function RegisterPage() {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
+  const [employeeId, setEmployeeId] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -205,6 +206,7 @@ export default function RegisterPage() {
         phone,
         email,
         password,
+        employeeId: "",
         gstin: "",
         businessName: "",
         joiningExisting: false,
@@ -255,6 +257,7 @@ export default function RegisterPage() {
       phone,
       email,
       password,
+      employeeId,
       gstin: gstinNorm,
       businessName,
       joiningExisting: joining,
@@ -270,6 +273,7 @@ export default function RegisterPage() {
       const result = await register({
         accountType: "business",
         email: email.trim(),
+        employeeId: employeeId.trim(),
         password: password.trim(),
         name: name.trim(),
         phone: phone.trim() || undefined,
@@ -409,7 +413,7 @@ export default function RegisterPage() {
           <p className="admin-cc-note-text admin-cc-register-lead" key={accountType}>
             {isIndividual
               ? "Register with your name, email and password. Start using tools right away — add a business profile later if you need GSTIN billing."
-              : "Enter GSTIN and tab out to load an existing business. New GSTIN creates an Owner account you can use immediately. Joining an existing GSTIN sends a request for the Business Owner to approve."}
+              : "Enter GSTIN and tab out to load an existing business. Capture Employee ID and work email — you can sign in with either. New GSTIN creates an Owner account you can use immediately. Joining an existing GSTIN sends a request for the Business Owner to approve."}
           </p>
 
           <form onSubmit={handleSubmit} className="admin-cc-login-form">
@@ -615,7 +619,15 @@ export default function RegisterPage() {
                       autoComplete="tel"
                     />
                     <TextField
-                      label="Email"
+                      label="Employee ID"
+                      value={employeeId}
+                      onChange={(e) => setEmployeeId(e.target.value)}
+                      required
+                      autoComplete="username"
+                      spellCheck={false}
+                    />
+                    <TextField
+                      label="Work email"
                       type="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}

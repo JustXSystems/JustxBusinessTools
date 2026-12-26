@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { Router, type Request, type RequestHandler } from "express";
 import type { Pool, ResultSetHeader, RowDataPacket } from "mysql2/promise";
 import { z } from "zod";
+import { loginLookupParams } from "@jbt/shared";
 import { verifyTotp } from "../lib/auth/totp.js";
 import { rateLimit } from "../middleware/rate-limit.js";
 import { hashLocalPassword } from "./auth.js";
@@ -262,13 +263,17 @@ export function createPasswordResetRouter(deps: PasswordResetDeps): { router: Ro
     });
   });
 
-  const RequestSchema = z.object({ email: z.string().trim().email().max(190) });
+  const RequestSchema = z.object({ email: z.string().trim().min(1).max(190) });
 
-  async function loadEligibleLocalUser(email: string): Promise<RowDataPacket | null> {
+  async function loadEligibleLocalUser(identifierRaw: string): Promise<RowDataPacket | null> {
+    const identifier = loginLookupParams(identifierRaw);
     const [rows] = await db.query<RowDataPacket[]>(
       `SELECT id, email, name, active, auth_source, is_local_admin, password_hash
-       FROM onprem_users WHERE email = :email LIMIT 1`,
-      { email },
+       FROM onprem_users
+       WHERE (:email <> '' AND email = :email)
+          OR (:employeeId <> '' AND employee_id = :employeeId)
+       LIMIT 1`,
+      identifier,
     );
     const user = Array.isArray(rows) ? rows[0] : null;
     if (!user || Number(user.active) !== 1 || String(user.auth_source || "local") !== "local") return null;
@@ -291,10 +296,10 @@ export function createPasswordResetRouter(deps: PasswordResetDeps): { router: Ro
   router.post("/request", requestLimiter, requestEmailLimiter, async (req, res) => {
     const parsed = RequestSchema.safeParse(req.body ?? {});
     if (!parsed.success) {
-      res.status(400).json({ error: "Enter a valid email address." });
+      res.status(400).json({ error: "Enter your Employee ID or work email." });
       return;
     }
-    const email = parsed.data.email.toLowerCase();
+    const email = parsed.data.email.trim();
     const ip = clientIp(req);
     const emailConfigured = await deps.isEmailConfigured().catch(() => false);
 

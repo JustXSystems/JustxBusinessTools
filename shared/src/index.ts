@@ -7,3 +7,4 @@ export * from "./gmap2mappls/index";
 export * from "./quote-taxonomy-presets";
 export * from "./quote-numbering";
 export * from "./party-code";
+export * from "./login-identifier";

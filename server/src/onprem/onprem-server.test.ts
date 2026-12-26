@@ -102,6 +102,7 @@ function createInMemoryOnPremDb() {
       users.push({
         id,
         email: params?.email,
+        employee_id: params?.employeeId ?? null,
         name: params?.name,
         phone: params?.phone ?? null,
         role: params?.role ?? "owner",
@@ -123,8 +124,12 @@ function createInMemoryOnPremDb() {
       const u = users.find((x) => x.id === params?.id);
       return [u ? [u] : [], []];
     }
-    if (sql.includes("FROM onprem_users WHERE email = :email")) {
-      const u = users.find((x) => x.email === params?.email);
+    if (sql.includes("FROM onprem_users") && (sql.includes("email = :email") || sql.includes("employee_id = :employeeId"))) {
+      const u = users.find(
+        (x) =>
+          (params?.email && x.email === params.email) ||
+          (params?.employeeId && x.employee_id === params.employeeId),
+      );
       return [u ? [u] : [], []];
     }
     if (sql.includes("INSERT IGNORE INTO onprem_user_tenants")) {
@@ -518,14 +523,14 @@ describe("Standalone On-Premise Server (createOnPremApp)", () => {
         baseUrl,
         "POST",
         "/api/onprem/admin/users",
-        { name: "Ravi Staff", email: "ravi@universal.local", role: "staff", password: "StaffPassword!123" },
+        { name: "Ravi Staff", email: "ravi@universal.local", employeeId: "EMP-RAVI", role: "staff", password: "StaffPassword!123" },
         cookie,
       );
       expect(u2.status).toBe(201);
       const staffId = Number(u2.json.id);
 
       const staffLogin = await reqJson(baseUrl, "POST", "/api/auth/login", {
-        email: "ravi@universal.local",
+        email: "EMP-RAVI",
         password: "StaffPassword!123",
       });
       expect(staffLogin.status).toBe(200);

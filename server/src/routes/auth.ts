@@ -34,6 +34,11 @@ import {
   requireHomeToolsForNewBusiness,
   validateRegisterPayload,
 } from "../lib/auth/register-input.js";
+import {
+  employeeIdTaken,
+  loginIdentifierParams,
+  SAAS_LOGIN_LOOKUP_SQL,
+} from "../lib/auth/employee-id.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import {
   applyRegistrationPlaceholders,
@@ -94,11 +99,15 @@ router.post("/register", async (req, res) => {
     res.status(400).json({ error: parsed.error });
     return;
   }
-  const { accountType, email, password, name, phone, gstin } = parsed.data;
+  const { accountType, email, password, name, phone, gstin, employeeId } = parsed.data;
 
   const [existingUsers] = await pool.query(`SELECT id FROM users WHERE email = :email`, { email });
   if (Array.isArray(existingUsers) && existingUsers[0]) {
-    res.status(409).json({ error: "Email already registered" });
+    res.status(409).json({ error: accountType === "business" ? "Work email already registered" : "Email already registered" });
+    return;
+  }
+  if (employeeId && (await employeeIdTaken(employeeId))) {
+    res.status(409).json({ error: "Employee ID already registered" });
     return;
   }
 
@@ -127,9 +136,9 @@ router.post("/register", async (req, res) => {
       const profileId = Number((profileResult as { insertId: number }).insertId);
 
       const [userResult] = await conn.query(
-        `INSERT INTO users (email, password_hash, name, phone, status)
-         VALUES (:email, :hash, :name, :phone, 'active')`,
-        { email, hash: passwordHash, name: displayName, phone },
+        `INSERT INTO users (email, employee_id, password_hash, name, phone, status)
+         VALUES (:email, :employeeId, :hash, :name, :phone, 'active')`,
+        { email, employeeId: null, hash: passwordHash, name: displayName, phone },
       );
       const userId = Number((userResult as { insertId: number }).insertId);
 
@@ -200,9 +209,9 @@ router.post("/register", async (req, res) => {
 
     if (existing) {
       const [userResult] = await conn.query(
-        `INSERT INTO users (email, password_hash, name, phone, status)
-         VALUES (:email, :hash, :name, :phone, 'pending')`,
-        { email, hash: passwordHash, name: name || null, phone },
+        `INSERT INTO users (email, employee_id, password_hash, name, phone, status)
+         VALUES (:email, :employeeId, :hash, :name, :phone, 'pending')`,
+        { email, employeeId, hash: passwordHash, name: name || null, phone },
       );
       userId = Number((userResult as { insertId: number }).insertId);
       await conn.query(
@@ -270,9 +279,9 @@ router.post("/register", async (req, res) => {
         existing = await findProfileByGstin(gstin, conn);
         if (!existing) throw err;
         const [userResult] = await conn.query(
-          `INSERT INTO users (email, password_hash, name, phone, status)
-           VALUES (:email, :hash, :name, :phone, 'pending')`,
-          { email, hash: passwordHash, name: name || null, phone },
+          `INSERT INTO users (email, employee_id, password_hash, name, phone, status)
+           VALUES (:email, :employeeId, :hash, :name, :phone, 'pending')`,
+          { email, employeeId, hash: passwordHash, name: name || null, phone },
         );
         userId = Number((userResult as { insertId: number }).insertId);
         await conn.query(
@@ -287,9 +296,9 @@ router.post("/register", async (req, res) => {
 
       if (!joinedExisting) {
         const [userResult] = await conn.query(
-          `INSERT INTO users (email, password_hash, name, phone, status)
-           VALUES (:email, :hash, :name, :phone, 'active')`,
-          { email, hash: passwordHash, name: name || null, phone },
+          `INSERT INTO users (email, employee_id, password_hash, name, phone, status)
+           VALUES (:email, :employeeId, :hash, :name, :phone, 'active')`,
+          { email, employeeId, hash: passwordHash, name: name || null, phone },
         );
         userId = Number((userResult as { insertId: number }).insertId);
         await conn.query(
@@ -424,30 +433,31 @@ router.post("/register", async (req, res) => {
 });
 
 router.post("/login", async (req, res) => {
-  const email = String(req.body?.email ?? "").trim().toLowerCase();
+  const identifier = loginIdentifierParams(req.body?.email ?? req.body?.login ?? req.body?.identifier);
   const password = String(req.body?.password ?? "").trim();
 
-  const [rows] = await pool.query(
-    `SELECT u.id, u.password_hash, u.status, m.organization_id, m.role
-     FROM users u
-     INNER JOIN org_members m ON m.user_id = u.id
-     WHERE u.email = :email
-     ORDER BY m.id LIMIT 1`,
-    { email },
-  );
+  if (!identifier.email && !identifier.employeeId) {
+    res.status(401).json({ error: "Invalid Employee ID, work email, or password" });
+    return;
+  }
+
+  const [rows] = await pool.query(SAAS_LOGIN_LOOKUP_SQL, identifier);
   const row = Array.isArray(rows) ? rows[0] : null;
   if (!row) {
-    res.status(401).json({ error: "Invalid email or password" });
+    res.status(401).json({ error: "Invalid Employee ID, work email, or password" });
     return;
   }
 
   const r = row as {
     id: number;
+    email: string;
+    employee_id: string | null;
     password_hash: string | null;
     status: string;
     organization_id: number;
     role: string;
   };
+  const email = String(r.email);
 
   if (r.status !== "active" || !r.password_hash) {
     const reason =
@@ -457,14 +467,14 @@ router.post("/login", async (req, res) => {
           ? "Your account is suspended"
           : r.status === "rejected"
             ? "Your account request was declined"
-            : "Invalid email or password";
+            : "Invalid Employee ID, work email, or password";
     res.status(401).json({ error: reason });
     return;
   }
 
   const ok = await verifyPassword(password, r.password_hash);
   if (!ok) {
-    res.status(401).json({ error: "Invalid email or password" });
+    res.status(401).json({ error: "Invalid Employee ID, work email, or password" });
     return;
   }
 

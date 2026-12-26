@@ -5,6 +5,12 @@ import {
   listBranchAccessForUser,
   revokeBranchAccess,
 } from "../../lib/auth/branch-access.js";
+import {
+  assignEmployeeIdIfMissing,
+  employeeIdTaken,
+  parseRequiredEmployeeId,
+  parseRequiredWorkEmail,
+} from "../../lib/auth/employee-id.js";
 import { hashPassword } from "../../lib/auth/session.js";
 import { logAudit } from "../../lib/audit.js";
 import { getActiveOrgId, getActiveSessionId, getActiveUserId } from "../../lib/request-context.js";
@@ -30,6 +36,7 @@ function mapMember(r: Record<string, unknown>) {
   return {
     id: Number(r.id),
     email: String(r.email),
+    employeeId: (r.employee_id as string | null) ?? null,
     name: (r.name as string | null) ?? null,
     phone: (r.phone as string | null) ?? null,
     status: String(r.status),
@@ -44,7 +51,7 @@ function mapMember(r: Record<string, unknown>) {
   };
 }
 
-const MEMBER_SQL = `SELECT u.id, u.email, u.name, u.phone, u.status, m.role, m.created_at,
+const MEMBER_SQL = `SELECT u.id, u.email, u.employee_id, u.name, u.phone, u.status, m.role, m.created_at,
             m.organization_id,
             o.name AS organization_name,
             (SELECT bp.gstin FROM business_profiles bp
@@ -134,22 +141,29 @@ router.post("/invite", async (req, res) => {
     return;
   }
   const orgId = orgResolved;
-  const email = String(req.body?.email ?? "").trim().toLowerCase();
+  const workEmail = parseRequiredWorkEmail(req.body?.email);
+  if (!workEmail.ok) {
+    res.status(400).json({ error: workEmail.error });
+    return;
+  }
+  const email = workEmail.email;
+  const employee = parseRequiredEmployeeId(req.body?.employeeId);
+  if (!employee.ok) {
+    res.status(400).json({ error: employee.error });
+    return;
+  }
+  const employeeId = employee.employeeId;
   const role = String(req.body?.role ?? "staff");
   const password = String(req.body?.password ?? "");
   const name = String(req.body?.name ?? "").trim() || null;
   const phone = String(req.body?.phone ?? "").trim() || null;
 
-  if (!email) {
-    res.status(400).json({ error: "email required" });
-    return;
-  }
   if (!ROLES.has(role) || role === "owner") {
     res.status(400).json({ error: "Invite as admin, staff, or viewer" });
     return;
   }
 
-  const [existing] = await pool.query(`SELECT id, status FROM users WHERE email = :email`, { email });
+  const [existing] = await pool.query(`SELECT id, status, employee_id FROM users WHERE email = :email`, { email });
   let userId: number;
   let created = false;
 
@@ -161,12 +175,21 @@ router.post("/invite", async (req, res) => {
         { name, phone, id: userId },
       );
     }
+    const assigned = await assignEmployeeIdIfMissing(userId, employeeId);
+    if (!assigned.ok) {
+      res.status(409).json({ error: assigned.error });
+      return;
+    }
   } else if (password.length >= 8) {
+    if (await employeeIdTaken(employeeId)) {
+      res.status(409).json({ error: "Employee ID already registered" });
+      return;
+    }
     const hash = await hashPassword(password);
     const [result] = await pool.query(
-      `INSERT INTO users (email, password_hash, name, phone, status)
-       VALUES (:email, :hash, :name, :phone, 'pending')`,
-      { email, hash, name, phone },
+      `INSERT INTO users (email, employee_id, password_hash, name, phone, status)
+       VALUES (:email, :employeeId, :hash, :name, :phone, 'pending')`,
+      { email, employeeId, hash, name, phone },
     );
     userId = Number((result as { insertId: number }).insertId);
     created = true;

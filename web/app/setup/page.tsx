@@ -14,6 +14,7 @@ import {
   Input,
 } from "@/components/bos";
 import { UninstallPanel } from "@/components/onprem/UninstallPanel";
+import { requireEmployeeId } from "@jbt/shared";
 import { apiUrl } from "@/lib/api-base";
 import { defaultOnPremLandingPath, formatLicenseErrorMessage } from "@/lib/deployment-mode";
 
@@ -48,6 +49,7 @@ export default function OnPremSetupPage() {
   // Break-glass local Owner account
   const [adminName, setAdminName] = useState("");
   const [adminEmail, setAdminEmail] = useState("");
+  const [adminEmployeeId, setAdminEmployeeId] = useState("");
   const [adminPassword, setAdminPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
 
@@ -70,6 +72,11 @@ export default function OnPremSetupPage() {
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError("");
+    const employee = requireEmployeeId(adminEmployeeId);
+    if (!employee.ok) {
+      setError(employee.error);
+      return;
+    }
     if (adminPassword.length < 8) {
       setError("Admin password must be at least 8 characters long.");
       return;
@@ -92,6 +99,7 @@ export default function OnPremSetupPage() {
         businessEmail: businessEmail.trim() || null,
         adminName: adminName.trim(),
         adminEmail: adminEmail.trim(),
+        adminEmployeeId: adminEmployeeId.trim(),
         adminPassword,
       });
       let res = await fetch(apiUrl("/api/onprem/setup"), {
@@ -248,7 +256,10 @@ export default function OnPremSetupPage() {
                 <Field label="Admin Full Name">
                   {({ id }) => <Input id={id} value={adminName} onChange={(e) => setAdminName(e.target.value)} required />}
                 </Field>
-                <Field label="Admin Email">
+                <Field label="Employee ID">
+                  {({ id }) => <Input id={id} value={adminEmployeeId} onChange={(e) => setAdminEmployeeId(e.target.value)} required />}
+                </Field>
+                <Field label="Work email">
                   {({ id }) => <Input id={id} type="email" value={adminEmail} onChange={(e) => setAdminEmail(e.target.value)} required />}
                 </Field>
                 <Field label="Password (min 8 chars)">

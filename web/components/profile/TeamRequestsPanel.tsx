@@ -8,6 +8,7 @@ import { CollapsibleSection } from "@/components/common/CollapsibleSection";
 type PendingMember = {
   id: number;
   email: string;
+  employeeId?: string | null;
   name: string | null;
   phone: string | null;
   role: string;
@@ -114,6 +115,7 @@ export function TeamRequestsPanel() {
               <div className="min-w-240" style={{ flex: 1 }}>
                 <strong>{m.name || m.email}</strong>
                 <p className="muted" style={{ margin: "4px 0 0" }}>
+                  {m.employeeId ? `${m.employeeId} · ` : ""}
                   {m.email}
                   {m.phone ? ` · ${m.phone}` : ""}
                 </p>

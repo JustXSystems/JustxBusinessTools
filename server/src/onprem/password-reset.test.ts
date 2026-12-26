@@ -64,7 +64,16 @@ function createFakeDb() {
       return [{ affectedRows: 1 }, []];
     }
     if (q.startsWith("SELECT id, email, name, active, auth_source, is_local_admin, password_hash FROM onprem_users")) {
-      return [state.users.filter((u) => u.email === p.email).slice(0, 1), []];
+      return [
+        state.users
+          .filter(
+            (u) =>
+              (p.email && u.email === p.email) ||
+              (p.employeeId && (u as User & { employee_id?: string }).employee_id === p.employeeId),
+          )
+          .slice(0, 1),
+        [],
+      ];
     }
     if (q.startsWith("SELECT id, email, name, role, active, auth_source, is_local_admin FROM onprem_users")) {
       return [state.users.filter((u) => u.id === p.id).slice(0, 1), []];
@@ -352,8 +361,15 @@ describe("password reset API", () => {
     expect(fake.state.resets).toHaveLength(1);
   });
 
-  it("rejects malformed email input", async () => {
-    expect((await post("/pr/request", { email: "not-an-email" })).status).toBe(400);
+  it("rejects a blank Employee ID or work email", async () => {
+    expect((await post("/pr/request", { email: "  " })).status).toBe(400);
+  });
+
+  it("accepts an Employee ID as the reset identifier", async () => {
+    const u = addUser(fake.state);
+    (u as { employee_id?: string }).employee_id = "EMP001";
+    const res = await request("EMP001");
+    expect(res.status).toBe(202);
   });
 
   it("rejects unknown, expired and superseded links", async () => {

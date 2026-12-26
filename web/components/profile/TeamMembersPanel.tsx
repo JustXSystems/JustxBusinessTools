@@ -9,6 +9,7 @@ import { TeamRequestsPanel } from "@/components/profile/TeamRequestsPanel";
 type Member = {
   id: number;
   email: string;
+  employeeId?: string | null;
   name: string | null;
   phone: string | null;
   status: string;
@@ -33,6 +34,7 @@ export function TeamMembersPanel() {
   const [invite, setInvite] = useState({
     name: "",
     email: "",
+    employeeId: "",
     phone: "",
     password: "",
     role: "staff" as "staff" | "viewer",
@@ -74,7 +76,7 @@ export function TeamMembersPanel() {
         method: "POST",
         body: JSON.stringify(invite),
       });
-      setInvite({ name: "", email: "", phone: "", password: "", role: "staff" });
+      setInvite({ name: "", email: "", employeeId: "", phone: "", password: "", role: "staff" });
     });
   }
 
@@ -107,7 +109,16 @@ export function TeamMembersPanel() {
             />
           </label>
           <label className="field">
-            <span>Email</span>
+            <span>Employee ID</span>
+            <input
+              required
+              value={invite.employeeId}
+              onChange={(e) => setInvite({ ...invite, employeeId: e.target.value })}
+              autoComplete="username"
+            />
+          </label>
+          <label className="field">
+            <span>Work email</span>
             <input
               type="email"
               required
@@ -174,6 +185,7 @@ export function TeamMembersPanel() {
                 <div style={{ flex: 1 }}>
                   <strong>{m.name || m.email}</strong>
                   <p className="muted" style={{ margin: "2px 0 0" }}>
+                    {m.employeeId ? `${m.employeeId} · ` : ""}
                     {m.email}
                   </p>
                 </div>
@@ -190,6 +202,7 @@ export function TeamMembersPanel() {
               <div className="min-w-240" style={{ flex: 1 }}>
                 <strong>{m.name || m.email}</strong>
                 <p className="muted" style={{ margin: "4px 0 0" }}>
+                  {m.employeeId ? `${m.employeeId} · ` : ""}
                   {m.email}
                   {m.phone ? ` · ${m.phone}` : ""}
                 </p>

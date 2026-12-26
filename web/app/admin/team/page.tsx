@@ -40,6 +40,7 @@ import { useRevealWhenStacked } from "@/hooks/useRevealWhenStacked";
 type Member = {
   id: number;
   email: string;
+  employeeId?: string | null;
   name: string | null;
   phone: string | null;
   role: string;
@@ -153,6 +154,7 @@ function AdminTeamInner() {
   const [invite, setInvite] = useState({
     name: "",
     email: "",
+    employeeId: "",
     phone: "",
     password: "",
     role: "staff",
@@ -1034,6 +1036,7 @@ function AdminTeamInner() {
                   setInvite({
                     name: "",
                     email: "",
+                    employeeId: "",
                     phone: "",
                     password: "",
                     role: "staff",
@@ -1068,7 +1071,13 @@ function AdminTeamInner() {
                   onChange={(e) => setInvite({ ...invite, name: e.target.value })}
                 />
                 <TextField
-                  label="Email"
+                  label="Employee ID"
+                  value={invite.employeeId}
+                  onChange={(e) => setInvite({ ...invite, employeeId: e.target.value })}
+                  required
+                />
+                <TextField
+                  label="Work email"
                   type="email"
                   value={invite.email}
                   onChange={(e) => setInvite({ ...invite, email: e.target.value })}

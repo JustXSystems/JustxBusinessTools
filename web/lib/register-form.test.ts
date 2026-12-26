@@ -20,6 +20,7 @@ describe("validateRegisterForm", () => {
     businessName: "",
     joiningExisting: false,
     homeToolIds: [],
+    employeeId: "",
   };
 
   it("accepts basic individual details", () => {
@@ -42,6 +43,7 @@ describe("validateRegisterForm", () => {
         gstin: "29ABCDE1234F1Z5",
         businessName: "Acme",
         homeToolIds: ["gstcalc"],
+        employeeId: "EMP001",
       }),
     ).toEqual({ ok: false, error: "Your name is required" });
   });
@@ -56,11 +58,12 @@ describe("validateRegisterForm", () => {
         ...individual,
         accountType: "business",
         homeToolIds: ["gstcalc"],
+        employeeId: "EMP001",
       }),
     ).toEqual({ ok: false, error: "Enter a valid 15-character GSTIN" });
   });
 
-  it("accepts business create with GSTIN, name, and tools", () => {
+  it("requires Employee ID for business registration", () => {
     expect(
       validateRegisterForm({
         ...individual,
@@ -68,6 +71,19 @@ describe("validateRegisterForm", () => {
         gstin: "29ABCDE1234F1Z5",
         businessName: "Acme Solar",
         homeToolIds: ["gstcalc"],
+      }),
+    ).toEqual({ ok: false, error: "Employee ID is required" });
+  });
+
+  it("accepts business create with GSTIN, name, tools, and Employee ID", () => {
+    expect(
+      validateRegisterForm({
+        ...individual,
+        accountType: "business",
+        gstin: "29ABCDE1234F1Z5",
+        businessName: "Acme Solar",
+        homeToolIds: ["gstcalc"],
+        employeeId: "EMP001",
       }),
     ).toEqual({ ok: true });
   });
@@ -81,6 +97,7 @@ describe("validateRegisterForm", () => {
         joiningExisting: true,
         businessName: "",
         homeToolIds: [],
+        employeeId: "EMP002",
       }),
     ).toEqual({ ok: true });
   });
