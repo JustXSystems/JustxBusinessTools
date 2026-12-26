@@ -806,18 +806,15 @@
   .ims-bom-preview-wrap {
     min-height: 0;
     height: 100%;
-    overflow: auto;
-    overscroll-behavior: contain;
-    scrollbar-gutter: stable;
-    scrollbar-width: thin;
+    overflow: hidden;
   }
 }
 
 @media (max-width: 1100px) {
-  .ims-bom-layout,
-  .ims-bom-layout--confirm,
-  .ims-bom-layout.is-min-compose,
-  .ims-bom-layout.is-min-preview {
+  .ims-bom-layout:not(.cps-root),
+  .ims-bom-layout--confirm:not(.cps-root),
+  .ims-bom-layout.is-min-compose:not(.cps-root),
+  .ims-bom-layout.is-min-preview:not(.cps-root) {
     height: auto;
     max-height: none;
   }

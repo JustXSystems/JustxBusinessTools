@@ -51,6 +51,8 @@ describe("ComposePreviewSplit", () => {
     expect(screen.getByRole("separator", { name: "Resize composer and preview" })).toBeTruthy();
     expect(screen.getByText("Composer body")).toBeTruthy();
     expect(screen.getByText("Preview body")).toBeTruthy();
+    expect(screen.getByText("Composer body").closest(".cps-pane-body")).toBeTruthy();
+    expect(screen.getByText("Preview body").closest(".cps-pane-body")).toBeTruthy();
   });
 
   it("uses exclusive Composer / PDF preview tabs on a narrow screen", () => {

@@ -7,6 +7,7 @@ import {
   COMPOSE_PREVIEW_MAX_PCT,
   COMPOSE_PREVIEW_MIN_PCT,
   clampComposePct,
+  composePreviewAvailHeight,
   readStoredComposePct,
   readStoredMinimized,
   readStoredMobileTab,
@@ -35,5 +36,27 @@ describe("compose preview split", () => {
     expect(localStorage.getItem("ims.bom.split.pct")).toBe("62");
     expect(localStorage.getItem("ims.bom.split.min")).toBe("preview");
     expect(localStorage.getItem("ims.bom.split.tab")).toBe("preview");
+  });
+
+  it("sizes the split to the remaining viewport above fixed chrome", () => {
+    expect(
+      composePreviewAvailHeight({
+        rootTop: 180,
+        viewportHeight: 900,
+        obstacleTops: [870],
+      }),
+    ).toBe(680);
+    expect(
+      composePreviewAvailHeight({
+        rootTop: 40,
+        viewportHeight: 200,
+      }),
+    ).toBe(150);
+    expect(
+      composePreviewAvailHeight({
+        rootTop: 900,
+        viewportHeight: 900,
+      }),
+    ).toBe(280);
   });
 });

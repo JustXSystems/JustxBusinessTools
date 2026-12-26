@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   COMPOSE_PREVIEW_DEFAULT_PCT,
   COMPOSE_PREVIEW_MAX_PCT,
   COMPOSE_PREVIEW_MIN_PCT,
   clampComposePct,
+  composePreviewAvailHeight,
   readStoredComposePct,
   readStoredMinimized,
   readStoredMobileTab,
@@ -18,6 +19,35 @@ import {
 import "./compose-preview-split.css";
 
 const MOBILE_MQ = "(max-width: 1100px)";
+const VIEWPORT_LOCK = "cps-viewport-lock";
+let viewportLocks = 0;
+
+function lockViewport() {
+  viewportLocks += 1;
+  document.documentElement.classList.add(VIEWPORT_LOCK);
+  document.body.classList.add(VIEWPORT_LOCK);
+}
+
+function unlockViewport() {
+  viewportLocks = Math.max(0, viewportLocks - 1);
+  if (viewportLocks === 0) {
+    document.documentElement.classList.remove(VIEWPORT_LOCK);
+    document.body.classList.remove(VIEWPORT_LOCK);
+  }
+}
+
+function visibleObstacleTops(): number[] {
+  const tops: number[] = [];
+  const nodes = document.querySelectorAll<HTMLElement>(".powered-by-footer--bar, .bottom-nav, .bos-mnav");
+  for (const node of nodes) {
+    const style = window.getComputedStyle(node);
+    if (style.display === "none" || style.visibility === "hidden") continue;
+    const rect = node.getBoundingClientRect();
+    if (rect.height < 8) continue;
+    tops.push(rect.top);
+  }
+  return tops;
+}
 
 function MinimizeIcon() {
   return (
@@ -74,6 +104,56 @@ export function ComposePreviewSplit({
     mq.addEventListener("change", apply);
     return () => mq.removeEventListener("change", apply);
   }, [storageKey, legacyPctKey, legacyMinKey, legacyTabKey]);
+
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    lockViewport();
+    const shell = root.closest<HTMLElement>(".bos-shell");
+    const shellPrev = shell
+      ? { height: shell.style.height, maxHeight: shell.style.maxHeight }
+      : null;
+    const fit = () => {
+      const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
+      const obstacleTops = visibleObstacleTops();
+      if (shell) {
+        const shellHeight = composePreviewAvailHeight({
+          rootTop: shell.getBoundingClientRect().top,
+          viewportHeight,
+          obstacleTops,
+        });
+        shell.style.height = `${shellHeight}px`;
+        shell.style.maxHeight = `${shellHeight}px`;
+      }
+      const height = composePreviewAvailHeight({
+        rootTop: root.getBoundingClientRect().top,
+        viewportHeight,
+        obstacleTops,
+      });
+      root.style.setProperty("--cps-avail-h", `${height}px`);
+    };
+    fit();
+    const raf = window.requestAnimationFrame(fit);
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit);
+    ro?.observe(document.documentElement);
+    if (root.parentElement) ro?.observe(root.parentElement);
+    if (shell) ro?.observe(shell);
+    window.addEventListener("resize", fit);
+    window.visualViewport?.addEventListener("resize", fit);
+    window.visualViewport?.addEventListener("scroll", fit);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      ro?.disconnect();
+      window.removeEventListener("resize", fit);
+      window.visualViewport?.removeEventListener("resize", fit);
+      window.visualViewport?.removeEventListener("scroll", fit);
+      if (shell && shellPrev) {
+        shell.style.height = shellPrev.height;
+        shell.style.maxHeight = shellPrev.maxHeight;
+      }
+      unlockViewport();
+    };
+  }, []);
 
   const persistMin = useCallback(
     (next: ComposePreviewMinimized) => {
@@ -194,7 +274,7 @@ export function ComposePreviewSplit({
             </button>
           </div>
         ) : null}
-        {compose}
+        <div className="cps-pane-body">{compose}</div>
       </section>
 
       {showHandle ? (
@@ -264,7 +344,7 @@ export function ComposePreviewSplit({
             </button>
           </div>
         ) : null}
-        {preview}
+        <div className="cps-pane-body">{preview}</div>
       </section>
 
       {showRestorePreview ? (

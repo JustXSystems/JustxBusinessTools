@@ -6,6 +6,23 @@ export type ComposePreviewMobileTab = "compose" | "preview";
 export const COMPOSE_PREVIEW_DEFAULT_PCT = 50;
 export const COMPOSE_PREVIEW_MIN_PCT = 18;
 export const COMPOSE_PREVIEW_MAX_PCT = 82;
+export const COMPOSE_PREVIEW_MIN_AVAIL_PX = 280;
+
+/** Remaining viewport under the split, stopping above fixed chrome such as the footer bar. */
+export function composePreviewAvailHeight(opts: {
+  rootTop: number;
+  viewportHeight: number;
+  obstacleTops?: ReadonlyArray<number>;
+  gutter?: number;
+}): number {
+  const gutter = opts.gutter ?? 10;
+  let bottom = opts.viewportHeight;
+  for (const top of opts.obstacleTops ?? []) {
+    if (Number.isFinite(top) && top > opts.rootTop + 40 && top < bottom) bottom = top;
+  }
+  const avail = Math.max(0, Math.floor(bottom - opts.rootTop - gutter));
+  return avail > 0 ? avail : COMPOSE_PREVIEW_MIN_AVAIL_PX;
+}
 
 export function clampComposePct(raw: unknown): number {
   const n = typeof raw === "number" ? raw : Number(raw);

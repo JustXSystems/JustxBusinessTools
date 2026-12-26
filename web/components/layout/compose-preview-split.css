@@ -1,3 +1,43 @@
+html.cps-viewport-lock,
+body.cps-viewport-lock {
+  overflow: hidden;
+  height: 100%;
+}
+
+.page-shell:has(.cps-root),
+html:root[data-page-width] .page-shell:has(.cps-root) {
+  padding-bottom: 12px;
+}
+
+.bos .bos-shell:has(.cps-root) {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.bos .bos-shell:has(.cps-root) .bos-nav {
+  max-height: 100%;
+  overflow-y: auto;
+}
+
+.bos .bos-shell-main:has(.cps-root) {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.bos .ims-app:has(.cps-root),
+.bos.bos-app-standalone:has(.cps-root),
+.bos.bos-bleed:has(.cps-root) {
+  overflow: hidden;
+}
+
+.bos:has(.cps-root) .bos-shell.has-bos-mnav .bos-shell-main {
+  padding-bottom: 12px;
+}
+
+.bos .ims-wrap:has(.cps-root) .ims-foot {
+  display: none;
+}
+
 .cps-root,
 .cps-root.preview-workspace,
 .cps-root.qgv1-compose-shell.preview-workspace,
@@ -7,12 +47,16 @@
 .cps-root.ims-q-split,
 .cps-root.ims-inv-compose-split {
   --cps-compose-pct: 50%;
+  --cps-avail-h: calc(100dvh - 168px);
   display: grid;
   grid-template-columns: minmax(0, var(--cps-compose-pct)) 12px minmax(0, 1fr);
   gap: 0;
   align-items: stretch;
   width: 100%;
   min-width: 0;
+  height: var(--cps-avail-h);
+  max-height: var(--cps-avail-h);
+  overflow: hidden;
 }
 
 .cps-root.is-resizing {
@@ -20,11 +64,15 @@
   cursor: col-resize;
 }
 
-.cps-pane {
+.cps-pane,
+.cps-root .ims-bom-compose,
+.cps-root .ims-bom-preview-wrap {
   min-width: 0;
   min-height: 0;
+  height: 100%;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
 
 .cps-pane[hidden] {
@@ -38,6 +86,78 @@
   gap: 8px;
   margin: 0 0 10px;
   min-height: 30px;
+  flex: 0 0 auto;
+}
+
+.cps-pane-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--bos-text-muted, #667085) 45%, transparent) transparent;
+}
+
+.cps-pane-body::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.cps-pane-body::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--bos-text-muted, #667085) 40%, transparent);
+  border-radius: 999px;
+}
+
+.cps-pane-body::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.cps-pane-body:has(> .preview-pane),
+.cps-pane-body:has(> .qgv1-preview-pane) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.cps-root .preview-pane,
+.cps-root .qgv1-preview-pane,
+.cps-root.qgv1-compose-shell .qgv1-preview-pane,
+.cps-root.qgv1-compose-shell.preview-workspace .preview-pane {
+  position: relative;
+  top: auto;
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: 0;
+  max-height: none;
+  overflow: hidden;
+}
+
+.cps-root .preview-pane-scroll,
+.cps-root .qgv1-preview-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  max-height: none;
+  position: static;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+}
+
+.cps-root .ims-q-preview-sticky,
+.cps-root .ims-inv-preview-stage {
+  position: static;
+  top: auto;
+  overflow-x: auto;
+  overflow-y: visible;
+  max-height: none;
+}
+
+.cps-pane-body .ims-line-editor-body,
+.cps-pane-body .ims-bom-line-frame {
+  max-height: none;
 }
 
 .cps-pane-title {
@@ -208,12 +328,7 @@ body.is-cps-resizing {
 
 @media (min-width: 1101px) {
   .cps-root {
-    min-height: calc(100dvh - 168px);
-  }
-
-  .cps-pane {
-    overflow: auto;
-    overscroll-behavior: contain;
+    min-height: 0;
   }
 }
 
@@ -240,6 +355,19 @@ body.is-cps-resizing {
     flex-direction: column;
     gap: 10px;
     grid-template-columns: 1fr;
+    min-height: 0;
+    height: var(--cps-avail-h);
+    max-height: var(--cps-avail-h);
+    overflow: hidden;
+  }
+
+  .cps-mobile-tabs {
+    flex: 0 0 auto;
+  }
+
+  .cps-root.is-mobile .cps-pane {
+    flex: 1 1 auto;
+    height: auto;
     min-height: 0;
   }
 
@@ -302,11 +430,35 @@ body.is-cps-resizing {
     display: none !important;
   }
 
+  html.cps-viewport-lock,
+  body.cps-viewport-lock {
+    overflow: visible;
+    height: auto;
+  }
+
+  .bos .bos-shell:has(.cps-root) {
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible;
+  }
+
   .cps-root,
   .cps-root.is-min-compose,
   .cps-root.is-min-preview,
   .cps-root.is-mobile {
     display: block;
+    height: auto;
+    max-height: none;
+    overflow: visible;
+  }
+
+  .cps-pane,
+  .cps-pane-body,
+  .cps-root .preview-pane,
+  .cps-root .preview-pane-scroll,
+  .cps-root .qgv1-preview-scroll {
+    height: auto;
+    overflow: visible;
   }
 
   .cps-root.is-min-compose .cps-compose,
