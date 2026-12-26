@@ -8,9 +8,12 @@ import {
   clampComposePct,
   readStoredComposePct,
   readStoredMinimized,
+  readStoredMobileTab,
   writeStoredComposePct,
   writeStoredMinimized,
+  writeStoredMobileTab,
   type ComposePreviewMinimized,
+  type ComposePreviewMobileTab,
 } from "@/lib/compose-preview-split";
 import "./compose-preview-split.css";
 
@@ -24,6 +27,21 @@ function MinimizeIcon() {
   );
 }
 
+export type ComposePreviewSplitProps = {
+  storageKey: string;
+  compose: ReactNode;
+  preview: ReactNode;
+  composeLabel?: string;
+  previewLabel?: string;
+  className?: string;
+  composeClassName?: string;
+  previewClassName?: string;
+  /** Older BOM keys; migrated into `${storageKey}.*` on first read. */
+  legacyPctKey?: string;
+  legacyMinKey?: string;
+  legacyTabKey?: string;
+};
+
 /** Composer + PDF preview: drag the rail to resize, or minimize one pane so the other fills the screen. */
 export function ComposePreviewSplit({
   storageKey,
@@ -32,30 +50,30 @@ export function ComposePreviewSplit({
   composeLabel = "Composer",
   previewLabel = "PDF preview",
   className,
-}: {
-  storageKey: string;
-  compose: ReactNode;
-  preview: ReactNode;
-  composeLabel?: string;
-  previewLabel?: string;
-  className?: string;
-}) {
+  composeClassName,
+  previewClassName,
+  legacyPctKey,
+  legacyMinKey,
+  legacyTabKey,
+}: ComposePreviewSplitProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef(false);
   const [composePct, setComposePct] = useState(COMPOSE_PREVIEW_DEFAULT_PCT);
   const [minimized, setMinimized] = useState<ComposePreviewMinimized>(null);
+  const [mobileTab, setMobileTab] = useState<ComposePreviewMobileTab>("compose");
   const [dragging, setDragging] = useState(false);
   const [mobile, setMobile] = useState(false);
 
   useEffect(() => {
-    setComposePct(readStoredComposePct(storageKey));
-    setMinimized(readStoredMinimized(storageKey));
+    setComposePct(readStoredComposePct(storageKey, legacyPctKey));
+    setMinimized(readStoredMinimized(storageKey, legacyMinKey));
+    setMobileTab(readStoredMobileTab(storageKey, legacyTabKey));
     const mq = window.matchMedia(MOBILE_MQ);
     const apply = () => setMobile(mq.matches);
     apply();
     mq.addEventListener("change", apply);
     return () => mq.removeEventListener("change", apply);
-  }, [storageKey]);
+  }, [storageKey, legacyPctKey, legacyMinKey, legacyTabKey]);
 
   const persistMin = useCallback(
     (next: ComposePreviewMinimized) => {
@@ -63,6 +81,15 @@ export function ComposePreviewSplit({
       writeStoredMinimized(storageKey, next);
     },
     [storageKey],
+  );
+
+  const persistTab = useCallback(
+    (tab: ComposePreviewMobileTab) => {
+      setMobileTab(tab);
+      writeStoredMobileTab(storageKey, tab);
+      persistMin(null);
+    },
+    [storageKey, persistMin],
   );
 
   const minimize = (pane: "compose" | "preview") => {
@@ -104,35 +131,69 @@ export function ComposePreviewSplit({
   }, [dragging, applyClientX, storageKey]);
 
   const previewPct = 100 - composePct;
+  const hideCompose = (mobile && mobileTab !== "compose") || (!mobile && minimized === "compose");
+  const hidePreview = (mobile && mobileTab !== "preview") || (!mobile && minimized === "preview");
   const showHandle = !mobile && !minimized;
+  const showRestoreCompose = !mobile && minimized === "compose";
+  const showRestorePreview = !mobile && minimized === "preview";
 
   return (
     <div
       ref={rootRef}
-      className={`cps-root${className ? ` ${className}` : ""}${dragging ? " is-resizing" : ""}${minimized === "compose" ? " is-min-compose" : ""}${minimized === "preview" ? " is-min-preview" : ""}`}
+      className={`cps-root${className ? ` ${className}` : ""}${dragging ? " is-resizing" : ""}${mobile ? " is-mobile" : ""}${!mobile && minimized === "compose" ? " is-min-compose" : ""}${!mobile && minimized === "preview" ? " is-min-preview" : ""}`}
+      data-mobile-tab={mobile ? mobileTab : undefined}
       style={{ ["--cps-compose-pct" as string]: `${composePct}%` }}
     >
-      {minimized === "compose" ? (
-        <div className="cps-rail">
+      {mobile ? (
+        <div className="cps-mobile-tabs no-print" role="tablist" aria-label={`${composeLabel} and ${previewLabel}`}>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mobileTab === "compose"}
+            className={`cps-mobile-tab${mobileTab === "compose" ? " is-active" : ""}`}
+            onClick={() => persistTab("compose")}
+          >
+            {composeLabel}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mobileTab === "preview"}
+            className={`cps-mobile-tab${mobileTab === "preview" ? " is-active" : ""}`}
+            onClick={() => persistTab("preview")}
+          >
+            {previewLabel}
+          </button>
+        </div>
+      ) : null}
+
+      {showRestoreCompose ? (
+        <div className="cps-rail no-print">
           <button type="button" className="cps-restore-btn" onClick={() => persistMin(null)}>
             Show {composeLabel}
           </button>
         </div>
       ) : null}
 
-      <section className="cps-pane cps-compose" aria-label={composeLabel} hidden={minimized === "compose"}>
-        <div className="cps-pane-bar no-print">
-          <span className="cps-pane-title">{composeLabel}</span>
-          <button
-            type="button"
-            className="cps-min-btn"
-            aria-label={`Minimize ${composeLabel}`}
-            title={`Minimize ${composeLabel}`}
-            onClick={() => minimize("compose")}
-          >
-            <MinimizeIcon />
-          </button>
-        </div>
+      <section
+        className={`cps-pane cps-compose${composeClassName ? ` ${composeClassName}` : ""}`}
+        aria-label={composeLabel}
+        hidden={hideCompose}
+      >
+        {!mobile ? (
+          <div className="cps-pane-bar no-print">
+            <span className="cps-pane-title">{composeLabel}</span>
+            <button
+              type="button"
+              className="cps-min-btn"
+              aria-label={`Minimize ${composeLabel}`}
+              title={`Minimize ${composeLabel}`}
+              onClick={() => minimize("compose")}
+            >
+              <MinimizeIcon />
+            </button>
+          </div>
+        ) : null}
         {compose}
       </section>
 
@@ -176,27 +237,38 @@ export function ComposePreviewSplit({
           }}
         >
           <span className="cps-grip" aria-hidden="true" />
+          <span className="cps-ratio" aria-hidden="true">
+            {composePct}
+            <span className="cps-ratio-sep">/</span>
+            {previewPct}
+          </span>
         </div>
       ) : null}
 
-      <section className="cps-pane cps-preview" aria-label={previewLabel} hidden={minimized === "preview"}>
-        <div className="cps-pane-bar no-print">
-          <span className="cps-pane-title">{previewLabel}</span>
-          <button
-            type="button"
-            className="cps-min-btn"
-            aria-label={`Minimize ${previewLabel}`}
-            title={`Minimize ${previewLabel}`}
-            onClick={() => minimize("preview")}
-          >
-            <MinimizeIcon />
-          </button>
-        </div>
+      <section
+        className={`cps-pane cps-preview${previewClassName ? ` ${previewClassName}` : ""}`}
+        aria-label={previewLabel}
+        hidden={hidePreview}
+      >
+        {!mobile ? (
+          <div className="cps-pane-bar no-print">
+            <span className="cps-pane-title">{previewLabel}</span>
+            <button
+              type="button"
+              className="cps-min-btn"
+              aria-label={`Minimize ${previewLabel}`}
+              title={`Minimize ${previewLabel}`}
+              onClick={() => minimize("preview")}
+            >
+              <MinimizeIcon />
+            </button>
+          </div>
+        ) : null}
         {preview}
       </section>
 
-      {minimized === "preview" ? (
-        <div className="cps-rail">
+      {showRestorePreview ? (
+        <div className="cps-rail no-print">
           <button type="button" className="cps-restore-btn" onClick={() => persistMin(null)}>
             Show {previewLabel}
           </button>

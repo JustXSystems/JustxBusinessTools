@@ -39,6 +39,7 @@ import {
   todayLocal,
   type GstTotals,
 } from "@/lib/bos-app/format";
+import { ComposePreviewSplit } from "@/components/layout/ComposePreviewSplit";
 import { Loaded, Stack, StatusBadge, useBosAction, useBosApp, useBosData, usePrint } from "../core";
 import { ConfirmDialog, FormDialog, PartyDialog, PartyField, useFormState, usePartyList } from "../dialogs";
 import { InvoicePaper } from "./Invoices";
@@ -699,7 +700,12 @@ function SalesEditor({ kind, doc, onDone }: { kind: SalesKind; doc: SalesDoc | n
           </Button>
         </div>
       </div>
-      <div className="bos-inv-layout">
+      <ComposePreviewSplit
+        className="bos-inv-layout"
+        storageKey="bos.sales.split"
+        composeLabel="Composer"
+        previewLabel="PDF preview"
+        compose={
         <form ref={formRef} className="bos-inv-form" onSubmit={(e) => e.preventDefault()} aria-label={doc ? `Edit ${doc.docNo}` : `New ${label.toLowerCase()}`}>
           <FormGrid>
             <PartyField
@@ -829,7 +835,8 @@ function SalesEditor({ kind, doc, onDone }: { kind: SalesKind; doc: SalesDoc | n
             </Button>
           </div>
         </form>
-
+        }
+        preview={
         <InvoicePaper
           settings={settings}
           doc={{
@@ -851,7 +858,8 @@ function SalesEditor({ kind, doc, onDone }: { kind: SalesKind; doc: SalesDoc | n
             extraMeta: paperExtras({ kind, customerRef: form.customerRef || null, shipTo: form.shipTo || null, challanReason: form.challanReason, transporter: form.transporter || null, vehicleNo: form.vehicleNo || null, dispatchedOn: null }),
           }}
         />
-      </div>
+        }
+      />
       <PartyDialog
         open={newParty}
         onClose={() => setNewParty(false)}

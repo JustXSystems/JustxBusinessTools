@@ -144,6 +144,14 @@
   .bos .fin-closing-side { position: static; }
 }
 
+.bos .ims-inv-preview-stage {
+  background: var(--bos-surface-2, #f8fafc);
+  border: 1px solid var(--bos-border, #e2e8f0);
+  border-radius: 12px;
+  padding: 12px;
+  overflow-x: auto;
+}
+
 @media (max-width: 720px) {
   .bos .fin-doc-grid { grid-template-columns: minmax(0, 1fr); }
   .bos .fin-kv { grid-template-columns: minmax(0, 1fr); gap: 2px; }

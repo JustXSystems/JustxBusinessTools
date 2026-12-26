@@ -1,6 +1,11 @@
 .cps-root,
 .cps-root.preview-workspace,
-.cps-root.qgv1-compose-shell.preview-workspace {
+.cps-root.qgv1-compose-shell.preview-workspace,
+.cps-root.bos-inv-layout,
+.bos .cps-root.bos-inv-layout,
+.cps-root.ims-bom-layout,
+.cps-root.ims-q-split,
+.cps-root.ims-inv-compose-split {
   --cps-compose-pct: 50%;
   display: grid;
   grid-template-columns: minmax(0, var(--cps-compose-pct)) 12px minmax(0, 1fr);
@@ -31,14 +36,14 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin: 0 0 8px;
-  min-height: 28px;
+  margin: 0 0 10px;
+  min-height: 30px;
 }
 
 .cps-pane-title {
   font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--bos-text-muted, #667085);
 }
@@ -49,9 +54,9 @@
   border: 1px solid var(--bos-border, #e5e8ec);
   background: var(--bos-surface, #fff);
   color: var(--bos-text, #1b1f27);
-  border-radius: 8px;
-  min-width: 28px;
-  height: 28px;
+  border-radius: 9px;
+  min-width: 30px;
+  height: 30px;
   padding: 0 8px;
   font-size: 11px;
   font-weight: 600;
@@ -62,6 +67,13 @@
 .cps-restore-btn:hover {
   border-color: var(--bos-blue, #5b8def);
   color: var(--bos-blue-btn, #4271d6);
+}
+
+.cps-min-btn:focus-visible,
+.cps-restore-btn:focus-visible,
+.cps-mobile-tab:focus-visible {
+  outline: 2px solid var(--bos-blue, #5b8def);
+  outline-offset: 2px;
 }
 
 .cps-handle {
@@ -104,6 +116,36 @@
   pointer-events: none;
 }
 
+.cps-ratio {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translate(-50%, 0);
+  padding: 3px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--bos-border, #e5e8ec);
+  background: var(--bos-surface, #fff);
+  color: var(--bos-text-muted, #667085);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.cps-handle:hover .cps-ratio,
+.cps-handle.is-active .cps-ratio,
+.cps-handle:focus-visible .cps-ratio {
+  opacity: 1;
+  color: var(--bos-text, #1b1f27);
+}
+
+.cps-ratio-sep {
+  margin: 0 1px;
+  color: var(--bos-text-muted, #667085);
+}
+
 .cps-rail {
   display: flex;
   align-items: stretch;
@@ -118,18 +160,37 @@
   padding: 10px 6px;
 }
 
+.cps-mobile-tabs {
+  display: none;
+}
+
 .cps-root.is-min-compose,
 .cps-root.preview-workspace.is-min-compose,
 .cps-root.qgv1-compose-shell.preview-workspace.is-min-compose,
+.cps-root.bos-inv-layout.is-min-compose,
+.bos .cps-root.bos-inv-layout.is-min-compose,
+.cps-root.ims-bom-layout.is-min-compose,
+.cps-root.ims-q-split.is-min-compose,
+.cps-root.ims-inv-compose-split.is-min-compose,
 .cps-root.is-min-preview,
 .cps-root.preview-workspace.is-min-preview,
-.cps-root.qgv1-compose-shell.preview-workspace.is-min-preview {
+.cps-root.qgv1-compose-shell.preview-workspace.is-min-preview,
+.cps-root.bos-inv-layout.is-min-preview,
+.bos .cps-root.bos-inv-layout.is-min-preview,
+.cps-root.ims-bom-layout.is-min-preview,
+.cps-root.ims-q-split.is-min-preview,
+.cps-root.ims-inv-compose-split.is-min-preview {
   grid-template-columns: 36px minmax(0, 1fr);
 }
 
 .cps-root.is-min-preview,
 .cps-root.preview-workspace.is-min-preview,
-.cps-root.qgv1-compose-shell.preview-workspace.is-min-preview {
+.cps-root.qgv1-compose-shell.preview-workspace.is-min-preview,
+.cps-root.bos-inv-layout.is-min-preview,
+.bos .cps-root.bos-inv-layout.is-min-preview,
+.cps-root.ims-bom-layout.is-min-preview,
+.cps-root.ims-q-split.is-min-preview,
+.cps-root.ims-inv-compose-split.is-min-preview {
   grid-template-columns: minmax(0, 1fr) 36px;
 }
 
@@ -160,12 +221,24 @@ body.is-cps-resizing {
   .cps-root,
   .cps-root.preview-workspace,
   .cps-root.qgv1-compose-shell.preview-workspace,
+  .cps-root.bos-inv-layout,
+  .bos .cps-root.bos-inv-layout,
+  .cps-root.ims-bom-layout,
+  .cps-root.ims-q-split,
+  .cps-root.ims-inv-compose-split,
   .cps-root.is-min-compose,
   .cps-root.preview-workspace.is-min-compose,
   .cps-root.qgv1-compose-shell.preview-workspace.is-min-compose,
+  .cps-root.bos-inv-layout.is-min-compose,
+  .bos .cps-root.bos-inv-layout.is-min-compose,
   .cps-root.is-min-preview,
   .cps-root.preview-workspace.is-min-preview,
-  .cps-root.qgv1-compose-shell.preview-workspace.is-min-preview {
+  .cps-root.qgv1-compose-shell.preview-workspace.is-min-preview,
+  .cps-root.bos-inv-layout.is-min-preview,
+  .bos .cps-root.bos-inv-layout.is-min-preview {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
     grid-template-columns: 1fr;
     min-height: 0;
   }
@@ -174,14 +247,42 @@ body.is-cps-resizing {
     display: none;
   }
 
-  .cps-root.is-min-compose .cps-compose,
-  .cps-root.is-min-preview .cps-preview {
-    display: none;
+  .cps-mobile-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    position: sticky;
+    top: 0;
+    z-index: 4;
+    padding: 4px;
+    border-radius: 12px;
+    background: var(--bos-surface-2, #f4f6f8);
+    border: 1px solid var(--bos-border, #e5e8ec);
   }
 
-  .cps-root.is-min-compose,
-  .cps-root.is-min-preview {
-    grid-template-columns: 1fr;
+  .cps-mobile-tab {
+    border: 0;
+    border-radius: 9px;
+    padding: 10px 12px;
+    font: inherit;
+    font-weight: 650;
+    font-size: 13px;
+    color: var(--bos-text-muted, #64748b);
+    background: transparent;
+    cursor: pointer;
+    min-height: 44px;
+    touch-action: manipulation;
+  }
+
+  .cps-mobile-tab.is-active {
+    background: var(--bos-surface, #fff);
+    color: var(--bos-text, #0f172a);
+    border: 1px solid var(--bos-border, #e5e8ec);
+  }
+
+  .cps-root.is-min-compose .cps-compose,
+  .cps-root.is-min-preview .cps-preview {
+    display: flex;
   }
 
   .cps-rail .cps-restore-btn {
@@ -195,18 +296,22 @@ body.is-cps-resizing {
 @media print {
   .cps-pane-bar,
   .cps-handle,
-  .cps-rail {
+  .cps-rail,
+  .cps-mobile-tabs,
+  .cps-ratio {
     display: none !important;
   }
 
   .cps-root,
   .cps-root.is-min-compose,
-  .cps-root.is-min-preview {
+  .cps-root.is-min-preview,
+  .cps-root.is-mobile {
     display: block;
   }
 
   .cps-root.is-min-compose .cps-compose,
-  .cps-root.is-min-preview .cps-preview {
-    display: block;
+  .cps-root.is-min-preview .cps-preview,
+  .cps-pane[hidden] {
+    display: block !important;
   }
 }

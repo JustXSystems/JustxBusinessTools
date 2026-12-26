@@ -2,6 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { Alert, Badge, Button, Card, Field, FormGrid, Input, Select, Switch, Textarea } from "@/components/bos";
+import { PaperFit } from "@/components/common/PaperFit";
+import { ComposePreviewSplit } from "@/components/layout/ComposePreviewSplit";
 import type { PartyOption } from "@/lib/ims/api";
 import { ims } from "@/lib/ims/api";
 import { commonCurrenciesFor, finance, fxPreview, gstStateName, GST_STATES, intraStateFor, normalizeCurrencyCode, parseCurrencyCode, type InvoiceDetail, type InvoiceInput } from "@/lib/ims/finance";
@@ -16,7 +18,7 @@ import { CustomFieldsEditor } from "../shared/CustomFieldsEditor";
 import { blankLine, lineKey, LineEditor, toLineInputs, type EditableLine } from "../shared/LineEditor";
 import { fillRelated, ForceRelatedToggle, PartySelect, useItemCatalog } from "../shared/pickers";
 import { SuggestInput } from "../shared/SuggestInput";
-import { BackLink, QuickChips } from "./shared";
+import { BackLink, InvoicePaper, QuickChips } from "./shared";
 
 const GSTIN_RE = /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 
@@ -276,6 +278,106 @@ function EditorForm({ draft, onClose }: { draft: InvoiceDetail | null; onClose: 
   const blockedByStock =
     !isCreditNote && docKind !== "proforma" && docKind !== "retainer" && !stockViaDc && stockIssues.length > 0 && !settings.allowNegativeStock;
 
+  const previewDetail = useMemo((): InvoiceDetail => {
+    const lineInputs = toLineInputs(lines);
+    const lineTotals = computeTotals(lineInputs, intraState, false);
+    const shipTax = shipAmt > 0.005 && shipGst > 0 ? round2((shipAmt * shipGst) / 100) : 0;
+    const invoice = previewInvoice(inv, {
+      docKind: isCreditNote ? (inv?.docKind ?? "credit_note") : docKind,
+      customerId: customer.id,
+      customerName: customer.name.trim() || "Customer",
+      customerGstin: gstin.trim().toUpperCase() || null,
+      sellerGstin: sellerGstin.trim().toUpperCase() || null,
+      customerAddress: address.trim() || null,
+      customerMobile: mobile.trim() || null,
+      customerPoNo: customerPoNo.trim() || null,
+      shipToName: shipSame ? null : shipToName.trim() || null,
+      shipToGstin: shipSame ? null : shipToGstin.trim().toUpperCase() || null,
+      shipToAddress: shipSame ? null : shipToAddress.trim() || null,
+      shipToState: shipSame ? null : shipToState.trim() || null,
+      shipToMobile: shipSame ? null : shipToMobile.trim() || null,
+      placeOfSupply: effectivePos || null,
+      intraState,
+      invoiceDate,
+      dueDate: dueDate || null,
+      subtotal: lineTotals.subtotal,
+      discountTotal: lineTotals.discountTotal,
+      taxable: round2(lineTotals.subtotal - lineTotals.discountTotal + shipAmt),
+      taxTotal: totals.taxTotal,
+      cgst: totals.cgst,
+      sgst: totals.sgst,
+      igst: totals.igst,
+      shippingCharges: shipAmt,
+      shippingGstRate: shipGst,
+      shippingTax: shipTax,
+      retentionPct: retPct,
+      retentionAmount: totals.retentionAmount,
+      progressPct: progressPct.trim() === "" ? null : Math.max(0, Math.min(100, Number(progressPct) || 0)),
+      progressLabel: progressLabel.trim() || null,
+      roundOff: totals.roundOff,
+      roundToRupee,
+      grandTotal: 0,
+      currencyCode: currencyCode || baseCurrency,
+      fxRate: foreign ? fxRateNum || 1 : 1,
+      fxBaseTotal: fx.fxBaseTotal,
+      reserveInvoice: !isCreditNote && docKind === "tax_invoice" ? reserveInvoice : false,
+      accountManagerId: salesperson ? salesperson.userId : salespersonId === "" ? null : Number(salespersonId) || null,
+      accountManagerName: salesperson ? salesperson.name || null : null,
+      notes: notes.trim() || null,
+      terms: terms.trim() || null,
+      customFields,
+      lines: lineTotals.lines,
+    });
+    return { invoice, hsn: draft?.hsn ?? [], payments: [], activity: [] };
+  }, [
+    address,
+    baseCurrency,
+    currencyCode,
+    customFields,
+    customer.id,
+    customer.name,
+    customerPoNo,
+    docKind,
+    draft?.hsn,
+    dueDate,
+    effectivePos,
+    foreign,
+    fx.fxBaseTotal,
+    fxRateNum,
+    gstin,
+    intraState,
+    inv,
+    invoiceDate,
+    isCreditNote,
+    lines,
+    mobile,
+    notes,
+    placeOfSupply,
+    progressLabel,
+    progressPct,
+    reserveInvoice,
+    retPct,
+    roundToRupee,
+    salesperson,
+    salespersonId,
+    sellerGstin,
+    shipAmt,
+    shipGst,
+    shipSame,
+    shipToAddress,
+    shipToGstin,
+    shipToMobile,
+    shipToName,
+    shipToState,
+    terms,
+    totals.cgst,
+    totals.igst,
+    totals.retentionAmount,
+    totals.roundOff,
+    totals.sgst,
+    totals.taxTotal,
+  ]);
+
   return (
     <Stack gap={16}>
       <BackLink onClick={() => onClose(draft?.invoice.id ?? null)}>{draft ? "Back to invoice" : "All invoices"}</BackLink>
@@ -339,6 +441,13 @@ function EditorForm({ draft, onClose }: { draft: InvoiceDetail | null; onClose: 
         </Alert>
       ) : null}
 
+      <ComposePreviewSplit
+        className="ims-inv-compose-split"
+        storageKey="ims.invoice.split"
+        composeLabel="Composer"
+        previewLabel="PDF preview"
+        compose={
+        <>
       <Card interactive={false}>
         <div className="fin-doc-grid">
           <div className="fin-box">
@@ -728,6 +837,127 @@ function EditorForm({ draft, onClose }: { draft: InvoiceDetail | null; onClose: 
           Total is at or above the {inrExact(settings.invoiceApprovalLimit)} invoice approval limit — Approvals must sign off before stock and AR post.
         </p>
       ) : null}
+        </>
+        }
+        preview={
+          <div className="ims-inv-preview-stage">
+            <PaperFit>
+              <InvoicePaper detail={previewDetail} session={session} />
+            </PaperFit>
+          </div>
+        }
+      />
     </Stack>
   );
+}
+
+function previewInvoice(
+  base: InvoiceDetail["invoice"] | null,
+  patch: Partial<InvoiceDetail["invoice"]> & { lines: NonNullable<InvoiceDetail["invoice"]["lines"]> },
+): InvoiceDetail["invoice"] {
+  const blank: InvoiceDetail["invoice"] = {
+    id: "preview",
+    invoiceNo: "Draft",
+    isDraftNo: true,
+    docKind: "tax_invoice",
+    againstInvoiceId: null,
+    againstInvoiceNo: null,
+    status: "draft",
+    displayStatus: "draft",
+    customerId: null,
+    customerName: "Customer",
+    customerGstin: null,
+    sellerGstin: null,
+    seriesCode: null,
+    customerAddress: null,
+    customerMobile: null,
+    customerEmail: null,
+    customerPoNo: null,
+    shipToName: null,
+    shipToGstin: null,
+    shipToAddress: null,
+    shipToState: null,
+    shipToMobile: null,
+    placeOfSupply: null,
+    intraState: true,
+    invoiceDate: "",
+    dueDate: null,
+    subtotal: 0,
+    discountTotal: 0,
+    taxable: 0,
+    taxTotal: 0,
+    cgst: 0,
+    sgst: 0,
+    igst: 0,
+    shippingCharges: 0,
+    shippingGstRate: 0,
+    shippingTax: 0,
+    retentionPct: 0,
+    retentionAmount: 0,
+    progressPct: null,
+    progressLabel: null,
+    recurringId: null,
+    roundOff: 0,
+    roundToRupee: true,
+    grandTotal: 0,
+    currencyCode: "INR",
+    fxRate: 1,
+    fxBaseTotal: 0,
+    portalEnabled: false,
+    amountPaid: 0,
+    creditApplied: 0,
+    advanceApplied: 0,
+    balance: 0,
+    payMode: null,
+    approvedBy: null,
+    approvedByName: null,
+    approvedAt: null,
+    approvalNote: null,
+    stockPosted: false,
+    reserveInvoice: false,
+    accountManagerId: null,
+    accountManagerName: null,
+    promiseDate: null,
+    promiseAmount: null,
+    disputed: false,
+    disputeReason: null,
+    lastReminderAt: null,
+    lastReminderChannel: null,
+    reminderCount: 0,
+    autoReminder: false,
+    sourceTool: null,
+    sourceRef: null,
+    sourceLabel: null,
+    notes: null,
+    terms: null,
+    createdByName: null,
+    createdAt: null,
+    updatedAt: null,
+    issuedAt: null,
+    cancelledAt: null,
+    cancelReason: null,
+    einvStatus: null,
+    irn: null,
+    ackNo: null,
+    ackAt: null,
+    signedQr: null,
+    ewayBillNo: null,
+    ewayValidUpto: null,
+    daysOverdue: 0,
+    ageDays: 0,
+    agingBucket: "current",
+    priority: "LOW",
+    arStatus: "due",
+    lineCount: 0,
+    lines: [],
+  };
+  return {
+    ...blank,
+    ...(base ?? {}),
+    ...patch,
+    status: "draft",
+    displayStatus: "draft",
+    isDraftNo: base?.isDraftNo ?? true,
+    grandTotal: 0,
+  };
 }

@@ -36,6 +36,7 @@ import {
   type BadgeView,
   type GstTotals,
 } from "@/lib/bos-app/format";
+import { ComposePreviewSplit } from "@/components/layout/ComposePreviewSplit";
 import { Loaded, Stack, StatusBadge, useBosAction, useBosApp, useBosData, usePrint } from "../core";
 import { ConfirmDialog, PartyDialog, PartyField, PaymentDialog, usePartyList } from "../dialogs";
 
@@ -306,7 +307,12 @@ function InvoiceEditor({ invoice, onDone }: { invoice: BosInvoice | null; onDone
           </Button>
         </div>
       </div>
-      <div className="bos-inv-layout">
+      <ComposePreviewSplit
+        className="bos-inv-layout"
+        storageKey="bos.invoice.split"
+        composeLabel="Composer"
+        previewLabel="PDF preview"
+        compose={
         <form ref={formRef} className="bos-inv-form" onSubmit={(e) => e.preventDefault()} aria-label={invoice ? `Edit ${invoice.invoiceNo}` : "New invoice"}>
           <FormGrid>
             <PartyField
@@ -396,7 +402,8 @@ function InvoiceEditor({ invoice, onDone }: { invoice: BosInvoice | null; onDone
             </Button>
           </div>
         </form>
-
+        }
+        preview={
         <InvoicePaper
           settings={settings}
           doc={{
@@ -413,7 +420,8 @@ function InvoiceEditor({ invoice, onDone }: { invoice: BosInvoice | null; onDone
             status: invoice?.displayStatus ?? "draft",
           }}
         />
-      </div>
+        }
+      />
       <PartyDialog
         open={newParty}
         onClose={() => setNewParty(false)}

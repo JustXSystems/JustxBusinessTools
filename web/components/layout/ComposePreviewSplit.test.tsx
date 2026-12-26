@@ -5,9 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { ComposePreviewSplit } from "@/components/layout/ComposePreviewSplit";
 
-beforeEach(() => {
+function mockMatchMedia(matches: boolean) {
   window.matchMedia = vi.fn().mockImplementation((query: string) => ({
-    matches: false,
+    matches,
     media: query,
     addEventListener: vi.fn(),
     removeEventListener: vi.fn(),
@@ -16,6 +16,10 @@ beforeEach(() => {
     dispatchEvent: vi.fn(),
     onchange: null,
   }));
+}
+
+beforeEach(() => {
+  mockMatchMedia(false);
 });
 
 afterEach(() => {
@@ -47,5 +51,25 @@ describe("ComposePreviewSplit", () => {
     expect(screen.getByRole("separator", { name: "Resize composer and preview" })).toBeTruthy();
     expect(screen.getByText("Composer body")).toBeTruthy();
     expect(screen.getByText("Preview body")).toBeTruthy();
+  });
+
+  it("uses exclusive Composer / PDF preview tabs on a narrow screen", () => {
+    mockMatchMedia(true);
+    render(
+      <ComposePreviewSplit
+        storageKey="test.mobile"
+        compose={<div>Composer body</div>}
+        preview={<div>Preview body</div>}
+      />,
+    );
+
+    expect(screen.getByRole("tab", { name: "Composer" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByText("Composer body").closest("[hidden]")).toBeNull();
+    expect(screen.getByText("Preview body").closest("[hidden]")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("tab", { name: "PDF preview" }));
+    expect(screen.getByRole("tab", { name: "PDF preview" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByText("Preview body").closest("[hidden]")).toBeNull();
+    expect(screen.getByText("Composer body").closest("[hidden]")).toBeTruthy();
   });
 });

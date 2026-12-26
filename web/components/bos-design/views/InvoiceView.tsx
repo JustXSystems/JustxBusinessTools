@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { BlockLabel, BosIcon, Button, Field, FormGrid, Input, Textarea } from "@/components/bos";
+import { ComposePreviewSplit } from "@/components/layout/ComposePreviewSplit";
 import { addDays, computeInvoice, formatINR, formatInvoiceDate, toISODate, type InvoiceLineItem } from "@/lib/bos/invoice";
 import { INVOICE_DEFAULTS } from "../data/common";
 
@@ -87,7 +88,12 @@ export function InvoiceView() {
   ];
 
   return (
-    <div className="bos-inv-layout">
+    <ComposePreviewSplit
+      className="bos-inv-layout"
+      storageKey="bos.design.invoice.split"
+      composeLabel="Composer"
+      previewLabel="PDF preview"
+      compose={
       <div className="bos-inv-form">
         <FormGrid>
           {fields.map(([key, label, type]) => (
@@ -145,7 +151,8 @@ export function InvoiceView() {
           </Button>
         </div>
       </div>
-
+      }
+      preview={
       <article className="bos-inv-paper" aria-label="Invoice preview">
         <div className="bos-inv-paper-top">
           <div>
@@ -211,6 +218,7 @@ export function InvoiceView() {
         </div>
         {form.notes ? <div className="bos-inv-notes">{form.notes}</div> : null}
       </article>
-    </div>
+      }
+    />
   );
 }
