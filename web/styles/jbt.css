@@ -308,6 +308,7 @@ a {
 /* Preview / compose surfaces claim maximum usable width */
 .page-shell:has(.preview-workspace),
 .page-shell:has(.qgv1-workspace),
+.page-shell:has(.qgv1-root),
 .page-shell:has(.wrap-2col),
 .page-shell:has(.preview-solo) {
   max-width: min(1720px, calc(100vw - 20px));
@@ -326,6 +327,7 @@ html:root[data-page-width] .page-shell {
 }
 html:root[data-page-width] .page-shell:has(.preview-workspace),
 html:root[data-page-width] .page-shell:has(.qgv1-workspace),
+html:root[data-page-width] .page-shell:has(.qgv1-root),
 html:root[data-page-width] .page-shell:has(.wrap-2col),
 html:root[data-page-width] .page-shell:has(.preview-solo) {
   --pw-base: min(1720px, calc(100vw - 20px));
@@ -338,7 +340,7 @@ html:root[data-page-width]
 }
 /* Pages that cap their own content inside the shell follow the same setting: their cap (--pw-cap) grows towards
    100% of the (already wider) shell. */
-html:root[data-page-width] :is(.billing-page, .profile-shell, .notif-page, .admin-cc-page, .qgv1-tab-panel) {
+html:root[data-page-width] :is(.billing-page, .profile-shell, .notif-page, .admin-cc-page) {
   max-width: max(var(--pw-cap), calc(var(--pw-cap) + (100% - var(--pw-cap)) * var(--page-width-pct, 0) / 100));
 }
 html:root[data-page-width] .billing-page { --pw-cap: 960px; }
@@ -346,7 +348,6 @@ html:root[data-page-width] .billing-page.billing-store { --pw-cap: 1180px; }
 html:root[data-page-width] .profile-shell { --pw-cap: 920px; }
 html:root[data-page-width] .notif-page { --pw-cap: 1100px; }
 html:root[data-page-width] .admin-cc-page { --pw-cap: 1400px; }
-html:root[data-page-width] .qgv1-tab-panel { --pw-cap: 1200px; }
 
 /* ---- Site-wide live preview workspace ---- */
 .preview-workspace {

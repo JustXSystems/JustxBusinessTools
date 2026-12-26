@@ -8,7 +8,7 @@ import { ConfigProvider } from "@/components/config/ConfigProvider";
 import { HostCommandPalette } from "@/components/command-palette/HostCommandPalette";
 import { OnPremUpdateGuard } from "@/components/onprem/OnPremUpdateGuard";
 import { useAuth } from "@/components/auth/AuthProvider";
-import { isPublicHomePreview } from "@/lib/auth-access";
+import { isPublicHomePreview, isPublicQuoteApprovalPath, isQuotationAppPath } from "@/lib/auth-access";
 import { apiUrl } from "@/lib/api-base";
 import {
   defaultOnPremLandingPath,
@@ -77,8 +77,7 @@ export function ShellRouter({ children }: { children: ReactNode }) {
     pathname.startsWith("/setup") ||
     pathname.startsWith("/login") ||
     pathname.startsWith("/status") ||
-    pathname.startsWith("/q/") ||
-    pathname === "/q" ||
+    isPublicQuoteApprovalPath(pathname) ||
     pathname.startsWith("/bom/proposal") ||
     pathname.startsWith("/ims/portal");
   const showUpdateGuard = onPrem && !isPublicPortalPath;
@@ -115,7 +114,7 @@ export function ShellRouter({ children }: { children: ReactNode }) {
     pathname === "/enter" ||
     pathname.startsWith("/enter/") ||
     pathname.startsWith("/status") ||
-    pathname.startsWith("/q") ||
+    isPublicQuoteApprovalPath(pathname) ||
     pathname.startsWith("/bom/proposal") ||
     pathname === "/bos" ||
     pathname.startsWith("/bos/") ||
@@ -127,6 +126,7 @@ export function ShellRouter({ children }: { children: ReactNode }) {
 
   // Standalone consumer apps — no operator chrome, but still get host ⌘K when signed in.
   if (
+    isQuotationAppPath(pathname) ||
     pathname === "/googlemaps2mappls" ||
     pathname.startsWith("/googlemaps2mappls/") ||
     pathname === "/pinway" ||

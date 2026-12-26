@@ -2783,7 +2783,13 @@ html[data-scheme="light"] .qgv1-root select option {
 /* ---------- Other tabs (Saved, Alerts, History, Company Profile) ---------- */
 .qgv1-tab-panel {
   min-width: 0;
-  max-width: min(1200px, 100%);
+  max-width: 100%;
+}
+
+.qgv1-standalone {
+  min-height: 100dvh;
+  padding: 16px 20px 32px;
+  box-sizing: border-box;
 }
 
 .qgv1-tab-panel > .qgv1-card-compact {

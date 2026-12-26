@@ -190,6 +190,19 @@ export function isEnterPath(pathname: string): boolean {
 }
 
 /**
+ * Public customer approval links live at `/q/:token`.
+ * `/quotation` is the operator app and must not match this prefix.
+ */
+export function isPublicQuoteApprovalPath(pathname: string): boolean {
+  return pathname === "/q" || pathname.startsWith("/q/");
+}
+
+/** ERP Launchpad Quotation app (`/quotation`). */
+export function isQuotationAppPath(pathname: string): boolean {
+  return pathname === "/quotation" || pathname.startsWith("/quotation/");
+}
+
+/**
  * Operator app paths that require an active act-as context for platform supers.
  * Admin Console, Impersonate gate, public/auth, and public proposal links are excluded.
  * Standalone BOS/IMS are included — they share Operator session APIs.
@@ -198,7 +211,7 @@ export function isOperatorAppPath(pathname: string): boolean {
   if (!pathname || pathname.startsWith("/admin")) return false;
   if (isEnterPath(pathname)) return false;
   if (pathname.startsWith("/login") || pathname.startsWith("/register")) return false;
-  if (pathname.startsWith("/status") || pathname.startsWith("/q/") || pathname === "/q") return false;
+  if (pathname.startsWith("/status") || isPublicQuoteApprovalPath(pathname)) return false;
   if (pathname.startsWith("/bom/")) return false;
   return true;
 }

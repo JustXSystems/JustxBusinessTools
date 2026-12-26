@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useToolName } from "@/components/config/ConfigProvider";
+import "@/components/quotation-v1/quotation-v1.css";
 
 function QuotationLoading() {
   const productName = useToolName("quotationv1", "Quotation");
@@ -22,5 +23,9 @@ const QuotationGeneratorV1 = dynamic(
 
 /** ERP Launchpad Quotation — Quotation Generator V1 (not the IMS-native duplicate). */
 export default function QuotationErpPage() {
-  return <QuotationGeneratorV1 />;
+  return (
+    <div className="qgv1-standalone">
+      <QuotationGeneratorV1 />
+    </div>
+  );
 }

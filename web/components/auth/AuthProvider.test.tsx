@@ -26,7 +26,7 @@ describe("isPublicPath", () => {
   });
 
   it("does not open look-alike or operator routes", () => {
-    for (const p of ["/", "/boss", "/bosdesign", "/imsx", "/tools/bos", "/tools/bosdesign", "/tools/imsdealer", "/tools/gmap2mappls", "/googlemaps2mappls", "/pinway", "/invoices", "/admin/tools", "/settings"]) {
+    for (const p of ["/", "/boss", "/bosdesign", "/imsx", "/tools/bos", "/tools/bosdesign", "/tools/imsdealer", "/tools/gmap2mappls", "/googlemaps2mappls", "/pinway", "/invoices", "/admin/tools", "/settings", "/quotation", "/quotation/"]) {
       expect(isPublicPath(p)).toBe(false);
     }
   });
@@ -46,7 +46,7 @@ describe("isGuestAllowedPath", () => {
   });
 
   it("does not open operator routes to guests", () => {
-    for (const p of ["/tools/gstcalc", "/invoices", "/admin", "/profile", "/subscription"]) {
+    for (const p of ["/tools/gstcalc", "/invoices", "/admin", "/profile", "/subscription", "/quotation"]) {
       expect(isGuestAllowedPath(p)).toBe(false);
     }
   });

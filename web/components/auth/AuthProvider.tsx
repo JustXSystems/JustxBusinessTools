@@ -16,6 +16,7 @@ import {
   canAccessAdmin,
   canAccessPath,
   isPublicHomePreview,
+  isPublicQuoteApprovalPath,
   pathWithSearch,
   platformNeedsOperatorEnter,
 } from "@/lib/auth-access";
@@ -78,13 +79,14 @@ type AuthContextValue = {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-const PUBLIC_PREFIXES = ["/login", "/register", "/setup", "/status", "/q", "/bom/proposal"];
+const PUBLIC_PREFIXES = ["/login", "/register", "/setup", "/status", "/bom/proposal"];
 /** Apps with their own sign-in screen (standalone BOS / IMS). Pinway requires JBT login + license. */
 const SELF_GATED_ROOTS = ["/bos", "/ims"];
 
 export function isPublicPath(pathname: string): boolean {
   return (
     PUBLIC_PREFIXES.some((p) => pathname.startsWith(p)) ||
+    isPublicQuoteApprovalPath(pathname) ||
     SELF_GATED_ROOTS.some((r) => pathname === r || pathname.startsWith(`${r}/`))
   );
 }

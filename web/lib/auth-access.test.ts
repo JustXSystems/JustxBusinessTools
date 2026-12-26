@@ -13,6 +13,8 @@ import {
   isEnterPath,
   isOperatorAppPath,
   isPublicHomePreview,
+  isPublicQuoteApprovalPath,
+  isQuotationAppPath,
   pathWithSearch,
   platformNeedsOperatorEnter,
   safeAppPath,
@@ -163,6 +165,11 @@ describe("platform act-as", () => {
     expect(isOperatorAppPath("/bos")).toBe(true);
     expect(isOperatorAppPath("/ims")).toBe(true);
     expect(isOperatorAppPath("/ims/inventory")).toBe(true);
+    expect(isOperatorAppPath("/quotation")).toBe(true);
+    expect(isPublicQuoteApprovalPath("/q/abc123")).toBe(true);
+    expect(isPublicQuoteApprovalPath("/quotation")).toBe(false);
+    expect(isQuotationAppPath("/quotation")).toBe(true);
+    expect(isQuotationAppPath("/q/abc123")).toBe(false);
 
     expect(platformNeedsOperatorEnter(bare, "/")).toBe(true);
     expect(platformNeedsOperatorEnter(bare, "/profile")).toBe(true);
